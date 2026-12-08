@@ -1,0 +1,480 @@
+package executor
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"hostpanel/internal/config"
+)
+
+type recordedCmd struct {
+	stdin string
+	name  string
+	args  []string
+}
+
+type recordedSQL struct {
+	query string
+	args  []any
+}
+
+type fakeSQLClient struct {
+	execs   []recordedSQL
+	failAt  int
+	failErr error
+	pingErr error
+}
+
+func (f *fakeSQLClient) ExecContext(_ context.Context, query string, args ...any) (sql.Result, error) {
+	idx := len(f.execs) + 1
+	f.execs = append(f.execs, recordedSQL{
+		query: query,
+		args:  slices.Clone(args),
+	})
+	if f.failAt > 0 && idx == f.failAt {
+		return nil, f.failErr
+	}
+	return nil, nil
+}
+
+func (f *fakeSQLClient) PingContext(_ context.Context) error {
+	return f.pingErr
+}
+
+func (f *fakeSQLClient) Close() error {
+	return nil
+}
+
+func testDevConfig(dataDir string, sftpEnabled bool) config.Config {
+	return config.Config{
+		AppEnv:             config.EnvDev,
+		BaseDomain:         "example.my.id",
+		EnabledPHPVersions: []string{"8.2", "8.3"},
+		DefaultPHPVersion:  "8.3",
+		DataDir:            dataDir,
+		SFTPEnabled:        sftpEnabled,
+	}
+}
+
+func newTestLinuxExecutor(t *testing.T, sftpEnabled bool) (*LinuxExecutor, *[]recordedCmd, *fakeSQLClient) {
+	t.Helper()
+	var cmds []recordedCmd
+	sqlFake := &fakeSQLClient{}
+	exec := &LinuxExecutor{
+		scriptsDir:         "/usr/local/sbin/panel-scripts",
+		baseDomain:         "example.my.id",
+		containerName:      "hosting-server",
+		enabledPHPVersions: []string{"8.2", "8.3", "8.4"},
+		sftpEnabled:        sftpEnabled,
+		run: func(_ context.Context, stdin string, name string, args ...string) ([]byte, error) {
+			cmds = append(cmds, recordedCmd{
+				stdin: stdin,
+				name:  name,
+				args:  slices.Clone(args),
+			})
+			return nil, nil
+		},
+		db: sqlFake,
+	}
+	return exec, &cmds, sqlFake
+}
+
+func TestValidateRejectsUnsafeInputsBeforeExecution(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+
+	mockExec, err := NewMockExecutor(testDevConfig(t.TempDir(), true))
+	if err != nil {
+		t.Fatalf("NewMockExecutor() error = %v", err)
+	}
+	linuxExec, cmds, sqlFake := newTestLinuxExecutor(t, true)
+
+	badUsernames := []string{
+		"alice;rm -rf /",
+		"alice$(id)",
+		"alice`id`",
+		"../root",
+		"alice\nroot",
+		"Alice",
+		"ab",
+		"a1234567890123456",
+		"1alice",
+		"root",
+		"admin",
+		"www-data",
+		"hostpanel",
+	}
+
+	for _, uname := range badUsernames {
+		for _, ex := range []Executor{mockExec, linuxExec} {
+			if err := ex.ProvisionUser(ctx, uname, "ValidPass123!"); !errors.Is(err, ErrInvalidInput) {
+				t.Fatalf("ProvisionUser(%q) err = %v, want ErrInvalidInput", uname, err)
+			}
+			if err := ex.SuspendUser(ctx, uname); !errors.Is(err, ErrInvalidInput) {
+				t.Fatalf("SuspendUser(%q) err = %v, want ErrInvalidInput", uname, err)
+			}
+			if err := ex.UnsuspendUser(ctx, uname); !errors.Is(err, ErrInvalidInput) {
+				t.Fatalf("UnsuspendUser(%q) err = %v, want ErrInvalidInput", uname, err)
+			}
+			if err := ex.DeleteUser(ctx, uname); !errors.Is(err, ErrInvalidInput) {
+				t.Fatalf("DeleteUser(%q) err = %v, want ErrInvalidInput", uname, err)
+			}
+			if err := ex.AddVhost(ctx, uname, "app", "8.3"); !errors.Is(err, ErrInvalidInput) {
+				t.Fatalf("AddVhost(%q) err = %v, want ErrInvalidInput", uname, err)
+			}
+			if err := ex.DeleteVhost(ctx, uname, "app", true); !errors.Is(err, ErrInvalidInput) {
+				t.Fatalf("DeleteVhost(%q) err = %v, want ErrInvalidInput", uname, err)
+			}
+			if err := ex.ResetSFTPPassword(ctx, uname, "ValidPass123!"); !errors.Is(err, ErrInvalidInput) {
+				t.Fatalf("ResetSFTPPassword(%q) err = %v, want ErrInvalidInput", uname, err)
+			}
+		}
+	}
+
+	badSubdomains := []string{
+		"sub.domain",
+		"-bad",
+		"bad-",
+		"sub;id",
+		"www",
+		"pma",
+		"admin",
+		"api",
+		"Sub",
+	}
+	for _, sub := range badSubdomains {
+		for _, ex := range []Executor{mockExec, linuxExec} {
+			if err := ex.AddVhost(ctx, "alice01", sub, "8.3"); !errors.Is(err, ErrInvalidInput) {
+				t.Fatalf("AddVhost(sub=%q) err = %v, want ErrInvalidInput", sub, err)
+			}
+			if err := ex.DeleteVhost(ctx, "alice01", sub, false); !errors.Is(err, ErrInvalidInput) {
+				t.Fatalf("DeleteVhost(sub=%q) err = %v, want ErrInvalidInput", sub, err)
+			}
+		}
+	}
+
+	badPHPs := []string{"7.4", "8.1", "8.3;id", "8.5"}
+	for _, php := range badPHPs {
+		if err := mockExec.AddVhost(ctx, "alice01", "app", php); !errors.Is(err, ErrInvalidInput) {
+			t.Fatalf("mock AddVhost(php=%q) err = %v, want ErrInvalidInput", php, err)
+		}
+		if err := linuxExec.AddVhost(ctx, "alice01", "app", php); !errors.Is(err, ErrInvalidInput) {
+			t.Fatalf("linux AddVhost(php=%q) err = %v, want ErrInvalidInput", php, err)
+		}
+	}
+	// Disabled PHP version (8.4 not in mockExec.enabledPHPVersions).
+	if err := mockExec.AddVhost(ctx, "alice01", "app", "8.4"); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("disabled php 8.4 err = %v, want ErrInvalidInput", err)
+	}
+
+	badDBIdents := []string{
+		"../db",
+		"db;DROP",
+		"db-name",
+		"DBName",
+		"mysql",
+		"information_schema",
+		"a12345678901234567890123456789012",
+	}
+	for _, ident := range badDBIdents {
+		for _, ex := range []Executor{mockExec, linuxExec} {
+			if err := ex.CreateDatabase(ctx, ident, "alice_db", "ValidPass123!"); !errors.Is(err, ErrInvalidInput) {
+				t.Fatalf("CreateDatabase(dbName=%q) err = %v, want ErrInvalidInput", ident, err)
+			}
+			if err := ex.CreateDatabase(ctx, "alice_db", ident, "ValidPass123!"); !errors.Is(err, ErrInvalidInput) {
+				t.Fatalf("CreateDatabase(dbUser=%q) err = %v, want ErrInvalidInput", ident, err)
+			}
+			if err := ex.ResetDatabasePassword(ctx, ident, "ValidPass123!"); !errors.Is(err, ErrInvalidInput) {
+				t.Fatalf("ResetDatabasePassword(dbUser=%q) err = %v, want ErrInvalidInput", ident, err)
+			}
+			if err := ex.DeleteDatabase(ctx, ident, "alice_db"); !errors.Is(err, ErrInvalidInput) {
+				t.Fatalf("DeleteDatabase(dbName=%q) err = %v, want ErrInvalidInput", ident, err)
+			}
+		}
+	}
+
+	badSecrets := []string{"short", "pass\nroot:x", "pass\rroot", "pass\x00word", strings.Repeat("a", 129)}
+	for _, sec := range badSecrets {
+		if err := linuxExec.ProvisionUser(ctx, "alice01", sec); !errors.Is(err, ErrInvalidInput) {
+			t.Fatalf("ProvisionUser(bad secret) err = %v, want ErrInvalidInput", err)
+		}
+		if err := linuxExec.ResetSFTPPassword(ctx, "alice01", sec); !errors.Is(err, ErrInvalidInput) {
+			t.Fatalf("ResetSFTPPassword(bad secret) err = %v, want ErrInvalidInput", err)
+		}
+		if err := linuxExec.CreateDatabase(ctx, "alice_db", "alice_db", sec); !errors.Is(err, ErrInvalidInput) {
+			t.Fatalf("CreateDatabase(bad secret) err = %v, want ErrInvalidInput", err)
+		}
+	}
+
+	if len(*cmds) != 0 {
+		t.Fatalf("expected 0 commands executed on invalid inputs, got %d: %+v", len(*cmds), *cmds)
+	}
+	if len(sqlFake.execs) != 0 {
+		t.Fatalf("expected 0 SQL statements executed on invalid inputs, got %d", len(sqlFake.execs))
+	}
+}
+
+func TestMockExecutorLifecycle(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	dataDir := t.TempDir()
+
+	ex, err := New(testDevConfig(dataDir, false))
+	if err != nil {
+		t.Fatalf("New(dev) error = %v", err)
+	}
+	defer func() {
+		if closeErr := ex.Close(); closeErr != nil {
+			t.Errorf("Close() error = %v", closeErr)
+		}
+	}()
+
+	if err := ex.ProvisionUser(ctx, "alice01", "InitialPass123!"); err != nil {
+		t.Fatalf("ProvisionUser() error = %v", err)
+	}
+
+	errLog := filepath.Join(dataDir, "alice01", ".logs", "error.log")
+	if err := os.WriteFile(errLog, []byte("existing log\n"), 0o600); err != nil {
+		t.Fatalf("write error.log: %v", err)
+	}
+	// Re-running ProvisionUser is idempotent and does not truncate error.log.
+	if err := ex.ProvisionUser(ctx, "alice01", "InitialPass123!"); err != nil {
+		t.Fatalf("second ProvisionUser() error = %v", err)
+	}
+	gotLog, err := os.ReadFile(errLog)
+	if err != nil || string(gotLog) != "existing log\n" {
+		t.Fatalf("error.log content = %q (err=%v), want preserved", string(gotLog), err)
+	}
+
+	// ResetSFTPPassword respects SFTP_ENABLED=false.
+	if err := ex.ResetSFTPPassword(ctx, "alice01", "NewPass123!"); !errors.Is(err, ErrFeatureDisabled) {
+		t.Fatalf("ResetSFTPPassword(disabled) err = %v, want ErrFeatureDisabled", err)
+	}
+
+	// AddVhost creates starter index.html and preserves custom edits on PHP switch.
+	if err := ex.AddVhost(ctx, "alice01", "blog", "8.2"); err != nil {
+		t.Fatalf("AddVhost() error = %v", err)
+	}
+	indexPath := filepath.Join(dataDir, "alice01", "blog", "public_html", "index.html")
+	if err := os.WriteFile(indexPath, []byte("custom"), 0o600); err != nil {
+		t.Fatalf("write custom index.html: %v", err)
+	}
+	if err := ex.AddVhost(ctx, "alice01", "blog", "8.3"); err != nil {
+		t.Fatalf("AddVhost(switch php) error = %v", err)
+	}
+	gotIndex, err := os.ReadFile(indexPath)
+	if err != nil || string(gotIndex) != "custom" {
+		t.Fatalf("index.html overwritten on PHP switch: %q (err=%v)", string(gotIndex), err)
+	}
+
+	// DeleteVhost with deleteFiles=false keeps directory; deleteFiles=true removes it.
+	if err := ex.DeleteVhost(ctx, "alice01", "blog", false); err != nil {
+		t.Fatalf("DeleteVhost(false) error = %v", err)
+	}
+	if _, err := os.Stat(indexPath); err != nil {
+		t.Fatalf("expected index.html preserved when deleteFiles=false: %v", err)
+	}
+	if err := ex.DeleteVhost(ctx, "alice01", "blog", true); err != nil {
+		t.Fatalf("DeleteVhost(true) error = %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dataDir, "alice01", "blog")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("expected blog dir removed when deleteFiles=true, err=%v", err)
+	}
+
+	// Database CRUD.
+	if err := ex.CreateDatabase(ctx, "alice01_app", "alice01_app", "DBPass123!"); err != nil {
+		t.Fatalf("CreateDatabase() error = %v", err)
+	}
+	if err := ex.CreateDatabase(ctx, "alice01_app", "alice01_app", "DBPass123!"); !errors.Is(err, ErrAlreadyExists) {
+		t.Fatalf("duplicate CreateDatabase() err = %v, want ErrAlreadyExists", err)
+	}
+	if err := ex.ResetDatabasePassword(ctx, "alice01_app", "DBPass456!"); err != nil {
+		t.Fatalf("ResetDatabasePassword() error = %v", err)
+	}
+	if err := ex.DeleteDatabase(ctx, "alice01_app", "alice01_app"); err != nil {
+		t.Fatalf("DeleteDatabase() error = %v", err)
+	}
+
+	st, err := ex.CheckServices(ctx)
+	if err != nil || st.Container != "running" || st.Apache != "active" || st.MariaDB != "active" {
+		t.Fatalf("CheckServices() = %+v (err=%v)", st, err)
+	}
+
+	if err := ex.DeleteUser(ctx, "alice01"); err != nil {
+		t.Fatalf("DeleteUser() error = %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dataDir, "alice01")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("expected alice01 dir removed, err=%v", err)
+	}
+}
+
+func TestLinuxExecutorScriptArgsAndStdin(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+
+	// SFTP_ENABLED=false must block ResetSFTPPassword before running any command.
+	disabledExec, disabledCmds, _ := newTestLinuxExecutor(t, false)
+	if err := disabledExec.ResetSFTPPassword(ctx, "alice01", "SecretPass123!"); !errors.Is(err, ErrFeatureDisabled) {
+		t.Fatalf("ResetSFTPPassword(disabled) err = %v, want ErrFeatureDisabled", err)
+	}
+	if len(*disabledCmds) != 0 {
+		t.Fatalf("expected 0 commands when SFTP_ENABLED=false, got %d", len(*disabledCmds))
+	}
+
+	exec, cmds, _ := newTestLinuxExecutor(t, true)
+	const sftpSecret = "SuperSecretSFTP!99"
+
+	if err := exec.ProvisionUser(ctx, "alice01", sftpSecret); err != nil {
+		t.Fatalf("ProvisionUser() error = %v", err)
+	}
+	if err := exec.SuspendUser(ctx, "alice01"); err != nil {
+		t.Fatalf("SuspendUser() error = %v", err)
+	}
+	if err := exec.UnsuspendUser(ctx, "alice01"); err != nil {
+		t.Fatalf("UnsuspendUser() error = %v", err)
+	}
+	if err := exec.AddVhost(ctx, "alice01", "shop", "8.3"); err != nil {
+		t.Fatalf("AddVhost() error = %v", err)
+	}
+	if err := exec.AddVhost(ctx, "alice01", "shop", "8.4"); err != nil {
+		t.Fatalf("AddVhost(switch) error = %v", err)
+	}
+	if err := exec.DeleteVhost(ctx, "alice01", "shop", true); err != nil {
+		t.Fatalf("DeleteVhost() error = %v", err)
+	}
+	if err := exec.ResetSFTPPassword(ctx, "alice01", sftpSecret); err != nil {
+		t.Fatalf("ResetSFTPPassword() error = %v", err)
+	}
+	if err := exec.DeleteUser(ctx, "alice01"); err != nil {
+		t.Fatalf("DeleteUser() error = %v", err)
+	}
+
+	want := []recordedCmd{
+		{stdin: sftpSecret + "\n", name: "sudo", args: []string{"/usr/local/sbin/panel-scripts/provision-user.sh", "alice01"}},
+		{stdin: "", name: "sudo", args: []string{"/usr/local/sbin/panel-scripts/suspend-user.sh", "alice01", "suspend"}},
+		{stdin: "", name: "sudo", args: []string{"/usr/local/sbin/panel-scripts/suspend-user.sh", "alice01", "unsuspend"}},
+		{stdin: "", name: "sudo", args: []string{"/usr/local/sbin/panel-scripts/add-vhost.sh", "alice01", "shop", "example.my.id", "8.3"}},
+		{stdin: "", name: "sudo", args: []string{"/usr/local/sbin/panel-scripts/add-vhost.sh", "alice01", "shop", "example.my.id", "8.4"}},
+		{stdin: "", name: "sudo", args: []string{"/usr/local/sbin/panel-scripts/delete-vhost.sh", "alice01", "shop", "true"}},
+		{stdin: sftpSecret + "\n", name: "sudo", args: []string{"/usr/local/sbin/panel-scripts/reset-sftp-pass.sh", "alice01"}},
+		{stdin: "", name: "sudo", args: []string{"/usr/local/sbin/panel-scripts/delete-user.sh", "alice01"}},
+	}
+
+	if len(*cmds) != len(want) {
+		t.Fatalf("got %d commands, want %d: %+v", len(*cmds), len(want), *cmds)
+	}
+	for i := range want {
+		got := (*cmds)[i]
+		if got.name != want[i].name || got.stdin != want[i].stdin || !slices.Equal(got.args, want[i].args) {
+			t.Fatalf("cmd[%d] = %+v, want %+v", i, got, want[i])
+		}
+		for _, arg := range got.args {
+			if strings.Contains(arg, sftpSecret) {
+				t.Fatalf("secret leaked in CLI args: %+v", got.args)
+			}
+		}
+	}
+}
+
+func TestLinuxExecutorMariaDBDDLAndRollback(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+
+	exec, _, sqlFake := newTestLinuxExecutor(t, false)
+	if err := exec.CreateDatabase(ctx, "alice01_app", "alice01_app", "DBSecret123!"); err != nil {
+		t.Fatalf("CreateDatabase() error = %v", err)
+	}
+
+	wantQueries := []string{
+		"CREATE DATABASE `alice01_app` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci",
+		"CREATE USER 'alice01_app'@'localhost' IDENTIFIED BY ?",
+		"GRANT ALL PRIVILEGES ON `alice01_app`.* TO 'alice01_app'@'localhost'",
+		"CREATE USER 'alice01_app'@'127.0.0.1' IDENTIFIED BY ?",
+		"GRANT ALL PRIVILEGES ON `alice01_app`.* TO 'alice01_app'@'127.0.0.1'",
+		"FLUSH PRIVILEGES",
+	}
+	if len(sqlFake.execs) != len(wantQueries) {
+		t.Fatalf("got %d SQL execs, want %d", len(sqlFake.execs), len(wantQueries))
+	}
+	for i, q := range wantQueries {
+		if sqlFake.execs[i].query != q {
+			t.Fatalf("sql[%d] = %q, want %q", i, sqlFake.execs[i].query, q)
+		}
+	}
+
+	// Rollback when 127.0.0.1 CREATE USER fails.
+	rbExec, _, rbSQL := newTestLinuxExecutor(t, false)
+	rbSQL.failAt = 4
+	rbSQL.failErr = errors.New("boom")
+	if err := rbExec.CreateDatabase(ctx, "alice01_app", "alice01_app", "DBSecret123!"); err == nil {
+		t.Fatal("expected error on partial CreateDatabase failure")
+	}
+	if len(rbSQL.execs) != 8 {
+		t.Fatalf("expected 4 forward + 4 rollback SQL execs, got %d", len(rbSQL.execs))
+	}
+	if rbSQL.execs[6].query != "DROP DATABASE IF EXISTS `alice01_app`" {
+		t.Fatalf("unexpected rollback query: %q", rbSQL.execs[6].query)
+	}
+
+	// ResetDatabasePassword & DeleteDatabase hit both localhost and 127.0.0.1.
+	sqlFake.execs = nil
+	if err := exec.ResetDatabasePassword(ctx, "alice01_app", "NewDBPass123!"); err != nil {
+		t.Fatalf("ResetDatabasePassword() error = %v", err)
+	}
+	if len(sqlFake.execs) != 3 ||
+		sqlFake.execs[0].query != "ALTER USER 'alice01_app'@'localhost' IDENTIFIED BY ?" ||
+		sqlFake.execs[1].query != "ALTER USER 'alice01_app'@'127.0.0.1' IDENTIFIED BY ?" {
+		t.Fatalf("unexpected ResetDatabasePassword queries: %+v", sqlFake.execs)
+	}
+
+	sqlFake.execs = nil
+	if err := exec.DeleteDatabase(ctx, "alice01_app", "alice01_app"); err != nil {
+		t.Fatalf("DeleteDatabase() error = %v", err)
+	}
+	if len(sqlFake.execs) != 4 ||
+		sqlFake.execs[0].query != "DROP USER IF EXISTS 'alice01_app'@'localhost'" ||
+		sqlFake.execs[1].query != "DROP USER IF EXISTS 'alice01_app'@'127.0.0.1'" ||
+		sqlFake.execs[2].query != "DROP DATABASE IF EXISTS `alice01_app`" {
+		t.Fatalf("unexpected DeleteDatabase queries: %+v", sqlFake.execs)
+	}
+}
+
+func TestLinuxExecutorCheckServices(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+
+	sqlFake := &fakeSQLClient{pingErr: errors.New("db unreachable")}
+	exec := &LinuxExecutor{
+		scriptsDir:    "/usr/local/sbin/panel-scripts",
+		baseDomain:    "example.my.id",
+		containerName: "hosting-server",
+		db:            sqlFake,
+		run: func(_ context.Context, _ string, name string, args ...string) ([]byte, error) {
+			joined := strings.Join(args, " ")
+			switch {
+			case name == "lxc" && len(args) > 0 && args[0] == "list":
+				return []byte("RUNNING\n"), nil
+			case strings.Contains(joined, "apache2"):
+				return []byte("active\n"), nil
+			case strings.Contains(joined, "mariadb"):
+				return []byte("inactive\n"), errors.New("exit status 3")
+			default:
+				return nil, nil
+			}
+		},
+	}
+
+	status, err := exec.CheckServices(ctx)
+	if err != nil {
+		t.Fatalf("CheckServices() error = %v", err)
+	}
+	if status.Container != "running" || status.Apache != "active" || status.MariaDB != "inactive" {
+		t.Fatalf("unexpected ServiceStatus: %+v", status)
+	}
+}

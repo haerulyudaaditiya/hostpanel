@@ -1,0 +1,338 @@
+package executor
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+
+	"hostpanel/internal/config"
+)
+
+type MockExecutor struct {
+	dataDir           string
+	baseDomain        string
+	enabledPHPVersions []string
+	sftpEnabled       bool
+
+	mu            sync.Mutex
+	suspended     map[string]bool
+	vhosts        map[string]string
+	databases     map[string]string
+	dbPasswords   map[string]string
+	sftpPasswords map[string]string
+}
+
+func NewMockExecutor(cfg config.Config) (*MockExecutor, error) {
+	rawDir := cfg.HostingDataDir()
+	if strings.TrimSpace(rawDir) == "" {
+		return nil, fmt.Errorf("%w: DATA_DIR must not be empty", ErrInvalidInput)
+	}
+	if err := ValidateBaseDomain(cfg.BaseDomain); err != nil {
+		return nil, err
+	}
+	absDir, err := filepath.Abs(filepath.Clean(rawDir))
+	if err != nil {
+		return nil, fmt.Errorf("resolve mock data dir: %w", err)
+	}
+
+	return &MockExecutor{
+		dataDir:            absDir,
+		baseDomain:         cfg.BaseDomain,
+		enabledPHPVersions: slices.Clone(cfg.EnabledPHPVersions),
+		sftpEnabled:        cfg.SFTPEnabled,
+		suspended:          make(map[string]bool),
+		vhosts:             make(map[string]string),
+		databases:          make(map[string]string),
+		dbPasswords:        make(map[string]string),
+		sftpPasswords:      make(map[string]string),
+	}, nil
+}
+
+func (m *MockExecutor) ProvisionUser(ctx context.Context, username, sftpPassword string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if err := ValidateUsername(username); err != nil {
+		return err
+	}
+	if err := ValidateSecret(sftpPassword); err != nil {
+		return err
+	}
+
+	userDir, err := m.safeJoin(username)
+	if err != nil {
+		return err
+	}
+	logsDir, err := m.safeJoin(username, ".logs")
+	if err != nil {
+		return err
+	}
+	tmpDir, err := m.safeJoin(username, ".tmp")
+	if err != nil {
+		return err
+	}
+	errorLogPath, err := m.safeJoin(username, ".logs", "error.log")
+	if err != nil {
+		return err
+	}
+
+	if err := os.MkdirAll(userDir, 0o750); err != nil {
+		return fmt.Errorf("create mock user dir: %w", err)
+	}
+	if err := os.MkdirAll(logsDir, 0o750); err != nil {
+		return fmt.Errorf("create mock logs dir: %w", err)
+	}
+	if err := os.MkdirAll(tmpDir, 0o700); err != nil {
+		return fmt.Errorf("create mock tmp dir: %w", err)
+	}
+
+	// #nosec G304 -- errorLogPath is validated via safeJoin inside m.dataDir
+	f, err := os.OpenFile(errorLogPath, os.O_CREATE|os.O_WRONLY, 0o600)
+	if err != nil {
+		return fmt.Errorf("create mock error.log: %w", err)
+	}
+	if closeErr := f.Close(); closeErr != nil {
+		return fmt.Errorf("close mock error.log: %w", closeErr)
+	}
+
+	m.mu.Lock()
+	m.sftpPasswords[username] = sftpPassword
+	m.suspended[username] = false
+	m.mu.Unlock()
+	return nil
+}
+
+func (m *MockExecutor) SuspendUser(ctx context.Context, username string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if err := ValidateUsername(username); err != nil {
+		return err
+	}
+	m.mu.Lock()
+	m.suspended[username] = true
+	m.mu.Unlock()
+	return nil
+}
+
+func (m *MockExecutor) UnsuspendUser(ctx context.Context, username string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if err := ValidateUsername(username); err != nil {
+		return err
+	}
+	m.mu.Lock()
+	m.suspended[username] = false
+	m.mu.Unlock()
+	return nil
+}
+
+func (m *MockExecutor) DeleteUser(ctx context.Context, username string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if err := ValidateUsername(username); err != nil {
+		return err
+	}
+	userDir, err := m.safeJoin(username)
+	if err != nil {
+		return err
+	}
+	if err := os.RemoveAll(userDir); err != nil {
+		return fmt.Errorf("remove mock user dir: %w", err)
+	}
+
+	m.mu.Lock()
+	delete(m.suspended, username)
+	delete(m.sftpPasswords, username)
+	prefix := username + ":"
+	for key := range m.vhosts {
+		if strings.HasPrefix(key, prefix) {
+			delete(m.vhosts, key)
+		}
+	}
+	m.mu.Unlock()
+	return nil
+}
+
+func (m *MockExecutor) AddVhost(ctx context.Context, username, subdomain, phpVersion string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if err := ValidateUsername(username); err != nil {
+		return err
+	}
+	if err := ValidateSubdomain(subdomain); err != nil {
+		return err
+	}
+	if err := ValidatePHPVersion(phpVersion, m.enabledPHPVersions); err != nil {
+		return err
+	}
+
+	publicHTML, err := m.safeJoin(username, subdomain, "public_html")
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(publicHTML, 0o750); err != nil {
+		return fmt.Errorf("create mock public_html: %w", err)
+	}
+
+	indexHTML, err := m.safeJoin(username, subdomain, "public_html", "index.html")
+	if err != nil {
+		return err
+	}
+	indexPHP, err := m.safeJoin(username, subdomain, "public_html", "index.php")
+	if err != nil {
+		return err
+	}
+
+	_, errHTML := os.Stat(indexHTML)
+	_, errPHP := os.Stat(indexPHP)
+	if errors.Is(errHTML, os.ErrNotExist) && errors.Is(errPHP, os.ErrNotExist) {
+		starter := fmt.Sprintf("<!doctype html><html><body><h1>%s.%s</h1></body></html>\n", subdomain, m.baseDomain)
+		if err := os.WriteFile(indexHTML, []byte(starter), 0o600); err != nil {
+			return fmt.Errorf("write starter index.html: %w", err)
+		}
+	}
+
+	m.mu.Lock()
+	m.vhosts[username+":"+subdomain] = phpVersion
+	m.mu.Unlock()
+	return nil
+}
+
+func (m *MockExecutor) DeleteVhost(ctx context.Context, username, subdomain string, deleteFiles bool) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if err := ValidateUsername(username); err != nil {
+		return err
+	}
+	if err := ValidateSubdomain(subdomain); err != nil {
+		return err
+	}
+
+	m.mu.Lock()
+	delete(m.vhosts, username+":"+subdomain)
+	m.mu.Unlock()
+
+	if deleteFiles {
+		vhostDir, err := m.safeJoin(username, subdomain)
+		if err != nil {
+			return err
+		}
+		if err := os.RemoveAll(vhostDir); err != nil {
+			return fmt.Errorf("remove mock vhost dir: %w", err)
+		}
+	}
+	return nil
+}
+
+func (m *MockExecutor) ResetSFTPPassword(ctx context.Context, username, newPassword string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if !m.sftpEnabled {
+		return ErrFeatureDisabled
+	}
+	if err := ValidateUsername(username); err != nil {
+		return err
+	}
+	if err := ValidateSecret(newPassword); err != nil {
+		return err
+	}
+
+	m.mu.Lock()
+	m.sftpPasswords[username] = newPassword
+	m.mu.Unlock()
+	return nil
+}
+
+func (m *MockExecutor) CreateDatabase(ctx context.Context, dbName, dbUser, password string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if err := ValidateDBIdentifier(dbName); err != nil {
+		return err
+	}
+	if err := ValidateDBIdentifier(dbUser); err != nil {
+		return err
+	}
+	if err := ValidateSecret(password); err != nil {
+		return err
+	}
+
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if _, exists := m.databases[dbName]; exists {
+		return fmt.Errorf("%w: database %q", ErrAlreadyExists, dbName)
+	}
+	m.databases[dbName] = dbUser
+	m.dbPasswords[dbUser] = password
+	return nil
+}
+
+func (m *MockExecutor) ResetDatabasePassword(ctx context.Context, dbUser, newPassword string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if err := ValidateDBIdentifier(dbUser); err != nil {
+		return err
+	}
+	if err := ValidateSecret(newPassword); err != nil {
+		return err
+	}
+
+	m.mu.Lock()
+	m.dbPasswords[dbUser] = newPassword
+	m.mu.Unlock()
+	return nil
+}
+
+func (m *MockExecutor) DeleteDatabase(ctx context.Context, dbName, dbUser string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if err := ValidateDBIdentifier(dbName); err != nil {
+		return err
+	}
+	if err := ValidateDBIdentifier(dbUser); err != nil {
+		return err
+	}
+
+	m.mu.Lock()
+	delete(m.databases, dbName)
+	delete(m.dbPasswords, dbUser)
+	m.mu.Unlock()
+	return nil
+}
+
+func (m *MockExecutor) CheckServices(ctx context.Context) (ServiceStatus, error) {
+	if err := ctx.Err(); err != nil {
+		return ServiceStatus{}, err
+	}
+	return ServiceStatus{
+		Container: "running",
+		Apache:    "active",
+		MariaDB:   "active",
+	}, nil
+}
+
+func (m *MockExecutor) Close() error {
+	return nil
+}
+
+func (m *MockExecutor) safeJoin(parts ...string) (string, error) {
+	allParts := append([]string{m.dataDir}, parts...)
+	joined := filepath.Clean(filepath.Join(allParts...))
+	if joined == m.dataDir || !strings.HasPrefix(joined, m.dataDir+string(os.PathSeparator)) {
+		return "", fmt.Errorf("%w: path escapes data directory", ErrInvalidInput)
+	}
+	return joined, nil
+}

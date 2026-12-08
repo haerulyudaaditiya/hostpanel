@@ -1,0 +1,137 @@
+package executor
+
+import (
+	"fmt"
+	"regexp"
+	"slices"
+	"strings"
+)
+
+const (
+	minSecretLength = 8
+	maxSecretLength = 128
+)
+
+var (
+	usernameRe      = regexp.MustCompile(`^[a-z][a-z0-9]{2,15}$`)
+	subdomainRe     = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$`)
+	baseDomainRe    = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$`)
+	containerNameRe = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9-]{0,62}$`)
+	dbSuffixRe      = regexp.MustCompile(`^[a-z0-9_]{1,16}$`)
+	dbIdentifierRe  = regexp.MustCompile(`^[a-z0-9_]{1,32}$`)
+
+	supportedPHPSet = map[string]struct{}{
+		"8.2": {},
+		"8.3": {},
+		"8.4": {},
+	}
+
+	reservedUsernames = map[string]struct{}{
+		"root":      {},
+		"admin":     {},
+		"www-data":  {},
+		"ubuntu":    {},
+		"pma":       {},
+		"panel":     {},
+		"system":    {},
+		"mysql":     {},
+		"nobody":    {},
+		"sftponly":  {},
+		"hosting":   {},
+		"hostpanel": {},
+	}
+
+	reservedSubdomains = map[string]struct{}{
+		"www":        {},
+		"pma":        {},
+		"phpmyadmin": {},
+		"admin":      {},
+		"panel":      {},
+		"api":        {},
+		"mail":       {},
+		"ftp":        {},
+		"sftp":       {},
+	}
+
+	reservedDBIdentifiers = map[string]struct{}{
+		"mysql":              {},
+		"information_schema": {},
+		"performance_schema": {},
+		"sys":                {},
+		"root":               {},
+		"phpmyadmin":         {},
+		"panel_admin":        {},
+		"mariadb":            {},
+	}
+)
+
+func ValidateUsername(username string) error {
+	if !usernameRe.MatchString(username) {
+		return fmt.Errorf("%w: username must match ^[a-z][a-z0-9]{2,15}$", ErrInvalidInput)
+	}
+	if _, reserved := reservedUsernames[username]; reserved {
+		return fmt.Errorf("%w: username %q is reserved", ErrInvalidInput, username)
+	}
+	return nil
+}
+
+func ValidateSubdomain(subdomain string) error {
+	if !subdomainRe.MatchString(subdomain) {
+		return fmt.Errorf("%w: subdomain must match ^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$", ErrInvalidInput)
+	}
+	if _, reserved := reservedSubdomains[subdomain]; reserved {
+		return fmt.Errorf("%w: subdomain %q is reserved", ErrInvalidInput, subdomain)
+	}
+	return nil
+}
+
+func ValidatePHPVersion(version string, enabled []string) error {
+	if _, ok := supportedPHPSet[version]; !ok {
+		return fmt.Errorf("%w: unsupported PHP version %q", ErrInvalidInput, version)
+	}
+	if len(enabled) > 0 && !slices.Contains(enabled, version) {
+		return fmt.Errorf("%w: PHP version %q is not enabled", ErrInvalidInput, version)
+	}
+	return nil
+}
+
+func ValidateBaseDomain(domain string) error {
+	if !baseDomainRe.MatchString(domain) {
+		return fmt.Errorf("%w: invalid base domain %q", ErrInvalidInput, domain)
+	}
+	return nil
+}
+
+func ValidateContainerName(name string) error {
+	if !containerNameRe.MatchString(name) {
+		return fmt.Errorf("%w: invalid LXD container name %q", ErrInvalidInput, name)
+	}
+	return nil
+}
+
+func ValidateDBSuffix(suffix string) error {
+	if !dbSuffixRe.MatchString(suffix) {
+		return fmt.Errorf("%w: db suffix must match ^[a-z0-9_]{1,16}$", ErrInvalidInput)
+	}
+	return nil
+}
+
+func ValidateDBIdentifier(ident string) error {
+	if !dbIdentifierRe.MatchString(ident) {
+		return fmt.Errorf("%w: database identifier must match ^[a-z0-9_]{1,32}$", ErrInvalidInput)
+	}
+	if _, reserved := reservedDBIdentifiers[ident]; reserved {
+		return fmt.Errorf("%w: database identifier %q is reserved", ErrInvalidInput, ident)
+	}
+	return nil
+}
+
+func ValidateSecret(secret string) error {
+	if len(secret) < minSecretLength || len(secret) > maxSecretLength {
+		return fmt.Errorf("%w: password must be between %d and %d characters", ErrInvalidInput, minSecretLength, maxSecretLength)
+	}
+	if strings.ContainsAny(secret, "\x00\r\n") {
+		return fmt.Errorf("%w: password contains forbidden control characters", ErrInvalidInput)
+	}
+	return nil
+}

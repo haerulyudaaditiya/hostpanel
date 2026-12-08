@@ -15,14 +15,14 @@ Work one phase/slice at a time. Run `make check` and `make test` before marking 
 ## Phase 2: Authentication & RBAC
 - [x] `DONE` Implement `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me`, and `POST /api/auth/change-password` (incrementing `token_version`).
 - [x] `DONE` Implement `__Host-hp_session` JWT `HttpOnly` cookie middleware (`RequireAuth` validating `role`, `status`, and `token_version` against SQLite on every request; `RequireAdmin`, `RequireActiveUser`), strict CSRF middleware (`Origin == APP_ORIGIN`, custom header, reject form-encoding on JSON routes), and loopback-only `CF-Connecting-IP` rate limiter on login/register.
-- [X] `TODO` Build frontend `/login`, `/register`, and `/panel/pending`.
+- [x] `TODO` Build frontend `/login`, `/register`, and `/panel/pending`.
 - [x] `DONE` Add negative tests (reserved/invalid usernames, wrong password, `pending`/`suspended` blocked from `/api/panel/*`, active JWT revoked on suspend/`token_version` bump, CSRF/`Origin` mismatch, non-admin blocked from `/api/admin/*`).
 
 ## Phase 3: Executor Layer (`MockExecutor` & `LinuxExecutor`)
-- [ ] `TODO` Define `Executor` interface in `backend/internal/executor/executor.go` (user provisioning, suspend/unsuspend, delete, vhost add/delete, SFTP password reset, MariaDB DB/user CRUD, service health check).
-- [ ] `TODO` Implement `MockExecutor` (`APP_ENV=dev`) operating safely inside `DATA_DIR` (`./data/mock-hosting`).
-- [ ] `TODO` Implement `LinuxExecutor` (`APP_ENV=prod`) calling static Bash scripts in `SCRIPTS_DIR` (passing SFTP passwords via stdin only, never CLI args; idempotent `add-vhost.sh`; `SFTP_ENABLED` gating) and direct MariaDB DDL queries (granting for both `localhost` and `127.0.0.1`).
-- [ ] `TODO` Add unit tests verifying regex input rejection before any command execution.
+- [x] `DONE` Define `Executor` interface in `backend/internal/executor/executor.go` (user provisioning, suspend/unsuspend, delete, vhost add/delete, SFTP password reset, MariaDB DB/user CRUD, service health check).
+- [x] `DONE` Implement `MockExecutor` (`APP_ENV=dev`) operating safely inside `DATA_DIR` (`./data/mock-hosting`).
+- [x] `DONE` Implement `LinuxExecutor` (`APP_ENV=prod`) calling static Bash scripts in `SCRIPTS_DIR` (passing SFTP passwords via stdin only, never CLI args; idempotent `add-vhost.sh`; `SFTP_ENABLED` gating) and direct MariaDB DDL queries (granting for both `localhost` and `127.0.0.1`).
+- [x] `DONE` Add unit tests verifying regex input rejection before any command execution.
 
 ## Phase 4: Admin Dashboard & Plans Management
 - [ ] `TODO` Implement `GET /api/admin/overview` (host CPU/RAM/Disk via `gopsutil` + service status via `Executor`).
