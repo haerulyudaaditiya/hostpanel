@@ -6,6 +6,12 @@ import { getDefaultRouteForUser, useAuth } from "@/lib/auth";
 import { LoginPage } from "@/pages/LoginPage";
 import { PendingPage } from "@/pages/PendingPage";
 import { RegisterPage } from "@/pages/RegisterPage";
+import { AdminAuditLogsPage } from "@/pages/admin/AdminAuditLogsPage";
+import { AdminLayout } from "@/pages/admin/AdminLayout";
+import { AdminOverviewPage } from "@/pages/admin/AdminOverviewPage";
+import { AdminPlansPage } from "@/pages/admin/AdminPlansPage";
+import { AdminResourcesPage } from "@/pages/admin/AdminResourcesPage";
+import { AdminUsersPage } from "@/pages/admin/AdminUsersPage";
 
 function AuthLoadingScreen() {
   return (
@@ -188,41 +194,16 @@ export const router = createBrowserRouter([
     path: "/admin",
     element: (
       <AdminRoute>
-        <RoutePlaceholder section="Admin" title="Overview" />
+        <AdminLayout />
       </AdminRoute>
     ),
-  },
-  {
-    path: "/admin/users",
-    element: (
-      <AdminRoute>
-        <RoutePlaceholder section="Admin" title="Users" />
-      </AdminRoute>
-    ),
-  },
-  {
-    path: "/admin/plans",
-    element: (
-      <AdminRoute>
-        <RoutePlaceholder section="Admin" title="Plans" />
-      </AdminRoute>
-    ),
-  },
-  {
-    path: "/admin/resources",
-    element: (
-      <AdminRoute>
-        <RoutePlaceholder section="Admin" title="Resources" />
-      </AdminRoute>
-    ),
-  },
-  {
-    path: "/admin/audit-logs",
-    element: (
-      <AdminRoute>
-        <RoutePlaceholder section="Admin" title="Audit Logs" />
-      </AdminRoute>
-    ),
+    children: [
+      { index: true, element: <AdminOverviewPage /> },
+      { path: "users", element: <AdminUsersPage /> },
+      { path: "plans", element: <AdminPlansPage /> },
+      { path: "resources", element: <AdminResourcesPage /> },
+      { path: "audit-logs", element: <AdminAuditLogsPage /> },
+    ],
   },
   { path: "*", element: <Navigate to="/" replace /> },
 ]);

@@ -28,7 +28,7 @@ Work one phase/slice at a time. Run `make check` and `make test` before marking 
 - [x] `DONE` Implement `GET /api/admin/overview` (host CPU/RAM/Disk via `gopsutil` + service status via `Executor`).
 - [x] `DONE` Implement `/api/admin/users` (list, approve, suspend, unsuspend, update plan, reset panel password bumping `token_version`, delete dropping MariaDB DBs/users before `delete-user.sh` and SQLite user delete).
 - [x] `DONE` Implement `/api/admin/plans` (list, create, update enforcing `1 <= max_upload_mb <= 95`), `/api/admin/resources`, `/api/admin/announcement`, and `/api/admin/audit-logs`.
-- [ ] `TODO` Build `/admin/*` UI pages (Overview, Users, Plans, Resources, Audit Logs) including one-time password modal and typed destructive confirmation modal.
+- [x] `DONE` Build `/admin/*` UI pages (Overview, Users, Plans, Resources, Audit Logs) including one-time password modal and typed destructive confirmation modal.
 
 ## Phase 5: Panel — Domains & Multi-PHP
 - [ ] `TODO` Implement `GET /api/panel/overview` and `/api/panel/domains` (list, create subdomain + starter `index.html`, switch PHP version `8.2`/`8.3`/`8.4` via idempotent `add-vhost.sh`, delete) enforcing `max_domains`.

@@ -45,6 +45,110 @@ export interface ChangePasswordInput {
   new_password: string;
 }
 
+export interface PublicStatus {
+  brand_name: string;
+  base_domain: string;
+  announcement: string;
+}
+
+export interface HostMetrics {
+  cpu_percent: number;
+  ram_used_bytes: number;
+  ram_total_bytes: number;
+  ram_used_percent: number;
+  disk_used_bytes: number;
+  disk_total_bytes: number;
+  disk_used_percent: number;
+}
+
+export interface ServiceStatus {
+  container: string;
+  apache: string;
+  mariadb: string;
+}
+
+export interface AdminCounts {
+  users_total: number;
+  users_pending: number;
+  users_active: number;
+  users_suspended: number;
+  domains_total: number;
+  databases_total: number;
+  plans_total: number;
+}
+
+export interface AdminOverview {
+  host: HostMetrics;
+  services: ServiceStatus;
+  counts: AdminCounts;
+}
+
+export interface ApproveUserResult {
+  user: User;
+  sftp_enabled: boolean;
+  sftp_password: string;
+}
+
+export interface ResetPasswordResult {
+  user_id: number;
+  username: string;
+  temporary_password: string;
+}
+
+export interface PlanInput {
+  name: string;
+  price_idr: number;
+  max_domains: number;
+  max_databases: number;
+  disk_quota_mb: number;
+  max_upload_mb: number;
+  is_active: boolean;
+}
+
+export interface AdminDomain {
+  id: number;
+  user_id: number;
+  username: string;
+  subdomain: string;
+  full_domain: string;
+  php_version: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AdminDatabase {
+  id: number;
+  user_id: number;
+  username?: string;
+  db_name: string;
+  db_user: string;
+  created_at: string;
+}
+
+export interface AdminResources {
+  domains: AdminDomain[];
+  databases: AdminDatabase[];
+}
+
+export interface AuditLog {
+  id: number;
+  actor_user_id: number | null;
+  actor_username: string | null;
+  action: string;
+  target_type: string;
+  target_id: string;
+  details: string;
+  ip_address: string;
+  created_at: string;
+}
+
+export interface AuditLogPage {
+  items: AuditLog[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
 interface ApiSuccessEnvelope<T> {
   data: T;
 }
@@ -148,6 +252,85 @@ export const api = {
       method: "POST",
       body: JSON.stringify(input),
     }),
+
+  publicStatus: (): Promise<PublicStatus> => request<PublicStatus>("/api/public/status"),
+
+  adminOverview: (): Promise<AdminOverview> => request<AdminOverview>("/api/admin/overview"),
+
+  adminListUsers: (status?: UserStatus): Promise<User[]> => {
+    const query = status ? `?status=${encodeURIComponent(status)}` : "";
+    return request<User[]>(`/api/admin/users${query}`);
+  },
+
+  adminApproveUser: (id: number): Promise<ApproveUserResult> =>
+    request<ApproveUserResult>(`/api/admin/users/${id}/approve`, {
+      method: "POST",
+      body: JSON.stringify({}),
+    }),
+
+  adminSuspendUser: async (id: number): Promise<User> => {
+    const data = await request<{ user: User }>(`/api/admin/users/${id}/suspend`, {
+      method: "POST",
+      body: JSON.stringify({}),
+    });
+    return data.user;
+  },
+
+  adminUnsuspendUser: async (id: number): Promise<User> => {
+    const data = await request<{ user: User }>(`/api/admin/users/${id}/unsuspend`, {
+      method: "POST",
+      body: JSON.stringify({}),
+    });
+    return data.user;
+  },
+
+  adminUpdateUserPlan: async (id: number, planId: number): Promise<User> => {
+    const data = await request<{ user: User }>(`/api/admin/users/${id}/plan`, {
+      method: "PATCH",
+      body: JSON.stringify({ plan_id: planId }),
+    });
+    return data.user;
+  },
+
+  adminResetUserPassword: (id: number): Promise<ResetPasswordResult> =>
+    request<ResetPasswordResult>(`/api/admin/users/${id}/reset-password`, {
+      method: "POST",
+      body: JSON.stringify({}),
+    }),
+
+  adminDeleteUser: (id: number): Promise<{ status: string }> =>
+    request<{ status: string }>(`/api/admin/users/${id}`, {
+      method: "DELETE",
+    }),
+
+  adminListPlans: (): Promise<Plan[]> => request<Plan[]>("/api/admin/plans"),
+
+  adminCreatePlan: async (input: PlanInput): Promise<Plan> => {
+    const data = await request<{ plan: Plan }>("/api/admin/plans", {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+    return data.plan;
+  },
+
+  adminUpdatePlan: async (id: number, input: PlanInput): Promise<Plan> => {
+    const data = await request<{ plan: Plan }>(`/api/admin/plans/${id}`, {
+      method: "PUT",
+      body: JSON.stringify(input),
+    });
+    return data.plan;
+  },
+
+  adminResources: (): Promise<AdminResources> => request<AdminResources>("/api/admin/resources"),
+
+  adminUpdateAnnouncement: (message: string): Promise<{ message: string }> =>
+    request<{ message: string }>("/api/admin/announcement", {
+      method: "PUT",
+      body: JSON.stringify({ message }),
+    }),
+
+  adminListAuditLogs: (limit: number, offset: number): Promise<AuditLogPage> =>
+    request<AuditLogPage>(`/api/admin/audit-logs?limit=${limit}&offset=${offset}`),
 };
 
 const idrFormatter = new Intl.NumberFormat("id-ID");

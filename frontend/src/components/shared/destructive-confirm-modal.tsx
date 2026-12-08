@@ -1,0 +1,90 @@
+import { useEffect, useId, useState, type FormEvent } from "react";
+import { Modal } from "@/components/shared/modal";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+
+interface DestructiveConfirmModalProps {
+  open: boolean;
+  onClose: () => void;
+  title: string;
+  description: string;
+  targetLabel: string;
+  targetValue: string;
+  confirmLabel?: string;
+  submitting?: boolean;
+  error?: string | null;
+  onConfirm: () => Promise<void> | void;
+}
+
+export function DestructiveConfirmModal({
+  open,
+  onClose,
+  title,
+  description,
+  targetLabel,
+  targetValue,
+  confirmLabel = "Delete",
+  submitting = false,
+  error,
+  onConfirm,
+}: DestructiveConfirmModalProps) {
+  const [typed, setTyped] = useState("");
+  const inputId = useId();
+
+  useEffect(() => {
+    if (open) {
+      setTyped("");
+    }
+  }, [open, targetValue]);
+
+  const matches = typed === targetValue && targetValue !== "";
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!matches || submitting) {
+      return;
+    }
+    void onConfirm();
+  }
+
+  return (
+    <Modal open={open} onClose={onClose} title={title} description={description} dismissible={!submitting}>
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <div className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2.5 text-xs text-text-primary">
+          Type <span className="font-mono font-medium">{targetValue}</span> to confirm permanent deletion.
+        </div>
+
+        <div>
+          <Label htmlFor={inputId}>Confirm {targetLabel}</Label>
+          <Input
+            id={inputId}
+            value={typed}
+            onChange={(event) => setTyped(event.target.value)}
+            placeholder={targetValue}
+            autoComplete="off"
+            spellCheck={false}
+            disabled={submitting}
+            className="mt-1.5 font-mono"
+            autoFocus
+          />
+        </div>
+
+        {error ? (
+          <p role="alert" className="text-xs text-destructive">
+            {error}
+          </p>
+        ) : null}
+
+        <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
+          <Button type="button" variant="secondary" onClick={onClose} disabled={submitting}>
+            Cancel
+          </Button>
+          <Button type="submit" variant="destructive" disabled={!matches || submitting}>
+            {submitting ? "Deleting..." : confirmLabel}
+          </Button>
+        </div>
+      </form>
+    </Modal>
+  );
+}

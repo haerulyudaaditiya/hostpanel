@@ -127,4 +127,14 @@
     font-size: 0.875rem;
     -webkit-font-smoothing: antialiased;
   }
+
+  dialog:modal {
+    overscroll-behavior: contain;
+  }
+
+  dialog::backdrop {
+    overflow: hidden;
+    overscroll-behavior: contain;
+    background: rgba(0, 0, 0, 0.65);
+  }
 }
