@@ -1,0 +1,63 @@
+# SPEC.md — System Architecture & Scope
+
+## 1. Goal
+**hostpanel** is a self-hosted shared hosting control panel for deploying native PHP projects (migrated from XAMPP) onto an Ubuntu Server running LXD, built from scratch with original code suitable for HAKI registration.
+
+---
+
+## 2. Infrastructure Topology (Host + LXD)
+
+- **Host (Dual Boot Ubuntu Server 24.04 LTS):**
+  - Runs **LXD**, **Tailscale** (team SSH on port 22), **Cloudflare Tunnel (`cloudflared`)**, and the **hostpanel** Go binary (`127.0.0.1:8080`).
+  - Does not install Apache, PHP, or MariaDB directly on the host OS.
+  - Stores client web roots on Host at `/srv/hostpanel/clients` (`DATA_DIR`), mounted into LXD container `hosting-server` at `/home/hosting` with `shift=true`.
+- **LXD Container `hosting-server` (Ubuntu 24.04 LTS, CPU/RAM limited):**
+  - Runs **Apache2** (`mpm_event`, `mod_rewrite`, `mod_proxy_fcgi`, `mod_headers`), **PHP-FPM** (`8.2`, `8.3`, `8.4`, `pm = ondemand`), **MariaDB**, **phpMyAdmin**, and **OpenSSH SFTP** (`ChrootDirectory /home/hosting/%u`, `ForceCommand internal-sftp`, port `2222`).
+  - Client directory tree inside `hosting-server`:
+    - `/home/hosting/<username>` — `root:root`, `0755` (required by OpenSSH chroot).
+    - `/home/hosting/<username>/.logs/error.log` — `<username>:www-data`, `0660` inside `root:<username> 0750` `.logs/`.
+    - `/home/hosting/<username>/.tmp` — `<username>:<username>`, `0700` (isolated PHP upload/session temp dir).
+    - `/home/hosting/<username>/<subdomain>/public_html` — `<username>:<username>`, `0755`.
+- **Cloudflare Tunnel Ingress (on Host):**
+  - `BASE_DOMAIN` -> `http://127.0.0.1:8080` (Go Panel)
+  - `pma.BASE_DOMAIN` -> `http://<LXD_CONTAINER_IP>:80` (phpMyAdmin)
+  - `*.BASE_DOMAIN` -> `http://<LXD_CONTAINER_IP>:80` (Client Apache VirtualHosts)
+
+---
+
+## 3. Tech Stack
+
+- **Backend:** Go (`1.24+`), `github.com/labstack/echo/v4`, `database/sql` + `modernc.org/sqlite` (pure Go, no CGO), `github.com/shirou/gopsutil/v4`, `github.com/go-sql-driver/mysql`, `golang.org/x/crypto/bcrypt`, `github.com/golang-jwt/jwt/v5`.
+- **Frontend:** React, Vite, TypeScript (`strict: true`), Tailwind CSS, `shadcn/ui`, `lucide-react`. Embedded into Go via `go:embed`.
+- **OS Provisioning:** 6 static Bash scripts in `/usr/local/sbin/panel-scripts/` invoked via restricted `sudoers` and `lxc exec`.
+
+---
+
+## 4. Scope (v1 MVP)
+
+### In-Scope
+1. **Public (`/`):** Single-page landing page pulling active plans from SQLite, showing active announcement banner (if any) and 3-step XAMPP deployment guide.
+2. **Auth (`/login`, `/register`, `/panel/pending`):**
+   - Registration with `name`, `username`, `email`, `password`, and `plan_id`; new accounts start as `pending`.
+   - Login sets an `HttpOnly` JWT cookie; `pending` users land on `/panel/pending`.
+   - Self-service password change for logged-in users.
+3. **Admin (`/admin/*`):**
+   - Host telemetry (CPU %, RAM, Disk) and container/service status (`hosting-server`, `apache2`, `mariadb`).
+   - Users: Approve (`pending` -> `active`, provisions OS/SFTP), Suspend/Unsuspend, Change Plan, Reset Panel Password, Delete (removes vhosts, DBs, Linux user, SQLite records).
+   - Plans CRUD (`/admin/plans`): Price, `max_domains`, `max_databases`, `disk_quota_mb`, `max_upload_mb`, `is_active`.
+   - Global Domains/Databases list, System Announcement editor, and Audit Logs.
+4. **Client Panel (`/panel/*`):**
+   - Overview: Quota usage bars (disk, domains, databases), plan info, announcement banner.
+   - **Domains:** Create/delete `<subdomain>.BASE_DOMAIN`, switch PHP version (`8.2`/`8.3`/`8.4`), auto-create starter `index.html`, open external URL.
+   - **Databases:** Create/delete `<username>_<suffix>` MariaDB DB + user, one-time password modal, reset DB password, link to phpMyAdmin.
+   - **File Manager & SFTP:** Browse `<subdomain>/...`, multi-file drag-and-drop upload, ZIP upload + safe extract, bulk delete & move, single file download, monospace text editor (`.php`, `.htaccess`, `.html`, `.css`, `.js`, `.json`, `.txt`, `.env`), plus SFTP (FileZilla) info card & Reset SFTP Password.
+   - **Error Log:** View last 50 lines of combined PHP-FPM + Apache VirtualHost error log, Refresh, Clear Log.
+
+### Out-of-Scope (Deferred / Excluded)
+- VPS LXD container/VM automation (deferred unless mandated by final UAS rubric).
+- Web Terminal (`XTerm.js`) or interactive client SSH.
+- Classic FTP port 21 (`vsftpd`).
+- Custom external domains / DNS / ACME management.
+- SMTP / email password reset.
+- Billing / payment gateway.
+- PHP 7.x.

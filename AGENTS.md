@@ -1,0 +1,94 @@
+# AGENTS.md — Engineering, Security & Workflow Rules
+
+Repository: **hostpanel** — self-hosted shared hosting control panel.
+- **Host:** Go (`Echo v4` + `database/sql` SQLite + `go:embed`), single binary (`CGO_ENABLED=0`), managing an **LXD container (`hosting-server`)**.
+- **Container (`hosting-server`):** Ubuntu 24.04 LTS, Apache2 (`mpm_event`, `mod_rewrite`, `proxy_fcgi`), PHP-FPM (`8.2`, `8.3`, `8.4` in `ondemand` mode), MariaDB, phpMyAdmin, OpenSSH SFTP (`ChrootDirectory`).
+- **Frontend:** React + Vite + TypeScript (`strict: true`) + Tailwind CSS + `shadcn/ui` + `lucide-react`.
+
+Read `SPEC.md` and `TASKS.md` before coding. Treat `backend/db/schema.sql`, `docs/API.md`, `docs/INFRA.md`, and `docs/DESIGN.md` as the single sources of truth.
+
+---
+
+## 1. Non-Negotiable Security Rules (OWASP-Aligned)
+
+1. **Zero Shell String Injection:**
+   - Never call `exec.Command("sh", "-c", ...)` or interpolate user input into command strings.
+   - All OS/LXD actions must call static scripts in `SCRIPTS_DIR` with separate argument slices, matching `docs/INFRA.md` exactly:
+     - `sudo <SCRIPTS_DIR>/add-vhost.sh <username> <subdomain> <base_domain> <php_version>`
+   - Never pass secrets/passwords as CLI arguments (they leak in `ps` / `/proc`). Pass SFTP passwords via process **stdin** only.
+   - Validate all inputs against allowlist regexes in Go before invoking `Executor`, and re-validate inside every Bash script.
+
+2. **Strict Input Allowlists:**
+   - `username`: `^[a-z][a-z0-9]{2,15}$` (block reserved: `root`, `admin`, `www-data`, `ubuntu`, `pma`, `panel`, `system`, `mysql`, `nobody`, `sftponly`, `hosting`).
+   - `subdomain`: `^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$` (no dots `.`; Cloudflare Universal SSL covers `*.BASE_DOMAIN` only; block reserved: `www`, `pma`, `phpmyadmin`, `admin`, `panel`, `api`, `mail`, `ftp`, `sftp`).
+   - `php_version`: must be in `ENABLED_PHP_VERSIONS` (`8.2`, `8.3`, `8.4`).
+   - `db_suffix`: `^[a-z0-9_]{1,16}$` (combined `<username>_<db_suffix>` must be `<= 32` chars).
+
+3. **Ownership & Role Enforcement (Anti-IDOR):**
+   - Every `/api/panel/*` handler must scope SQL queries and filesystem paths strictly to the authenticated `user_id` and `username` from the verified JWT session context. Never accept `user_id` from request payloads.
+   - Every `/api/admin/*` route must pass `RequireAuth` + `RequireAdmin`.
+   - Every `/api/panel/*` route must pass `RequireAuth` + `RequireActiveUser`.
+
+4. **File Manager Sandboxing (Anti-Path Traversal & Zip Slip):**
+   - Client root on Host is `<DATA_DIR>/<username>` (mounted into container at `/home/hosting/<username>` with LXD `shift=true`; in `dev` mode uses `./data/mock-hosting/<username>`).
+   - Block all File Manager read/write/move/delete/download/extract access to internal dot-directories `.logs` and `.tmp` at the client root.
+   - Before every filesystem operation:
+     1. Reject null bytes and clean relative path (`filepath.Clean`).
+     2. Resolve symlinks via `filepath.EvalSymlinks` (on target if it exists, or on its nearest existing parent directory).
+     3. Verify `resolved == baseDir || strings.HasPrefix(resolved, baseDir + string(os.PathSeparator))`.
+   - For ZIP extraction:
+     1. Reject entries with `f.Mode()&os.ModeSymlink != 0`.
+     2. Enforce total decompressed size limit against remaining `disk_quota_mb` (anti-Zip Bomb).
+     3. Verify each entry's resolved destination remains inside the target directory before writing.
+   - Enforce `max_upload_mb` and `disk_quota_mb` from the user's plan before writing bytes.
+
+5. **Database, Auth & Secret Hygiene:**
+   - Use parameterized queries (`?`) for all SQLite queries.
+   - For MariaDB DDL (`CREATE DATABASE`, `CREATE USER`, `ALTER USER`, `DROP DATABASE`, `DROP USER`, `GRANT`) where placeholders are unsupported, validate identifiers against `^[a-z0-9_]{1,32}$` and wrap in backticks.
+   - Never store MariaDB client passwords or SFTP passwords in SQLite. Return generated passwords once in the API response.
+   - Hash panel login passwords with `bcrypt` (cost `12`).
+   - Store session JWT in an `HttpOnly`, `SameSite=Lax` (`Secure=true` when `COOKIE_SECURE=true`) cookie. Never store tokens in `localStorage`.
+   - Rate-limit `POST /api/auth/login` and `POST /api/auth/register` per client IP.
+   - Never commit real secrets, tokens, or `.env` files.
+
+---
+
+## 2. Anti-Over-Engineering & Code Hygiene
+
+1. **Flat Go Package Layout:** Keep packages flat under `backend/internal/`: `config`, `store`, `executor`, `service`, `handler`, `middleware`, `webui`. Do not introduce GORM, repository abstractions over SQLite, DI containers, or multi-layer enterprise boilerplate.
+2. **Strict Scope Boundary:** Implement only what is specified in `SPEC.md` and `TASKS.md`. Do not add out-of-scope features (VPS provisioning, Web Terminal, FTP port 21, billing/payment gateway, PHP 7).
+3. **Zero Slop Rules:**
+   - Never swallow errors silently (`_ = ...`) without a clear reason.
+   - Never use `any` or `@ts-ignore` in TypeScript.
+   - Ask before adding new Go modules or npm packages beyond `SPEC.md`.
+   - Follow `docs/DESIGN.md` for all UI work (no emojis, no neon gradients, no marketing hype).
+
+---
+
+## 3. Skill Routing
+
+- **Task scoping & simplicity:** `lean-build`, `ponytail`, `writing-plans`
+- **Go & Bash implementation:** `antislop`, `antislop-code`, `context7-mcp`
+- **Dashboard & Auth UI (`/admin/*`, `/panel/*`, `/login`, `/register`):** `interface-design`, `antislop-ui`, `modern-web-guidance`
+- **Landing Page (`/`):** `design-taste-frontend`, `antislop-copywriting`
+- **Browser & Cookie verification:** `chrome-devtools`, `cookie-debugging`, `systematic-debugging`
+- **Pre-commit audit:** `security-review`, `find-bugs`, `ponytail-review`, `verification-before-completion`
+
+---
+
+## 4. Learning-by-Doing Protocol (Go Onboarding)
+
+- **Developer background:** Experienced in PHP (Laravel/CodeIgniter) and Python; learning Go through this project.
+- **Style:** Write plain, idiomatic ("boring") Go. Avoid unnecessary generics, reflection, or complex concurrency.
+- **Keep source clean:** Never put beginner tutorial comments inside `.go` files.
+- **Chat takeaway:** After finishing any backend Go task, append a brief `### Go Takeaways` section (max 4 bullets) in the chat reply:
+  1. New Go idioms introduced in the diff, mapped concisely to Laravel/PHP or Python equivalents.
+  2. One key file and line range the developer should inspect manually (auth, SQL, path check, or command execution).
+
+---
+
+## 5. Verification Gate (Required Before `DONE`)
+
+1. Run `make check` (`go vet`, `golangci-lint`, `gosec`, `shellcheck`, `tsc --noEmit`).
+2. Run `make test` (must include negative security tests for path traversal, Zip Slip, invalid identifiers, and RBAC/IDOR checks).
+3. Update checkboxes in `TASKS.md`.

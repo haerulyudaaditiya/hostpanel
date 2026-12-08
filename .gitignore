@@ -1,0 +1,29 @@
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# Build artifacts & binaries
+dist/
+*.exe
+*.out
+*.test
+backend/internal/webui/dist/
+
+# Local runtime data & SQLite
+data/
+*.db
+*.db-shm
+*.db-wal
+
+# Node / Frontend
+frontend/node_modules/
+frontend/dist/
+.pnpm-store/
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
