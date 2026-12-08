@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"hostpanel/internal/config"
+	"hostpanel/internal/executor"
 	"hostpanel/internal/middleware"
 	"hostpanel/internal/service"
 	"hostpanel/internal/store"
@@ -41,7 +42,7 @@ func WithRateLimits(loginLimit, registerLimit int, window time.Duration) ServerO
 	}
 }
 
-func NewServer(cfg config.Config, st *store.Store, opts ...ServerOption) *Server {
+func NewServer(cfg config.Config, st *store.Store, exec executor.Executor, opts ...ServerOption) *Server {
 	sc := ServerConfig{
 		LoginRateLimit:    10,
 		RegisterRateLimit: 5,
@@ -61,8 +62,10 @@ func NewServer(cfg config.Config, st *store.Store, opts ...ServerOption) *Server
 	e.Use(securityHeaders())
 
 	authSvc := service.NewAuthService(st, cfg.JWTSecret)
-	publicHandler := NewPublicHandler(st)
+	adminSvc := service.NewAdminService(st, exec, cfg)
+	publicHandler := NewPublicHandler(st, cfg)
 	authHandler := NewAuthHandler(authSvc, cfg)
+	adminHandler := NewAdminHandler(adminSvc)
 
 	loginLimiter := middleware.NewIPRateLimiter(sc.LoginRateLimit, sc.RateWindow)
 	registerLimiter := middleware.NewIPRateLimiter(sc.RegisterRateLimit, sc.RateWindow)
@@ -71,6 +74,7 @@ func NewServer(cfg config.Config, st *store.Store, opts ...ServerOption) *Server
 	api := e.Group("/api", middleware.StrictCSRF(cfg.AppOrigin))
 	api.GET("/health", publicHandler.Health)
 	api.GET("/public/plans", publicHandler.ListPublicPlans)
+	api.GET("/public/status", publicHandler.Status)
 
 	api.POST("/auth/register", authHandler.Register, registerLimiter.Middleware())
 	api.POST("/auth/login", authHandler.Login, loginLimiter.Middleware())
@@ -82,6 +86,20 @@ func NewServer(cfg config.Config, st *store.Store, opts ...ServerOption) *Server
 
 	panelGroup := api.Group("/panel", requireAuth, middleware.RequireActiveUser())
 	adminGroup := api.Group("/admin", requireAuth, middleware.RequireAdmin())
+	adminGroup.GET("/overview", adminHandler.Overview)
+	adminGroup.GET("/users", adminHandler.ListUsers)
+	adminGroup.POST("/users/:id/approve", adminHandler.ApproveUser)
+	adminGroup.POST("/users/:id/suspend", adminHandler.SuspendUser)
+	adminGroup.POST("/users/:id/unsuspend", adminHandler.UnsuspendUser)
+	adminGroup.PATCH("/users/:id/plan", adminHandler.UpdateUserPlan)
+	adminGroup.POST("/users/:id/reset-password", adminHandler.ResetUserPassword)
+	adminGroup.DELETE("/users/:id", adminHandler.DeleteUser)
+	adminGroup.GET("/plans", adminHandler.ListPlans)
+	adminGroup.POST("/plans", adminHandler.CreatePlan)
+	adminGroup.PUT("/plans/:id", adminHandler.UpdatePlan)
+	adminGroup.GET("/resources", adminHandler.ListResources)
+	adminGroup.PUT("/announcement", adminHandler.UpdateAnnouncement)
+	adminGroup.GET("/audit-logs", adminHandler.ListAuditLogs)
 
 	return &Server{
 		Echo:  e,

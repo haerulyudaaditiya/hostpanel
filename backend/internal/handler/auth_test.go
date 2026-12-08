@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"hostpanel/internal/config"
+	"hostpanel/internal/executor"
 	"hostpanel/internal/middleware"
 	"hostpanel/internal/store"
 
@@ -27,6 +28,11 @@ type testEnv struct {
 }
 
 func newTestEnv(t *testing.T, cookieSecure bool, opts ...ServerOption) *testEnv {
+	t.Helper()
+	return newTestEnvWithExecutor(t, cookieSecure, nil, opts...)
+}
+
+func newTestEnvWithExecutor(t *testing.T, cookieSecure bool, customExec executor.Executor, opts ...ServerOption) *testEnv {
 	t.Helper()
 	ctx := context.Background()
 	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "test.db"))
@@ -45,6 +51,7 @@ func newTestEnv(t *testing.T, cookieSecure bool, opts ...ServerOption) *testEnv 
 
 	cfg := config.Config{
 		AppEnv:        config.EnvDev,
+		AppBrandName:  "HostPanel",
 		AppOrigin:     testOrigin,
 		BaseDomain:    "example.my.id",
 		JWTSecret:     "test-jwt-secret-key-at-least-32-characters-long",
@@ -53,12 +60,27 @@ func newTestEnv(t *testing.T, cookieSecure bool, opts ...ServerOption) *testEnv 
 		AdminUsername: "admin",
 		AdminEmail:    "admin@example.my.id",
 		AdminPassword: "AdminPassword123!",
+		DataDir:       t.TempDir(),
 	}
 	if err := st.Seed(ctx, cfg); err != nil {
 		t.Fatalf("store.Seed() error = %v", err)
 	}
 
-	srv := NewServer(cfg, st, opts...)
+	exec := customExec
+	if exec == nil {
+		var execErr error
+		exec, execErr = executor.New(cfg)
+		if execErr != nil {
+			t.Fatalf("executor.New() error = %v", execErr)
+		}
+		t.Cleanup(func() {
+			if closeErr := exec.Close(); closeErr != nil {
+				t.Errorf("executor.Close() error = %v", closeErr)
+			}
+		})
+	}
+
+	srv := NewServer(cfg, st, exec, opts...)
 	srv.Panel.GET("/ping", func(c echo.Context) error {
 		u, ok := middleware.CurrentUser(c)
 		if !ok {

@@ -48,22 +48,10 @@ var (
 	dummyBcryptHash = []byte("$2a$12$R9h/cIPz0gi.URNNX3kh2OPST9/PgBkqquzi.Ss7KIUgO2t0jWMUW")
 )
 
-type AuthError struct {
-	Status  int
-	Code    string
-	Message string
-}
-
-func (e *AuthError) Error() string {
-	return e.Message
-}
+type AuthError = AppError
 
 func newAuthError(status int, code, message string) *AuthError {
-	return &AuthError{
-		Status:  status,
-		Code:    code,
-		Message: message,
-	}
+	return newAppError(status, code, message)
 }
 
 type SessionClaims struct {

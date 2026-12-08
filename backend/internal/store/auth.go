@@ -15,6 +15,8 @@ const (
 	UserStatusPending   = "pending"
 	UserStatusActive    = "active"
 	UserStatusSuspended = "suspended"
+
+	SettingAnnouncement = "announcement"
 )
 
 var (
@@ -22,6 +24,7 @@ var (
 	ErrUsernameTaken = errors.New("username already taken")
 	ErrEmailTaken    = errors.New("email already taken")
 	ErrPlanNotFound  = errors.New("plan not found")
+	ErrPlanNameTaken = errors.New("plan name already taken")
 )
 
 type Plan struct {
@@ -178,7 +181,11 @@ func (s *Store) UpdateUserPassword(ctx context.Context, userID int64, passwordHa
 	return tokenVersion, nil
 }
 
-func (s *Store) scanUserRow(row *sql.Row) (User, error) {
+type rowScanner interface {
+	Scan(dest ...any) error
+}
+
+func (s *Store) scanUserRow(row rowScanner) (User, error) {
 	var (
 		u            User
 		userPlanID   sql.NullInt64

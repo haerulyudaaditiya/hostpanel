@@ -25,9 +25,9 @@ Work one phase/slice at a time. Run `make check` and `make test` before marking 
 - [x] `DONE` Add unit tests verifying regex input rejection before any command execution.
 
 ## Phase 4: Admin Dashboard & Plans Management
-- [ ] `TODO` Implement `GET /api/admin/overview` (host CPU/RAM/Disk via `gopsutil` + service status via `Executor`).
-- [ ] `TODO` Implement `/api/admin/users` (list, approve, suspend, unsuspend, update plan, reset panel password bumping `token_version`, delete dropping MariaDB DBs/users before `delete-user.sh` and SQLite user delete).
-- [ ] `TODO` Implement `/api/admin/plans` (list, create, update enforcing `1 <= max_upload_mb <= 95`), `/api/admin/resources`, `/api/admin/announcement`, and `/api/admin/audit-logs`.
+- [x] `DONE` Implement `GET /api/admin/overview` (host CPU/RAM/Disk via `gopsutil` + service status via `Executor`).
+- [x] `DONE` Implement `/api/admin/users` (list, approve, suspend, unsuspend, update plan, reset panel password bumping `token_version`, delete dropping MariaDB DBs/users before `delete-user.sh` and SQLite user delete).
+- [x] `DONE` Implement `/api/admin/plans` (list, create, update enforcing `1 <= max_upload_mb <= 95`), `/api/admin/resources`, `/api/admin/announcement`, and `/api/admin/audit-logs`.
 - [ ] `TODO` Build `/admin/*` UI pages (Overview, Users, Plans, Resources, Audit Logs) including one-time password modal and typed destructive confirmation modal.
 
 ## Phase 5: Panel — Domains & Multi-PHP

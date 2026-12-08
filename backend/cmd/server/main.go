@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"hostpanel/internal/config"
+	"hostpanel/internal/executor"
 	"hostpanel/internal/handler"
 	"hostpanel/internal/store"
 )
@@ -49,7 +50,17 @@ func run() error {
 		return fmt.Errorf("seed database: %w", err)
 	}
 
-	srv := handler.NewServer(cfg, st)
+	exec, err := executor.New(cfg)
+	if err != nil {
+		return fmt.Errorf("init executor: %w", err)
+	}
+	defer func() {
+		if closeErr := exec.Close(); closeErr != nil {
+			slog.Error("close executor failed", "error", closeErr)
+		}
+	}()
+
+	srv := handler.NewServer(cfg, st, exec)
 	httpServer := &http.Server{
 		Addr:              fmt.Sprintf("127.0.0.1:%d", cfg.AppPort),
 		Handler:           srv.Echo,

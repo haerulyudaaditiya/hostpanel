@@ -1,0 +1,575 @@
+package handler
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"hostpanel/internal/executor"
+	"hostpanel/internal/service"
+	"hostpanel/internal/store"
+)
+
+type spyExecutor struct {
+	executor.Executor
+	calls          []string
+	onDeleteDB     func(dbName, dbUser string) error
+	onDeleteUser   func(username string) error
+	provisionCalls []string
+}
+
+func newSpyExecutor(t *testing.T) *spyExecutor {
+	t.Helper()
+	return &spyExecutor{
+		calls: make([]string, 0),
+	}
+}
+
+func (s *spyExecutor) ProvisionUser(_ context.Context, username, sftpPassword string) error {
+	s.calls = append(s.calls, "provision:"+username)
+	s.provisionCalls = append(s.provisionCalls, username+":"+sftpPassword)
+	return nil
+}
+
+func (s *spyExecutor) SuspendUser(_ context.Context, username string) error {
+	s.calls = append(s.calls, "suspend:"+username)
+	return nil
+}
+
+func (s *spyExecutor) UnsuspendUser(_ context.Context, username string) error {
+	s.calls = append(s.calls, "unsuspend:"+username)
+	return nil
+}
+
+func (s *spyExecutor) DeleteUser(_ context.Context, username string) error {
+	s.calls = append(s.calls, "delete_user:"+username)
+	if s.onDeleteUser != nil {
+		return s.onDeleteUser(username)
+	}
+	return nil
+}
+
+func (s *spyExecutor) AddVhost(_ context.Context, username, subdomain, phpVersion string) error {
+	s.calls = append(s.calls, "add_vhost:"+username+":"+subdomain+":"+phpVersion)
+	return nil
+}
+
+func (s *spyExecutor) DeleteVhost(_ context.Context, username, subdomain string, _ bool) error {
+	s.calls = append(s.calls, "delete_vhost:"+username+":"+subdomain)
+	return nil
+}
+
+func (s *spyExecutor) ResetSFTPPassword(_ context.Context, username, _ string) error {
+	s.calls = append(s.calls, "reset_sftp:"+username)
+	return nil
+}
+
+func (s *spyExecutor) CreateDatabase(_ context.Context, dbName, dbUser, _ string) error {
+	s.calls = append(s.calls, "create_db:"+dbName+":"+dbUser)
+	return nil
+}
+
+func (s *spyExecutor) ResetDatabasePassword(_ context.Context, dbUser, _ string) error {
+	s.calls = append(s.calls, "reset_db:"+dbUser)
+	return nil
+}
+
+func (s *spyExecutor) DeleteDatabase(_ context.Context, dbName, dbUser string) error {
+	s.calls = append(s.calls, "delete_db:"+dbName+":"+dbUser)
+	if s.onDeleteDB != nil {
+		return s.onDeleteDB(dbName, dbUser)
+	}
+	return nil
+}
+
+func (s *spyExecutor) CheckServices(_ context.Context) (executor.ServiceStatus, error) {
+	return executor.ServiceStatus{
+		Container: "running",
+		Apache:    "active",
+		MariaDB:   "active",
+	}, nil
+}
+
+func (s *spyExecutor) Close() error {
+	return nil
+}
+
+func loginCookie(t *testing.T, srv *Server, identifier, password string) *http.Cookie {
+	t.Helper()
+	rec := doAPIRequest(t, srv, http.MethodPost, "/api/auth/login", map[string]string{
+		"identifier": identifier,
+		"password":   password,
+	})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("login %q failed: status=%d body=%s", identifier, rec.Code, rec.Body.String())
+	}
+	ck := findCookie(rec, "hp_session")
+	if ck == nil {
+		t.Fatalf("missing session cookie for %q", identifier)
+	}
+	return ck
+}
+
+func registerUser(t *testing.T, srv *Server, name, username, email string, planID int64) store.User {
+	t.Helper()
+	rec := doAPIRequest(t, srv, http.MethodPost, "/api/auth/register", map[string]any{
+		"name":     name,
+		"username": username,
+		"email":    email,
+		"password": "Password123!",
+		"plan_id":  planID,
+	})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("register %q failed: status=%d body=%s", username, rec.Code, rec.Body.String())
+	}
+	var payload struct {
+		Data struct {
+			User store.User `json:"user"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil {
+		t.Fatalf("unmarshal register response: %v", err)
+	}
+	return payload.Data.User
+}
+
+func TestAdminRBACBlocksNonAdmin(t *testing.T) {
+	t.Parallel()
+	env := newTestEnv(t, false, WithRateLimits(50, 50, time.Minute))
+	planID := firstPlanID(t, env.store)
+
+	user := registerUser(t, env.server, "Client One", "client01", "client01@example.test", planID)
+	pendingCookie := loginCookie(t, env.server, "client01", "Password123!")
+
+	if _, err := env.store.UpdateUserStatus(context.Background(), user.ID, store.UserStatusActive); err != nil {
+		t.Fatalf("activate client01: %v", err)
+	}
+	activeCookie := loginCookie(t, env.server, "client01", "Password123!")
+
+	endpoints := []struct {
+		method string
+		path   string
+		body   any
+	}{
+		{http.MethodGet, "/api/admin/overview", nil},
+		{http.MethodGet, "/api/admin/users", nil},
+		{http.MethodPost, "/api/admin/users/1/approve", map[string]any{}},
+		{http.MethodPost, "/api/admin/users/1/suspend", map[string]any{}},
+		{http.MethodPost, "/api/admin/users/1/unsuspend", map[string]any{}},
+		{http.MethodPatch, "/api/admin/users/1/plan", map[string]any{"plan_id": planID}},
+		{http.MethodPost, "/api/admin/users/1/reset-password", map[string]any{}},
+		{http.MethodDelete, "/api/admin/users/1", nil},
+		{http.MethodGet, "/api/admin/plans", nil},
+		{http.MethodPost, "/api/admin/plans", map[string]any{"name": "X", "price_idr": 0, "max_domains": 1, "max_databases": 1, "disk_quota_mb": 50, "max_upload_mb": 10}},
+		{http.MethodPut, "/api/admin/plans/1", map[string]any{"name": "X", "price_idr": 0, "max_domains": 1, "max_databases": 1, "disk_quota_mb": 50, "max_upload_mb": 10}},
+		{http.MethodGet, "/api/admin/resources", nil},
+		{http.MethodPut, "/api/admin/announcement", map[string]any{"message": "hi"}},
+		{http.MethodGet, "/api/admin/audit-logs", nil},
+	}
+
+	for _, ep := range endpoints {
+		unauth := doAPIRequest(t, env.server, ep.method, ep.path, ep.body)
+		if unauth.Code != http.StatusUnauthorized {
+			t.Fatalf("unauth %s %s = %d, want 401", ep.method, ep.path, unauth.Code)
+		}
+		for _, ck := range []*http.Cookie{pendingCookie, activeCookie} {
+			rec := doAPIRequest(t, env.server, ep.method, ep.path, ep.body, ck)
+			if rec.Code != http.StatusForbidden || decodeErrorCode(t, rec) != "FORBIDDEN" {
+				t.Fatalf("non-admin %s %s = %d (%s), want 403 FORBIDDEN", ep.method, ep.path, rec.Code, rec.Body.String())
+			}
+		}
+	}
+}
+
+func TestAdminOverviewUsersAndAuditLogs(t *testing.T) {
+	t.Parallel()
+	spy := newSpyExecutor(t)
+	env := newTestEnvWithExecutor(t, false, spy, WithRateLimits(50, 50, time.Minute))
+	plans, err := env.store.ListActivePlans(context.Background())
+	if err != nil || len(plans) < 2 {
+		t.Fatalf("ListActivePlans() len=%d err=%v", len(plans), err)
+	}
+
+	adminCookie := loginCookie(t, env.server, "admin", "AdminPassword123!")
+	alice := registerUser(t, env.server, "Alice", "alice01", "alice01@example.test", plans[0].ID)
+	aliceIDStr := strconv.FormatInt(alice.ID, 10)
+
+	// Overview returns real gopsutil host metrics + services + counts.
+	ovRec := doAPIRequest(t, env.server, http.MethodGet, "/api/admin/overview", nil, adminCookie)
+	if ovRec.Code != http.StatusOK {
+		t.Fatalf("GET /api/admin/overview = %d (%s)", ovRec.Code, ovRec.Body.String())
+	}
+	var ovPayload struct {
+		Data service.AdminOverview `json:"data"`
+	}
+	if err := json.Unmarshal(ovRec.Body.Bytes(), &ovPayload); err != nil {
+		t.Fatalf("unmarshal overview: %v", err)
+	}
+	if ovPayload.Data.Host.RAMTotalBytes == 0 || ovPayload.Data.Host.DiskTotalBytes == 0 {
+		t.Fatalf("expected non-zero host RAM/Disk bytes, got %+v", ovPayload.Data.Host)
+	}
+	if ovPayload.Data.Services.Container != "running" || ovPayload.Data.Counts.UsersTotal != 2 || ovPayload.Data.Counts.UsersPending != 1 {
+		t.Fatalf("unexpected overview payload: %+v", ovPayload.Data)
+	}
+
+	// ListUsers with filter + invalid filter rejection.
+	if badFilter := doAPIRequest(t, env.server, http.MethodGet, "/api/admin/users?status=bogus", nil, adminCookie); badFilter.Code != http.StatusBadRequest {
+		t.Fatalf("invalid status filter = %d, want 400", badFilter.Code)
+	}
+	pendRec := doAPIRequest(t, env.server, http.MethodGet, "/api/admin/users?status=pending", nil, adminCookie)
+	if pendRec.Code != http.StatusOK {
+		t.Fatalf("list pending users = %d", pendRec.Code)
+	}
+	var usersResp struct {
+		Data []store.User `json:"data"`
+	}
+	if err := json.Unmarshal(pendRec.Body.Bytes(), &usersResp); err != nil {
+		t.Fatalf("unmarshal users: %v", err)
+	}
+	if len(usersResp.Data) != 1 || usersResp.Data[0].Username != "alice01" || usersResp.Data[0].Plan == nil {
+		t.Fatalf("unexpected pending users list: %+v", usersResp.Data)
+	}
+
+	// Approve user -> ProvisionUser called, returns one-time SFTP password, re-approve -> 409.
+	appRec := doAPIRequest(t, env.server, http.MethodPost, "/api/admin/users/"+aliceIDStr+"/approve", map[string]any{}, adminCookie)
+	if appRec.Code != http.StatusOK {
+		t.Fatalf("approve user = %d (%s)", appRec.Code, appRec.Body.String())
+	}
+	var appPayload struct {
+		Data service.ApproveUserResult `json:"data"`
+	}
+	if err := json.Unmarshal(appRec.Body.Bytes(), &appPayload); err != nil {
+		t.Fatalf("unmarshal approve: %v", err)
+	}
+	if appPayload.Data.User.Status != store.UserStatusActive || len(appPayload.Data.SFTPPassword) < 12 {
+		t.Fatalf("unexpected approve result: %+v", appPayload.Data)
+	}
+	if len(spy.provisionCalls) != 1 || spy.provisionCalls[0] != "alice01:"+appPayload.Data.SFTPPassword {
+		t.Fatalf("expected spy ProvisionUser with returned password, got %v", spy.provisionCalls)
+	}
+	if reApp := doAPIRequest(t, env.server, http.MethodPost, "/api/admin/users/"+aliceIDStr+"/approve", map[string]any{}, adminCookie); reApp.Code != http.StatusConflict {
+		t.Fatalf("re-approve active user = %d, want 409", reApp.Code)
+	}
+
+	// Self-suspend rejected.
+	adminUser, err := env.store.GetUserByIdentifier(context.Background(), "admin")
+	if err != nil {
+		t.Fatalf("get admin user: %v", err)
+	}
+	adminIDStr := strconv.FormatInt(adminUser.ID, 10)
+	if selfSusp := doAPIRequest(t, env.server, http.MethodPost, "/api/admin/users/"+adminIDStr+"/suspend", map[string]any{}, adminCookie); selfSusp.Code != http.StatusBadRequest {
+		t.Fatalf("self-suspend = %d, want 400", selfSusp.Code)
+	}
+
+	// Alice logs in, then gets suspended -> active JWT immediately blocked; unsuspend restores access.
+	aliceCookie := loginCookie(t, env.server, "alice01", "Password123!")
+	if suspRec := doAPIRequest(t, env.server, http.MethodPost, "/api/admin/users/"+aliceIDStr+"/suspend", map[string]any{}, adminCookie); suspRec.Code != http.StatusOK {
+		t.Fatalf("suspend user = %d (%s)", suspRec.Code, suspRec.Body.String())
+	}
+	if panelRec := doAPIRequest(t, env.server, http.MethodGet, "/api/panel/ping", nil, aliceCookie); panelRec.Code != http.StatusForbidden || decodeErrorCode(t, panelRec) != "ACCOUNT_SUSPENDED" {
+		t.Fatalf("suspended alice /api/panel/ping = %d (%s)", panelRec.Code, panelRec.Body.String())
+	}
+	if unsuspRec := doAPIRequest(t, env.server, http.MethodPost, "/api/admin/users/"+aliceIDStr+"/unsuspend", map[string]any{}, adminCookie); unsuspRec.Code != http.StatusOK {
+		t.Fatalf("unsuspend user = %d (%s)", unsuspRec.Code, unsuspRec.Body.String())
+	}
+	if panelRec := doAPIRequest(t, env.server, http.MethodGet, "/api/panel/ping", nil, aliceCookie); panelRec.Code != http.StatusOK {
+		t.Fatalf("unsuspended alice /api/panel/ping = %d, want 200", panelRec.Code)
+	}
+
+	// Update user plan.
+	if badPlan := doAPIRequest(t, env.server, http.MethodPatch, "/api/admin/users/"+aliceIDStr+"/plan", map[string]any{"plan_id": 9999}, adminCookie); badPlan.Code != http.StatusBadRequest {
+		t.Fatalf("invalid plan update = %d, want 400", badPlan.Code)
+	}
+	if okPlan := doAPIRequest(t, env.server, http.MethodPatch, "/api/admin/users/"+aliceIDStr+"/plan", map[string]any{"plan_id": plans[1].ID}, adminCookie); okPlan.Code != http.StatusOK {
+		t.Fatalf("valid plan update = %d (%s)", okPlan.Code, okPlan.Body.String())
+	}
+
+	// Reset password bumps token_version -> old JWT rejected with 401; new password works.
+	resetRec := doAPIRequest(t, env.server, http.MethodPost, "/api/admin/users/"+aliceIDStr+"/reset-password", map[string]any{}, adminCookie)
+	if resetRec.Code != http.StatusOK {
+		t.Fatalf("reset password = %d (%s)", resetRec.Code, resetRec.Body.String())
+	}
+	var resetPayload struct {
+		Data service.ResetPasswordResult `json:"data"`
+	}
+	if err := json.Unmarshal(resetRec.Body.Bytes(), &resetPayload); err != nil {
+		t.Fatalf("unmarshal reset password: %v", err)
+	}
+	if len(resetPayload.Data.TemporaryPassword) < 12 {
+		t.Fatalf("expected temporary password, got %q", resetPayload.Data.TemporaryPassword)
+	}
+	if staleRec := doAPIRequest(t, env.server, http.MethodGet, "/api/auth/me", nil, aliceCookie); staleRec.Code != http.StatusUnauthorized {
+		t.Fatalf("old JWT after reset-password = %d, want 401", staleRec.Code)
+	}
+	_ = loginCookie(t, env.server, "alice01", resetPayload.Data.TemporaryPassword)
+
+	// Audit logs recorded all mutations without leaking passwords.
+	logRec := doAPIRequest(t, env.server, http.MethodGet, "/api/admin/audit-logs?limit=20&offset=0", nil, adminCookie)
+	if logRec.Code != http.StatusOK {
+		t.Fatalf("GET /api/admin/audit-logs = %d (%s)", logRec.Code, logRec.Body.String())
+	}
+	var logPayload struct {
+		Data service.AuditLogPage `json:"data"`
+	}
+	if err := json.Unmarshal(logRec.Body.Bytes(), &logPayload); err != nil {
+		t.Fatalf("unmarshal audit logs: %v", err)
+	}
+	if logPayload.Data.Total != 5 || len(logPayload.Data.Items) != 5 {
+		t.Fatalf("expected 5 audit logs, got total=%d items=%d", logPayload.Data.Total, len(logPayload.Data.Items))
+	}
+	rawLogs := logRec.Body.String()
+	if strings.Contains(rawLogs, appPayload.Data.SFTPPassword) || strings.Contains(rawLogs, resetPayload.Data.TemporaryPassword) {
+		t.Fatal("audit logs must never contain generated passwords")
+	}
+	if badLimit := doAPIRequest(t, env.server, http.MethodGet, "/api/admin/audit-logs?limit=999", nil, adminCookie); badLimit.Code != http.StatusBadRequest {
+		t.Fatalf("limit > 200 = %d, want 400", badLimit.Code)
+	}
+}
+
+func TestAdminDeleteUserOrderAndSelfDeleteGuard(t *testing.T) {
+	t.Parallel()
+	spy := newSpyExecutor(t)
+	env := newTestEnvWithExecutor(t, false, spy, WithRateLimits(50, 50, time.Minute))
+	planID := firstPlanID(t, env.store)
+	adminCookie := loginCookie(t, env.server, "admin", "AdminPassword123!")
+
+	adminUser, err := env.store.GetUserByIdentifier(context.Background(), "admin")
+	if err != nil {
+		t.Fatalf("get admin: %v", err)
+	}
+	if selfDel := doAPIRequest(t, env.server, http.MethodDelete, "/api/admin/users/"+strconv.FormatInt(adminUser.ID, 10), nil, adminCookie); selfDel.Code != http.StatusBadRequest {
+		t.Fatalf("self-delete = %d, want 400", selfDel.Code)
+	}
+
+	bob := registerUser(t, env.server, "Bob", "bobuser", "bob@example.test", planID)
+	bobIDStr := strconv.FormatInt(bob.ID, 10)
+	ctx := context.Background()
+	if _, err := env.store.DB().ExecContext(ctx, `INSERT INTO domains (user_id, subdomain, php_version) VALUES (?, 'bobsite', '8.3')`, bob.ID); err != nil {
+		t.Fatalf("insert domain: %v", err)
+	}
+	if _, err := env.store.DB().ExecContext(ctx, `INSERT INTO client_databases (user_id, db_name, db_user) VALUES (?, 'bobuser_app', 'bobuser_app')`, bob.ID); err != nil {
+		t.Fatalf("insert db 1: %v", err)
+	}
+	if _, err := env.store.DB().ExecContext(ctx, `INSERT INTO client_databases (user_id, db_name, db_user) VALUES (?, 'bobuser_shop', 'bobuser_shop')`, bob.ID); err != nil {
+		t.Fatalf("insert db 2: %v", err)
+	}
+
+	// Verify DB rows still exist in SQLite when DeleteDatabase is invoked.
+	var sqliteRowsDuringDrop int
+	spy.onDeleteDB = func(_, _ string) error {
+		dbs, listErr := env.store.ListUserDatabases(ctx, bob.ID)
+		if listErr != nil {
+			return listErr
+		}
+		sqliteRowsDuringDrop = len(dbs)
+		return nil
+	}
+
+	delRec := doAPIRequest(t, env.server, http.MethodDelete, "/api/admin/users/"+bobIDStr, nil, adminCookie)
+	if delRec.Code != http.StatusOK {
+		t.Fatalf("delete user = %d (%s)", delRec.Code, delRec.Body.String())
+	}
+	if sqliteRowsDuringDrop != 2 {
+		t.Fatalf("expected 2 client_databases rows in SQLite during DeleteDatabase, got %d", sqliteRowsDuringDrop)
+	}
+
+	wantOrder := []string{
+		"delete_db:bobuser_app:bobuser_app",
+		"delete_db:bobuser_shop:bobuser_shop",
+		"delete_user:bobuser",
+	}
+	if len(spy.calls) != len(wantOrder) {
+		t.Fatalf("executor calls = %v, want %v", spy.calls, wantOrder)
+	}
+	for i := range wantOrder {
+		if spy.calls[i] != wantOrder[i] {
+			t.Fatalf("executor call[%d] = %q, want %q", i, spy.calls[i], wantOrder[i])
+		}
+	}
+
+	if _, err := env.store.GetUserByID(ctx, bob.ID); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("expected user deleted from SQLite, err=%v", err)
+	}
+	if remDBs, err := env.store.ListUserDatabases(ctx, bob.ID); err != nil || len(remDBs) != 0 {
+		t.Fatalf("expected 0 remaining DB rows, len=%d err=%v", len(remDBs), err)
+	}
+
+	// Failure in DeleteDatabase must abort before DeleteUser or SQLite cascade.
+	carol := registerUser(t, env.server, "Carol", "carol01", "carol@example.test", planID)
+	if _, err := env.store.DB().ExecContext(ctx, `INSERT INTO client_databases (user_id, db_name, db_user) VALUES (?, 'carol01_db', 'carol01_db')`, carol.ID); err != nil {
+		t.Fatalf("insert carol db: %v", err)
+	}
+	spy.calls = nil
+	spy.onDeleteDB = func(_, _ string) error {
+		return errors.New("mariadb unreachable")
+	}
+
+	failRec := doAPIRequest(t, env.server, http.MethodDelete, "/api/admin/users/"+strconv.FormatInt(carol.ID, 10), nil, adminCookie)
+	if failRec.Code != http.StatusInternalServerError {
+		t.Fatalf("delete user on db failure = %d, want 500", failRec.Code)
+	}
+	for _, c := range spy.calls {
+		if strings.HasPrefix(c, "delete_user:") {
+			t.Fatalf("DeleteUser must not be called when DeleteDatabase fails; calls=%v", spy.calls)
+		}
+	}
+	if _, err := env.store.GetUserByID(ctx, carol.ID); err != nil {
+		t.Fatalf("expected carol to remain in SQLite after failure, err=%v", err)
+	}
+}
+
+func TestAdminPlansResourcesAndAnnouncement(t *testing.T) {
+	t.Parallel()
+	env := newTestEnv(t, false, WithRateLimits(50, 50, time.Minute))
+	adminCookie := loginCookie(t, env.server, "admin", "AdminPassword123!")
+
+	// Reject max_upload_mb > 95 and <= 0.
+	for _, uploadMB := range []int{0, 96} {
+		rec := doAPIRequest(t, env.server, http.MethodPost, "/api/admin/plans", map[string]any{
+			"name":          "InvalidUpload",
+			"price_idr":     10000,
+			"max_domains":   2,
+			"max_databases": 2,
+			"disk_quota_mb": 200,
+			"max_upload_mb": uploadMB,
+		}, adminCookie)
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("max_upload_mb=%d status = %d, want 400", uploadMB, rec.Code)
+		}
+	}
+
+	// Create valid inactive plan.
+	inactive := false
+	createRec := doAPIRequest(t, env.server, http.MethodPost, "/api/admin/plans", map[string]any{
+		"name":          "Enterprise",
+		"price_idr":     99000,
+		"max_domains":   10,
+		"max_databases": 10,
+		"disk_quota_mb": 4096,
+		"max_upload_mb": 95,
+		"is_active":     inactive,
+	}, adminCookie)
+	if createRec.Code != http.StatusCreated {
+		t.Fatalf("create plan = %d (%s)", createRec.Code, createRec.Body.String())
+	}
+	var createPayload struct {
+		Data struct {
+			Plan store.Plan `json:"plan"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(createRec.Body.Bytes(), &createPayload); err != nil {
+		t.Fatalf("unmarshal created plan: %v", err)
+	}
+	planIDStr := strconv.FormatInt(createPayload.Data.Plan.ID, 10)
+
+	// Duplicate name rejected with 409.
+	dupRec := doAPIRequest(t, env.server, http.MethodPost, "/api/admin/plans", map[string]any{
+		"name":          "Enterprise",
+		"price_idr":     99000,
+		"max_domains":   10,
+		"max_databases": 10,
+		"disk_quota_mb": 4096,
+		"max_upload_mb": 95,
+	}, adminCookie)
+	if dupRec.Code != http.StatusConflict {
+		t.Fatalf("duplicate plan = %d, want 409", dupRec.Code)
+	}
+
+	// Update plan with max_upload_mb > 95 rejected.
+	badUpd := doAPIRequest(t, env.server, http.MethodPut, "/api/admin/plans/"+planIDStr, map[string]any{
+		"name":          "Enterprise",
+		"price_idr":     99000,
+		"max_domains":   10,
+		"max_databases": 10,
+		"disk_quota_mb": 4096,
+		"max_upload_mb": 96,
+	}, adminCookie)
+	if badUpd.Code != http.StatusBadRequest {
+		t.Fatalf("update max_upload_mb=96 = %d, want 400", badUpd.Code)
+	}
+
+	// Valid update & admin list includes inactive plans.
+	updRec := doAPIRequest(t, env.server, http.MethodPut, "/api/admin/plans/"+planIDStr, map[string]any{
+		"name":          "Enterprise Plus",
+		"price_idr":     120000,
+		"max_domains":   12,
+		"max_databases": 12,
+		"disk_quota_mb": 8192,
+		"max_upload_mb": 90,
+	}, adminCookie)
+	if updRec.Code != http.StatusOK {
+		t.Fatalf("update plan = %d (%s)", updRec.Code, updRec.Body.String())
+	}
+	listRec := doAPIRequest(t, env.server, http.MethodGet, "/api/admin/plans", nil, adminCookie)
+	if listRec.Code != http.StatusOK {
+		t.Fatalf("list admin plans = %d", listRec.Code)
+	}
+	var listPayload struct {
+		Data []store.Plan `json:"data"`
+	}
+	if err := json.Unmarshal(listRec.Body.Bytes(), &listPayload); err != nil {
+		t.Fatalf("unmarshal admin plans: %v", err)
+	}
+	if len(listPayload.Data) != 4 {
+		t.Fatalf("expected 4 plans (3 active + 1 inactive), got %d", len(listPayload.Data))
+	}
+
+	// Resources endpoint returns domains and databases across users.
+	planID := firstPlanID(t, env.store)
+	dave := registerUser(t, env.server, "Dave", "dave01", "dave01@example.test", planID)
+	ctx := context.Background()
+	if _, err := env.store.DB().ExecContext(ctx, `INSERT INTO domains (user_id, subdomain, php_version) VALUES (?, 'davesite', '8.4')`, dave.ID); err != nil {
+		t.Fatalf("insert domain: %v", err)
+	}
+	if _, err := env.store.DB().ExecContext(ctx, `INSERT INTO client_databases (user_id, db_name, db_user) VALUES (?, 'dave01_app', 'dave01_app')`, dave.ID); err != nil {
+		t.Fatalf("insert db: %v", err)
+	}
+	resRec := doAPIRequest(t, env.server, http.MethodGet, "/api/admin/resources", nil, adminCookie)
+	if resRec.Code != http.StatusOK {
+		t.Fatalf("GET /api/admin/resources = %d (%s)", resRec.Code, resRec.Body.String())
+	}
+	var resPayload struct {
+		Data service.AdminResources `json:"data"`
+	}
+	if err := json.Unmarshal(resRec.Body.Bytes(), &resPayload); err != nil {
+		t.Fatalf("unmarshal resources: %v", err)
+	}
+	if len(resPayload.Data.Domains) != 1 || resPayload.Data.Domains[0].FullDomain != "davesite.example.my.id" || resPayload.Data.Domains[0].Username != "dave01" {
+		t.Fatalf("unexpected resources domains: %+v", resPayload.Data.Domains)
+	}
+	if len(resPayload.Data.Databases) != 1 || resPayload.Data.Databases[0].DBName != "dave01_app" {
+		t.Fatalf("unexpected resources databases: %+v", resPayload.Data.Databases)
+	}
+
+	// Announcement + public status.
+	tooLong := strings.Repeat("a", 501)
+	if badAnn := doAPIRequest(t, env.server, http.MethodPut, "/api/admin/announcement", map[string]string{"message": tooLong}, adminCookie); badAnn.Code != http.StatusBadRequest {
+		t.Fatalf("announcement > 500 chars = %d, want 400", badAnn.Code)
+	}
+	annRec := doAPIRequest(t, env.server, http.MethodPut, "/api/admin/announcement", map[string]string{"message": "  Maintenance at 02:00 WIB  "}, adminCookie)
+	if annRec.Code != http.StatusOK {
+		t.Fatalf("PUT /api/admin/announcement = %d (%s)", annRec.Code, annRec.Body.String())
+	}
+	statusRec := doAPIRequest(t, env.server, http.MethodGet, "/api/public/status", nil)
+	if statusRec.Code != http.StatusOK {
+		t.Fatalf("GET /api/public/status = %d (%s)", statusRec.Code, statusRec.Body.String())
+	}
+	var statusPayload struct {
+		Data struct {
+			BrandName    string `json:"brand_name"`
+			BaseDomain   string `json:"base_domain"`
+			Announcement string `json:"announcement"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(statusRec.Body.Bytes(), &statusPayload); err != nil {
+		t.Fatalf("unmarshal public status: %v", err)
+	}
+	if statusPayload.Data.BrandName != "HostPanel" || statusPayload.Data.BaseDomain != "example.my.id" || statusPayload.Data.Announcement != "Maintenance at 02:00 WIB" {
+		t.Fatalf("unexpected public status: %+v", statusPayload.Data)
+	}
+}

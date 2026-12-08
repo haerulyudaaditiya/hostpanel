@@ -1,0 +1,573 @@
+package service
+
+import (
+	"context"
+	"crypto/rand"
+	"errors"
+	"fmt"
+	"math"
+	"math/big"
+	"net/http"
+	"os"
+	"strconv"
+	"strings"
+
+	"hostpanel/internal/config"
+	"hostpanel/internal/executor"
+	"hostpanel/internal/store"
+
+	"github.com/shirou/gopsutil/v4/cpu"
+	"github.com/shirou/gopsutil/v4/disk"
+	"github.com/shirou/gopsutil/v4/mem"
+	"golang.org/x/crypto/bcrypt"
+)
+
+const (
+	generatedPasswordLength = 16
+	maxPlanNameLength       = 64
+	maxAnnouncementLength   = 500
+	maxAuditLogLimit        = 200
+	passwordCharset         = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%^&*-_"
+)
+
+type HostMetrics struct {
+	CPUPercent      float64 `json:"cpu_percent"`
+	RAMUsedBytes    uint64  `json:"ram_used_bytes"`
+	RAMTotalBytes   uint64  `json:"ram_total_bytes"`
+	RAMUsedPercent  float64 `json:"ram_used_percent"`
+	DiskUsedBytes   uint64  `json:"disk_used_bytes"`
+	DiskTotalBytes  uint64  `json:"disk_total_bytes"`
+	DiskUsedPercent float64 `json:"disk_used_percent"`
+}
+
+type AdminOverview struct {
+	Host     HostMetrics            `json:"host"`
+	Services executor.ServiceStatus `json:"services"`
+	Counts   store.AdminCounts      `json:"counts"`
+}
+
+type ApproveUserResult struct {
+	User         store.User `json:"user"`
+	SFTPEnabled  bool       `json:"sftp_enabled"`
+	SFTPPassword string     `json:"sftp_password"`
+}
+
+type ResetPasswordResult struct {
+	UserID            int64  `json:"user_id"`
+	Username          string `json:"username"`
+	TemporaryPassword string `json:"temporary_password"`
+}
+
+type UpdateUserPlanInput struct {
+	PlanID int64 `json:"plan_id"`
+}
+
+type PlanInput struct {
+	Name         string `json:"name"`
+	PriceIDR     int    `json:"price_idr"`
+	MaxDomains   int    `json:"max_domains"`
+	MaxDatabases int    `json:"max_databases"`
+	DiskQuotaMB  int    `json:"disk_quota_mb"`
+	MaxUploadMB  int    `json:"max_upload_mb"`
+	IsActive     *bool  `json:"is_active"`
+}
+
+type AdminResources struct {
+	Domains   []store.AdminDomain    `json:"domains"`
+	Databases []store.ClientDatabase `json:"databases"`
+}
+
+type UpdateAnnouncementInput struct {
+	Message string `json:"message"`
+}
+
+type AuditLogPage struct {
+	Items  []store.AuditLog `json:"items"`
+	Total  int              `json:"total"`
+	Limit  int              `json:"limit"`
+	Offset int              `json:"offset"`
+}
+
+type AdminService struct {
+	store *store.Store
+	exec  executor.Executor
+	cfg   config.Config
+}
+
+func NewAdminService(st *store.Store, exec executor.Executor, cfg config.Config) *AdminService {
+	return &AdminService{
+		store: st,
+		exec:  exec,
+		cfg:   cfg,
+	}
+}
+
+func (s *AdminService) GetOverview(ctx context.Context) (AdminOverview, error) {
+	host, err := s.collectHostMetrics(ctx)
+	if err != nil {
+		return AdminOverview{}, err
+	}
+
+	services, err := s.exec.CheckServices(ctx)
+	if err != nil {
+		return AdminOverview{}, fmt.Errorf("check services: %w", err)
+	}
+
+	counts, err := s.store.GetAdminCounts(ctx)
+	if err != nil {
+		return AdminOverview{}, err
+	}
+
+	return AdminOverview{
+		Host:     host,
+		Services: services,
+		Counts:   counts,
+	}, nil
+}
+
+func (s *AdminService) collectHostMetrics(ctx context.Context) (HostMetrics, error) {
+	cpuPcts, err := cpu.PercentWithContext(ctx, 0, false)
+	if err != nil {
+		return HostMetrics{}, fmt.Errorf("read cpu usage: %w", err)
+	}
+	var cpuPct float64
+	if len(cpuPcts) > 0 {
+		cpuPct = roundOneDecimal(cpuPcts[0])
+	}
+
+	vm, err := mem.VirtualMemoryWithContext(ctx)
+	if err != nil {
+		return HostMetrics{}, fmt.Errorf("read memory usage: %w", err)
+	}
+
+	diskPath := s.cfg.HostingDataDir()
+	if diskPath == "" {
+		diskPath = "/"
+	} else if _, statErr := os.Stat(diskPath); statErr != nil {
+		diskPath = "/"
+	}
+
+	du, err := disk.UsageWithContext(ctx, diskPath)
+	if err != nil {
+		return HostMetrics{}, fmt.Errorf("read disk usage: %w", err)
+	}
+
+	return HostMetrics{
+		CPUPercent:      cpuPct,
+		RAMUsedBytes:    vm.Used,
+		RAMTotalBytes:   vm.Total,
+		RAMUsedPercent:  roundOneDecimal(vm.UsedPercent),
+		DiskUsedBytes:   du.Used,
+		DiskTotalBytes:  du.Total,
+		DiskUsedPercent: roundOneDecimal(du.UsedPercent),
+	}, nil
+}
+
+func (s *AdminService) ListUsers(ctx context.Context, statusFilter string) ([]store.User, error) {
+	status := strings.TrimSpace(statusFilter)
+	switch status {
+	case "", store.UserStatusPending, store.UserStatusActive, store.UserStatusSuspended:
+	default:
+		return nil, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "Invalid status filter")
+	}
+	return s.store.ListUsers(ctx, status)
+}
+
+func (s *AdminService) ApproveUser(ctx context.Context, actor store.User, targetID int64, ip string) (ApproveUserResult, error) {
+	target, err := s.getTargetUser(ctx, targetID)
+	if err != nil {
+		return ApproveUserResult{}, err
+	}
+	if target.Role == store.UserRoleAdmin {
+		return ApproveUserResult{}, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "Cannot approve an administrator account")
+	}
+	if target.Status != store.UserStatusPending {
+		return ApproveUserResult{}, newAppError(http.StatusConflict, "INVALID_STATE", "Only pending users can be approved")
+	}
+
+	sftpPass, err := generateRandomPassword(generatedPasswordLength)
+	if err != nil {
+		return ApproveUserResult{}, err
+	}
+
+	if err := s.exec.ProvisionUser(ctx, target.Username, sftpPass); err != nil {
+		return ApproveUserResult{}, fmt.Errorf("provision user %s: %w", target.Username, err)
+	}
+
+	updated, err := s.store.UpdateUserStatus(ctx, target.ID, store.UserStatusActive)
+	if err != nil {
+		return ApproveUserResult{}, err
+	}
+
+	if err := s.recordAudit(ctx, actor, "user.approve", "user", target.ID, "username="+target.Username, ip); err != nil {
+		return ApproveUserResult{}, err
+	}
+
+	return ApproveUserResult{
+		User:         updated,
+		SFTPEnabled:  s.cfg.SFTPEnabled,
+		SFTPPassword: sftpPass,
+	}, nil
+}
+
+func (s *AdminService) SuspendUser(ctx context.Context, actor store.User, targetID int64, ip string) (store.User, error) {
+	if actor.ID == targetID {
+		return store.User{}, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "Cannot suspend your own account")
+	}
+	target, err := s.getTargetUser(ctx, targetID)
+	if err != nil {
+		return store.User{}, err
+	}
+	if target.Role == store.UserRoleAdmin {
+		return store.User{}, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "Cannot suspend an administrator account")
+	}
+	if target.Status != store.UserStatusActive {
+		return store.User{}, newAppError(http.StatusConflict, "INVALID_STATE", "Only active users can be suspended")
+	}
+
+	if err := s.exec.SuspendUser(ctx, target.Username); err != nil {
+		return store.User{}, fmt.Errorf("suspend user %s: %w", target.Username, err)
+	}
+
+	updated, err := s.store.UpdateUserStatus(ctx, target.ID, store.UserStatusSuspended)
+	if err != nil {
+		return store.User{}, err
+	}
+
+	if err := s.recordAudit(ctx, actor, "user.suspend", "user", target.ID, "username="+target.Username, ip); err != nil {
+		return store.User{}, err
+	}
+	return updated, nil
+}
+
+func (s *AdminService) UnsuspendUser(ctx context.Context, actor store.User, targetID int64, ip string) (store.User, error) {
+	target, err := s.getTargetUser(ctx, targetID)
+	if err != nil {
+		return store.User{}, err
+	}
+	if target.Role == store.UserRoleAdmin {
+		return store.User{}, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "Cannot unsuspend an administrator account")
+	}
+	if target.Status != store.UserStatusSuspended {
+		return store.User{}, newAppError(http.StatusConflict, "INVALID_STATE", "Only suspended users can be unsuspended")
+	}
+
+	if err := s.exec.UnsuspendUser(ctx, target.Username); err != nil {
+		return store.User{}, fmt.Errorf("unsuspend user %s: %w", target.Username, err)
+	}
+
+	updated, err := s.store.UpdateUserStatus(ctx, target.ID, store.UserStatusActive)
+	if err != nil {
+		return store.User{}, err
+	}
+
+	if err := s.recordAudit(ctx, actor, "user.unsuspend", "user", target.ID, "username="+target.Username, ip); err != nil {
+		return store.User{}, err
+	}
+	return updated, nil
+}
+
+func (s *AdminService) UpdateUserPlan(ctx context.Context, actor store.User, targetID, planID int64, ip string) (store.User, error) {
+	if planID <= 0 {
+		return store.User{}, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "Valid plan_id is required")
+	}
+	target, err := s.getTargetUser(ctx, targetID)
+	if err != nil {
+		return store.User{}, err
+	}
+	if target.Role == store.UserRoleAdmin {
+		return store.User{}, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "Cannot assign a hosting plan to an administrator")
+	}
+
+	updated, err := s.store.UpdateUserPlan(ctx, target.ID, planID)
+	if err != nil {
+		if errors.Is(err, store.ErrPlanNotFound) {
+			return store.User{}, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "Selected plan is invalid or inactive")
+		}
+		if errors.Is(err, store.ErrNotFound) {
+			return store.User{}, newAppError(http.StatusNotFound, "NOT_FOUND", "User not found")
+		}
+		return store.User{}, err
+	}
+
+	details := fmt.Sprintf("username=%s plan_id=%d", target.Username, planID)
+	if err := s.recordAudit(ctx, actor, "user.update_plan", "user", target.ID, details, ip); err != nil {
+		return store.User{}, err
+	}
+	return updated, nil
+}
+
+func (s *AdminService) ResetUserPassword(ctx context.Context, actor store.User, targetID int64, ip string) (ResetPasswordResult, error) {
+	target, err := s.getTargetUser(ctx, targetID)
+	if err != nil {
+		return ResetPasswordResult{}, err
+	}
+
+	tempPass, err := generateRandomPassword(generatedPasswordLength)
+	if err != nil {
+		return ResetPasswordResult{}, err
+	}
+
+	hash, err := bcrypt.GenerateFromPassword([]byte(tempPass), bcryptCost)
+	if err != nil {
+		return ResetPasswordResult{}, fmt.Errorf("hash temporary password: %w", err)
+	}
+
+	if _, err := s.store.UpdateUserPassword(ctx, target.ID, string(hash)); err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return ResetPasswordResult{}, newAppError(http.StatusNotFound, "NOT_FOUND", "User not found")
+		}
+		return ResetPasswordResult{}, err
+	}
+
+	if err := s.recordAudit(ctx, actor, "user.reset_password", "user", target.ID, "username="+target.Username, ip); err != nil {
+		return ResetPasswordResult{}, err
+	}
+
+	return ResetPasswordResult{
+		UserID:            target.ID,
+		Username:          target.Username,
+		TemporaryPassword: tempPass,
+	}, nil
+}
+
+func (s *AdminService) DeleteUser(ctx context.Context, actor store.User, targetID int64, ip string) error {
+	if actor.ID == targetID {
+		return newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "Cannot delete your own account")
+	}
+	target, err := s.getTargetUser(ctx, targetID)
+	if err != nil {
+		return err
+	}
+	if target.Role == store.UserRoleAdmin {
+		return newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "Cannot delete an administrator account")
+	}
+
+	dbs, err := s.store.ListUserDatabases(ctx, target.ID)
+	if err != nil {
+		return err
+	}
+	for _, db := range dbs {
+		if err := s.exec.DeleteDatabase(ctx, db.DBName, db.DBUser); err != nil {
+			return fmt.Errorf("drop database %s for user %s: %w", db.DBName, target.Username, err)
+		}
+	}
+
+	if err := s.exec.DeleteUser(ctx, target.Username); err != nil {
+		return fmt.Errorf("delete OS user %s: %w", target.Username, err)
+	}
+
+	if err := s.store.DeleteUser(ctx, target.ID); err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return newAppError(http.StatusNotFound, "NOT_FOUND", "User not found")
+		}
+		return err
+	}
+
+	details := fmt.Sprintf("username=%s dropped_dbs=%d", target.Username, len(dbs))
+	return s.recordAudit(ctx, actor, "user.delete", "user", target.ID, details, ip)
+}
+
+func (s *AdminService) ListPlans(ctx context.Context) ([]store.Plan, error) {
+	return s.store.ListAllPlans(ctx)
+}
+
+func (s *AdminService) CreatePlan(ctx context.Context, actor store.User, input PlanInput, ip string) (store.Plan, error) {
+	isActive := true
+	if input.IsActive != nil {
+		isActive = *input.IsActive
+	}
+
+	write, err := validatePlanInput(input, isActive)
+	if err != nil {
+		return store.Plan{}, err
+	}
+
+	created, err := s.store.CreatePlan(ctx, write)
+	if err != nil {
+		if errors.Is(err, store.ErrPlanNameTaken) {
+			return store.Plan{}, newAppError(http.StatusConflict, "CONFLICT", "Plan name already exists")
+		}
+		return store.Plan{}, err
+	}
+
+	if err := s.recordAudit(ctx, actor, "plan.create", "plan", created.ID, "name="+created.Name, ip); err != nil {
+		return store.Plan{}, err
+	}
+	return created, nil
+}
+
+func (s *AdminService) UpdatePlan(ctx context.Context, actor store.User, planID int64, input PlanInput, ip string) (store.Plan, error) {
+	existing, err := s.store.GetPlanByID(ctx, planID)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return store.Plan{}, newAppError(http.StatusNotFound, "NOT_FOUND", "Plan not found")
+		}
+		return store.Plan{}, err
+	}
+
+	isActive := existing.IsActive
+	if input.IsActive != nil {
+		isActive = *input.IsActive
+	}
+
+	write, err := validatePlanInput(input, isActive)
+	if err != nil {
+		return store.Plan{}, err
+	}
+
+	updated, err := s.store.UpdatePlan(ctx, planID, write)
+	if err != nil {
+		if errors.Is(err, store.ErrPlanNameTaken) {
+			return store.Plan{}, newAppError(http.StatusConflict, "CONFLICT", "Plan name already exists")
+		}
+		if errors.Is(err, store.ErrNotFound) {
+			return store.Plan{}, newAppError(http.StatusNotFound, "NOT_FOUND", "Plan not found")
+		}
+		return store.Plan{}, err
+	}
+
+	if err := s.recordAudit(ctx, actor, "plan.update", "plan", updated.ID, "name="+updated.Name, ip); err != nil {
+		return store.Plan{}, err
+	}
+	return updated, nil
+}
+
+func (s *AdminService) ListResources(ctx context.Context) (AdminResources, error) {
+	domains, err := s.store.ListAllDomains(ctx)
+	if err != nil {
+		return AdminResources{}, err
+	}
+	for i := range domains {
+		domains[i].FullDomain = domains[i].Subdomain + "." + s.cfg.BaseDomain
+	}
+
+	dbs, err := s.store.ListAllClientDatabases(ctx)
+	if err != nil {
+		return AdminResources{}, err
+	}
+
+	return AdminResources{
+		Domains:   domains,
+		Databases: dbs,
+	}, nil
+}
+
+func (s *AdminService) UpdateAnnouncement(ctx context.Context, actor store.User, message, ip string) (string, error) {
+	trimmed := strings.TrimSpace(message)
+	if len(trimmed) > maxAnnouncementLength {
+		return "", newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "Announcement must be 500 characters or fewer")
+	}
+
+	if err := s.store.SetSetting(ctx, store.SettingAnnouncement, trimmed); err != nil {
+		return "", err
+	}
+
+	details := "cleared"
+	if trimmed != "" {
+		details = fmt.Sprintf("length=%d", len(trimmed))
+	}
+	if err := s.recordAuditStringTarget(ctx, actor, "announcement.update", "setting", store.SettingAnnouncement, details, ip); err != nil {
+		return "", err
+	}
+	return trimmed, nil
+}
+
+func (s *AdminService) ListAuditLogs(ctx context.Context, limit, offset int) (AuditLogPage, error) {
+	if limit < 1 || limit > maxAuditLogLimit {
+		return AuditLogPage{}, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "limit must be between 1 and 200")
+	}
+	if offset < 0 {
+		return AuditLogPage{}, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "offset must be 0 or greater")
+	}
+
+	items, total, err := s.store.ListAuditLogs(ctx, limit, offset)
+	if err != nil {
+		return AuditLogPage{}, err
+	}
+
+	return AuditLogPage{
+		Items:  items,
+		Total:  total,
+		Limit:  limit,
+		Offset: offset,
+	}, nil
+}
+
+func (s *AdminService) getTargetUser(ctx context.Context, targetID int64) (store.User, error) {
+	if targetID <= 0 {
+		return store.User{}, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "Invalid user id")
+	}
+	user, err := s.store.GetUserByID(ctx, targetID)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return store.User{}, newAppError(http.StatusNotFound, "NOT_FOUND", "User not found")
+		}
+		return store.User{}, err
+	}
+	return user, nil
+}
+
+func (s *AdminService) recordAudit(ctx context.Context, actor store.User, action, targetType string, targetID int64, details, ip string) error {
+	return s.recordAuditStringTarget(ctx, actor, action, targetType, strconv.FormatInt(targetID, 10), details, ip)
+}
+
+func (s *AdminService) recordAuditStringTarget(ctx context.Context, actor store.User, action, targetType, targetID, details, ip string) error {
+	actorID := actor.ID
+	return s.store.InsertAuditLog(ctx, store.AuditLogWrite{
+		ActorUserID: &actorID,
+		Action:      action,
+		TargetType:  targetType,
+		TargetID:    targetID,
+		Details:     details,
+		IPAddress:   ip,
+	})
+}
+
+func validatePlanInput(input PlanInput, isActive bool) (store.PlanWrite, error) {
+	name := strings.TrimSpace(input.Name)
+	if name == "" || len(name) > maxPlanNameLength {
+		return store.PlanWrite{}, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "Plan name must be between 1 and 64 characters")
+	}
+	if input.PriceIDR < 0 {
+		return store.PlanWrite{}, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "price_idr must be 0 or greater")
+	}
+	if input.MaxDomains < 1 {
+		return store.PlanWrite{}, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "max_domains must be at least 1")
+	}
+	if input.MaxDatabases < 1 {
+		return store.PlanWrite{}, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "max_databases must be at least 1")
+	}
+	if input.DiskQuotaMB < 10 {
+		return store.PlanWrite{}, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "disk_quota_mb must be at least 10")
+	}
+	if input.MaxUploadMB < 1 || input.MaxUploadMB > 95 {
+		return store.PlanWrite{}, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "max_upload_mb must be between 1 and 95")
+	}
+	return store.PlanWrite{
+		Name:         name,
+		PriceIDR:     input.PriceIDR,
+		MaxDomains:   input.MaxDomains,
+		MaxDatabases: input.MaxDatabases,
+		DiskQuotaMB:  input.DiskQuotaMB,
+		MaxUploadMB:  input.MaxUploadMB,
+		IsActive:     isActive,
+	}, nil
+}
+
+func generateRandomPassword(length int) (string, error) {
+	max := big.NewInt(int64(len(passwordCharset)))
+	buf := make([]byte, length)
+	for i := range buf {
+		n, err := rand.Int(rand.Reader, max)
+		if err != nil {
+			return "", fmt.Errorf("generate random password: %w", err)
+		}
+		buf[i] = passwordCharset[n.Int64()]
+	}
+	return string(buf), nil
+}
+
+func roundOneDecimal(v float64) float64 {
+	return math.Round(v*10) / 10
+}

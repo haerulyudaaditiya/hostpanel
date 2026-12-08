@@ -3,6 +3,7 @@ package handler
 import (
 	"net/http"
 
+	"hostpanel/internal/config"
 	"hostpanel/internal/store"
 
 	"github.com/labstack/echo/v4"
@@ -10,10 +11,14 @@ import (
 
 type PublicHandler struct {
 	store *store.Store
+	cfg   config.Config
 }
 
-func NewPublicHandler(st *store.Store) *PublicHandler {
-	return &PublicHandler{store: st}
+func NewPublicHandler(st *store.Store, cfg config.Config) *PublicHandler {
+	return &PublicHandler{
+		store: st,
+		cfg:   cfg,
+	}
 }
 
 func (h *PublicHandler) Health(c echo.Context) error {
@@ -26,4 +31,16 @@ func (h *PublicHandler) ListPublicPlans(c echo.Context) error {
 		return HandleServiceError(c, err)
 	}
 	return WriteData(c, http.StatusOK, plans)
+}
+
+func (h *PublicHandler) Status(c echo.Context) error {
+	announcement, err := h.store.GetSetting(c.Request().Context(), store.SettingAnnouncement)
+	if err != nil {
+		return HandleServiceError(c, err)
+	}
+	return WriteData(c, http.StatusOK, map[string]string{
+		"brand_name":   h.cfg.AppBrandName,
+		"base_domain":  h.cfg.BaseDomain,
+		"announcement": announcement,
+	})
 }
