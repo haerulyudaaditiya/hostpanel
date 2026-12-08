@@ -3,14 +3,14 @@
 Work one phase/slice at a time. Run `make check` and `make test` before marking any task `DONE`.
 
 ## Phase 0: Repository & Toolchain Bootstrap
-- [ ] `TODO` Initialize `backend/go.mod` (`module hostpanel`) and install Go dependencies listed in `SPEC.md`.
-- [ ] `TODO` Implement `backend/internal/config` to load and validate `.env` settings (including `APP_ORIGIN` and `SFTP_ENABLED`).
+- [x] `DONE` Initialize `backend/go.mod` (`module hostpanel`) and install Go dependencies listed in `SPEC.md`.
+- [x] `DONE` Implement `backend/internal/config` to load and validate `.env` settings (including `APP_ORIGIN` and `SFTP_ENABLED`).
 - [ ] `TODO` Initialize `frontend/` with Vite + React + TypeScript (`strict: true`) + Tailwind CSS + `shadcn/ui` + `lucide-react`.
 
 ## Phase 1: SQLite Store & Seed
-- [ ] `TODO` Implement SQLite connection (`PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL;`) and auto-apply embedded `backend/db/schema.sql` (including `token_version` and `max_upload_mb <= 95`).
-- [ ] `TODO` Seed 3 default plans (`Starter`, `Standard`, `Pro`) if `plans` is empty, and create initial `admin` from `.env` if no admin exists (exempting seeder from public reserved-username check).
-- [ ] `TODO` Add unit tests for schema migration, seed idempotency, and DB constraints.
+- [x] `DONE` Implement SQLite connection (`PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL;`) and auto-apply embedded `backend/db/schema.sql` (including `token_version` and `max_upload_mb <= 95`).
+- [x] `DONE` Seed 3 default plans (`Starter`, `Standard`, `Pro`) if `plans` is empty, and create initial `admin` from `.env` if no admin exists (exempting seeder from public reserved-username check).
+- [x] `DONE` Add unit tests for schema migration, seed idempotency, and DB constraints.
 
 ## Phase 2: Authentication & RBAC
 - [ ] `TODO` Implement `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me`, and `POST /api/auth/change-password` (incrementing `token_version`).

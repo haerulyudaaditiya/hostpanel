@@ -1,0 +1,338 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"hostpanel/internal/config"
+
+	"golang.org/x/crypto/bcrypt"
+)
+
+func openTestStore(t *testing.T) *Store {
+	t.Helper()
+	ctx := context.Background()
+	dbPath := filepath.Join(t.TempDir(), "test.db")
+	st, err := Open(ctx, dbPath)
+	if err != nil {
+		t.Fatalf("Open() error = %v", err)
+	}
+	t.Cleanup(func() {
+		if closeErr := st.Close(); closeErr != nil {
+			t.Errorf("Close() error = %v", closeErr)
+		}
+	})
+	return st
+}
+
+func testConfig() config.Config {
+	return config.Config{
+		AppEnv:        config.EnvDev,
+		AdminName:     "Administrator",
+		AdminUsername: "admin",
+		AdminEmail:    "admin@example.my.id",
+		AdminPassword: "ChangeMeAdmin123!",
+	}
+}
+
+func TestOpenPragmas(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	st := openTestStore(t)
+
+	var fk int
+	if err := st.DB().QueryRowContext(ctx, `PRAGMA foreign_keys;`).Scan(&fk); err != nil {
+		t.Fatalf("PRAGMA foreign_keys error = %v", err)
+	}
+	if fk != 1 {
+		t.Errorf("foreign_keys = %d, want 1", fk)
+	}
+
+	var journal string
+	if err := st.DB().QueryRowContext(ctx, `PRAGMA journal_mode;`).Scan(&journal); err != nil {
+		t.Fatalf("PRAGMA journal_mode error = %v", err)
+	}
+	if strings.ToLower(journal) != "wal" {
+		t.Errorf("journal_mode = %q, want wal", journal)
+	}
+}
+
+func TestMigrateAndIdempotency(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	st := openTestStore(t)
+
+	if err := st.Migrate(ctx); err != nil {
+		t.Fatalf("first Migrate() error = %v", err)
+	}
+	if err := st.Migrate(ctx); err != nil {
+		t.Fatalf("second Migrate() error = %v", err)
+	}
+
+	tables := []string{"plans", "users", "domains", "client_databases", "audit_logs", "settings"}
+	for _, table := range tables {
+		var name string
+		err := st.DB().QueryRowContext(ctx,
+			`SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?`, table,
+		).Scan(&name)
+		if err != nil {
+			t.Fatalf("table %q not found: %v", table, err)
+		}
+	}
+}
+
+func TestSeedAndIdempotency(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	st := openTestStore(t)
+	if err := st.Migrate(ctx); err != nil {
+		t.Fatalf("Migrate() error = %v", err)
+	}
+
+	cfg := testConfig()
+	if err := st.Seed(ctx, cfg); err != nil {
+		t.Fatalf("first Seed() error = %v", err)
+	}
+
+	var planCount int
+	if err := st.DB().QueryRowContext(ctx, `SELECT COUNT(*) FROM plans`).Scan(&planCount); err != nil {
+		t.Fatalf("count plans error = %v", err)
+	}
+	if planCount != 3 {
+		t.Fatalf("planCount = %d, want 3", planCount)
+	}
+
+	rows, err := st.DB().QueryContext(ctx, `SELECT name, max_upload_mb FROM plans ORDER BY id`)
+	if err != nil {
+		t.Fatalf("query plans error = %v", err)
+	}
+	defer func() {
+		if closeErr := rows.Close(); closeErr != nil {
+			t.Errorf("rows.Close() error = %v", closeErr)
+		}
+	}()
+
+	var gotNames []string
+	for rows.Next() {
+		var name string
+		var maxUpload int
+		if err := rows.Scan(&name, &maxUpload); err != nil {
+			t.Fatalf("scan plan error = %v", err)
+		}
+		if maxUpload < 1 || maxUpload > 95 {
+			t.Errorf("plan %q max_upload_mb = %d, want 1..95", name, maxUpload)
+		}
+		gotNames = append(gotNames, name)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatalf("rows.Err() = %v", err)
+	}
+	if strings.Join(gotNames, ",") != "Starter,Standard,Pro" {
+		t.Errorf("plan names = %v, want [Starter Standard Pro]", gotNames)
+	}
+
+	var (
+		adminID      int64
+		username     string
+		role         string
+		status       string
+		tokenVersion int
+		planID       sql.NullInt64
+		passwordHash string
+	)
+	err = st.DB().QueryRowContext(ctx,
+		`SELECT id, username, role, status, token_version, plan_id, password_hash FROM users WHERE role = 'admin'`,
+	).Scan(&adminID, &username, &role, &status, &tokenVersion, &planID, &passwordHash)
+	if err != nil {
+		t.Fatalf("query admin error = %v", err)
+	}
+	if username != "admin" || role != "admin" || status != "active" || tokenVersion != 1 || planID.Valid {
+		t.Errorf("unexpected admin row: username=%q role=%q status=%q tokenVersion=%d planID=%v",
+			username, role, status, tokenVersion, planID)
+	}
+	if err := bcrypt.CompareHashAndPassword([]byte(passwordHash), []byte(cfg.AdminPassword)); err != nil {
+		t.Errorf("bcrypt.CompareHashAndPassword() error = %v", err)
+	}
+	cost, err := bcrypt.Cost([]byte(passwordHash))
+	if err != nil || cost != 12 {
+		t.Errorf("bcrypt cost = %d (err=%v), want 12", cost, err)
+	}
+
+	// Second Seed() must be a no-op.
+	if err := st.Seed(ctx, cfg); err != nil {
+		t.Fatalf("second Seed() error = %v", err)
+	}
+	var adminCount int
+	if err := st.DB().QueryRowContext(ctx, `SELECT COUNT(*) FROM users WHERE role = 'admin'`).Scan(&adminCount); err != nil {
+		t.Fatalf("count admins error = %v", err)
+	}
+	if adminCount != 1 {
+		t.Errorf("adminCount = %d, want 1", adminCount)
+	}
+	var adminID2 int64
+	var hash2 string
+	if err := st.DB().QueryRowContext(ctx, `SELECT id, password_hash FROM users WHERE role = 'admin'`).Scan(&adminID2, &hash2); err != nil {
+		t.Fatalf("re-query admin error = %v", err)
+	}
+	if adminID2 != adminID || hash2 != passwordHash {
+		t.Errorf("admin modified on second seed")
+	}
+}
+
+func TestSeedPreservesExistingPlansAndAdmin(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	st := openTestStore(t)
+	if err := st.Migrate(ctx); err != nil {
+		t.Fatalf("Migrate() error = %v", err)
+	}
+
+	if _, err := st.DB().ExecContext(ctx,
+		`INSERT INTO plans (name, price_idr, max_domains, max_databases, disk_quota_mb, max_upload_mb, is_active) VALUES ('Custom', 1000, 1, 1, 50, 10, 1)`,
+	); err != nil {
+		t.Fatalf("insert custom plan error = %v", err)
+	}
+	if _, err := st.DB().ExecContext(ctx,
+		`INSERT INTO users (name, username, email, password_hash, role, status) VALUES ('Other Admin', 'bossadmin', 'boss@example.test', 'hash', 'admin', 'active')`,
+	); err != nil {
+		t.Fatalf("insert custom admin error = %v", err)
+	}
+
+	if err := st.Seed(ctx, testConfig()); err != nil {
+		t.Fatalf("Seed() error = %v", err)
+	}
+
+	var planCount, adminCount int
+	if err := st.DB().QueryRowContext(ctx, `SELECT COUNT(*) FROM plans`).Scan(&planCount); err != nil {
+		t.Fatalf("count plans error = %v", err)
+	}
+	if err := st.DB().QueryRowContext(ctx, `SELECT COUNT(*) FROM users WHERE role = 'admin'`).Scan(&adminCount); err != nil {
+		t.Fatalf("count admins error = %v", err)
+	}
+	if planCount != 1 || adminCount != 1 {
+		t.Errorf("got planCount=%d adminCount=%d, want 1 and 1", planCount, adminCount)
+	}
+}
+
+func TestSQLiteConstraints(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	st := openTestStore(t)
+	if err := st.Migrate(ctx); err != nil {
+		t.Fatalf("Migrate() error = %v", err)
+	}
+
+	// max_upload_mb boundaries: 0 and 96 fail; 1 and 95 succeed.
+	if _, err := st.DB().ExecContext(ctx,
+		`INSERT INTO plans (name, max_upload_mb) VALUES ('TooSmall', 0)`,
+	); err == nil {
+		t.Errorf("expected CHECK failure for max_upload_mb = 0")
+	}
+	if _, err := st.DB().ExecContext(ctx,
+		`INSERT INTO plans (name, max_upload_mb) VALUES ('TooBig', 96)`,
+	); err == nil {
+		t.Errorf("expected CHECK failure for max_upload_mb = 96")
+	}
+	if _, err := st.DB().ExecContext(ctx,
+		`INSERT INTO plans (name, max_upload_mb) VALUES ('MinOK', 1), ('MaxOK', 95)`,
+	); err != nil {
+		t.Fatalf("expected boundary max_upload_mb 1 and 95 to succeed: %v", err)
+	}
+
+	invalidPlans := []string{
+		`INSERT INTO plans (name, price_idr) VALUES ('NegPrice', -1)`,
+		`INSERT INTO plans (name, max_domains) VALUES ('ZeroDomains', 0)`,
+		`INSERT INTO plans (name, max_databases) VALUES ('ZeroDB', 0)`,
+		`INSERT INTO plans (name, disk_quota_mb) VALUES ('TinyDisk', 9)`,
+		`INSERT INTO plans (name, is_active) VALUES ('BadActive', 2)`,
+	}
+	for _, q := range invalidPlans {
+		if _, err := st.DB().ExecContext(ctx, q); err == nil {
+			t.Errorf("expected CHECK constraint failure for %s", q)
+		}
+	}
+
+	// User constraints & token_version default.
+	var planID int64
+	if err := st.DB().QueryRowContext(ctx, `SELECT id FROM plans WHERE name = 'MinOK'`).Scan(&planID); err != nil {
+		t.Fatalf("select plan id error = %v", err)
+	}
+
+	if _, err := st.DB().ExecContext(ctx,
+		`INSERT INTO users (name, username, email, password_hash, role, status, plan_id) VALUES ('Alice', 'alice', 'alice@example.test', 'hash', 'user', 'active', ?)`,
+		planID,
+	); err != nil {
+		t.Fatalf("insert user error = %v", err)
+	}
+
+	var aliceID int64
+	var tokenVersion int
+	if err := st.DB().QueryRowContext(ctx,
+		`SELECT id, token_version FROM users WHERE username = 'alice'`,
+	).Scan(&aliceID, &tokenVersion); err != nil {
+		t.Fatalf("select alice error = %v", err)
+	}
+	if tokenVersion != 1 {
+		t.Errorf("default token_version = %d, want 1", tokenVersion)
+	}
+
+	invalidUsers := []string{
+		`INSERT INTO users (name, username, email, password_hash, role) VALUES ('BadRole', 'badrole', 'badrole@example.test', 'h', 'superadmin')`,
+		`INSERT INTO users (name, username, email, password_hash, status) VALUES ('BadStatus', 'badstatus', 'badstatus@example.test', 'h', 'deleted')`,
+		`INSERT INTO users (name, username, email, password_hash) VALUES ('DupUser', 'alice', 'unique@example.test', 'h')`,
+		`INSERT INTO users (name, username, email, password_hash) VALUES ('DupEmail', 'uniqueuser', 'alice@example.test', 'h')`,
+	}
+	for _, q := range invalidUsers {
+		if _, err := st.DB().ExecContext(ctx, q); err == nil {
+			t.Errorf("expected constraint failure for %s", q)
+		}
+	}
+
+	// ON DELETE RESTRICT on plans referenced by users.
+	if _, err := st.DB().ExecContext(ctx, `DELETE FROM plans WHERE id = ?`, planID); err == nil {
+		t.Errorf("expected ON DELETE RESTRICT error when deleting referenced plan")
+	}
+
+	// ON DELETE CASCADE on domains & client_databases, ON DELETE SET NULL on audit_logs.
+	if _, err := st.DB().ExecContext(ctx,
+		`INSERT INTO domains (user_id, subdomain, php_version) VALUES (?, 'aliceapp', '8.3')`, aliceID,
+	); err != nil {
+		t.Fatalf("insert domain error = %v", err)
+	}
+	if _, err := st.DB().ExecContext(ctx,
+		`INSERT INTO client_databases (user_id, db_name, db_user) VALUES (?, 'alice_app', 'alice_app')`, aliceID,
+	); err != nil {
+		t.Fatalf("insert client_database error = %v", err)
+	}
+	if _, err := st.DB().ExecContext(ctx,
+		`INSERT INTO audit_logs (actor_user_id, action, target_type, target_id) VALUES (?, 'CREATE_DOMAIN', 'domain', 'aliceapp')`, aliceID,
+	); err != nil {
+		t.Fatalf("insert audit_log error = %v", err)
+	}
+
+	if _, err := st.DB().ExecContext(ctx, `DELETE FROM users WHERE id = ?`, aliceID); err != nil {
+		t.Fatalf("delete user error = %v", err)
+	}
+
+	var domainCount, dbCount int
+	if err := st.DB().QueryRowContext(ctx, `SELECT COUNT(*) FROM domains WHERE user_id = ?`, aliceID).Scan(&domainCount); err != nil {
+		t.Fatalf("count domains error = %v", err)
+	}
+	if err := st.DB().QueryRowContext(ctx, `SELECT COUNT(*) FROM client_databases WHERE user_id = ?`, aliceID).Scan(&dbCount); err != nil {
+		t.Fatalf("count client_databases error = %v", err)
+	}
+	if domainCount != 0 || dbCount != 0 {
+		t.Errorf("expected cascade delete, got domains=%d client_databases=%d", domainCount, dbCount)
+	}
+
+	var actorID sql.NullInt64
+	if err := st.DB().QueryRowContext(ctx, `SELECT actor_user_id FROM audit_logs WHERE target_id = 'aliceapp'`).Scan(&actorID); err != nil {
+		t.Fatalf("select audit_log error = %v", err)
+	}
+	if actorID.Valid {
+		t.Errorf("expected actor_user_id to be NULL after user delete, got %d", actorID.Int64)
+	}
+}
