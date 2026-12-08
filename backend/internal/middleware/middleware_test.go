@@ -1,0 +1,188 @@
+package middleware
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/labstack/echo/v4"
+)
+
+func TestStrictCSRF(t *testing.T) {
+	t.Parallel()
+
+	const appOrigin = "https://panel.example.my.id"
+	e := echo.New()
+	e.Use(StrictCSRF(appOrigin))
+	e.GET("/api/health", func(c echo.Context) error {
+		return c.NoContent(http.StatusOK)
+	})
+	e.POST("/api/auth/login", func(c echo.Context) error {
+		return c.NoContent(http.StatusOK)
+	})
+	e.POST("/api/panel/files/upload", func(c echo.Context) error {
+		return c.NoContent(http.StatusOK)
+	})
+
+	t.Run("GET skips CSRF checks", func(t *testing.T) {
+		t.Parallel()
+		req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/api/health", nil)
+		rec := httptest.NewRecorder()
+		e.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("GET status = %d, want 200", rec.Code)
+		}
+	})
+
+	cases := []struct {
+		name        string
+		path        string
+		origin      string
+		customHdr   string
+		contentType string
+		body        string
+		wantCode    int
+	}{
+		{
+			name:        "missing origin",
+			path:        "/api/auth/login",
+			customHdr:   "XMLHttpRequest",
+			contentType: "application/json",
+			body:        `{}`,
+			wantCode:    http.StatusForbidden,
+		},
+		{
+			name:        "subdomain origin rejected",
+			path:        "/api/auth/login",
+			origin:      "https://sub.example.my.id",
+			customHdr:   "XMLHttpRequest",
+			contentType: "application/json",
+			body:        `{}`,
+			wantCode:    http.StatusForbidden,
+		},
+		{
+			name:        "missing custom header rejected",
+			path:        "/api/auth/login",
+			origin:      appOrigin,
+			contentType: "application/json",
+			body:        `{}`,
+			wantCode:    http.StatusForbidden,
+		},
+		{
+			name:        "form urlencoded rejected",
+			path:        "/api/auth/login",
+			origin:      appOrigin,
+			customHdr:   "XMLHttpRequest",
+			contentType: "application/x-www-form-urlencoded",
+			body:        "a=1",
+			wantCode:    http.StatusForbidden,
+		},
+		{
+			name:        "text plain rejected",
+			path:        "/api/auth/login",
+			origin:      appOrigin,
+			customHdr:   "XMLHttpRequest",
+			contentType: "text/plain",
+			body:        "{}",
+			wantCode:    http.StatusForbidden,
+		},
+		{
+			name:        "multipart allowed only on upload endpoint",
+			path:        "/api/auth/login",
+			origin:      appOrigin,
+			customHdr:   "XMLHttpRequest",
+			contentType: "multipart/form-data; boundary=abc",
+			body:        "--abc--",
+			wantCode:    http.StatusForbidden,
+		},
+		{
+			name:        "multipart allowed on upload endpoint",
+			path:        "/api/panel/files/upload",
+			origin:      appOrigin,
+			customHdr:   "XMLHttpRequest",
+			contentType: "multipart/form-data; boundary=abc",
+			body:        "--abc--",
+			wantCode:    http.StatusOK,
+		},
+		{
+			name:        "valid JSON CSRF headers accepted",
+			path:        "/api/auth/login",
+			origin:      appOrigin,
+			customHdr:   "XMLHttpRequest",
+			contentType: "application/json; charset=utf-8",
+			body:        `{}`,
+			wantCode:    http.StatusOK,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, tc.path, strings.NewReader(tc.body))
+			if tc.origin != "" {
+				req.Header.Set("Origin", tc.origin)
+			}
+			if tc.customHdr != "" {
+				req.Header.Set("X-Requested-With", tc.customHdr)
+			}
+			if tc.contentType != "" {
+				req.Header.Set("Content-Type", tc.contentType)
+			}
+			rec := httptest.NewRecorder()
+			e.ServeHTTP(rec, req)
+			if rec.Code != tc.wantCode {
+				t.Fatalf("status = %d, want %d (body=%s)", rec.Code, tc.wantCode, rec.Body.String())
+			}
+		})
+	}
+}
+
+func TestClientIPTrustsCFHeaderOnlyOnLoopback(t *testing.T) {
+	t.Parallel()
+
+	loopbackReq := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", nil)
+	loopbackReq.RemoteAddr = "127.0.0.1:54321"
+	loopbackReq.Header.Set("CF-Connecting-IP", "203.0.113.45")
+	if got := ClientIP(loopbackReq); got != "203.0.113.45" {
+		t.Fatalf("loopback IPv4 ClientIP = %q, want 203.0.113.45", got)
+	}
+
+	loopbackV6Req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", nil)
+	loopbackV6Req.RemoteAddr = "[::1]:54321"
+	loopbackV6Req.Header.Set("CF-Connecting-IP", "198.51.100.7")
+	if got := ClientIP(loopbackV6Req); got != "198.51.100.7" {
+		t.Fatalf("loopback IPv6 ClientIP = %q, want 198.51.100.7", got)
+	}
+
+	nonLoopbackReq := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", nil)
+	nonLoopbackReq.RemoteAddr = "198.51.100.99:54321"
+	nonLoopbackReq.Header.Set("CF-Connecting-IP", "203.0.113.45")
+	if got := ClientIP(nonLoopbackReq); got != "198.51.100.99" {
+		t.Fatalf("non-loopback ClientIP = %q, want 198.51.100.99 (spoofed header must be ignored)", got)
+	}
+}
+
+func TestIPRateLimiter(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	limiter := NewIPRateLimiterWithClock(2, time.Minute, func() time.Time { return now })
+
+	if allowed, _ := limiter.Allow("203.0.113.1"); !allowed {
+		t.Fatal("first request should be allowed")
+	}
+	if allowed, _ := limiter.Allow("203.0.113.1"); !allowed {
+		t.Fatal("second request should be allowed")
+	}
+	if allowed, retry := limiter.Allow("203.0.113.1"); allowed || retry <= 0 {
+		t.Fatalf("third request should be blocked with positive retry, got allowed=%v retry=%v", allowed, retry)
+	}
+
+	now = now.Add(time.Minute)
+	if allowed, _ := limiter.Allow("203.0.113.1"); !allowed {
+		t.Fatal("request after window reset should be allowed")
+	}
+}

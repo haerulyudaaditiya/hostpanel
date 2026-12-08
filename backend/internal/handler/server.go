@@ -1,0 +1,107 @@
+package handler
+
+import (
+	"net/http"
+	"time"
+
+	"hostpanel/internal/config"
+	"hostpanel/internal/middleware"
+	"hostpanel/internal/service"
+	"hostpanel/internal/store"
+
+	"github.com/labstack/echo/v4"
+	echomw "github.com/labstack/echo/v4/middleware"
+)
+
+type Server struct {
+	Echo  *echo.Echo
+	Panel *echo.Group
+	Admin *echo.Group
+}
+
+type ServerConfig struct {
+	LoginRateLimit    int
+	RegisterRateLimit int
+	RateWindow        time.Duration
+}
+
+type ServerOption func(*ServerConfig)
+
+func WithRateLimits(loginLimit, registerLimit int, window time.Duration) ServerOption {
+	return func(sc *ServerConfig) {
+		if loginLimit > 0 {
+			sc.LoginRateLimit = loginLimit
+		}
+		if registerLimit > 0 {
+			sc.RegisterRateLimit = registerLimit
+		}
+		if window > 0 {
+			sc.RateWindow = window
+		}
+	}
+}
+
+func NewServer(cfg config.Config, st *store.Store, opts ...ServerOption) *Server {
+	sc := ServerConfig{
+		LoginRateLimit:    10,
+		RegisterRateLimit: 5,
+		RateWindow:        time.Minute,
+	}
+	for _, opt := range opts {
+		opt(&sc)
+	}
+
+	e := echo.New()
+	e.HideBanner = true
+	e.HidePort = true
+	e.HTTPErrorHandler = HTTPErrorHandler
+
+	e.Use(echomw.Recover())
+	e.Use(echomw.RequestLogger())
+	e.Use(securityHeaders())
+
+	authSvc := service.NewAuthService(st, cfg.JWTSecret)
+	publicHandler := NewPublicHandler(st)
+	authHandler := NewAuthHandler(authSvc, cfg)
+
+	loginLimiter := middleware.NewIPRateLimiter(sc.LoginRateLimit, sc.RateWindow)
+	registerLimiter := middleware.NewIPRateLimiter(sc.RegisterRateLimit, sc.RateWindow)
+	requireAuth := middleware.RequireAuth(authSvc, cfg.SessionCookieName())
+
+	api := e.Group("/api", middleware.StrictCSRF(cfg.AppOrigin))
+	api.GET("/health", publicHandler.Health)
+	api.GET("/public/plans", publicHandler.ListPublicPlans)
+
+	api.POST("/auth/register", authHandler.Register, registerLimiter.Middleware())
+	api.POST("/auth/login", authHandler.Login, loginLimiter.Middleware())
+
+	authGroup := api.Group("/auth", requireAuth)
+	authGroup.POST("/logout", authHandler.Logout)
+	authGroup.GET("/me", authHandler.Me)
+	authGroup.POST("/change-password", authHandler.ChangePassword)
+
+	panelGroup := api.Group("/panel", requireAuth, middleware.RequireActiveUser())
+	adminGroup := api.Group("/admin", requireAuth, middleware.RequireAdmin())
+
+	return &Server{
+		Echo:  e,
+		Panel: panelGroup,
+		Admin: adminGroup,
+	}
+}
+
+func securityHeaders() echo.MiddlewareFunc {
+	return func(next echo.HandlerFunc) echo.HandlerFunc {
+		return func(c echo.Context) error {
+			h := c.Response().Header()
+			h.Set("X-Content-Type-Options", "nosniff")
+			h.Set("X-Frame-Options", "DENY")
+			h.Set("Referrer-Policy", "strict-origin-when-cross-origin")
+			return next(c)
+		}
+	}
+}
+
+func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	s.Echo.ServeHTTP(w, r)
+}

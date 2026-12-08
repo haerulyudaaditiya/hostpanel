@@ -13,10 +13,10 @@ Work one phase/slice at a time. Run `make check` and `make test` before marking 
 - [x] `DONE` Add unit tests for schema migration, seed idempotency, and DB constraints.
 
 ## Phase 2: Authentication & RBAC
-- [ ] `TODO` Implement `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me`, and `POST /api/auth/change-password` (incrementing `token_version`).
-- [ ] `TODO` Implement `__Host-hp_session` JWT `HttpOnly` cookie middleware (`RequireAuth` validating `role`, `status`, and `token_version` against SQLite on every request; `RequireAdmin`, `RequireActiveUser`), strict CSRF middleware (`Origin == APP_ORIGIN`, custom header, reject form-encoding on JSON routes), and loopback-only `CF-Connecting-IP` rate limiter on login/register.
-- [ ] `TODO` Build frontend `/login`, `/register`, and `/panel/pending`.
-- [ ] `TODO` Add negative tests (reserved/invalid usernames, wrong password, `pending`/`suspended` blocked from `/api/panel/*`, active JWT revoked on suspend/`token_version` bump, CSRF/`Origin` mismatch, non-admin blocked from `/api/admin/*`).
+- [x] `DONE` Implement `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me`, and `POST /api/auth/change-password` (incrementing `token_version`).
+- [x] `DONE` Implement `__Host-hp_session` JWT `HttpOnly` cookie middleware (`RequireAuth` validating `role`, `status`, and `token_version` against SQLite on every request; `RequireAdmin`, `RequireActiveUser`), strict CSRF middleware (`Origin == APP_ORIGIN`, custom header, reject form-encoding on JSON routes), and loopback-only `CF-Connecting-IP` rate limiter on login/register.
+- [X] `TODO` Build frontend `/login`, `/register`, and `/panel/pending`.
+- [x] `DONE` Add negative tests (reserved/invalid usernames, wrong password, `pending`/`suspended` blocked from `/api/panel/*`, active JWT revoked on suspend/`token_version` bump, CSRF/`Origin` mismatch, non-admin blocked from `/api/admin/*`).
 
 ## Phase 3: Executor Layer (`MockExecutor` & `LinuxExecutor`)
 - [ ] `TODO` Define `Executor` interface in `backend/internal/executor/executor.go` (user provisioning, suspend/unsuspend, delete, vhost add/delete, SFTP password reset, MariaDB DB/user CRUD, service health check).
