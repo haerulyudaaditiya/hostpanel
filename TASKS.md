@@ -5,7 +5,7 @@ Work one phase/slice at a time. Run `make check` and `make test` before marking 
 ## Phase 0: Repository & Toolchain Bootstrap
 - [x] `DONE` Initialize `backend/go.mod` (`module hostpanel`) and install Go dependencies listed in `SPEC.md`.
 - [x] `DONE` Implement `backend/internal/config` to load and validate `.env` settings (including `APP_ORIGIN` and `SFTP_ENABLED`).
-- [ ] `TODO` Initialize `frontend/` with Vite + React + TypeScript (`strict: true`) + Tailwind CSS + `shadcn/ui` + `lucide-react`.
+- [x] `DONE` Initialize `frontend/` with Vite + React + TypeScript (`strict: true`) + Tailwind CSS + `shadcn/ui` + `lucide-react`.
 
 ## Phase 1: SQLite Store & Seed
 - [x] `DONE` Implement SQLite connection (`PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL;`) and auto-apply embedded `backend/db/schema.sql` (including `token_version` and `max_upload_mb <= 95`).
