@@ -19,18 +19,19 @@ Read `SPEC.md` and `TASKS.md` before coding. Treat `backend/db/schema.sql`, `doc
    - Validate all inputs against allowlist regexes in Go before invoking `Executor`, and re-validate inside every Bash script.
 
 2. **Strict Input Allowlists:**
-   - `username`: `^[a-z][a-z0-9]{2,15}$` (block reserved: `root`, `admin`, `www-data`, `ubuntu`, `pma`, `panel`, `system`, `mysql`, `nobody`, `sftponly`, `hosting`).
+   - `username`: `^[a-z][a-z0-9]{2,15}$` (block reserved on public registration `POST /api/auth/register`: `root`, `admin`, `www-data`, `ubuntu`, `pma`, `panel`, `system`, `mysql`, `nobody`, `sftponly`, `hosting`, `hostpanel`; the initial `.env` admin seeder `ADMIN_USERNAME=admin` is exempt).
    - `subdomain`: `^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$` (no dots `.`; Cloudflare Universal SSL covers `*.BASE_DOMAIN` only; block reserved: `www`, `pma`, `phpmyadmin`, `admin`, `panel`, `api`, `mail`, `ftp`, `sftp`).
    - `php_version`: must be in `ENABLED_PHP_VERSIONS` (`8.2`, `8.3`, `8.4`).
    - `db_suffix`: `^[a-z0-9_]{1,16}$` (combined `<username>_<db_suffix>` must be `<= 32` chars).
 
 3. **Ownership & Role Enforcement (Anti-IDOR):**
-   - Every `/api/panel/*` handler must scope SQL queries and filesystem paths strictly to the authenticated `user_id` and `username` from the verified JWT session context. Never accept `user_id` from request payloads.
+   - `RequireAuth` must query SQLite (`users`) on every request to validate real-time `role`, `status`, and `token_version` (immediately revoking suspended/deleted users and rotated passwords).
+   - Every `/api/panel/*` handler must scope SQL queries and filesystem paths strictly to the authenticated `user_id` and `username` from the verified session context. Never accept `user_id` from request payloads.
    - Every `/api/admin/*` route must pass `RequireAuth` + `RequireAdmin`.
    - Every `/api/panel/*` route must pass `RequireAuth` + `RequireActiveUser`.
 
 4. **File Manager Sandboxing (Anti-Path Traversal & Zip Slip):**
-   - Client root on Host is `<DATA_DIR>/<username>` (mounted into container at `/home/hosting/<username>` with LXD `shift=true`; in `dev` mode uses `./data/mock-hosting/<username>`).
+   - Client root on Host is `<DATA_DIR>/<username>` (mounted into container at `/home/hosting/<username>` with LXD `shift=true` using shared group `hostpanel` with identical GID, `2775` + default POSIX ACL on `public_html`, `root:hostpanel 0750` + `u:<username>:rx` ACL on `.logs`, and `<username>:hostpanel 0664` on `.logs/error.log`; in `dev` mode uses `./data/mock-hosting/<username>`).
    - Block all File Manager read/write/move/delete/download/extract access to internal dot-directories `.logs` and `.tmp` at the client root.
    - Before every filesystem operation:
      1. Reject null bytes and clean relative path (`filepath.Clean`).
@@ -40,15 +41,16 @@ Read `SPEC.md` and `TASKS.md` before coding. Treat `backend/db/schema.sql`, `doc
      1. Reject entries with `f.Mode()&os.ModeSymlink != 0`.
      2. Enforce total decompressed size limit against remaining `disk_quota_mb` (anti-Zip Bomb).
      3. Verify each entry's resolved destination remains inside the target directory before writing.
-   - Enforce `max_upload_mb` and `disk_quota_mb` from the user's plan before writing bytes.
+   - Enforce `max_upload_mb` (capped at `<= 95` MB for Cloudflare Free 100 MB limit) and `disk_quota_mb` from the user's plan before writing bytes.
 
 5. **Database, Auth & Secret Hygiene:**
    - Use parameterized queries (`?`) for all SQLite queries.
-   - For MariaDB DDL (`CREATE DATABASE`, `CREATE USER`, `ALTER USER`, `DROP DATABASE`, `DROP USER`, `GRANT`) where placeholders are unsupported, validate identifiers against `^[a-z0-9_]{1,32}$` and wrap in backticks.
+   - For MariaDB DDL (`CREATE DATABASE`, `CREATE USER`, `ALTER USER`, `DROP DATABASE`, `DROP USER`, `GRANT`) where placeholders are unsupported, validate identifiers against `^[a-z0-9_]{1,32}$` and wrap in backticks. Provision client MariaDB users consistently for both `localhost` and `127.0.0.1` (e.g. `'dbuser'@'%'` with MariaDB bound strictly to localhost/LXD bridge, or explicit `'localhost'` + `'127.0.0.1'` grants).
    - Never store MariaDB client passwords or SFTP passwords in SQLite. Return generated passwords once in the API response.
    - Hash panel login passwords with `bcrypt` (cost `12`).
-   - Store session JWT in an `HttpOnly`, `SameSite=Lax` (`Secure=true` when `COOKIE_SECURE=true`) cookie. Never store tokens in `localStorage`.
-   - Rate-limit `POST /api/auth/login` and `POST /api/auth/register` per client IP.
+   - Store session JWT in an `HttpOnly`, `SameSite=Lax` cookie named `__Host-hp_session` (`Path=/`, no `Domain` attribute, `Secure=true`) when `COOKIE_SECURE=true` to prevent subdomain cookie tossing from `*.BASE_DOMAIN` (`hp_session` in local HTTP dev). Never store tokens in `localStorage`.
+   - Enforce strict CSRF protection on all state-changing `/api/*` requests (`POST`, `PUT`, `PATCH`, `DELETE`) because `*.BASE_DOMAIN` is same-site with `BASE_DOMAIN`: verify exact `Origin` matches `APP_ORIGIN`, require a custom header (`X-CSRF-Token` or `X-Requested-With`), and reject form-encoded bodies (`application/x-www-form-urlencoded`, `text/plain`) on JSON endpoints.
+   - Rate-limit `POST /api/auth/login` and `POST /api/auth/register` per client IP, trusting `CF-Connecting-IP` **only** when `RemoteAddr` is loopback (`127.0.0.1` / `::1`) and falling back to `RemoteAddr` otherwise.
    - Never commit real secrets, tokens, or `.env` files.
 
 ---

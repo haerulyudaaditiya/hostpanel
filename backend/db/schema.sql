@@ -7,7 +7,7 @@ CREATE TABLE IF NOT EXISTS plans (
     max_domains INTEGER NOT NULL DEFAULT 2 CHECK (max_domains >= 1),
     max_databases INTEGER NOT NULL DEFAULT 2 CHECK (max_databases >= 1),
     disk_quota_mb INTEGER NOT NULL DEFAULT 150 CHECK (disk_quota_mb >= 10),
-    max_upload_mb INTEGER NOT NULL DEFAULT 30 CHECK (max_upload_mb >= 1),
+    max_upload_mb INTEGER NOT NULL DEFAULT 30 CHECK (max_upload_mb >= 1 AND max_upload_mb <= 95),
     is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
     created_at TEXT NOT NULL DEFAULT (datetime('now')),
     updated_at TEXT NOT NULL DEFAULT (datetime('now'))
@@ -22,6 +22,7 @@ CREATE TABLE IF NOT EXISTS users (
     role TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('admin', 'user')),
     status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'active', 'suspended')),
     plan_id INTEGER REFERENCES plans(id) ON DELETE RESTRICT,
+    token_version INTEGER NOT NULL DEFAULT 1,
     created_at TEXT NOT NULL DEFAULT (datetime('now')),
     updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );

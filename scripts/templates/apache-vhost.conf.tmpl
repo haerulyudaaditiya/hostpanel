@@ -6,7 +6,8 @@
 
     <Directory /home/hosting/{{USERNAME}}/{{SUBDOMAIN}}/public_html>
         Options -Indexes -ExecCGI +SymLinksIfOwnerMatch
-        AllowOverride AuthConfig FileInfo Indexes Limit
+        AllowOverride None
+        AllowOverrideList RewriteEngine RewriteBase RewriteCond RewriteRule RewriteOptions DirectoryIndex ErrorDocument Require
         Require all granted
     </Directory>
 

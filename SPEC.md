@@ -10,16 +10,17 @@
 - **Host (Dual Boot Ubuntu Server 24.04 LTS):**
   - Runs **LXD**, **Tailscale** (team SSH on port 22), **Cloudflare Tunnel (`cloudflared`)**, and the **hostpanel** Go binary (`127.0.0.1:8080`).
   - Does not install Apache, PHP, or MariaDB directly on the host OS.
-  - Stores client web roots on Host at `/srv/hostpanel/clients` (`DATA_DIR`), mounted into LXD container `hosting-server` at `/home/hosting` with `shift=true`.
+  - Stores client web roots on Host at `/srv/hostpanel/clients` (`DATA_DIR`), mounted into LXD container `hosting-server` at `/home/hosting` with `shift=true` and shared group `hostpanel` (identical GID on Host & container) + POSIX default ACLs (`setfacl`).
 - **LXD Container `hosting-server` (Ubuntu 24.04 LTS, CPU/RAM limited):**
-  - Runs **Apache2** (`mpm_event`, `mod_rewrite`, `mod_proxy_fcgi`, `mod_headers`), **PHP-FPM** (`8.2`, `8.3`, `8.4`, `pm = ondemand`), **MariaDB**, **phpMyAdmin**, and **OpenSSH SFTP** (`ChrootDirectory /home/hosting/%u`, `ForceCommand internal-sftp`, port `2222`).
+  - Runs **Apache2** (`mpm_event`, `mod_rewrite`, `mod_proxy_fcgi`, `mod_headers`), **PHP-FPM** (`8.2`, `8.3`, `8.4`, `pm = ondemand`), **MariaDB**, **phpMyAdmin**, and optional **OpenSSH SFTP** (`ChrootDirectory /home/hosting/%u`, `ForceCommand internal-sftp`, port `2222`, controlled by `SFTP_ENABLED` for LAN/Tailscale/port-forward). Web File Manager over HTTPS (Cloudflare Tunnel) is the primary upload path from the public internet.
+  - Container IP is pinned statically on `lxdbr0` or exposed via LXD `proxy` devices (port `80` and `127.0.0.1:3306` -> container `3306`).
   - Client directory tree inside `hosting-server`:
     - `/home/hosting/<username>` — `root:root`, `0755` (required by OpenSSH chroot).
-    - `/home/hosting/<username>/.logs/error.log` — `<username>:www-data`, `0660` inside `root:<username> 0750` `.logs/`.
+    - `/home/hosting/<username>/.logs` — `root:hostpanel`, `0750` + ACL `u:<username>:rx`; `.logs/error.log` — `<username>:hostpanel`, `0664` (capped via `logrotate` `maxsize 5M`).
     - `/home/hosting/<username>/.tmp` — `<username>:<username>`, `0700` (isolated PHP upload/session temp dir).
-    - `/home/hosting/<username>/<subdomain>/public_html` — `<username>:<username>`, `0755`.
+    - `/home/hosting/<username>/<subdomain>/public_html` — `<username>:hostpanel`, `2775` (`setgid`) + default POSIX ACL (`setfacl`).
 - **Cloudflare Tunnel Ingress (on Host):**
-  - `BASE_DOMAIN` -> `http://127.0.0.1:8080` (Go Panel)
+  - `BASE_DOMAIN` -> `http://127.0.0.1:8080` (Landing Page + Go Panel, protected with `__Host-` cookie + strict `Origin`/CSRF check)
   - `pma.BASE_DOMAIN` -> `http://<LXD_CONTAINER_IP>:80` (phpMyAdmin)
   - `*.BASE_DOMAIN` -> `http://<LXD_CONTAINER_IP>:80` (Client Apache VirtualHosts)
 
@@ -44,13 +45,13 @@
 3. **Admin (`/admin/*`):**
    - Host telemetry (CPU %, RAM, Disk) and container/service status (`hosting-server`, `apache2`, `mariadb`).
    - Users: Approve (`pending` -> `active`, provisions OS/SFTP), Suspend/Unsuspend, Change Plan, Reset Panel Password, Delete (removes vhosts, DBs, Linux user, SQLite records).
-   - Plans CRUD (`/admin/plans`): Price, `max_domains`, `max_databases`, `disk_quota_mb`, `max_upload_mb`, `is_active`.
+   - Plans CRUD (`/admin/plans`): Price, `max_domains`, `max_databases`, `disk_quota_mb`, `max_upload_mb` (capped at `<= 95` MB due to Cloudflare Free 100 MB limit), `is_active`.
    - Global Domains/Databases list, System Announcement editor, and Audit Logs.
 4. **Client Panel (`/panel/*`):**
    - Overview: Quota usage bars (disk, domains, databases), plan info, announcement banner.
    - **Domains:** Create/delete `<subdomain>.BASE_DOMAIN`, switch PHP version (`8.2`/`8.3`/`8.4`), auto-create starter `index.html`, open external URL.
    - **Databases:** Create/delete `<username>_<suffix>` MariaDB DB + user, one-time password modal, reset DB password, link to phpMyAdmin.
-   - **File Manager & SFTP:** Browse `<subdomain>/...`, multi-file drag-and-drop upload, ZIP upload + safe extract, bulk delete & move, single file download, monospace text editor (`.php`, `.htaccess`, `.html`, `.css`, `.js`, `.json`, `.txt`, `.env`), plus SFTP (FileZilla) info card & Reset SFTP Password.
+   - **File Manager & SFTP:** Browse `<subdomain>/...`, multi-file drag-and-drop upload, ZIP upload + safe extract, bulk delete & move, single file download, monospace text editor (`.php`, `.htaccess`, `.html`, `.css`, `.js`, `.json`, `.txt`, `.env`), plus optional SFTP (FileZilla) info card & Reset SFTP Password (shown only when `SFTP_ENABLED=true`).
    - **Error Log:** View last 50 lines of combined PHP-FPM + Apache VirtualHost error log, Refresh, Clear Log.
 
 ### Out-of-Scope (Deferred / Excluded)

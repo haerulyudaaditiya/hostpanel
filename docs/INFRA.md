@@ -8,20 +8,27 @@ To allow the Go File Manager and Error Log reader on the Host to access client f
   ```bash
   lxc config device add hosting-server clients disk source=/srv/hostpanel/clients path=/home/hosting shift=true
   ```
+- **Shared Group & POSIX ACLs:** Create group `hostpanel` with an **identical GID** on both the Host (the `hostpanel` service user's group) and inside `hosting-server`, and install `acl` (`setfacl`) in `hosting-server`. Client `public_html` uses `<username>:hostpanel 2775` (`setgid`) with default POSIX ACLs so files created by Go, PHP-FPM, or SFTP remain mutually readable/writable. Actual `shift=true` + POSIX ACL behavior is verified in Phase 9.
+
+### LXD Networking & MariaDB Access
+- Pin a static IP for `hosting-server` on `lxdbr0` (e.g. `lxc config device override hosting-server eth0 ipv4.address=10.x.x.x`), or configure LXD `proxy` devices for Apache (`80`) and MariaDB (`listen=tcp:127.0.0.1:3306 connect=tcp:127.0.0.1:3306`).
+- Provision client MariaDB users consistently for both `localhost` and `127.0.0.1` (e.g. `'dbuser'@'%'` with MariaDB bound strictly to localhost/LXD bridge, or explicit `'localhost'` + `'127.0.0.1'` grants).
 
 ## 2. Container Directory & SFTP Layout (Inside `hosting-server`)
 
 ```text
 /home/hosting/                          # root:root, 0755
 └── <username>/                         # root:root, 0755 (OpenSSH ChrootDirectory requirement)
-    ├── .logs/                          # root:<username>, 0750
-    │   └── error.log                   # <username>:www-data, 0660 (Apache + PHP-FPM error log)
+    ├── .logs/                          # root:hostpanel, 0750 + ACL u:<username>:rx
+    │   └── error.log                   # <username>:hostpanel, 0664 (Apache + PHP-FPM error log)
     ├── .tmp/                           # <username>:<username>, 0700 (per-user PHP upload/session tmp)
-    └── <subdomain>/
-        └── public_html/                # <username>:<username>, 0755 (web root)
+    └── <subdomain>/                    # <username>:hostpanel, 2775 + default ACL
+        └── public_html/                # <username>:hostpanel, 2775 + default ACL (web root)
 ```
 
-OpenSSH SFTP config (`/etc/ssh/sshd_config.d/hosting-sftp.conf` inside `hosting-server`, listening on port `2222`):
+- **Log Rotation:** Configure `/etc/logrotate.d/hostpanel-clients` inside `hosting-server` for `/home/hosting/*/.logs/error.log` with `maxsize 5M`, `rotate 1`, `copytruncate`, `missingok`, `notifempty` to prevent disk exhaustion from PHP warning loops.
+
+OpenSSH SFTP config (`/etc/ssh/sshd_config.d/hosting-sftp.conf` inside `hosting-server`, listening on port `2222`, optional via `SFTP_ENABLED` for LAN/Tailscale/port-forward since Cloudflare Free tunnel does not proxy raw TCP without client `cloudflared`):
 ```text
 Port 2222
 Match Group sftponly
@@ -43,10 +50,11 @@ Every script must:
 - Re-validate every argument against strict regex allowlists before running `lxc exec`.
 - Pass all sensitive passwords via **stdin** (`read -r PASS` -> piped to `lxc exec -i hosting-server -- chpasswd`), never as CLI arguments.
 
-1. **`provision-user.sh <username>`** *(reads SFTP password from stdin)*
-   - Creates Linux user `<username>` inside `hosting-server` (`--home /home/hosting/<username> --no-create-home --disabled-password --gecos ""`, group `sftponly`, shell `/usr/sbin/nologin`).
+1. **`provision-user.sh <username>`** *(idempotent; reads SFTP password from stdin)*
+   - Creates Linux user `<username>` inside `hosting-server` (`--home /home/hosting/<username> --no-create-home --disabled-password --gecos ""`, group `sftponly`, shell `/usr/sbin/nologin`) if missing.
    - Sets password via `chpasswd` from stdin.
-   - Creates `/home/hosting/<username>` (`root:root`, `0755`), `.logs` (`root:<username>`, `0750`), `.logs/error.log` (`<username>:www-data`, `0660`), and `.tmp` (`<username>:<username>`, `0700`).
+   - Creates `/home/hosting/<username>` (`root:root`, `0755`), `.logs` (`root:hostpanel`, `0750` + `setfacl -m u:<username>:rx`), `.logs/error.log` (`<username>:hostpanel`, `0664`), and `.tmp` (`<username>:<username>`, `0700`).
+   - Ensures container `logrotate` rule for `/home/hosting/*/.logs/error.log` (`maxsize 5M`) exists.
    - Renders PHP-FPM pool configs for `8.2`, `8.3`, and `8.4` from `scripts/templates/php-fpm-pool.conf.tmpl` and reloads `php8.2-fpm`, `php8.3-fpm`, `php8.4-fpm`.
 
 2. **`suspend-user.sh <username> <suspend|unsuspend>`**
@@ -54,12 +62,13 @@ Every script must:
    - `unsuspend`: unlocks account (`usermod -U`), runs `a2ensite` on all `hp-<username>-*.conf`, runs `apache2ctl configtest`, reloads `apache2`.
 
 3. **`delete-user.sh <username>`**
+   - Note: Go drops client MariaDB DBs/users first (while `client_databases` rows exist) before calling `delete-user.sh` and deleting SQLite user records.
    - Disables and deletes all `/etc/apache2/sites-available/hp-<username>-*.conf`, reloads `apache2`.
    - Removes PHP-FPM pool configs for `8.2`, `8.3`, `8.4` and reloads PHP-FPM services.
-   - Deletes Linux user (`userdel <username>`) and removes `/home/hosting/<username>`.
+   - Kills lingering user processes (`pkill -u <username> || true`) **before** deleting the Linux user (`userdel <username>`) and removing `/home/hosting/<username>`.
 
-4. **`add-vhost.sh <username> <subdomain> <base_domain> <php_version>`**
-   - Creates `/home/hosting/<username>/<subdomain>/public_html` (`<username>:<username>`, `0755`).
+4. **`add-vhost.sh <username> <subdomain> <base_domain> <php_version>`** *(idempotent; also used by `PATCH /api/panel/domains/:id/php`)*
+   - Creates `/home/hosting/<username>/<subdomain>` and `public_html` (`<username>:hostpanel`, `2775` + default POSIX ACL `u:<username>:rwx,g:hostpanel:rwx`).
    - Writes starter `index.html` only if neither `index.html` nor `index.php` exists.
    - Renders `/etc/apache2/sites-available/hp-<username>-<subdomain>.conf` from `scripts/templates/apache-vhost.conf.tmpl`.
    - Runs `a2ensite hp-<username>-<subdomain>.conf`, verifies `apache2ctl configtest`, and reloads `apache2`.
