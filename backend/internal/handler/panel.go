@@ -108,3 +108,67 @@ func (h *PanelHandler) DeleteDomain(c echo.Context) error {
 	}
 	return WriteData(c, http.StatusOK, map[string]string{"status": "deleted"})
 }
+
+func (h *PanelHandler) ListDatabases(c echo.Context) error {
+	user, ok := middleware.CurrentUser(c)
+	if !ok {
+		return WriteError(c, http.StatusUnauthorized, "UNAUTHORIZED", "Authentication required")
+	}
+
+	res, err := h.panel.ListDatabases(c.Request().Context(), user)
+	if err != nil {
+		return HandleServiceError(c, err)
+	}
+	return WriteData(c, http.StatusOK, res)
+}
+
+func (h *PanelHandler) CreateDatabase(c echo.Context) error {
+	user, ok := middleware.CurrentUser(c)
+	if !ok {
+		return WriteError(c, http.StatusUnauthorized, "UNAUTHORIZED", "Authentication required")
+	}
+
+	var input service.CreateDatabaseInput
+	if err := decodeJSON(c, &input); err != nil {
+		return err
+	}
+
+	res, err := h.panel.CreateDatabase(c.Request().Context(), user, input, middleware.ClientIP(c.Request()))
+	if err != nil {
+		return HandleServiceError(c, err)
+	}
+	return WriteData(c, http.StatusCreated, res)
+}
+
+func (h *PanelHandler) ResetDatabasePassword(c echo.Context) error {
+	user, ok := middleware.CurrentUser(c)
+	if !ok {
+		return WriteError(c, http.StatusUnauthorized, "UNAUTHORIZED", "Authentication required")
+	}
+	dbID, ok := parseIDParam(c, "id")
+	if !ok {
+		return nil
+	}
+
+	res, err := h.panel.ResetDatabasePassword(c.Request().Context(), user, dbID, middleware.ClientIP(c.Request()))
+	if err != nil {
+		return HandleServiceError(c, err)
+	}
+	return WriteData(c, http.StatusOK, res)
+}
+
+func (h *PanelHandler) DeleteDatabase(c echo.Context) error {
+	user, ok := middleware.CurrentUser(c)
+	if !ok {
+		return WriteError(c, http.StatusUnauthorized, "UNAUTHORIZED", "Authentication required")
+	}
+	dbID, ok := parseIDParam(c, "id")
+	if !ok {
+		return nil
+	}
+
+	if err := h.panel.DeleteDatabase(c.Request().Context(), user, dbID, middleware.ClientIP(c.Request())); err != nil {
+		return HandleServiceError(c, err)
+	}
+	return WriteData(c, http.StatusOK, map[string]string{"status": "deleted"})
+}
