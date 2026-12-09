@@ -149,6 +149,39 @@ export interface AuditLogPage {
   offset: number;
 }
 
+export interface PanelOverview {
+  plan: Plan;
+  disk_used_bytes: number;
+  disk_used_mb: number;
+  domains_count: number;
+  databases_count: number;
+  sftp_enabled: boolean;
+  sftp_host?: string;
+  sftp_port?: number;
+  sftp_username?: string;
+  pma_url: string;
+  base_domain: string;
+  enabled_php_versions: string[];
+  default_php_version: string;
+  announcement: string;
+}
+
+export interface PanelDomain {
+  id: number;
+  user_id: number;
+  subdomain: string;
+  full_domain: string;
+  php_version: string;
+  has_index: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CreateDomainInput {
+  subdomain: string;
+  php_version: string;
+}
+
 interface ApiSuccessEnvelope<T> {
   data: T;
 }
@@ -331,6 +364,31 @@ export const api = {
 
   adminListAuditLogs: (limit: number, offset: number): Promise<AuditLogPage> =>
     request<AuditLogPage>(`/api/admin/audit-logs?limit=${limit}&offset=${offset}`),
+
+  panelOverview: (): Promise<PanelOverview> => request<PanelOverview>("/api/panel/overview"),
+
+  panelListDomains: (): Promise<PanelDomain[]> => request<PanelDomain[]>("/api/panel/domains"),
+
+  panelCreateDomain: async (input: CreateDomainInput): Promise<PanelDomain> => {
+    const data = await request<{ domain: PanelDomain }>("/api/panel/domains", {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+    return data.domain;
+  },
+
+  panelSwitchDomainPHP: async (id: number, phpVersion: string): Promise<PanelDomain> => {
+    const data = await request<{ domain: PanelDomain }>(`/api/panel/domains/${id}/php`, {
+      method: "PATCH",
+      body: JSON.stringify({ php_version: phpVersion }),
+    });
+    return data.domain;
+  },
+
+  panelDeleteDomain: (id: number, deleteFiles: boolean): Promise<{ status: string }> =>
+    request<{ status: string }>(`/api/panel/domains/${id}?delete_files=${deleteFiles ? "true" : "false"}`, {
+      method: "DELETE",
+    }),
 };
 
 const idrFormatter = new Intl.NumberFormat("id-ID");

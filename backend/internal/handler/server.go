@@ -63,9 +63,11 @@ func NewServer(cfg config.Config, st *store.Store, exec executor.Executor, opts 
 
 	authSvc := service.NewAuthService(st, cfg.JWTSecret)
 	adminSvc := service.NewAdminService(st, exec, cfg)
+	panelSvc := service.NewPanelService(st, exec, cfg)
 	publicHandler := NewPublicHandler(st, cfg)
 	authHandler := NewAuthHandler(authSvc, cfg)
 	adminHandler := NewAdminHandler(adminSvc)
+	panelHandler := NewPanelHandler(panelSvc)
 
 	loginLimiter := middleware.NewIPRateLimiter(sc.LoginRateLimit, sc.RateWindow)
 	registerLimiter := middleware.NewIPRateLimiter(sc.RegisterRateLimit, sc.RateWindow)
@@ -85,6 +87,12 @@ func NewServer(cfg config.Config, st *store.Store, exec executor.Executor, opts 
 	authGroup.POST("/change-password", authHandler.ChangePassword)
 
 	panelGroup := api.Group("/panel", requireAuth, middleware.RequireActiveUser())
+	panelGroup.GET("/overview", panelHandler.Overview)
+	panelGroup.GET("/domains", panelHandler.ListDomains)
+	panelGroup.POST("/domains", panelHandler.CreateDomain)
+	panelGroup.PATCH("/domains/:id/php", panelHandler.SwitchDomainPHP)
+	panelGroup.DELETE("/domains/:id", panelHandler.DeleteDomain)
+
 	adminGroup := api.Group("/admin", requireAuth, middleware.RequireAdmin())
 	adminGroup.GET("/overview", adminHandler.Overview)
 	adminGroup.GET("/users", adminHandler.ListUsers)

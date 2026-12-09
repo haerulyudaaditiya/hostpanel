@@ -12,6 +12,10 @@ import { AdminOverviewPage } from "@/pages/admin/AdminOverviewPage";
 import { AdminPlansPage } from "@/pages/admin/AdminPlansPage";
 import { AdminResourcesPage } from "@/pages/admin/AdminResourcesPage";
 import { AdminUsersPage } from "@/pages/admin/AdminUsersPage";
+import { PanelDomainsPage } from "@/pages/panel/PanelDomainsPage";
+import { PanelLayout } from "@/pages/panel/PanelLayout";
+import { PanelOverviewPage } from "@/pages/panel/PanelOverviewPage";
+import { PanelPlaceholderPage } from "@/pages/panel/PanelPlaceholderPage";
 
 function AuthLoadingScreen() {
   return (
@@ -154,41 +158,40 @@ export const router = createBrowserRouter([
     path: "/panel",
     element: (
       <ActivePanelRoute>
-        <RoutePlaceholder section="Panel" title="Overview" />
+        <PanelLayout />
       </ActivePanelRoute>
     ),
-  },
-  {
-    path: "/panel/domains",
-    element: (
-      <ActivePanelRoute>
-        <RoutePlaceholder section="Panel" title="Domains" />
-      </ActivePanelRoute>
-    ),
-  },
-  {
-    path: "/panel/databases",
-    element: (
-      <ActivePanelRoute>
-        <RoutePlaceholder section="Panel" title="Databases" />
-      </ActivePanelRoute>
-    ),
-  },
-  {
-    path: "/panel/files",
-    element: (
-      <ActivePanelRoute>
-        <RoutePlaceholder section="Panel" title="File Manager" />
-      </ActivePanelRoute>
-    ),
-  },
-  {
-    path: "/panel/logs",
-    element: (
-      <ActivePanelRoute>
-        <RoutePlaceholder section="Panel" title="Error Log" />
-      </ActivePanelRoute>
-    ),
+    children: [
+      { index: true, element: <PanelOverviewPage /> },
+      { path: "domains", element: <PanelDomainsPage /> },
+      {
+        path: "databases",
+        element: (
+          <PanelPlaceholderPage
+            title="Databases"
+            description="MariaDB database and user provisioning will be enabled in Phase 6."
+          />
+        ),
+      },
+      {
+        path: "files",
+        element: (
+          <PanelPlaceholderPage
+            title="File Manager"
+            description="Web file browser, upload, ZIP extraction, and text editor will be enabled in Phase 7."
+          />
+        ),
+      },
+      {
+        path: "logs",
+        element: (
+          <PanelPlaceholderPage
+            title="Error Log"
+            description="Combined Apache and PHP-FPM error log viewer will be enabled in Phase 7."
+          />
+        ),
+      },
+    ],
   },
   {
     path: "/admin",

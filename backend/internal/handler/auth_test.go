@@ -50,17 +50,20 @@ func newTestEnvWithExecutor(t *testing.T, cookieSecure bool, customExec executor
 	}
 
 	cfg := config.Config{
-		AppEnv:        config.EnvDev,
-		AppBrandName:  "HostPanel",
-		AppOrigin:     testOrigin,
-		BaseDomain:    "example.my.id",
-		JWTSecret:     "test-jwt-secret-key-at-least-32-characters-long",
-		CookieSecure:  cookieSecure,
-		AdminName:     "Administrator",
-		AdminUsername: "admin",
-		AdminEmail:    "admin@example.my.id",
-		AdminPassword: "AdminPassword123!",
-		DataDir:       t.TempDir(),
+		AppEnv:             config.EnvDev,
+		AppBrandName:       "HostPanel",
+		AppOrigin:          testOrigin,
+		BaseDomain:         "example.my.id",
+		PMAURL:             "https://pma.example.my.id",
+		EnabledPHPVersions: []string{"8.2", "8.3", "8.4"},
+		DefaultPHPVersion:  "8.3",
+		JWTSecret:          "test-jwt-secret-key-at-least-32-characters-long",
+		CookieSecure:       cookieSecure,
+		AdminName:          "Administrator",
+		AdminUsername:      "admin",
+		AdminEmail:         "admin@example.my.id",
+		AdminPassword:      "AdminPassword123!",
+		DataDir:            t.TempDir(),
 	}
 	if err := st.Seed(ctx, cfg); err != nil {
 		t.Fatalf("store.Seed() error = %v", err)
