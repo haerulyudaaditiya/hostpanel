@@ -36,9 +36,9 @@ Work one phase/slice at a time. Run `make check` and `make test` before marking 
 - [x] `DONE` Add negative tests (dots in subdomain, reserved names, quota exceeded, cross-user IDOR).
 
 ## Phase 6: Panel — Databases
-- [ ] `TODO` Implement `/api/panel/databases` (list, create `<username>_<suffix>` DB + user returning one-time password, reset DB password, delete) enforcing `max_databases`.
-- [ ] `TODO` Build `/panel/databases` UI with one-time credential modal, typed drop confirmation, and phpMyAdmin link.
-- [ ] `TODO` Add negative tests (invalid DB suffix, quota exceeded, cross-user IDOR).
+- [x] `DONE` Implement `/api/panel/databases` (list, create `<username>_<suffix>` DB + user returning one-time password, reset DB password, delete) enforcing `max_databases`.
+- [x] `DONE` Build `/panel/databases` UI with one-time credential modal, typed drop confirmation, and phpMyAdmin link.
+- [x] `DONE` Add negative tests (invalid DB suffix, quota exceeded, cross-user IDOR).
 
 ## Phase 7A: Panel — File Manager Core & Sandbox Security
 - [x] `DONE` Implement `/api/panel/files` core endpoints (list, mkdir, multi-file upload, download, bulk delete) blocking `.logs`/`.tmp` and enforcing `disk_quota_mb` & `max_upload_mb <= 95`.

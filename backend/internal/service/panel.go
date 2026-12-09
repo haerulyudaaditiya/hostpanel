@@ -45,6 +45,29 @@ type SwitchDomainPHPInput struct {
 	PHPVersion string `json:"php_version"`
 }
 
+type CreateDatabaseInput struct {
+	DBSuffix string `json:"db_suffix"`
+}
+
+type PanelDatabasesResponse struct {
+	Databases []store.ClientDatabase `json:"databases"`
+	PMAURL    string                 `json:"pma_url"`
+	DBHost    string                 `json:"db_host"`
+}
+
+type CreateDatabaseResult struct {
+	Database store.ClientDatabase `json:"database"`
+	Password string               `json:"password"`
+	DBHost   string               `json:"db_host"`
+	PMAURL   string               `json:"pma_url"`
+}
+
+type ResetDatabasePasswordResult struct {
+	Database store.ClientDatabase `json:"database"`
+	Password string               `json:"password"`
+	DBHost   string               `json:"db_host"`
+}
+
 type PanelService struct {
 	store *store.Store
 	exec  executor.Executor
@@ -166,7 +189,7 @@ func (s *PanelService) CreateDomain(ctx context.Context, user store.User, input 
 	domain.HasIndex = s.domainHasIndex(user.Username, domain.Subdomain)
 
 	details := fmt.Sprintf("subdomain=%s php=%s", domain.Subdomain, domain.PHPVersion)
-	if err := s.recordAudit(ctx, user.ID, "domain.create", domain.ID, details, ip); err != nil {
+	if err := s.recordAudit(ctx, user.ID, "domain.create", "domain", domain.ID, details, ip); err != nil {
 		return store.Domain{}, err
 	}
 	return domain, nil
@@ -205,7 +228,7 @@ func (s *PanelService) SwitchDomainPHP(ctx context.Context, user store.User, dom
 	updated.HasIndex = s.domainHasIndex(user.Username, updated.Subdomain)
 
 	details := fmt.Sprintf("subdomain=%s php=%s", updated.Subdomain, updated.PHPVersion)
-	if err := s.recordAudit(ctx, user.ID, "domain.switch_php", updated.ID, details, ip); err != nil {
+	if err := s.recordAudit(ctx, user.ID, "domain.switch_php", "domain", updated.ID, details, ip); err != nil {
 		return store.Domain{}, err
 	}
 	return updated, nil
@@ -236,7 +259,144 @@ func (s *PanelService) DeleteDomain(ctx context.Context, user store.User, domain
 	}
 
 	details := fmt.Sprintf("subdomain=%s delete_files=%t", domain.Subdomain, deleteFiles)
-	return s.recordAudit(ctx, user.ID, "domain.delete", domain.ID, details, ip)
+	return s.recordAudit(ctx, user.ID, "domain.delete", "domain", domain.ID, details, ip)
+}
+
+func (s *PanelService) ListDatabases(ctx context.Context, user store.User) (PanelDatabasesResponse, error) {
+	dbs, err := s.store.ListUserDatabases(ctx, user.ID)
+	if err != nil {
+		return PanelDatabasesResponse{}, err
+	}
+	return PanelDatabasesResponse{
+		Databases: dbs,
+		PMAURL:    s.cfg.PMAURL,
+		DBHost:    "localhost",
+	}, nil
+}
+
+func (s *PanelService) CreateDatabase(ctx context.Context, user store.User, input CreateDatabaseInput, ip string) (CreateDatabaseResult, error) {
+	if user.Plan == nil {
+		return CreateDatabaseResult{}, newAppError(http.StatusForbidden, "FORBIDDEN", "No hosting plan assigned to account")
+	}
+
+	suffix := strings.TrimSpace(input.DBSuffix)
+	if err := executor.ValidateDBSuffix(suffix); err != nil {
+		return CreateDatabaseResult{}, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", strings.TrimPrefix(err.Error(), executor.ErrInvalidInput.Error()+": "))
+	}
+
+	dbName := user.Username + "_" + suffix
+	dbUser := dbName
+	if err := executor.ValidateDBIdentifier(dbName); err != nil {
+		return CreateDatabaseResult{}, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", strings.TrimPrefix(err.Error(), executor.ErrInvalidInput.Error()+": "))
+	}
+
+	counts, err := s.store.GetUserResourceCounts(ctx, user.ID)
+	if err != nil {
+		return CreateDatabaseResult{}, err
+	}
+	if counts.DatabasesCount >= user.Plan.MaxDatabases {
+		return CreateDatabaseResult{}, newAppError(http.StatusForbidden, "QUOTA_EXCEEDED", fmt.Sprintf("Database quota reached (%d/%d)", counts.DatabasesCount, user.Plan.MaxDatabases))
+	}
+
+	exists, err := s.store.DatabaseExists(ctx, dbName)
+	if err != nil {
+		return CreateDatabaseResult{}, err
+	}
+	if exists {
+		return CreateDatabaseResult{}, newAppError(http.StatusConflict, "CONFLICT", "Database name already exists")
+	}
+
+	password, err := generateRandomPassword(generatedPasswordLength)
+	if err != nil {
+		return CreateDatabaseResult{}, err
+	}
+
+	if err := s.exec.CreateDatabase(ctx, dbName, dbUser, password); err != nil {
+		if errors.Is(err, executor.ErrAlreadyExists) {
+			return CreateDatabaseResult{}, newAppError(http.StatusConflict, "CONFLICT", "Database name already exists")
+		}
+		return CreateDatabaseResult{}, fmt.Errorf("create database %s for %s: %w", dbName, user.Username, err)
+	}
+
+	db, err := s.store.CreateDatabase(ctx, user.ID, dbName, dbUser)
+	if err != nil {
+		if rbErr := s.exec.DeleteDatabase(ctx, dbName, dbUser); rbErr != nil {
+			slog.Error("rollback database after sqlite insert failure failed", "db_name", dbName, "error", rbErr)
+		}
+		if errors.Is(err, store.ErrDatabaseTaken) {
+			return CreateDatabaseResult{}, newAppError(http.StatusConflict, "CONFLICT", "Database name already exists")
+		}
+		return CreateDatabaseResult{}, err
+	}
+
+	if err := s.recordAudit(ctx, user.ID, "database.create", "database", db.ID, fmt.Sprintf("db_name=%s", db.DBName), ip); err != nil {
+		return CreateDatabaseResult{}, err
+	}
+	return CreateDatabaseResult{
+		Database: db,
+		Password: password,
+		DBHost:   "localhost",
+		PMAURL:   s.cfg.PMAURL,
+	}, nil
+}
+
+func (s *PanelService) ResetDatabasePassword(ctx context.Context, user store.User, dbID int64, ip string) (ResetDatabasePasswordResult, error) {
+	if dbID <= 0 {
+		return ResetDatabasePasswordResult{}, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "Invalid database id")
+	}
+
+	db, err := s.store.GetUserDatabaseByID(ctx, user.ID, dbID)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return ResetDatabasePasswordResult{}, newAppError(http.StatusNotFound, "NOT_FOUND", "Database not found")
+		}
+		return ResetDatabasePasswordResult{}, err
+	}
+
+	password, err := generateRandomPassword(generatedPasswordLength)
+	if err != nil {
+		return ResetDatabasePasswordResult{}, err
+	}
+
+	if err := s.exec.ResetDatabasePassword(ctx, db.DBUser, password); err != nil {
+		return ResetDatabasePasswordResult{}, fmt.Errorf("reset password for database %s: %w", db.DBName, err)
+	}
+
+	if err := s.recordAudit(ctx, user.ID, "database.reset_password", "database", db.ID, fmt.Sprintf("db_name=%s", db.DBName), ip); err != nil {
+		return ResetDatabasePasswordResult{}, err
+	}
+	return ResetDatabasePasswordResult{
+		Database: db,
+		Password: password,
+		DBHost:   "localhost",
+	}, nil
+}
+
+func (s *PanelService) DeleteDatabase(ctx context.Context, user store.User, dbID int64, ip string) error {
+	if dbID <= 0 {
+		return newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "Invalid database id")
+	}
+
+	db, err := s.store.GetUserDatabaseByID(ctx, user.ID, dbID)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return newAppError(http.StatusNotFound, "NOT_FOUND", "Database not found")
+		}
+		return err
+	}
+
+	if err := s.exec.DeleteDatabase(ctx, db.DBName, db.DBUser); err != nil {
+		return fmt.Errorf("delete database %s: %w", db.DBName, err)
+	}
+
+	if err := s.store.DeleteDatabase(ctx, user.ID, db.ID); err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return newAppError(http.StatusNotFound, "NOT_FOUND", "Database not found")
+		}
+		return err
+	}
+
+	return s.recordAudit(ctx, user.ID, "database.delete", "database", db.ID, fmt.Sprintf("db_name=%s", db.DBName), ip)
 }
 
 func (s *PanelService) calculateUserDiskBytes(username string) (int64, error) {
@@ -310,8 +470,8 @@ func (s *PanelService) domainHasIndex(username, subdomain string) bool {
 	return false
 }
 
-func (s *PanelService) recordAudit(ctx context.Context, actorID int64, action string, targetID int64, details, ip string) error {
-	return s.recordAuditWithType(ctx, actorID, action, "domain", strconv.FormatInt(targetID, 10), details, ip)
+func (s *PanelService) recordAudit(ctx context.Context, actorID int64, action, targetType string, targetID int64, details, ip string) error {
+	return s.recordAuditWithType(ctx, actorID, action, targetType, strconv.FormatInt(targetID, 10), details, ip)
 }
 
 func (s *PanelService) recordAuditWithType(ctx context.Context, actorID int64, action, targetType, targetID, details, ip string) error {

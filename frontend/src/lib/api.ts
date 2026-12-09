@@ -182,6 +182,33 @@ export interface CreateDomainInput {
   php_version: string;
 }
 
+export interface PanelDatabase {
+  id: number;
+  user_id: number;
+  db_name: string;
+  db_user: string;
+  created_at: string;
+}
+
+export interface PanelDatabasesResponse {
+  databases: PanelDatabase[];
+  pma_url: string;
+  db_host: string;
+}
+
+export interface CreateDatabaseResult {
+  database: PanelDatabase;
+  password: string;
+  db_host: string;
+  pma_url: string;
+}
+
+export interface ResetDatabasePasswordResult {
+  database: PanelDatabase;
+  password: string;
+  db_host: string;
+}
+
 interface ApiSuccessEnvelope<T> {
   data: T;
 }
@@ -387,6 +414,26 @@ export const api = {
 
   panelDeleteDomain: (id: number, deleteFiles: boolean): Promise<{ status: string }> =>
     request<{ status: string }>(`/api/panel/domains/${id}?delete_files=${deleteFiles ? "true" : "false"}`, {
+      method: "DELETE",
+    }),
+
+  panelListDatabases: (): Promise<PanelDatabasesResponse> =>
+    request<PanelDatabasesResponse>("/api/panel/databases"),
+
+  panelCreateDatabase: (dbSuffix: string): Promise<CreateDatabaseResult> =>
+    request<CreateDatabaseResult>("/api/panel/databases", {
+      method: "POST",
+      body: JSON.stringify({ db_suffix: dbSuffix }),
+    }),
+
+  panelResetDatabasePassword: (id: number): Promise<ResetDatabasePasswordResult> =>
+    request<ResetDatabasePasswordResult>(`/api/panel/databases/${id}/reset-password`, {
+      method: "POST",
+      body: JSON.stringify({}),
+    }),
+
+  panelDeleteDatabase: (id: number): Promise<{ status: string }> =>
+    request<{ status: string }>(`/api/panel/databases/${id}`, {
       method: "DELETE",
     }),
 };

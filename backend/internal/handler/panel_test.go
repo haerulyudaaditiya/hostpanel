@@ -50,6 +50,10 @@ func TestPanelBlocksPendingSuspendedAndUnauth(t *testing.T) {
 		{http.MethodPost, "/api/panel/domains", map[string]string{"subdomain": "site1", "php_version": "8.3"}},
 		{http.MethodPatch, "/api/panel/domains/1/php", map[string]string{"php_version": "8.4"}},
 		{http.MethodDelete, "/api/panel/domains/1", nil},
+		{http.MethodGet, "/api/panel/databases", nil},
+		{http.MethodPost, "/api/panel/databases", map[string]string{"db_suffix": "app"}},
+		{http.MethodPost, "/api/panel/databases/1/reset-password", map[string]string{}},
+		{http.MethodDelete, "/api/panel/databases/1", nil},
 	}
 
 	for _, r := range routes {
@@ -395,5 +399,191 @@ func TestPanelDomainsNegativeSecurityAndIDOR(t *testing.T) {
 
 	if len(spy.calls) != 0 {
 		t.Fatalf("expected 0 executor calls on quota/IDOR/conflict checks, got %v", spy.calls)
+	}
+}
+
+func TestPanelDatabasesCRUDAndAudit(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	spy := &spyExecutor{}
+	env := newTestEnvWithExecutor(t, false, spy, WithRateLimits(50, 50, time.Minute))
+	plans, err := env.store.ListActivePlans(ctx)
+	if err != nil || len(plans) < 2 {
+		t.Fatalf("ListActivePlans() len=%d err=%v", len(plans), err)
+	}
+	_, aliceCookie := createActivePanelUser(t, env, "alice01", "alice01@example.test", plans[1].ID)
+
+	// Empty list includes pma_url and db_host.
+	listRec := doAPIRequest(t, env.server, http.MethodGet, "/api/panel/databases", nil, aliceCookie)
+	if listRec.Code != http.StatusOK {
+		t.Fatalf("GET /api/panel/databases = %d (%s)", listRec.Code, listRec.Body.String())
+	}
+	var listPayload struct {
+		Data service.PanelDatabasesResponse `json:"data"`
+	}
+	if err := json.Unmarshal(listRec.Body.Bytes(), &listPayload); err != nil {
+		t.Fatalf("unmarshal list: %v", err)
+	}
+	if len(listPayload.Data.Databases) != 0 || listPayload.Data.PMAURL != "https://pma.example.my.id" || listPayload.Data.DBHost != "localhost" {
+		t.Fatalf("unexpected initial databases list: %+v", listPayload.Data)
+	}
+
+	// Create database.
+	createRec := doAPIRequest(t, env.server, http.MethodPost, "/api/panel/databases", map[string]string{
+		"db_suffix": "shop_db",
+	}, aliceCookie)
+	if createRec.Code != http.StatusCreated {
+		t.Fatalf("POST /api/panel/databases = %d (%s)", createRec.Code, createRec.Body.String())
+	}
+	var createPayload struct {
+		Data service.CreateDatabaseResult `json:"data"`
+	}
+	if err := json.Unmarshal(createRec.Body.Bytes(), &createPayload); err != nil {
+		t.Fatalf("unmarshal create: %v", err)
+	}
+	created := createPayload.Data
+	if created.Database.DBName != "alice01_shop_db" || created.Database.DBUser != "alice01_shop_db" {
+		t.Fatalf("unexpected db identifiers: %+v", created.Database)
+	}
+	if len(created.Password) < 12 {
+		t.Fatalf("expected generated one-time password, got len=%d", len(created.Password))
+	}
+
+	// Reset password.
+	spy.calls = nil
+	resetRec := doAPIRequest(t, env.server, http.MethodPost, "/api/panel/databases/"+strconv.FormatInt(created.Database.ID, 10)+"/reset-password", map[string]string{}, aliceCookie)
+	if resetRec.Code != http.StatusOK {
+		t.Fatalf("POST reset-password = %d (%s)", resetRec.Code, resetRec.Body.String())
+	}
+	var resetPayload struct {
+		Data service.ResetDatabasePasswordResult `json:"data"`
+	}
+	if err := json.Unmarshal(resetRec.Body.Bytes(), &resetPayload); err != nil {
+		t.Fatalf("unmarshal reset: %v", err)
+	}
+	if len(resetPayload.Data.Password) < 12 || resetPayload.Data.Password == created.Password {
+		t.Fatalf("expected distinct new password")
+	}
+	if len(spy.calls) != 1 || spy.calls[0] != "reset_db:alice01_shop_db" {
+		t.Fatalf("unexpected executor calls on reset: %v", spy.calls)
+	}
+
+	// Audit logs must record actions without leaking passwords.
+	logs, total, err := env.store.ListAuditLogs(ctx, 20, 0)
+	if err != nil || total < 2 {
+		t.Fatalf("ListAuditLogs() total=%d err=%v", total, err)
+	}
+	for _, entry := range logs {
+		if entry.Details == created.Password || entry.Details == resetPayload.Data.Password {
+			t.Fatalf("audit log leaked database password: %+v", entry)
+		}
+	}
+
+	// Delete database.
+	spy.calls = nil
+	delRec := doAPIRequest(t, env.server, http.MethodDelete, "/api/panel/databases/"+strconv.FormatInt(created.Database.ID, 10), nil, aliceCookie)
+	if delRec.Code != http.StatusOK {
+		t.Fatalf("DELETE /api/panel/databases/:id = %d (%s)", delRec.Code, delRec.Body.String())
+	}
+	if len(spy.calls) != 1 || spy.calls[0] != "delete_db:alice01_shop_db:alice01_shop_db" {
+		t.Fatalf("expected Executor.DeleteDatabase before SQLite delete, got %v", spy.calls)
+	}
+
+	remaining, err := env.store.ListUserDatabases(ctx, created.Database.UserID)
+	if err != nil {
+		t.Fatalf("ListUserDatabases: %v", err)
+	}
+	if len(remaining) != 0 {
+		t.Fatalf("expected 0 remaining databases, got %d", len(remaining))
+	}
+}
+
+func TestPanelDatabasesNegativeSecurity(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	spy := &spyExecutor{}
+	env := newTestEnvWithExecutor(t, false, spy, WithRateLimits(50, 50, time.Minute))
+	planID := firstPlanID(t, env.store) // Free plan: max_databases = 1.
+
+	// 16-char username so 16 + '_' + 16 = 33 chars (> 32 max identifier length).
+	_, aliceCookie := createActivePanelUser(t, env, "alice12345678901", "alice16@example.test", planID)
+	_, bobCookie := createActivePanelUser(t, env, "bobuser01", "bob01@example.test", planID)
+
+	badSuffixes := []string{
+		"",
+		"UPPER",
+		"with-dash",
+		"with.dot",
+		"app; DROP TABLE users;--",
+		"app`test",
+		"too_long_suffix17", // 17 chars (> 16 max suffix)
+		"1234567890123456",  // 16 chars -> 16 + 1 + 16 = 33 chars (> 32 max identifier)
+	}
+	for _, suffix := range badSuffixes {
+		rec := doAPIRequest(t, env.server, http.MethodPost, "/api/panel/databases", map[string]string{
+			"db_suffix": suffix,
+		}, aliceCookie)
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("bad db_suffix %q = %d (%s), want 400", suffix, rec.Code, rec.Body.String())
+		}
+	}
+	if len(spy.calls) != 0 {
+		t.Fatalf("expected 0 executor calls after invalid suffixes, got %v", spy.calls)
+	}
+
+	// Create 1 valid database (reaches max_databases = 1).
+	createRec := doAPIRequest(t, env.server, http.MethodPost, "/api/panel/databases", map[string]string{
+		"db_suffix": "app1",
+	}, aliceCookie)
+	if createRec.Code != http.StatusCreated {
+		t.Fatalf("create app1 = %d (%s)", createRec.Code, createRec.Body.String())
+	}
+	var createPayload struct {
+		Data service.CreateDatabaseResult `json:"data"`
+	}
+	if err := json.Unmarshal(createRec.Body.Bytes(), &createPayload); err != nil {
+		t.Fatalf("unmarshal create: %v", err)
+	}
+	aliceDBID := strconv.FormatInt(createPayload.Data.Database.ID, 10)
+
+	// Duplicate DB conflict when quota allows (bump plan to Standard first to test 409 specifically).
+	plans, err := env.store.ListActivePlans(ctx)
+	if err != nil || len(plans) < 2 {
+		t.Fatalf("ListActivePlans: %v", err)
+	}
+	if _, err := env.store.UpdateUserPlan(ctx, createPayload.Data.Database.UserID, plans[1].ID); err != nil {
+		t.Fatalf("upgrade plan: %v", err)
+	}
+	spy.calls = nil
+	dupRec := doAPIRequest(t, env.server, http.MethodPost, "/api/panel/databases", map[string]string{
+		"db_suffix": "app1",
+	}, aliceCookie)
+	if dupRec.Code != http.StatusConflict {
+		t.Fatalf("duplicate db = %d (%s), want 409", dupRec.Code, dupRec.Body.String())
+	}
+
+	// Downgrade back to Free plan (max_databases = 1) -> quota exceeded.
+	if _, err := env.store.UpdateUserPlan(ctx, createPayload.Data.Database.UserID, planID); err != nil {
+		t.Fatalf("downgrade plan: %v", err)
+	}
+	quotaRec := doAPIRequest(t, env.server, http.MethodPost, "/api/panel/databases", map[string]string{
+		"db_suffix": "app2",
+	}, aliceCookie)
+	if quotaRec.Code != http.StatusForbidden || decodeErrorCode(t, quotaRec) != "QUOTA_EXCEEDED" {
+		t.Fatalf("quota exceeded = %d (%s), want 403 QUOTA_EXCEEDED", quotaRec.Code, quotaRec.Body.String())
+	}
+
+	// Cross-user IDOR: Bob cannot reset password or delete Alice's database.
+	idorReset := doAPIRequest(t, env.server, http.MethodPost, "/api/panel/databases/"+aliceDBID+"/reset-password", map[string]string{}, bobCookie)
+	if idorReset.Code != http.StatusNotFound {
+		t.Fatalf("IDOR reset-password = %d, want 404", idorReset.Code)
+	}
+	idorDelete := doAPIRequest(t, env.server, http.MethodDelete, "/api/panel/databases/"+aliceDBID, nil, bobCookie)
+	if idorDelete.Code != http.StatusNotFound {
+		t.Fatalf("IDOR delete = %d, want 404", idorDelete.Code)
+	}
+
+	if len(spy.calls) != 0 {
+		t.Fatalf("expected 0 executor calls on conflict/quota/IDOR checks, got %v", spy.calls)
 	}
 }
