@@ -12,6 +12,7 @@ import { AdminOverviewPage } from "@/pages/admin/AdminOverviewPage";
 import { AdminPlansPage } from "@/pages/admin/AdminPlansPage";
 import { AdminResourcesPage } from "@/pages/admin/AdminResourcesPage";
 import { AdminUsersPage } from "@/pages/admin/AdminUsersPage";
+import { PanelDatabasesPage } from "@/pages/panel/PanelDatabasesPage";
 import { PanelDomainsPage } from "@/pages/panel/PanelDomainsPage";
 import { PanelLayout } from "@/pages/panel/PanelLayout";
 import { PanelOverviewPage } from "@/pages/panel/PanelOverviewPage";
@@ -164,15 +165,7 @@ export const router = createBrowserRouter([
     children: [
       { index: true, element: <PanelOverviewPage /> },
       { path: "domains", element: <PanelDomainsPage /> },
-      {
-        path: "databases",
-        element: (
-          <PanelPlaceholderPage
-            title="Databases"
-            description="MariaDB database and user provisioning will be enabled in Phase 6."
-          />
-        ),
-      },
+      { path: "databases", element: <PanelDatabasesPage /> },
       {
         path: "files",
         element: (

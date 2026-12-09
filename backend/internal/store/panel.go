@@ -8,7 +8,10 @@ import (
 	"strings"
 )
 
-var ErrSubdomainTaken = errors.New("subdomain already taken")
+var (
+	ErrSubdomainTaken = errors.New("subdomain already taken")
+	ErrDatabaseTaken  = errors.New("database already taken")
+)
 
 type Domain struct {
 	ID         int64  `json:"id"`
@@ -145,6 +148,68 @@ func (s *Store) DeleteDomain(ctx context.Context, userID, domainID int64) error 
 	affected, err := res.RowsAffected()
 	if err != nil {
 		return fmt.Errorf("rows affected deleting domain %d: %w", domainID, err)
+	}
+	if affected == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func (s *Store) GetUserDatabaseByID(ctx context.Context, userID, dbID int64) (ClientDatabase, error) {
+	const query = `
+		SELECT id, user_id, db_name, db_user, created_at
+		FROM client_databases
+		WHERE id = ? AND user_id = ?`
+
+	var d ClientDatabase
+	err := s.db.QueryRowContext(ctx, query, dbID, userID).Scan(
+		&d.ID, &d.UserID, &d.DBName, &d.DBUser, &d.CreatedAt,
+	)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ClientDatabase{}, ErrNotFound
+	}
+	if err != nil {
+		return ClientDatabase{}, fmt.Errorf("query database %d for user %d: %w", dbID, userID, err)
+	}
+	return d, nil
+}
+
+func (s *Store) DatabaseExists(ctx context.Context, dbName string) (bool, error) {
+	var exists int
+	if err := s.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM client_databases WHERE db_name = ? OR db_user = ?)`, dbName, dbName).Scan(&exists); err != nil {
+		return false, fmt.Errorf("check database existence %q: %w", dbName, err)
+	}
+	return exists == 1, nil
+}
+
+func (s *Store) CreateDatabase(ctx context.Context, userID int64, dbName, dbUser string) (ClientDatabase, error) {
+	const query = `
+		INSERT INTO client_databases (user_id, db_name, db_user)
+		VALUES (?, ?, ?)`
+
+	res, err := s.db.ExecContext(ctx, query, userID, dbName, dbUser)
+	if err != nil {
+		if strings.Contains(err.Error(), "UNIQUE constraint failed: client_databases.") {
+			return ClientDatabase{}, ErrDatabaseTaken
+		}
+		return ClientDatabase{}, fmt.Errorf("insert database %q: %w", dbName, err)
+	}
+
+	id, err := res.LastInsertId()
+	if err != nil {
+		return ClientDatabase{}, fmt.Errorf("last insert id for database: %w", err)
+	}
+	return s.GetUserDatabaseByID(ctx, userID, id)
+}
+
+func (s *Store) DeleteDatabase(ctx context.Context, userID, dbID int64) error {
+	res, err := s.db.ExecContext(ctx, `DELETE FROM client_databases WHERE id = ? AND user_id = ?`, dbID, userID)
+	if err != nil {
+		return fmt.Errorf("delete database %d: %w", dbID, err)
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("rows affected deleting database %d: %w", dbID, err)
 	}
 	if affected == 0 {
 		return ErrNotFound
