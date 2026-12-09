@@ -31,9 +31,9 @@ Work one phase/slice at a time. Run `make check` and `make test` before marking 
 - [x] `DONE` Build `/admin/*` UI pages (Overview, Users, Plans, Resources, Audit Logs) including one-time password modal and typed destructive confirmation modal.
 
 ## Phase 5: Panel — Domains & Multi-PHP
-- [ ] `TODO` Implement `GET /api/panel/overview` and `/api/panel/domains` (list, create subdomain + starter `index.html`, switch PHP version `8.2`/`8.3`/`8.4` via idempotent `add-vhost.sh`, delete) enforcing `max_domains`.
-- [ ] `TODO` Build `/panel` overview and `/panel/domains` UI (with inline PHP-version segmented switcher and typed confirmation when `delete_files=true`).
-- [ ] `TODO` Add negative tests (dots in subdomain, reserved names, quota exceeded, cross-user IDOR).
+- [x] `DONE` Implement `GET /api/panel/overview` and `/api/panel/domains` (list, create subdomain + starter `index.html`, switch PHP version `8.2`/`8.3`/`8.4` via idempotent `add-vhost.sh`, delete) enforcing `max_domains`.
+- [x] `DONE` Build `/panel` overview and `/panel/domains` UI (with inline PHP-version segmented switcher and typed confirmation when `delete_files=true`).
+- [x] `DONE` Add negative tests (dots in subdomain, reserved names, quota exceeded, cross-user IDOR).
 
 ## Phase 6: Panel — Databases
 - [ ] `TODO` Implement `/api/panel/databases` (list, create `<username>_<suffix>` DB + user returning one-time password, reset DB password, delete) enforcing `max_databases`.
