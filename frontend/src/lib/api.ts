@@ -209,6 +209,50 @@ export interface ResetDatabasePasswordResult {
   db_host: string;
 }
 
+export interface FileEntry {
+  name: string;
+  path: string;
+  type: "dir" | "file";
+  size: number;
+  mod_time: string;
+}
+
+export interface FileListResponse {
+  path: string;
+  entries: FileEntry[];
+}
+
+export interface FileContentResponse {
+  path: string;
+  content: string;
+  size: number;
+}
+
+export interface UploadResult {
+  path: string;
+  files: FileEntry[];
+}
+
+export interface ExtractResult {
+  dest_dir: string;
+  files_extracted: number;
+  bytes_extracted: number;
+}
+
+export interface ErrorLogResponse {
+  lines: string[];
+  content: string;
+  exists: boolean;
+  truncated: boolean;
+}
+
+export interface SFTPResetResult {
+  username: string;
+  password: string;
+  host: string;
+  port: number;
+}
+
 interface ApiSuccessEnvelope<T> {
   data: T;
 }
@@ -434,6 +478,84 @@ export const api = {
 
   panelDeleteDatabase: (id: number): Promise<{ status: string }> =>
     request<{ status: string }>(`/api/panel/databases/${id}`, {
+      method: "DELETE",
+    }),
+
+  panelListFiles: (path: string): Promise<FileListResponse> =>
+    request<FileListResponse>(`/api/panel/files?path=${encodeURIComponent(path)}`),
+
+  panelGetFileContent: (path: string): Promise<FileContentResponse> =>
+    request<FileContentResponse>(`/api/panel/files/content?path=${encodeURIComponent(path)}`),
+
+  panelSaveFileContent: (path: string, content: string): Promise<{ path: string; size: number }> =>
+    request<{ path: string; size: number }>("/api/panel/files/content", {
+      method: "PUT",
+      body: JSON.stringify({ path, content }),
+    }),
+
+  panelCreateDir: async (path: string, name: string): Promise<FileEntry> => {
+    const data = await request<{ entry: FileEntry }>("/api/panel/files/mkdir", {
+      method: "POST",
+      body: JSON.stringify({ path, name }),
+    });
+    return data.entry;
+  },
+
+  panelRenameFile: (from: string, to: string): Promise<{ path: string }> =>
+    request<{ path: string }>("/api/panel/files/rename", {
+      method: "POST",
+      body: JSON.stringify({ from, to }),
+    }),
+
+  panelBulkMoveFiles: (paths: string[], destDir: string): Promise<{ moved: number }> =>
+    request<{ moved: number }>("/api/panel/files/bulk-move", {
+      method: "POST",
+      body: JSON.stringify({ paths, dest_dir: destDir }),
+    }),
+
+  panelDeleteFile: (path: string): Promise<{ deleted: number }> =>
+    request<{ deleted: number }>(`/api/panel/files?path=${encodeURIComponent(path)}`, {
+      method: "DELETE",
+    }),
+
+  panelBulkDeleteFiles: (paths: string[]): Promise<{ deleted: number }> =>
+    request<{ deleted: number }>("/api/panel/files/bulk-delete", {
+      method: "POST",
+      body: JSON.stringify({ paths }),
+    }),
+
+  panelUploadFiles: (path: string, files: File[]): Promise<UploadResult> => {
+    const form = new FormData();
+    form.append("path", path);
+    for (const file of files) {
+      form.append("files", file);
+    }
+    return request<UploadResult>("/api/panel/files/upload", {
+      method: "POST",
+      body: form,
+    });
+  },
+
+  panelExtractArchive: (zipPath: string, destDir: string): Promise<ExtractResult> =>
+    request<ExtractResult>("/api/panel/files/extract", {
+      method: "POST",
+      body: JSON.stringify({ zip_path: zipPath, dest_dir: destDir }),
+    }),
+
+  panelDownloadUrl: (path: string): string =>
+    `/api/panel/files/download?path=${encodeURIComponent(path)}`,
+
+  panelResetSFTPPassword: (): Promise<SFTPResetResult> =>
+    request<SFTPResetResult>("/api/panel/sftp/reset-password", {
+      method: "POST",
+      body: JSON.stringify({}),
+    }),
+
+  panelGetErrorLog: (lines = 50): Promise<ErrorLogResponse> =>
+    request<ErrorLogResponse>(`/api/panel/logs?lines=${lines}`),
+
+  panelClearErrorLog: (): Promise<{ status: string }> =>
+    request<{ status: string }>("/api/panel/logs", {
       method: "DELETE",
     }),
 };

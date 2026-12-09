@@ -50,7 +50,11 @@ func HandleServiceError(c echo.Context, err error) error {
 }
 
 func decodeJSON(c echo.Context, dst any) error {
-	dec := json.NewDecoder(io.LimitReader(c.Request().Body, maxJSONBodyBytes))
+	return decodeJSONWithLimit(c, dst, maxJSONBodyBytes)
+}
+
+func decodeJSONWithLimit(c echo.Context, dst any, maxBytes int64) error {
+	dec := json.NewDecoder(io.LimitReader(c.Request().Body, maxBytes))
 	dec.DisallowUnknownFields()
 
 	if err := dec.Decode(dst); err != nil {

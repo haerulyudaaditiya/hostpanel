@@ -471,11 +471,15 @@ func (s *PanelService) domainHasIndex(username, subdomain string) bool {
 }
 
 func (s *PanelService) recordAudit(ctx context.Context, actorID int64, action, targetType string, targetID int64, details, ip string) error {
+	return s.recordAuditWithType(ctx, actorID, action, targetType, strconv.FormatInt(targetID, 10), details, ip)
+}
+
+func (s *PanelService) recordAuditWithType(ctx context.Context, actorID int64, action, targetType, targetID, details, ip string) error {
 	return s.store.InsertAuditLog(ctx, store.AuditLogWrite{
 		ActorUserID: &actorID,
 		Action:      action,
 		TargetType:  targetType,
-		TargetID:    strconv.FormatInt(targetID, 10),
+		TargetID:    targetID,
 		Details:     details,
 		IPAddress:   ip,
 	})

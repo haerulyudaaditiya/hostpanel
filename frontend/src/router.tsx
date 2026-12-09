@@ -14,9 +14,10 @@ import { AdminResourcesPage } from "@/pages/admin/AdminResourcesPage";
 import { AdminUsersPage } from "@/pages/admin/AdminUsersPage";
 import { PanelDatabasesPage } from "@/pages/panel/PanelDatabasesPage";
 import { PanelDomainsPage } from "@/pages/panel/PanelDomainsPage";
+import { PanelFilesPage } from "@/pages/panel/PanelFilesPage";
 import { PanelLayout } from "@/pages/panel/PanelLayout";
+import { PanelLogsPage } from "@/pages/panel/PanelLogsPage";
 import { PanelOverviewPage } from "@/pages/panel/PanelOverviewPage";
-import { PanelPlaceholderPage } from "@/pages/panel/PanelPlaceholderPage";
 
 function AuthLoadingScreen() {
   return (
@@ -166,24 +167,8 @@ export const router = createBrowserRouter([
       { index: true, element: <PanelOverviewPage /> },
       { path: "domains", element: <PanelDomainsPage /> },
       { path: "databases", element: <PanelDatabasesPage /> },
-      {
-        path: "files",
-        element: (
-          <PanelPlaceholderPage
-            title="File Manager"
-            description="Web file browser, upload, ZIP extraction, and text editor will be enabled in Phase 7."
-          />
-        ),
-      },
-      {
-        path: "logs",
-        element: (
-          <PanelPlaceholderPage
-            title="Error Log"
-            description="Combined Apache and PHP-FPM error log viewer will be enabled in Phase 7."
-          />
-        ),
-      },
+      { path: "files", element: <PanelFilesPage /> },
+      { path: "logs", element: <PanelLogsPage /> },
     ],
   },
   {

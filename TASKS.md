@@ -41,15 +41,15 @@ Work one phase/slice at a time. Run `make check` and `make test` before marking 
 - [x] `DONE` Add negative tests (invalid DB suffix, quota exceeded, cross-user IDOR).
 
 ## Phase 7A: Panel — File Manager Core & Sandbox Security
-- [ ] `TODO` Implement `/api/panel/files` core endpoints (list, mkdir, multi-file upload, download, bulk delete) blocking `.logs`/`.tmp` and enforcing `disk_quota_mb` & `max_upload_mb <= 95`.
-- [ ] `TODO` Build `/panel/files` core UI (directory browser, drag-and-drop upload, mkdir, bulk delete, download).
-- [ ] `TODO` Add security tests for `../` traversal, symlink escape, `.logs`/`.tmp` access denial, and `disk_quota_mb`/`max_upload_mb` enforcement.
+- [x] `DONE` Implement `/api/panel/files` core endpoints (list, mkdir, multi-file upload, download, bulk delete) blocking `.logs`/`.tmp` and enforcing `disk_quota_mb` & `max_upload_mb <= 95`.
+- [x] `DONE` Build `/panel/files` core UI (directory browser, drag-and-drop upload, mkdir, bulk delete, download).
+- [x] `DONE` Add security tests for `../` traversal, symlink escape, `.logs`/`.tmp` access denial, and `disk_quota_mb`/`max_upload_mb` enforcement.
 
 ## Phase 7B: Panel — ZIP Extract, Text Editor, Bulk Move, Optional SFTP & Error Log
-- [ ] `TODO` Implement `/api/panel/files/extract` (anti-Zip Slip, no symlinks, quota-checked anti-Zip Bomb), `/api/panel/files/bulk-move` (blocking move-into-self), and `/api/panel/files/content` (UTF-8 text read/save max 1 MB).
-- [ ] `TODO` Implement `POST /api/panel/sftp/reset-password` (returning `403 FEATURE_DISABLED` when `SFTP_ENABLED=false`), `GET /api/panel/logs`, and `DELETE /api/panel/logs`.
-- [ ] `TODO` Build `/panel/files` extract/move/text-editor modals + conditional SFTP FileZilla info card (hidden when `sftp_enabled=false`) and `/panel/logs` UI.
-- [ ] `TODO` Add security tests for Zip Slip, Zip Bomb, move-into-self, and `SFTP_ENABLED=false` gating.
+- [x] `DONE` Implement `/api/panel/files/extract` (anti-Zip Slip, no symlinks, quota-checked anti-Zip Bomb), `/api/panel/files/bulk-move` (blocking move-into-self), and `/api/panel/files/content` (UTF-8 text read/save max 1 MB).
+- [x] `DONE` Implement `POST /api/panel/sftp/reset-password` (returning `403 FEATURE_DISABLED` when `SFTP_ENABLED=false`), `GET /api/panel/logs`, and `DELETE /api/panel/logs`.
+- [x] `DONE` Build `/panel/files` extract/move/text-editor modals + conditional SFTP FileZilla info card (hidden when `sftp_enabled=false`) and `/panel/logs` UI.
+- [x] `DONE` Add security tests for Zip Slip, Zip Bomb, move-into-self, and `SFTP_ENABLED=false` gating.
 
 ## Phase 8: Public Landing Page & Single Binary Build
 - [ ] `TODO` Implement `GET /api/public/plans` and `GET /api/public/status`.
