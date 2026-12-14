@@ -197,7 +197,7 @@ export function PanelOverviewPage() {
 
           {/* Row 1: Hero Plan (8) + Akses & Layanan (4) */}
           <div className="grid gap-4 lg:grid-cols-12">
-            <section className="relative overflow-hidden rounded-[14px] border border-border-hairline bg-surface p-6 lg:col-span-8">
+            <section className="hero-centerpiece-card relative overflow-hidden rounded-[14px] p-6 lg:col-span-8">
               <DitherArtwork
                 variant="server-rack"
                 className="absolute inset-y-0 right-0 hidden w-[56%] sm:block"
@@ -259,14 +259,16 @@ export function PanelOverviewPage() {
                   <div className="flex min-w-0 items-center gap-2.5">
                     <Server className="h-4 w-4 shrink-0 text-text-muted" strokeWidth={1.5} />
                     <div className="min-w-0">
-                      <p className="truncate text-sm font-medium text-text-primary">Panel API</p>
+                      <p className="truncate text-sm font-medium text-text-primary">
+                        Layanan Server
+                      </p>
                       <p className="truncate font-mono text-[11px] text-text-muted">
                         PHP {overview.enabled_php_versions.join(" · ")}
                       </p>
                     </div>
                   </div>
                   <Badge tone={apiOnline ? "active" : "danger"} className="shrink-0">
-                    {apiOnline ? "Online" : "Gangguan"}
+                    {apiOnline ? "Operasional" : "Gangguan"}
                   </Badge>
                 </div>
 

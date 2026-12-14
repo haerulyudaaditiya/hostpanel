@@ -246,6 +246,22 @@
   border: 1px solid var(--border-hairline);
 }
 
+.hero-centerpiece-card {
+  border: 1px solid transparent;
+  background:
+    linear-gradient(var(--surface), var(--surface)) padding-box,
+    linear-gradient(135deg, rgba(15, 118, 110, 0.38) 0%, rgba(15, 118, 110, 0.14) 55%, rgba(91, 118, 214, 0.24) 100%) border-box;
+  box-shadow: 0 8px 24px -12px rgba(15, 118, 110, 0.14);
+}
+
+.dark .hero-centerpiece-card {
+  border: 1px solid transparent;
+  background:
+    linear-gradient(var(--surface), var(--surface)) padding-box,
+    linear-gradient(135deg, #74e3be 0%, #266859 48%, #5b76d6 100%) border-box;
+  box-shadow: 0 0 28px -10px rgba(116, 227, 190, 0.24);
+}
+
 .surface-raised {
   background-color: var(--surface-raised);
   border: 1px solid var(--border-hairline);

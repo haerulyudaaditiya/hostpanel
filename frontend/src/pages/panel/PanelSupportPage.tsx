@@ -1,0 +1,185 @@
+import { ArrowRight, BookOpen, ChevronDown, Gauge, Settings } from "lucide-react";
+import { useState } from "react";
+import { Link } from "react-router-dom";
+import { buttonVariants } from "@/components/ui/button";
+import { DitherArtwork } from "@/components/ui/dither-artwork";
+import { cn } from "@/lib/utils";
+
+interface FaqItem {
+  id: string;
+  question: string;
+  answer: string;
+}
+
+const FAQ_ITEMS: readonly FaqItem[] = [
+  {
+    id: "upgrade-plan",
+    question: "Bagaimana cara upgrade paket atau menambah kuota disk/domain?",
+    answer:
+      "Perubahan paket hosting dikelola oleh administrator server. Hubungi admin dan sertakan username akun Anda beserta paket tujuan. Setelah paket diperbarui, batas disk, domain, database, dan upload langsung berubah tanpa downtime.",
+  },
+  {
+    id: "upload-limit",
+    question: "Mengapa unggah file gagal atau terbatas di bawah 100 MB?",
+    answer:
+      "Setiap paket memiliki batas unggah per permintaan (maksimal 95 MB) agar tetap aman di bawah batas proxy 100 MB. Untuk proyek besar, hapus folder vendor atau cache sementara sebelum mengompres ke .zip, lalu unggah dalam beberapa bagian bila perlu.",
+  },
+  {
+    id: "switch-php",
+    question: "Bagaimana cara mengganti versi PHP untuk subdomain tertentu?",
+    answer:
+      "Buka menu Domains, cari baris subdomain yang ingin diubah, lalu pilih versi PHP 8.2, 8.3, atau 8.4 pada switcher inline. HostPanel akan memperbarui soket PHP-FPM untuk VirtualHost tersebut secara otomatis tanpa menghapus file Anda.",
+  },
+  {
+    id: "forgot-db-pass",
+    question: "Bagaimana jika saya lupa password database MariaDB?",
+    answer:
+      "Password database tidak disimpan dalam teks biasa sehingga tidak dapat dilihat kembali. Buka menu Databases, lalu gunakan aksi Reset Password pada database terkait untuk membuat password baru sekali tampil dan perbarui file konfigurasi aplikasi Anda.",
+  },
+  {
+    id: "error-500",
+    question: "Bagaimana cara melihat penyebab halaman error 500 di aplikasi PHP saya?",
+    answer:
+      "Buka menu Logs untuk membaca baris terbaru dari .logs/error.log (Apache dan PHP-FPM). Di sana Anda dapat memilih jumlah baris (50 sampai 500), mengaktifkan pembungkusan teks, dan menyalin pesan error untuk debugging.",
+  },
+  {
+    id: "pending-account",
+    question: "Mengapa akun baru berstatus pending setelah mendaftar?",
+    answer:
+      "Setiap pendaftaran baru ditinjau terlebih dahulu oleh administrator sebelum direktori hosting dan kuota diaktifkan. Setelah disetujui, status akun berubah menjadi active dan seluruh menu panel dapat langsung digunakan.",
+  },
+];
+
+const SHORTCUTS = [
+  {
+    title: "Panduan Teknis",
+    description: "Langkah deploy ZIP, snippet koneksi PDO/mysqli, dan info SFTP.",
+    to: "/panel/docs",
+    icon: BookOpen,
+  },
+  {
+    title: "Pengaturan & Keamanan",
+    description: "Kelola password panel, reset kredensial SFTP, dan preferensi tema.",
+    to: "/panel/settings",
+    icon: Settings,
+  },
+  {
+    title: "Status Kuota & Domain",
+    description: "Pantau sisa disk, slot domain/database, dan status layanan server.",
+    to: "/panel",
+    icon: Gauge,
+  },
+] as const;
+
+export function PanelSupportPage() {
+  const [openId, setOpenId] = useState<string | null>(FAQ_ITEMS[0].id);
+
+  function toggleItem(id: string) {
+    setOpenId((prev) => (prev === id ? null : id));
+  }
+
+  return (
+    <div className="w-full space-y-6 pb-16">
+      {/* Banner */}
+      <section className="relative overflow-hidden rounded-[14px] border border-border-hairline bg-surface p-6 sm:p-8">
+        <DitherArtwork
+          variant="network-grid"
+          className="absolute inset-y-0 right-0 hidden w-[48%] sm:block"
+        />
+        <div className="relative z-10 max-w-xl">
+          <p className="font-mono text-[11px] font-medium uppercase tracking-[0.14em] text-text-muted">
+            Bantuan & Dukungan
+          </p>
+          <h2 className="mt-2 text-[26px] font-semibold leading-tight tracking-[-0.02em] text-text-primary">
+            Butuh bantuan mengelola hosting Anda?
+          </h2>
+          <p className="mt-1.5 text-sm text-text-secondary">
+            Periksa panduan teknis dan FAQ di bawah terlebih dahulu. Untuk perubahan paket,
+            approval akun, atau kendala server, hubungi administrator hosting Anda dengan
+            menyertakan username akun.
+          </p>
+          <div className="mt-4">
+            <Link to="/panel/docs" className={buttonVariants({ variant: "secondary", size: "sm" })}>
+              <BookOpen className="h-3.5 w-3.5" strokeWidth={1.5} />
+              <span>Buka Dokumentasi</span>
+            </Link>
+          </div>
+        </div>
+      </section>
+
+      {/* Shortcut Strip */}
+      <section aria-label="Pintasan bantuan" className="grid gap-4 md:grid-cols-3">
+        {SHORTCUTS.map((card) => {
+          const Icon = card.icon;
+          return (
+            <Link
+              key={card.to}
+              to={card.to}
+              className="group flex flex-col justify-between rounded-[14px] border border-border-hairline bg-surface p-5 transition-colors hover:border-border-strong hover:bg-surface-hover focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent"
+            >
+              <div>
+                <Icon className="h-4 w-4 text-text-muted" strokeWidth={1.5} />
+                <h3 className="mt-3 text-sm font-semibold text-text-primary">{card.title}</h3>
+                <p className="mt-1 text-xs leading-relaxed text-text-secondary">
+                  {card.description}
+                </p>
+              </div>
+              <span className="mt-4 inline-flex items-center gap-1 text-xs font-medium text-text-secondary group-hover:text-text-primary">
+                <span>Buka</span>
+                <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.5} />
+              </span>
+            </Link>
+          );
+        })}
+      </section>
+
+      {/* FAQ Accordion */}
+      <section aria-labelledby="support-faq" className="space-y-3">
+        <div>
+          <h3 id="support-faq" className="text-[15px] font-semibold text-text-primary">
+            Pertanyaan yang Sering Diajukan
+          </h3>
+          <p className="mt-0.5 text-xs text-text-muted">
+            Jawaban operasional untuk kendala umum di HostPanel.
+          </p>
+        </div>
+
+        <div className="divide-y divide-border-hairline overflow-hidden rounded-[14px] border border-border-hairline bg-surface">
+          {FAQ_ITEMS.map((item) => {
+            const expanded = openId === item.id;
+            const panelId = `faq-panel-${item.id}`;
+            return (
+              <div key={item.id}>
+                <button
+                  type="button"
+                  aria-expanded={expanded}
+                  aria-controls={panelId}
+                  onClick={() => toggleItem(item.id)}
+                  className="flex w-full items-center justify-between gap-4 px-5 py-4 text-left text-sm font-medium text-text-primary transition-colors hover:bg-surface-hover focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-brand-accent cursor-pointer"
+                >
+                  <span>{item.question}</span>
+                  <ChevronDown
+                    className={cn(
+                      "h-4 w-4 shrink-0 text-text-muted transition-transform duration-150",
+                      expanded && "rotate-180",
+                    )}
+                    strokeWidth={1.5}
+                  />
+                </button>
+                {expanded ? (
+                  <div
+                    id={panelId}
+                    role="region"
+                    className="px-5 pb-4 text-sm leading-relaxed text-text-secondary"
+                  >
+                    {item.answer}
+                  </div>
+                ) : null}
+              </div>
+            );
+          })}
+        </div>
+      </section>
+    </div>
+  );
+}

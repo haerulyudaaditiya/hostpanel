@@ -56,6 +56,10 @@ function sampleServerRack(u: number, v: number): number {
   const beamDist = Math.abs((u - 0.78) * 0.75 + (v - 0.25) * 0.55);
   intensity += Math.max(0, 1 - beamDist * 2.1) * 0.2;
 
+  // Focal radial highlight on lower-right foreground rack core
+  const focalDist = Math.hypot((u - 0.8) * 1.35, (v - 0.62) * 1.25);
+  intensity += Math.max(0, 1 - focalDist * 2.2) * 0.26;
+
   // Perspective floor conduit lines converging toward right center
   if (v > 0.82) {
     const floorPhase = ((u - 0.2) * 14 + (v - 0.82) * 6) % 1;
@@ -148,6 +152,10 @@ function sampleNetworkGrid(u: number, v: number): number {
   const dist = Math.hypot((u - 0.76) * 1.45, v - 0.5);
   const wave = Math.sin(dist * 26) * 0.5 + 0.5;
   intensity += Math.max(0, 1 - dist * 1.4) * (0.1 + wave * 0.26);
+
+  // Focal radial core highlight
+  const coreDist = Math.hypot((u - 0.76) * 1.6, (v - 0.56) * 1.3);
+  intensity += Math.max(0, 1 - coreDist * 2.4) * 0.24;
 
   const isoA = ((u * 12 + v * 7) % 1 + 1) % 1;
   const isoB = ((u * 12 - v * 7) % 1 + 1) % 1;

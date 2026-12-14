@@ -1,5 +1,6 @@
 import { ExternalLink, KeyRound, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useId, useState, type FormEvent } from "react";
+import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { CopyButton } from "@/components/shared/copy-button";
 import { DestructiveConfirmModal } from "@/components/shared/destructive-confirm-modal";
@@ -26,6 +27,7 @@ interface CredentialModalState {
 }
 
 export function PanelDatabasesPage() {
+  const [searchParams, setSearchParams] = useSearchParams();
   const { user } = useAuth();
   const [overview, setOverview] = useState<PanelOverview | null>(null);
   const [databases, setDatabases] = useState<PanelDatabase[]>([]);
@@ -74,6 +76,19 @@ export function PanelDatabasesPage() {
   useEffect(() => {
     void loadData(false);
   }, [loadData]);
+
+  useEffect(() => {
+    if (loading || searchParams.get("create") !== "1") {
+      return;
+    }
+    const maxAllowed = overview?.plan.max_databases ?? 0;
+    if (overview !== null && databases.length < maxAllowed) {
+      setDbSuffix("");
+      setCreateError(null);
+      setCreateOpen(true);
+    }
+    setSearchParams({}, { replace: true });
+  }, [loading, overview, databases.length, searchParams, setSearchParams]);
 
   const maxDatabases = overview?.plan.max_databases ?? 0;
   const atQuota = overview !== null && databases.length >= maxDatabases;

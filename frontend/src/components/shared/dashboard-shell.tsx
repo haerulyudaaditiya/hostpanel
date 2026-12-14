@@ -1,4 +1,5 @@
 import {
+  ArrowUpRight,
   KeyRound,
   LogOut,
   Menu,
@@ -15,6 +16,7 @@ import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { HostpanelLogo } from "@/components/brand/hostpanel-logo";
 import { ChangePasswordModal } from "@/components/shared/change-password-modal";
 import { CommandPalette } from "@/components/shared/command-palette";
+import { NotificationMenu } from "@/components/shared/notification-menu";
 import { ThemeToggle } from "@/components/shared/theme-toggle";
 import {
   DropdownMenu,
@@ -32,6 +34,7 @@ export interface DashboardNavItem {
   icon: LucideIcon;
   end?: boolean;
   group?: string;
+  external?: boolean;
 }
 
 interface DashboardShellProps {
@@ -40,6 +43,7 @@ interface DashboardShellProps {
   pageTitle: string;
   children: ReactNode;
   sidebarFooter?: ReactNode;
+  webTerminalUrl?: string;
 }
 
 interface NavGroup {
@@ -84,6 +88,7 @@ export function DashboardShell({
   pageTitle,
   children,
   sidebarFooter,
+  webTerminalUrl,
 }: DashboardShellProps) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [wibTime, setWibTime] = useState(() => formatWIBClock(new Date()));
@@ -181,6 +186,39 @@ export function DashboardShell({
             ) : null}
             {group.items.map((item) => {
               const Icon = item.icon;
+              if (item.external) {
+                return (
+                  <a
+                    key={item.to}
+                    href={item.to}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    title={rail ? item.label : undefined}
+                    aria-label={rail ? item.label : undefined}
+                    className={cn(
+                      "relative flex items-center gap-2.5 rounded-[10px] px-3 text-sm font-medium text-text-secondary transition-colors duration-150 hover:bg-surface-hover hover:text-text-primary focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent",
+                      mode === "mobile" ? "min-h-11" : "min-h-9",
+                      rail && "justify-center px-0",
+                    )}
+                  >
+                    <Icon
+                      className="relative z-10 h-4 w-4 shrink-0 text-text-muted"
+                      strokeWidth={1.5}
+                    />
+                    {rail ? (
+                      <span className="sr-only">{item.label}</span>
+                    ) : (
+                      <>
+                        <span className="relative z-10 truncate">{item.label}</span>
+                        <ArrowUpRight
+                          className="relative z-10 ml-auto h-3.5 w-3.5 shrink-0 text-text-muted"
+                          strokeWidth={1.5}
+                        />
+                      </>
+                    )}
+                  </a>
+                );
+              }
               return (
                 <NavLink
                   key={item.to}
@@ -449,6 +487,8 @@ export function DashboardShell({
               {wibTime}
             </span>
 
+            <NotificationMenu role={user?.role} />
+
             <ThemeToggle />
           </div>
         </header>
@@ -471,6 +511,7 @@ export function DashboardShell({
         onOpenChange={setCommandOpen}
         navItems={navItems}
         sectionLabel={sectionLabel}
+        webTerminalUrl={webTerminalUrl}
         onOpenPasswordModal={() => setPasswordModalOpen(true)}
         onSignOut={() => void handleSignOut()}
       />
