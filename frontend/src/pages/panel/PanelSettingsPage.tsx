@@ -73,10 +73,10 @@ export function PanelSettingsPage() {
   }
 
   return (
-    <div className="max-w-4xl space-y-2">
-      <div className="pb-5 border-b border-border-hairline">
+    <div className="w-full pb-16">
+      <div className="border-b border-border-hairline pb-5">
         <h2 className="text-[26px] font-semibold leading-tight tracking-[-0.02em] text-text-primary">
-          Pengaturan
+          Settings
         </h2>
         <p className="mt-1 text-sm text-text-secondary">
           Profil akun, keamanan login, akses SFTP, dan preferensi tampilan panel.
@@ -86,7 +86,7 @@ export function PanelSettingsPage() {
       {error ? (
         <div
           role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 py-4 border-b border-border-hairline text-sm text-destructive"
+          className="flex flex-wrap items-center justify-between gap-3 border-b border-border-hairline py-4 text-sm text-destructive"
         >
           <span>{error}</span>
           <Button type="button" variant="secondary" size="sm" onClick={() => void loadOverview()}>
@@ -97,19 +97,20 @@ export function PanelSettingsPage() {
 
       {/* Section: Profil & Paket */}
       <section aria-labelledby="settings-profile" className="border-b border-border-hairline py-6">
-        <h3 id="settings-profile" className="text-[15px] font-semibold text-text-primary">
+        <h3
+          id="settings-profile"
+          className="text-xs font-medium uppercase tracking-[0.08em] text-text-muted"
+        >
           Profil & Paket
         </h3>
-        <div className="mt-4 divide-y divide-border-hairline/70">
-          <div className="flex flex-col gap-2 py-3.5 sm:flex-row sm:items-center sm:justify-between">
+        <div className="mt-3 divide-y divide-border-hairline/70">
+          <div className="flex flex-col gap-2 py-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <p className="text-sm font-medium text-text-primary">Username</p>
               <p className="text-xs text-text-muted">Digunakan untuk login dan direktori hosting.</p>
             </div>
             <div className="flex items-center gap-2">
-              <span className="font-mono text-sm text-text-primary">
-                {user?.username ?? "-"}
-              </span>
+              <span className="font-mono text-sm text-text-primary">{user?.username ?? "-"}</span>
               {user?.username ? (
                 <CopyButton
                   value={user.username}
@@ -124,7 +125,7 @@ export function PanelSettingsPage() {
             </div>
           </div>
 
-          <div className="flex flex-col gap-1 py-3.5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-col gap-1 py-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <p className="text-sm font-medium text-text-primary">Email</p>
               <p className="text-xs text-text-muted">Alamat email terdaftar untuk akun ini.</p>
@@ -132,7 +133,7 @@ export function PanelSettingsPage() {
             <span className="text-sm text-text-primary">{user?.email ?? "-"}</span>
           </div>
 
-          <div className="flex flex-col gap-2 py-3.5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-col gap-2 py-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <p className="text-sm font-medium text-text-primary">Paket Aktif</p>
               <p className="text-xs text-text-muted">
@@ -144,7 +145,8 @@ export function PanelSettingsPage() {
             ) : overview ? (
               <div className="sm:text-right">
                 <p className="font-mono text-sm font-medium text-text-primary tabular-nums">
-                  {overview.plan.name} · {formatIDR(overview.plan.price_idr)}
+                  {overview.plan.name} ·{" "}
+                  {overview.plan.price_idr <= 0 ? "Gratis" : formatIDR(overview.plan.price_idr)}
                 </p>
                 <p className="mt-0.5 font-mono text-xs text-text-muted tabular-nums">
                   {overview.plan.disk_quota_mb} MB disk · {overview.plan.max_domains} domain ·{" "}
@@ -160,11 +162,14 @@ export function PanelSettingsPage() {
 
       {/* Section: Keamanan & Akses */}
       <section aria-labelledby="settings-security" className="border-b border-border-hairline py-6">
-        <h3 id="settings-security" className="text-[15px] font-semibold text-text-primary">
+        <h3
+          id="settings-security"
+          className="text-xs font-medium uppercase tracking-[0.08em] text-text-muted"
+        >
           Keamanan & Akses
         </h3>
-        <div className="mt-4 divide-y divide-border-hairline/70">
-          <div className="flex flex-col gap-3 py-3.5 sm:flex-row sm:items-center sm:justify-between">
+        <div className="mt-3 divide-y divide-border-hairline/70">
+          <div className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <p className="text-sm font-medium text-text-primary">Password Panel</p>
               <p className="text-xs text-text-muted">
@@ -182,7 +187,7 @@ export function PanelSettingsPage() {
             </Button>
           </div>
 
-          <div className="flex flex-col gap-3 py-3.5 sm:flex-row sm:items-start sm:justify-between">
+          <div className="flex flex-col gap-3 py-4 sm:flex-row sm:items-start sm:justify-between">
             <div>
               <p className="text-sm font-medium text-text-primary">Akses SFTP</p>
               <p className="text-xs text-text-muted">
@@ -249,10 +254,13 @@ export function PanelSettingsPage() {
 
       {/* Section: Preferensi */}
       <section aria-labelledby="settings-preferences" className="border-b border-border-hairline py-6">
-        <h3 id="settings-preferences" className="text-[15px] font-semibold text-text-primary">
+        <h3
+          id="settings-preferences"
+          className="text-xs font-medium uppercase tracking-[0.08em] text-text-muted"
+        >
           Preferensi
         </h3>
-        <div className="mt-4 flex flex-col gap-3 py-2 sm:flex-row sm:items-center sm:justify-between">
+        <div className="mt-3 flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <p className="text-sm font-medium text-text-primary">Tema Tampilan</p>
             <p className="text-xs text-text-muted">
@@ -271,10 +279,13 @@ export function PanelSettingsPage() {
 
       {/* Section: Zona Berbahaya */}
       <section aria-labelledby="settings-danger" className="py-6">
-        <h3 id="settings-danger" className="text-[15px] font-semibold text-destructive">
+        <h3
+          id="settings-danger"
+          className="text-xs font-medium uppercase tracking-[0.08em] text-destructive"
+        >
           Zona Berbahaya
         </h3>
-        <div className="mt-4 flex flex-col gap-3 py-2 sm:flex-row sm:items-center sm:justify-between">
+        <div className="mt-3 flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <p className="text-sm font-medium text-text-primary">Keluar dari Panel</p>
             <p className="text-xs text-text-muted">

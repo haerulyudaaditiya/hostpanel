@@ -5,7 +5,6 @@ import {
   KeyRound,
   Megaphone,
   Plus,
-  RefreshCw,
   Server,
   ShieldCheck,
   Terminal,
@@ -36,22 +35,20 @@ function QuotaRow({
   used,
   max,
   valueLabel,
+  note,
+  manageTo,
+  showManageLink,
 }: {
   label: string;
   used: number;
   max: number;
   valueLabel: string;
+  note: string;
+  manageTo: string;
+  showManageLink: boolean;
 }) {
   const percent = quotaPercent(used, max);
   const tone = quotaTone(percent);
-  const note =
-    percent >= 100
-      ? "Kuota penuh. Hapus resource yang tidak dipakai atau hubungi admin."
-      : percent >= 90
-        ? `Hampir penuh (${percent.toFixed(0)}%). Pertimbangkan membersihkan file lama.`
-        : percent >= 70
-          ? `${percent.toFixed(0)}% terpakai.`
-          : `${Math.max(0, 100 - percent).toFixed(0)}% kapasitas tersedia.`;
 
   return (
     <div className="space-y-2">
@@ -60,7 +57,18 @@ function QuotaRow({
         <span className={cn("font-mono text-xs tabular-nums", tone.text)}>{valueLabel}</span>
       </div>
       <QuotaMeter used={used} max={max} label={label} />
-      <p className="text-xs text-text-muted">{note}</p>
+      <div className="flex items-center justify-between gap-2 text-xs">
+        <span className="text-text-muted">{note}</span>
+        {showManageLink ? (
+          <Link
+            to={manageTo}
+            className="inline-flex shrink-0 items-center gap-1 font-medium text-text-secondary transition-colors hover:text-text-primary focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent rounded-sm"
+          >
+            <span>Kelola</span>
+            <ArrowRight className="h-3 w-3" strokeWidth={1.5} />
+          </Link>
+        ) : null}
+      </div>
     </div>
   );
 }
@@ -94,16 +102,11 @@ export function PanelOverviewPage() {
   const [domains, setDomains] = useState<PanelDomain[]>([]);
   const [apiOnline, setApiOnline] = useState<boolean>(true);
   const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [passwordModalOpen, setPasswordModalOpen] = useState(false);
 
-  const loadData = useCallback(async (isRefresh = false) => {
-    if (isRefresh) {
-      setRefreshing(true);
-    } else {
-      setLoading(true);
-    }
+  const loadData = useCallback(async () => {
+    setLoading(true);
     setError(null);
     try {
       const [ov, domList, health] = await Promise.all([
@@ -118,12 +121,11 @@ export function PanelOverviewPage() {
       setError(err instanceof ApiError ? err.message : "Gagal memuat ringkasan akun.");
     } finally {
       setLoading(false);
-      setRefreshing(false);
     }
   }, []);
 
   useEffect(() => {
-    void loadData(false);
+    void loadData();
   }, [loadData]);
 
   const diskRemainingMb = overview
@@ -132,32 +134,42 @@ export function PanelOverviewPage() {
   const diskPct = overview
     ? quotaPercent(overview.disk_used_mb, overview.plan.disk_quota_mb)
     : 0;
+  const domainPct = overview
+    ? quotaPercent(overview.domains_count, overview.plan.max_domains)
+    : 0;
+  const dbPct = overview
+    ? quotaPercent(overview.databases_count, overview.plan.max_databases)
+    : 0;
+  const domainRemaining = overview
+    ? Math.max(0, overview.plan.max_domains - overview.domains_count)
+    : 0;
+  const dbRemaining = overview
+    ? Math.max(0, overview.plan.max_databases - overview.databases_count)
+    : 0;
   const activeDomainsCount = domains.filter((d) => d.has_index).length;
   const recentDomains = domains.slice(0, 5);
   const webTerminalUrl = overview?.web_terminal_url.trim() ?? "";
 
+  const diskNote =
+    diskPct >= 100
+      ? "Kuota disk penuh"
+      : diskPct >= 90
+        ? `Hampir penuh, sisa ${diskRemainingMb.toFixed(1)} MB`
+        : `Sisa ${diskRemainingMb.toFixed(1)} MB tersedia`;
+  const domainNote =
+    domainPct >= 100 ? "Kuota domain penuh" : `Sisa ${domainRemaining} slot domain`;
+  const dbNote =
+    dbPct >= 100 ? "Kuota database penuh" : `Sisa ${dbRemaining} slot database`;
+
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 className="text-[26px] font-semibold leading-tight tracking-[-0.02em] text-text-primary">
-            Selamat datang, {user?.username ?? "pengguna"}
-          </h2>
-          <p className="mt-1 text-sm text-text-secondary">
-            Kelola subdomain, kuota disk, database, dan status layanan hosting Anda.
-          </p>
-        </div>
-        <Button
-          type="button"
-          variant="secondary"
-          size="sm"
-          loading={refreshing}
-          onClick={() => void loadData(true)}
-          disabled={loading}
-        >
-          {!refreshing ? <RefreshCw className="h-3.5 w-3.5" strokeWidth={1.5} /> : null}
-          <span>Refresh</span>
-        </Button>
+      <div>
+        <h2 className="text-[26px] font-semibold leading-tight tracking-[-0.02em] text-text-primary">
+          Selamat datang, {user?.username ?? "pengguna"}
+        </h2>
+        <p className="mt-1 text-sm text-text-secondary">
+          Kelola subdomain, kuota disk, database, dan status layanan hosting Anda.
+        </p>
       </div>
 
       {error ? (
@@ -166,7 +178,7 @@ export function PanelOverviewPage() {
           className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-destructive/35 bg-destructive/10 px-4 py-3 text-sm text-text-primary"
         >
           <span>{error}</span>
-          <Button type="button" variant="secondary" size="sm" onClick={() => void loadData(false)}>
+          <Button type="button" variant="secondary" size="sm" onClick={() => void loadData()}>
             Coba lagi
           </Button>
         </div>
@@ -188,37 +200,38 @@ export function PanelOverviewPage() {
             <section className="relative overflow-hidden rounded-[14px] border border-border-hairline bg-surface p-6 lg:col-span-8">
               <DitherArtwork
                 variant="server-rack"
-                className="absolute inset-y-0 right-0 hidden w-[52%] sm:block"
+                className="absolute inset-y-0 right-0 hidden w-[56%] sm:block"
               />
-              <div className="relative z-10 max-w-md space-y-4">
+              <div className="relative z-10 max-w-md space-y-5">
                 <div>
                   <p className="text-xs font-medium text-text-muted">Paket aktif</p>
-                  <div className="mt-1.5 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                    <h3 className="text-2xl font-semibold tracking-tight text-text-primary">
+                  <div className="mt-2 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                    <h3 className="text-[32px] font-semibold leading-none tracking-[-0.03em] text-text-primary">
                       {overview.plan.name}
                     </h3>
-                    <span className="font-mono text-sm font-medium text-text-secondary tabular-nums">
-                      {formatIDR(overview.plan.price_idr)}
+                    <span className="font-mono text-sm text-text-muted tabular-nums">
+                      {overview.plan.price_idr <= 0
+                        ? "Gratis"
+                        : formatIDR(overview.plan.price_idr)}
                     </span>
                   </div>
-                  <p className="mt-1 font-mono text-xs text-text-secondary tabular-nums">
+                  <p className="mt-2.5 font-mono text-xs text-text-secondary tabular-nums">
+                    <span>{overview.base_domain}</span>
+                    <span className="mx-2 text-text-muted">·</span>
+                    <span>
+                      {overview.domains_count}/{overview.plan.max_domains} domains
+                    </span>
+                    <span className="mx-2 text-text-muted">·</span>
+                    <span>
+                      {overview.databases_count}/{overview.plan.max_databases} databases
+                    </span>
+                  </p>
+                  <p className="mt-1 font-mono text-xs text-text-muted tabular-nums">
                     {diskRemainingMb.toFixed(1)} MB tersisa dari {overview.plan.disk_quota_mb} MB
                   </p>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2">
-                  <Badge tone="neutral" dot={false} className="font-mono tabular-nums">
-                    {overview.domains_count}/{overview.plan.max_domains} domains
-                  </Badge>
-                  <Badge tone="neutral" dot={false} className="font-mono tabular-nums">
-                    {overview.databases_count}/{overview.plan.max_databases} databases
-                  </Badge>
-                  <Badge tone="neutral" dot={false} className="font-mono">
-                    {overview.base_domain}
-                  </Badge>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                <div className="flex flex-wrap items-center gap-2.5">
                   <Link
                     to="/panel/domains?create=1"
                     className={buttonVariants({ variant: "primary" })}
@@ -327,7 +340,8 @@ export function PanelOverviewPage() {
             <div className="border-b border-r border-border-hairline p-5 lg:border-b-0 lg:border-r-0">
               <p className="text-xs font-medium text-text-muted">Disk Terpakai</p>
               <p className="mt-1.5 font-mono text-[22px] font-semibold tracking-tight text-text-primary tabular-nums">
-                {overview.disk_used_mb.toFixed(1)} MB
+                <span>{overview.disk_used_mb.toFixed(1)}</span>
+                <span className="ml-1 text-sm font-normal text-text-muted">MB</span>
               </p>
               <p className="mt-1 font-mono text-xs text-text-secondary tabular-nums">
                 {diskPct.toFixed(0)}% dari {overview.plan.disk_quota_mb} MB
@@ -337,7 +351,10 @@ export function PanelOverviewPage() {
             <div className="border-b border-border-hairline p-5 lg:border-b-0">
               <p className="text-xs font-medium text-text-muted">Domains</p>
               <p className="mt-1.5 font-mono text-[22px] font-semibold tracking-tight text-text-primary tabular-nums">
-                {overview.domains_count} / {overview.plan.max_domains}
+                <span>{overview.domains_count}</span>
+                <span className="ml-1 text-sm font-normal text-text-muted">
+                  / {overview.plan.max_domains}
+                </span>
               </p>
               <p className="mt-1 text-xs text-text-secondary tabular-nums">
                 {activeDomainsCount} aktif
@@ -347,7 +364,10 @@ export function PanelOverviewPage() {
             <div className="border-r border-border-hairline p-5 lg:border-r-0">
               <p className="text-xs font-medium text-text-muted">Databases</p>
               <p className="mt-1.5 font-mono text-[22px] font-semibold tracking-tight text-text-primary tabular-nums">
-                {overview.databases_count} / {overview.plan.max_databases}
+                <span>{overview.databases_count}</span>
+                <span className="ml-1 text-sm font-normal text-text-muted">
+                  / {overview.plan.max_databases}
+                </span>
               </p>
               <p className="mt-1 text-xs text-text-secondary">MariaDB aktif</p>
             </div>
@@ -355,7 +375,8 @@ export function PanelOverviewPage() {
             <div className="p-5">
               <p className="text-xs font-medium text-text-muted">Batas Upload</p>
               <p className="mt-1.5 font-mono text-[22px] font-semibold tracking-tight text-text-primary tabular-nums">
-                {overview.plan.max_upload_mb} MB
+                <span>{overview.plan.max_upload_mb}</span>
+                <span className="ml-1 text-sm font-normal text-text-muted">MB</span>
               </p>
               <p className="mt-1 text-xs text-text-secondary">Maksimum per unggahan</p>
             </div>
@@ -370,7 +391,7 @@ export function PanelOverviewPage() {
                 </h3>
                 <Link
                   to="/panel/domains"
-                  className="inline-flex items-center gap-1 text-xs font-medium text-text-secondary transition-colors hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
+                  className="inline-flex items-center gap-1 text-xs font-medium text-text-secondary transition-colors hover:text-text-primary focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent rounded-sm"
                 >
                   <span>Kelola semua</span>
                   <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.5} />
@@ -400,22 +421,20 @@ export function PanelOverviewPage() {
                     <TableHeader>
                       <TableRow className="hover:bg-transparent">
                         <TableHead className="px-2">Hostname</TableHead>
-                        <TableHead className="px-2">PHP</TableHead>
-                        <TableHead className="px-2 text-right">Status</TableHead>
+                        <TableHead className="w-24 px-2 text-right">PHP</TableHead>
+                        <TableHead className="w-28 px-2 text-right">Status</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
                       {recentDomains.map((dom) => (
                         <TableRow key={dom.id}>
-                          <TableCell className="px-2 font-mono text-xs font-medium">
+                          <TableCell className="px-2 font-mono text-xs font-medium text-text-primary">
                             {dom.full_domain}
                           </TableCell>
-                          <TableCell className="px-2">
-                            <Badge tone="neutral" dot={false} className="font-mono tabular-nums">
-                              PHP {dom.php_version}
-                            </Badge>
+                          <TableCell className="px-2 text-right font-mono text-xs text-text-secondary tabular-nums whitespace-nowrap">
+                            PHP {dom.php_version}
                           </TableCell>
-                          <TableCell className="px-2 text-right">
+                          <TableCell className="px-2 text-right whitespace-nowrap">
                             <Badge tone={dom.has_index ? "active" : "pending"}>
                               {dom.has_index ? "Aktif" : "Tanpa index"}
                             </Badge>
@@ -438,18 +457,27 @@ export function PanelOverviewPage() {
                   used={overview.disk_used_mb}
                   max={overview.plan.disk_quota_mb}
                   valueLabel={`${overview.disk_used_mb.toFixed(1)} / ${overview.plan.disk_quota_mb} MB`}
+                  note={diskNote}
+                  manageTo="/panel/files"
+                  showManageLink={diskPct >= 90}
                 />
                 <QuotaRow
                   label="Domains"
                   used={overview.domains_count}
                   max={overview.plan.max_domains}
                   valueLabel={`${overview.domains_count} / ${overview.plan.max_domains}`}
+                  note={domainNote}
+                  manageTo="/panel/domains"
+                  showManageLink={domainPct >= 90}
                 />
                 <QuotaRow
                   label="Databases"
                   used={overview.databases_count}
                   max={overview.plan.max_databases}
                   valueLabel={`${overview.databases_count} / ${overview.plan.max_databases}`}
+                  note={dbNote}
+                  manageTo="/panel/databases"
+                  showManageLink={dbPct >= 90}
                 />
               </div>
             </section>

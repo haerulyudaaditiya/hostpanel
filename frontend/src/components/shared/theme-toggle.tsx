@@ -24,6 +24,7 @@ export function ThemeToggle({ className }: ThemeToggleProps) {
   const { theme, resolvedTheme, setTheme } = useTheme();
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const closedByPointerRef = useRef(false);
 
   function handleSelect(next: Theme) {
     const rect = triggerRef.current?.getBoundingClientRect();
@@ -44,37 +45,49 @@ export function ThemeToggle({ className }: ThemeToggleProps) {
           type="button"
           aria-label={`Theme: ${theme}`}
           className={cn(
-            "relative inline-flex h-11 w-11 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-md border border-transparent text-text-secondary transition-[color,background-color,border-color,transform] duration-150 ease-[var(--ease-out)] hover:bg-surface-hover hover:text-text-primary active:scale-[0.95] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
+            "relative inline-flex h-11 w-11 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-[10px] border border-transparent text-text-secondary transition-[color,background-color,border-color,transform] duration-150 ease-[var(--ease-out)] hover:bg-surface-hover hover:text-text-primary active:scale-[0.95] focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent cursor-pointer",
             className,
           )}
         >
           {theme === "system" ? (
-            <Monitor className="h-4 w-4" strokeWidth={1.75} />
+            <Monitor className="h-4 w-4" strokeWidth={1.5} />
           ) : theme === "dark" ? (
-            <Moon className="h-4 w-4" strokeWidth={1.75} />
+            <Moon className="h-4 w-4" strokeWidth={1.5} />
           ) : (
-            <Sun className="h-4 w-4" strokeWidth={1.75} />
+            <Sun className="h-4 w-4" strokeWidth={1.5} />
           )}
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-40">
+      <DropdownMenuContent
+        align="end"
+        className="w-40"
+        onCloseAutoFocus={(event) => {
+          if (closedByPointerRef.current) {
+            event.preventDefault();
+            closedByPointerRef.current = false;
+          }
+        }}
+      >
         {THEME_OPTIONS.map((option) => {
           const Icon = option.icon;
           const active = theme === option.value;
           return (
             <DropdownMenuItem
               key={option.value}
+              onPointerDown={() => {
+                closedByPointerRef.current = true;
+              }}
               onSelect={() => handleSelect(option.value)}
               className="justify-between"
             >
               <span className="inline-flex items-center gap-2">
-                <Icon className="h-4 w-4 text-text-secondary" strokeWidth={1.75} />
+                <Icon className="h-4 w-4 text-text-secondary" strokeWidth={1.5} />
                 <span>{option.label}</span>
                 {option.value === "system" && active ? (
                   <span className="text-[11px] text-text-muted">({resolvedTheme})</span>
                 ) : null}
               </span>
-              {active ? <Check className="h-3.5 w-3.5 text-brand-accent" strokeWidth={2} /> : null}
+              {active ? <Check className="h-3.5 w-3.5 text-brand-accent" strokeWidth={1.75} /> : null}
             </DropdownMenuItem>
           );
         })}

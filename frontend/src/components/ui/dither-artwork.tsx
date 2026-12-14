@@ -16,153 +16,215 @@ const BAYER_4X4: readonly (readonly number[])[] = [
   [15, 7, 13, 5],
 ];
 
-const DARK_PALETTE = ["#151918", "#1C342D", "#29584A", "#74E3BE"] as const;
-const LIGHT_PALETTE = ["#FFFFFF", "#E3EFEA", "#9AD2BF", "#0F766E"] as const;
+// Index 0 is intentionally omitted (transparent via clearRect).
+const DARK_TONES = ["#1C342D", "#29584A", "#74E3BE"] as const;
+const LIGHT_TONES = ["#DCECE5", "#8AC5B0", "#0F766E"] as const;
 
-const GRID_W = 196;
-const GRID_H = 120;
-const PIXEL_SCALE = 2;
+const PIXEL_CSS = 2;
 
-function sampleServerRack(x: number, y: number): number {
-  const nx = x / GRID_W;
-  const ny = y / GRID_H;
-  let value = 0.04 + (1 - ny) * 0.06;
-
-  // Ambient soft falloff around the right-side rack cluster
-  const glowDx = (nx - 0.72) * 1.4;
-  const glowDy = (ny - 0.48) * 1.25;
-  const glow = Math.max(0, 1 - Math.hypot(glowDx, glowDy) * 1.3);
-  value += glow * 0.22;
-
-  // Horizontal data-stream tracks flowing into the racks
-  const streamRows = [18, 34, 52, 68, 86, 102];
-  for (let i = 0; i < streamRows.length; i += 1) {
-    const rowY = streamRows[i];
-    if (Math.abs(y - rowY) <= 0.6 && x > 14 && x < 188) {
-      const pulse = Math.sin(x * 0.14 + i * 1.7) * 0.5 + 0.5;
-      const fadeIn = Math.min(1, x / 95);
-      value = Math.max(value, 0.14 + pulse * 0.42 * fadeIn);
-    }
-  }
-
-  // Three perspective server rack columns
-  const racks = [
-    { x0: 66, x1: 98, y0: 26, y1: 112, depth: 0.65 },
-    { x0: 106, x1: 146, y0: 14, y1: 114, depth: 1.0 },
-    { x0: 154, x1: 188, y0: 24, y1: 112, depth: 0.78 },
-  ];
-
-  for (let r = 0; r < racks.length; r += 1) {
-    const rack = racks[r];
-    if (x < rack.x0 || x > rack.x1 || y < rack.y0 || y > rack.y1) {
-      continue;
-    }
-
-    const innerX = x - rack.x0;
-    const width = rack.x1 - rack.x0;
-    const isSideEdge = innerX <= 1 || innerX >= width - 1;
-    const isTopEdge = y === rack.y0;
-
-    if (isSideEdge || isTopEdge) {
-      value = Math.max(value, 0.55 * rack.depth);
-      continue;
-    }
-
-    // Blade unit chassis horizontal slots
-    const localY = y - rack.y0 - 3;
-    const slotPeriod = 10;
-    const slotY = localY % slotPeriod;
-    const slotIdx = Math.floor(localY / slotPeriod);
-
-    if (slotY === 0 || slotY === 9) {
-      value = 0.08;
-      continue;
-    }
-
-    // Slight horizontal shading across blade face
-    const shade = 0.24 + (innerX / width) * 0.26;
-    value = Math.max(value, shade * rack.depth);
-
-    // Ventilation perforations on right half of each blade
-    if (slotY >= 3 && slotY <= 6 && innerX >= width * 0.48 && innerX <= width - 4) {
-      if (innerX % 3 === 0) {
-        value = Math.max(value, 0.14);
-      } else {
-        value = Math.max(value, 0.52 * rack.depth);
-      }
-    }
-
-    // Status LED indicators on left side of each blade
-    if (slotY === 4 && (innerX === 5 || innerX === 8)) {
-      const lit = (slotIdx + r) % 3 !== 0 || innerX === 5;
-      if (lit) {
-        value = 0.96;
-      }
-    }
-  }
-
-  return Math.min(1, Math.max(0, value));
+function clamp01(value: number): number {
+  return value < 0 ? 0 : value > 1 ? 1 : value;
 }
 
-function sampleNetworkGrid(x: number, y: number): number {
-  const nx = x / GRID_W;
-  const ny = y / GRID_H;
-  let value = 0.04;
+function smoothstep(edge0: number, edge1: number, x: number): number {
+  const t = clamp01((x - edge0) / (edge1 - edge0));
+  return t * t * (3 - 2 * t);
+}
 
-  // Radial signal waves originating near right center
-  const dist = Math.hypot((nx - 0.72) * 1.5, ny - 0.52);
-  const wave = Math.sin(dist * 24) * 0.5 + 0.5;
-  value += Math.max(0, 1 - dist * 1.35) * (0.14 + wave * 0.26);
+interface RackSpec {
+  x0: number;
+  x1: number;
+  sideW: number;
+  yTopLeft: number;
+  yTopRight: number;
+  yBottom: number;
+  units: number;
+  depth: number;
+  ledSeed: number;
+}
 
-  // Subtle isometric grid lines
-  const isoA = (x + y * 1.6) % 24;
-  const isoB = (x - y * 1.6 + 240) % 24;
-  if (isoA < 1.2 || isoB < 1.2) {
-    value = Math.max(value, 0.34 * Math.min(1, nx * 1.25));
+const RACKS: readonly RackSpec[] = [
+  { x0: 0.24, x1: 0.42, sideW: 0.055, yTopLeft: 0.28, yTopRight: 0.24, yBottom: 0.96, units: 7, depth: 0.42, ledSeed: 1 },
+  { x0: 0.46, x1: 0.69, sideW: 0.07, yTopLeft: 0.16, yTopRight: 0.11, yBottom: 0.98, units: 9, depth: 0.72, ledSeed: 4 },
+  { x0: 0.72, x1: 0.98, sideW: 0.085, yTopLeft: 0.07, yTopRight: 0.02, yBottom: 1.0, units: 11, depth: 1.0, ledSeed: 7 },
+];
+
+function sampleServerRack(u: number, v: number): number {
+  let intensity = 0;
+
+  // Soft diagonal light beam sweeping from upper-right across the rack silhouettes
+  const beamDist = Math.abs((u - 0.78) * 0.75 + (v - 0.25) * 0.55);
+  intensity += Math.max(0, 1 - beamDist * 2.1) * 0.2;
+
+  // Perspective floor conduit lines converging toward right center
+  if (v > 0.82) {
+    const floorPhase = ((u - 0.2) * 14 + (v - 0.82) * 6) % 1;
+    if (floorPhase > 0.82) {
+      intensity = Math.max(intensity, 0.22 * smoothstep(0.22, 0.7, u));
+    }
   }
 
-  // Highlighted server nodes on grid intersections
-  const nodes = [
-    [136, 32],
-    [164, 52],
-    [116, 60],
-    [146, 76],
-    [94, 44],
-    [176, 84],
-    [126, 94],
+  for (const rack of RACKS) {
+    const frontLeft = rack.x0 + rack.sideW;
+    const frontRight = rack.x1;
+
+    // Angled left side wall (3D perspective)
+    if (u >= rack.x0 && u < frontLeft) {
+      const sideT = (u - rack.x0) / rack.sideW;
+      const topEdge = rack.yTopLeft + (rack.yTopRight - rack.yTopLeft) * sideT * 0.35;
+      if (v >= topEdge && v <= rack.yBottom) {
+        const edgeBoost = sideT > 0.84 ? 0.18 : 0;
+        const sideShade = (0.12 + sideT * 0.18 + edgeBoost) * rack.depth;
+        intensity = Math.max(intensity, sideShade);
+      }
+      continue;
+    }
+
+    // Front blade bay face
+    if (u >= frontLeft && u <= frontRight) {
+      const faceT = (u - frontLeft) / (frontRight - frontLeft);
+      const topEdge = rack.yTopRight + (1 - faceT) * (rack.yTopLeft - rack.yTopRight) * 0.65;
+      if (v < topEdge || v > rack.yBottom) {
+        continue;
+      }
+
+      const bezelEdge = faceT < 0.045 || faceT > 0.955 || Math.abs(v - topEdge) < 0.015;
+      if (bezelEdge) {
+        intensity = Math.max(intensity, 0.62 * rack.depth);
+        continue;
+      }
+
+      const bodyV = (v - topEdge) / (rack.yBottom - topEdge);
+      const unitFloat = bodyV * rack.units;
+      const unitIdx = Math.floor(unitFloat);
+      const unitLocal = unitFloat - unitIdx;
+
+      // Chassis groove between 1U/2U blades
+      if (unitLocal < 0.1 || unitLocal > 0.92) {
+        intensity = Math.max(intensity, 0.04 * rack.depth);
+        continue;
+      }
+
+      // Smooth front panel shading weighted toward right light source
+      let bladeVal = (0.2 + faceT * 0.24 + (1 - bodyV) * 0.08) * rack.depth;
+
+      // Fine vertical ventilation grille on right section
+      if (unitLocal > 0.3 && unitLocal < 0.72 && faceT > 0.42 && faceT < 0.9) {
+        const vent = Math.sin(faceT * 95) * 0.5 + 0.5;
+        if (vent > 0.55) {
+          bladeVal = Math.max(bladeVal, (0.36 + faceT * 0.24) * rack.depth);
+        } else {
+          bladeVal *= 0.65;
+        }
+      }
+
+      // Subtle handle recess stripe
+      if (unitLocal > 0.42 && unitLocal < 0.58 && faceT > 0.16 && faceT < 0.36) {
+        bladeVal = Math.max(bladeVal, 0.48 * rack.depth);
+      }
+
+      // Crisp thin LED indicator dots on left side of each blade
+      const ledRow = unitLocal > 0.42 && unitLocal < 0.56;
+      if (ledRow && faceT > 0.075 && faceT < 0.125) {
+        const isOn = (unitIdx + rack.ledSeed) % 3 !== 0;
+        if (isOn) {
+          bladeVal = 0.98 * rack.depth + 0.06;
+        }
+      }
+
+      intensity = Math.max(intensity, bladeVal);
+    }
+  }
+
+  // Organic edge fades inside canvas (left, top, bottom)
+  const leftFade = smoothstep(0.06, 0.46, u);
+  const topFade = smoothstep(0.0, 0.09, v);
+  const bottomFade = smoothstep(1.0, 0.9, v);
+  return clamp01(intensity * leftFade * topFade * bottomFade);
+}
+
+function sampleNetworkGrid(u: number, v: number): number {
+  let intensity = 0;
+  const dist = Math.hypot((u - 0.76) * 1.45, v - 0.5);
+  const wave = Math.sin(dist * 26) * 0.5 + 0.5;
+  intensity += Math.max(0, 1 - dist * 1.4) * (0.1 + wave * 0.26);
+
+  const isoA = ((u * 12 + v * 7) % 1 + 1) % 1;
+  const isoB = ((u * 12 - v * 7) % 1 + 1) % 1;
+  if (isoA < 0.06 || isoB < 0.06) {
+    intensity = Math.max(intensity, 0.36 * smoothstep(0.1, 0.65, u));
+  }
+
+  const nodes: readonly [number, number][] = [
+    [0.68, 0.28],
+    [0.84, 0.44],
+    [0.58, 0.52],
+    [0.74, 0.64],
+    [0.48, 0.38],
+    [0.9, 0.72],
   ];
   for (const [cx, cy] of nodes) {
-    const nd = Math.hypot(x - cx, y - cy);
-    if (nd < 2.6) {
-      value = 0.98;
-    } else if (nd < 8) {
-      value = Math.max(value, (1 - nd / 8) * 0.62);
+    const nd = Math.hypot((u - cx) * 1.4, v - cy);
+    if (nd < 0.03) {
+      intensity = 0.98;
+    } else if (nd < 0.09) {
+      intensity = Math.max(intensity, (1 - nd / 0.09) * 0.6);
     }
   }
 
-  return Math.min(1, Math.max(0, value));
+  const leftFade = smoothstep(0.06, 0.42, u);
+  const topFade = smoothstep(0.0, 0.08, v);
+  const bottomFade = smoothstep(1.0, 0.92, v);
+  return clamp01(intensity * leftFade * topFade * bottomFade);
 }
 
-function renderDithered(canvas: HTMLCanvasElement, variant: DitherArtworkVariant, isDark: boolean) {
+function renderDithered(
+  canvas: HTMLCanvasElement,
+  variant: DitherArtworkVariant,
+  isDark: boolean,
+) {
   const ctx = canvas.getContext("2d");
   if (!ctx) {
     return;
   }
 
-  canvas.width = GRID_W * PIXEL_SCALE;
-  canvas.height = GRID_H * PIXEL_SCALE;
-  const palette = isDark ? DARK_PALETTE : LIGHT_PALETTE;
-  const sampler = variant === "network-grid" ? sampleNetworkGrid : sampleServerRack;
-  const levels = palette.length - 1;
+  const rect = canvas.getBoundingClientRect();
+  const cssW = Math.max(1, Math.round(rect.width));
+  const cssH = Math.max(1, Math.round(rect.height));
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
 
-  for (let y = 0; y < GRID_H; y += 1) {
-    const row = BAYER_4X4[y & 3];
-    for (let x = 0; x < GRID_W; x += 1) {
-      const intensity = sampler(x, y);
-      const threshold = (row[x & 3] / 16 - 0.5) * 0.32;
-      const quantized = Math.round(Math.min(1, Math.max(0, intensity + threshold)) * levels);
-      ctx.fillStyle = palette[quantized];
-      ctx.fillRect(x * PIXEL_SCALE, y * PIXEL_SCALE, PIXEL_SCALE, PIXEL_SCALE);
+  canvas.width = Math.round(cssW * dpr);
+  canvas.height = Math.round(cssH * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, cssW, cssH);
+
+  const tones = isDark ? DARK_TONES : LIGHT_TONES;
+  const sampler = variant === "network-grid" ? sampleNetworkGrid : sampleServerRack;
+  const cols = Math.ceil(cssW / PIXEL_CSS);
+  const rows = Math.ceil(cssH / PIXEL_CSS);
+  const minThreshold = isDark ? 0.06 : 0.16;
+
+  for (let row = 0; row < rows; row += 1) {
+    const bayerRow = BAYER_4X4[row & 3];
+    const v = (row + 0.5) / rows;
+    for (let col = 0; col < cols; col += 1) {
+      const u = (col + 0.5) / cols;
+      const raw = sampler(u, v);
+      if (raw <= minThreshold) {
+        continue;
+      }
+
+      const dither = (bayerRow[col & 3] / 16 - 0.5) * 0.28;
+      const adjusted = clamp01(raw + dither);
+
+      // Quantize into 0 (transparent) .. 3 (brightest tone)
+      const level = Math.floor(adjusted * 4);
+      if (level <= 0) {
+        continue;
+      }
+
+      ctx.fillStyle = tones[Math.min(2, level - 1)];
+      ctx.fillRect(col * PIXEL_CSS, row * PIXEL_CSS, PIXEL_CSS, PIXEL_CSS);
     }
   }
 }
@@ -172,10 +234,19 @@ export function DitherArtwork({ variant = "server-rack", className }: DitherArtw
   const { resolvedTheme } = useTheme();
 
   useEffect(() => {
-    if (!canvasRef.current) {
+    const canvas = canvasRef.current;
+    if (!canvas) {
       return;
     }
-    renderDithered(canvasRef.current, variant, resolvedTheme === "dark");
+
+    const draw = () => {
+      renderDithered(canvas, variant, resolvedTheme === "dark");
+    };
+
+    draw();
+    const observer = new ResizeObserver(draw);
+    observer.observe(canvas);
+    return () => observer.disconnect();
   }, [variant, resolvedTheme]);
 
   return (
@@ -184,16 +255,12 @@ export function DitherArtwork({ variant = "server-rack", className }: DitherArtw
       className={cn("pointer-events-none select-none overflow-hidden", className)}
       style={{
         maskImage:
-          "linear-gradient(to left, rgba(0,0,0,0.95) 35%, rgba(0,0,0,0.45) 68%, transparent 100%)",
+          "linear-gradient(to left, rgba(0,0,0,0.94) 34%, rgba(0,0,0,0.45) 68%, transparent 100%)",
         WebkitMaskImage:
-          "linear-gradient(to left, rgba(0,0,0,0.95) 35%, rgba(0,0,0,0.45) 68%, transparent 100%)",
+          "linear-gradient(to left, rgba(0,0,0,0.94) 34%, rgba(0,0,0,0.45) 68%, transparent 100%)",
       }}
     >
-      <canvas
-        ref={canvasRef}
-        className="h-full w-full object-cover"
-        style={{ imageRendering: "pixelated" }}
-      />
+      <canvas ref={canvasRef} className="block h-full w-full" />
     </div>
   );
 }
