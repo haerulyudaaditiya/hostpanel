@@ -51,7 +51,7 @@ function PlanFooterCard() {
   return (
     <div className="surface-card rounded-xl p-3.5">
       <div className="flex items-baseline justify-between gap-2">
-        <p className="text-xs font-semibold text-text-primary">{overview.plan.name}</p>
+        <p className="font-mono text-[11px] font-medium uppercase tracking-[0.14em] text-text-muted">Plan · <span className="text-text-primary">{overview.plan.name}</span></p>
         <span className="font-mono text-[11px] tabular-nums text-text-muted">{percent.toFixed(0)}% disk</span>
       </div>
       <QuotaMeter used={overview.disk_used_mb} max={overview.plan.disk_quota_mb} label="Disk quota" className="mt-2.5" />

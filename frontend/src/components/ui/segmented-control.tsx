@@ -13,6 +13,7 @@ interface SegmentedControlProps<T extends string> {
   ariaLabel: string;
   className?: string;
   mono?: boolean;
+  size?: "sm" | "default";
 }
 
 /** For 2-4 mutually exclusive options, e.g. PHP 8.2 | 8.3 | 8.4. */
@@ -23,6 +24,7 @@ export function SegmentedControl<T extends string>({
   ariaLabel,
   className,
   mono = false,
+  size = "default",
 }: SegmentedControlProps<T>) {
   return (
     <div
@@ -57,7 +59,9 @@ export function SegmentedControl<T extends string>({
               }
             }}
             className={cn(
-              "inline-flex min-h-10 items-center justify-center whitespace-nowrap rounded-[8px] px-3 py-1 text-xs font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 cursor-pointer",
+              "inline-flex items-center justify-center whitespace-nowrap rounded-[8px] py-1",
+              size === "sm" ? "min-h-8 px-2.5" : "min-h-10 px-3",
+              "text-xs font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 cursor-pointer",
               mono && "font-mono tabular-nums",
               selected
                 ? "bg-surface text-text-primary shadow-[var(--shadow-surface)]"
