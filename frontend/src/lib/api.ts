@@ -537,6 +537,95 @@ export const api = {
     });
   },
 
+  panelUploadFilesWithProgress: (
+    path: string,
+    files: File[],
+    onProgress?: (progress: { percent: number; loaded: number; total: number }) => void,
+    signal?: AbortSignal,
+  ): Promise<UploadResult> =>
+    new Promise<UploadResult>((resolve, reject) => {
+      const form = new FormData();
+      form.append("path", path);
+      for (const file of files) {
+        form.append("files", file);
+      }
+
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", "/api/panel/files/upload", true);
+      xhr.withCredentials = true;
+      xhr.setRequestHeader("X-Requested-With", "XMLHttpRequest");
+
+      const handleAbort = () => {
+        xhr.abort();
+      };
+      if (signal) {
+        if (signal.aborted) {
+          reject(new ApiError(0, "UPLOAD_ABORTED", "Upload cancelled."));
+          return;
+        }
+        signal.addEventListener("abort", handleAbort, { once: true });
+      }
+
+      const cleanup = () => {
+        if (signal) {
+          signal.removeEventListener("abort", handleAbort);
+        }
+      };
+
+      xhr.upload.onprogress = (event) => {
+        if (!onProgress || !event.lengthComputable || event.total <= 0) {
+          return;
+        }
+        const percent = Math.min(100, Math.round((event.loaded / event.total) * 100));
+        onProgress({ percent, loaded: event.loaded, total: event.total });
+      };
+
+      xhr.onload = () => {
+        cleanup();
+        const text = xhr.responseText ?? "";
+        let parsed: unknown = null;
+        if (text.trim() !== "") {
+          try {
+            parsed = JSON.parse(text) as unknown;
+          } catch {
+            if (xhr.status < 200 || xhr.status >= 300) {
+              reject(new ApiError(xhr.status, "HTTP_ERROR", xhr.statusText || "Upload failed"));
+              return;
+            }
+            reject(new ApiError(xhr.status, "INVALID_RESPONSE", "Invalid JSON response from server"));
+            return;
+          }
+        }
+
+        if (xhr.status < 200 || xhr.status >= 300) {
+          const errPayload = parsed as ApiErrorEnvelope | null;
+          const code = errPayload?.error?.code ?? "HTTP_ERROR";
+          const message = errPayload?.error?.message ?? (xhr.statusText || "Upload failed");
+          reject(new ApiError(xhr.status, code, message));
+          return;
+        }
+
+        const successPayload = parsed as ApiSuccessEnvelope<UploadResult> | null;
+        if (!successPayload || !("data" in successPayload)) {
+          reject(new ApiError(xhr.status, "INVALID_RESPONSE", "Malformed API response"));
+          return;
+        }
+        resolve(successPayload.data);
+      };
+
+      xhr.onerror = () => {
+        cleanup();
+        reject(new ApiError(0, "NETWORK_ERROR", "Network error while uploading files."));
+      };
+
+      xhr.onabort = () => {
+        cleanup();
+        reject(new ApiError(0, "UPLOAD_ABORTED", "Upload cancelled."));
+      };
+
+      xhr.send(form);
+    }),
+
   panelExtractArchive: (zipPath: string, destDir: string): Promise<ExtractResult> =>
     request<ExtractResult>("/api/panel/files/extract", {
       method: "POST",
