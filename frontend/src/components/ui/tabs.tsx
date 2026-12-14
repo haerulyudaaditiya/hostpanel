@@ -26,7 +26,7 @@ export function TabsTrigger({
   return (
     <TabsPrimitive.Trigger
       className={cn(
-        "inline-flex min-h-10 items-center justify-center whitespace-nowrap rounded-[8px] px-3 py-1 text-xs font-medium text-text-secondary transition-[color,background-color,box-shadow] duration-150 hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring data-[state=active]:bg-surface data-[state=active]:text-text-primary data-[state=active]:shadow-[var(--shadow-surface)] cursor-pointer",
+        "inline-flex min-h-10 sm:min-h-8 items-center justify-center whitespace-nowrap rounded-[8px] px-3 py-1 text-xs font-medium text-text-secondary transition-[color,background-color] duration-150 hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring data-[state=active]:bg-surface-active data-[state=active]:text-text-primary cursor-pointer",
         className,
       )}
       {...props}

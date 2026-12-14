@@ -60,11 +60,11 @@ export function SegmentedControl<T extends string>({
             }}
             className={cn(
               "inline-flex items-center justify-center whitespace-nowrap rounded-[8px] py-1",
-              size === "sm" ? "min-h-8 px-2.5" : "min-h-10 px-3",
+              size === "sm" ? "min-h-9 sm:min-h-7 px-2.5" : "min-h-10 sm:min-h-8 px-3",
               "text-xs font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 cursor-pointer",
               mono && "font-mono tabular-nums",
               selected
-                ? "bg-surface text-text-primary shadow-[var(--shadow-surface)]"
+                ? "bg-surface-active text-text-primary"
                 : "text-text-secondary hover:text-text-primary",
             )}
           >

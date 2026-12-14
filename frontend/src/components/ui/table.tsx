@@ -10,7 +10,7 @@ export function Table({ className, ...props }: HTMLAttributes<HTMLTableElement>)
 }
 
 export function TableHeader({ className, ...props }: HTMLAttributes<HTMLTableSectionElement>) {
-  return <thead className={cn("bg-surface-inset/60", className)} {...props} />;
+  return <thead className={cn("bg-transparent border-b border-border-hairline", className)} {...props} />;
 }
 
 export function TableBody({ className, ...props }: HTMLAttributes<HTMLTableSectionElement>) {
@@ -33,7 +33,7 @@ export function TableHead({ className, ...props }: ThHTMLAttributes<HTMLTableCel
   return (
     <th
       className={cn(
-        "h-10 px-4 text-left align-middle font-mono text-[11px] font-medium uppercase tracking-wider text-text-muted [&[data-numeric]]:text-right",
+        "h-10 px-4 text-left align-middle text-xs font-medium text-text-muted [&[data-numeric]]:text-right",
         className,
       )}
       {...props}

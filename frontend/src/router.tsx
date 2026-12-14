@@ -19,12 +19,7 @@ import { PanelFilesPage } from "@/pages/panel/PanelFilesPage";
 import { PanelLayout } from "@/pages/panel/PanelLayout";
 import { PanelLogsPage } from "@/pages/panel/PanelLogsPage";
 import { PanelOverviewPage } from "@/pages/panel/PanelOverviewPage";
-import {
-  PanelPlanPage,
-  PanelSettingsPage,
-  PanelSupportPage,
-  PanelUsagePage,
-} from "@/pages/panel/PanelAccountPage";
+import { PanelSettingsPage } from "@/pages/panel/PanelSettingsPage";
 
 function AuthLoadingScreen() {
   return (
@@ -179,10 +174,10 @@ export const router = createBrowserRouter([
       { path: "databases", element: <PanelDatabasesPage /> },
       { path: "files", element: <PanelFilesPage /> },
       { path: "logs", element: <PanelLogsPage /> },
-      { path: "usage", element: <PanelUsagePage /> },
-      { path: "plan", element: <PanelPlanPage /> },
+      { path: "usage", element: <Navigate to="/panel" replace /> },
+      { path: "plan", element: <Navigate to="/panel/settings" replace /> },
       { path: "settings", element: <PanelSettingsPage /> },
-      { path: "support", element: <PanelSupportPage /> },
+      { path: "support", element: <Navigate to="/panel/settings" replace /> },
     ],
   },
   {

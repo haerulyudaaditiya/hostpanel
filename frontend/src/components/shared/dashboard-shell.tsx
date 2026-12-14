@@ -59,6 +59,16 @@ function isMacPlatform(): boolean {
   return /mac|iphone|ipad|ipod/i.test(navigator.platform);
 }
 
+function formatWIBClock(date: Date): string {
+  const formatted = new Intl.DateTimeFormat("id-ID", {
+    timeZone: "Asia/Jakarta",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).format(date);
+  return `${formatted.replace(".", ":")} WIB`;
+}
+
 export function DashboardShell({
   sectionLabel,
   navItems,
@@ -67,6 +77,7 @@ export function DashboardShell({
   sidebarFooter,
 }: DashboardShellProps) {
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [wibTime, setWibTime] = useState(() => formatWIBClock(new Date()));
   const [collapsed, setCollapsed] = useState<boolean>(() => {
     try {
       return localStorage.getItem("hostpanel-sidebar") === "collapsed";
@@ -101,6 +112,13 @@ export function DashboardShell({
   }, [location.pathname]);
 
   useEffect(() => {
+    const id = window.setInterval(() => {
+      setWibTime(formatWIBClock(new Date()));
+    }, 60_000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  useEffect(() => {
     if (!drawerOpen) {
       return;
     }
@@ -128,7 +146,7 @@ export function DashboardShell({
         {navGroups.map((group, groupIdx) => (
           <div key={group.label ?? `group-${groupIdx}`} className="space-y-1">
             {group.label && !rail ? (
-              <p className="px-3 pb-1.5 font-mono text-[11px] font-medium uppercase tracking-[0.14em] text-text-muted">
+              <p className="px-3 pb-1 text-[11px] font-medium text-text-muted">
                 {group.label}
               </p>
             ) : null}
@@ -161,21 +179,20 @@ export function DashboardShell({
                               : { type: "spring", stiffness: 460, damping: 36 }
                           }
                           aria-hidden="true"
-                          className="absolute inset-0 rounded-[10px] bg-brand-accent-soft"
+                          className="absolute inset-0 rounded-[10px] bg-surface-active"
                         />
                       ) : isActive ? (
                         <span
                           aria-hidden="true"
-                          className="absolute inset-0 rounded-[10px] bg-brand-accent-soft"
+                          className="absolute inset-0 rounded-[10px] bg-surface-active"
                         />
                       ) : null}
-                      {isActive ? <span aria-hidden="true" className="absolute left-0 top-1/2 z-10 h-4 w-0.5 -translate-y-1/2 rounded-full bg-brand-accent" /> : null}
                       <Icon
                         className={cn(
                           "relative z-10 h-4 w-4 shrink-0 transition-colors duration-150",
-                          isActive ? "text-brand-accent" : "text-text-muted",
+                          isActive ? "text-text-primary" : "text-text-muted",
                         )}
-                        strokeWidth={1.75}
+                        strokeWidth={1.5}
                       />
                       {rail ? <span className="sr-only">{item.label}</span> : <span className="relative z-10 truncate">{item.label}</span>}
                     </>
@@ -191,11 +208,11 @@ export function DashboardShell({
 
   return (
     <div className="min-h-screen bg-canvas text-text-primary flex overflow-x-clip">
-      {/* Desktop fixed sidebar: 250px, collapsible to a 56px icon rail */}
+      {/* Desktop fixed sidebar: 244px, collapsible to a 56px icon rail */}
       <aside
         className={cn(
           "hidden lg:flex lg:shrink-0 lg:flex-col lg:fixed lg:inset-y-0 lg:left-0 border-r border-border-hairline bg-sidebar transition-[width] duration-200 ease-[var(--ease-out)]",
-          collapsed ? "lg:w-14" : "lg:w-[250px]",
+          collapsed ? "lg:w-14" : "lg:w-[244px]",
         )}
       >
         <div className={cn("flex h-14 items-center border-b border-border-hairline px-4", collapsed ? "justify-center px-2" : "justify-between")}>
@@ -214,9 +231,9 @@ export function DashboardShell({
                 type="button"
                 onClick={toggleCollapsed}
                 aria-label="Ciutkan sidebar"
-                className="inline-flex h-10 w-10 items-center justify-center rounded-[8px] text-text-muted transition-colors hover:bg-surface-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-[8px] text-text-muted transition-colors hover:bg-surface-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
               >
-                <PanelLeft className="h-4 w-4" strokeWidth={1.75} />
+                <PanelLeft className="h-4 w-4" strokeWidth={1.5} />
               </button>
             </div>
           )}
@@ -230,7 +247,7 @@ export function DashboardShell({
               aria-label="Lebarkan sidebar"
               className="inline-flex h-10 w-10 items-center justify-center rounded-[8px] text-text-muted transition-colors hover:bg-surface-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
             >
-              <PanelLeft className="h-4 w-4" strokeWidth={1.75} />
+              <PanelLeft className="h-4 w-4" strokeWidth={1.5} />
             </button>
           </div>
         ) : (
@@ -272,7 +289,7 @@ export function DashboardShell({
                 aria-label="Tutup menu navigasi"
                 className="inline-flex h-11 w-11 items-center justify-center rounded-[10px] text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
               >
-                <X className="h-4 w-4" strokeWidth={1.75} />
+                <X className="h-4 w-4" strokeWidth={1.5} />
               </button>
             </div>
             {renderNavList("mobile")}
@@ -281,7 +298,7 @@ export function DashboardShell({
       ) : null}
 
       {/* Main area */}
-      <div className={cn("flex min-w-0 flex-1 flex-col transition-[padding] duration-200 ease-[var(--ease-out)]", collapsed ? "lg:pl-14" : "lg:pl-[250px]")}>
+      <div className={cn("flex min-w-0 flex-1 flex-col transition-[padding] duration-200 ease-[var(--ease-out)]", collapsed ? "lg:pl-14" : "lg:pl-[244px]")}>
         <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-3 border-b border-border-hairline bg-canvas/95 px-4 backdrop-blur-sm sm:px-6 lg:px-8">
           <div className="flex min-w-0 items-center gap-3">
             <button
@@ -290,7 +307,7 @@ export function DashboardShell({
               aria-label="Buka menu navigasi"
               className="inline-flex h-11 w-11 items-center justify-center rounded-[10px] border border-border-hairline bg-surface text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:hidden cursor-pointer"
             >
-              <Menu className="h-4 w-4" strokeWidth={1.75} />
+              <Menu className="h-4 w-4" strokeWidth={1.5} />
             </button>
             <div className="flex min-w-0 items-center gap-2 text-sm">
               <span className="hidden text-text-muted sm:inline">{sectionLabel}</span>
@@ -307,15 +324,22 @@ export function DashboardShell({
             <button
               type="button"
               onClick={() => setCommandOpen(true)}
-              aria-label="Buka pencarian"
-              className="inline-flex h-11 w-11 justify-center sm:h-9 sm:w-auto sm:justify-start items-center gap-2 rounded-full border border-border-hairline bg-surface-inset px-3 text-xs text-text-muted transition-[color,background-color,border-color] duration-150 hover:border-border-strong hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-w-44 cursor-pointer"
+              aria-label="Search or jump to"
+              className="inline-flex h-11 w-11 justify-center sm:h-9 sm:w-auto sm:justify-start items-center gap-2 rounded-[10px] border border-border-hairline bg-surface-inset px-3 text-xs text-text-muted transition-[color,background-color,border-color] duration-150 hover:border-border-strong hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-w-52 cursor-pointer"
             >
-              <Search className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
-              <span className="hidden sm:inline">Cari halaman...</span>
-              <kbd className="ml-auto hidden rounded border border-border-hairline bg-surface-inset px-1.5 py-0.5 font-mono text-[10px] font-medium text-text-muted sm:inline-block">
+              <Search className="h-3.5 w-3.5 shrink-0" strokeWidth={1.5} />
+              <span className="hidden sm:inline">Search or jump to...</span>
+              <kbd className="ml-auto hidden rounded border border-border-hairline bg-surface px-1.5 py-0.5 font-mono text-[10px] font-medium text-text-muted sm:inline-block">
                 {shortcutLabel}
               </kbd>
             </button>
+
+            <span
+              className="hidden md:inline-flex h-9 items-center rounded-[10px] border border-border-hairline bg-surface px-2.5 font-mono text-[11px] font-medium text-text-secondary tabular-nums"
+              title="Waktu Indonesia Barat (UTC+7)"
+            >
+              {wibTime}
+            </span>
 
             <ThemeToggle />
 
@@ -324,7 +348,7 @@ export function DashboardShell({
                 <button
                   type="button"
                   aria-label="Menu akun"
-                  className="inline-flex h-11 sm:h-9 items-center gap-2 rounded-[10px] border border-border-hairline bg-surface px-2.5 text-xs font-medium text-text-primary shadow-[var(--shadow-surface)] transition-[background-color,border-color] duration-150 hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+                  className="inline-flex h-11 sm:h-9 items-center gap-2 rounded-[10px] border border-border-hairline bg-surface px-2.5 text-xs font-medium text-text-primary transition-[background-color,border-color] duration-150 hover:border-border-strong hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
                 >
                   <span className="flex h-5 w-5 items-center justify-center rounded-full bg-brand-accent-soft font-mono text-[11px] font-semibold text-brand-accent uppercase">
                     {(user?.username ?? "u").slice(0, 1)}
@@ -332,7 +356,7 @@ export function DashboardShell({
                   <span className="hidden max-w-28 truncate font-mono md:inline">
                     {user?.username ?? "account"}
                   </span>
-                  <ChevronDown className="h-3.5 w-3.5 text-text-muted" strokeWidth={1.75} />
+                  <ChevronDown className="h-3.5 w-3.5 text-text-muted" strokeWidth={1.5} />
                 </button>
               </DropdownMenuTrigger>
               <DropdownMenuContent
@@ -360,7 +384,7 @@ export function DashboardShell({
                     setPasswordModalOpen(true);
                   }}
                 >
-                  <KeyRound className="h-4 w-4 text-text-secondary" strokeWidth={1.75} />
+                  <KeyRound className="h-4 w-4 text-text-secondary" strokeWidth={1.5} />
                   <span>Ganti Password</span>
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
@@ -368,7 +392,7 @@ export function DashboardShell({
                   onSelect={() => void handleSignOut()}
                   className="text-destructive data-[highlighted]:bg-destructive/10"
                 >
-                  <LogOut className="h-4 w-4" strokeWidth={1.75} />
+                  <LogOut className="h-4 w-4" strokeWidth={1.5} />
                   <span>Keluar</span>
                 </DropdownMenuItem>
               </DropdownMenuContent>

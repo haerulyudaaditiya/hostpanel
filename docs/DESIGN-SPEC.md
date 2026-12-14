@@ -33,35 +33,39 @@ satu aksi utama jelas di tiap tampilan.
 
 Aksen: teal untuk panel dan status. Amber hanya untuk CTA utama landing.
 
-### Dark, default panel
+### Dark, Charcoal Netral + Soft Mint
 
-- `--canvas`: #08110F
-- `--surface`: #0D1714
-- `--surface-inset`: #0A130F
-- `--surface-raised`: #12201B
-- `--border-hairline`: putih 8-10% opacity
-- `--text-primary`: #EDF3F0
-- `--text-secondary`: #9DB0A8
-- `--text-muted`: #6E8179
-- `--accent`: #00C9A7, teks di atasnya #04110D
+- `--canvas`: #0E1110
+- `--sidebar`: #111413
+- `--surface`: #151918
+- `--surface-inset`: #111514
+- `--surface-raised`: #1D2220
+- `--surface-active`: #242A28 (nav aktif, tab aktif, segmented control aktif)
+- `--border-hairline`: rgba(255, 255, 255, 0.07) (hover/fokus rgba(255, 255, 255, 0.14))
+- `--text-primary`: #EFF3F1
+- `--text-secondary`: #9AA6A1
+- `--text-muted`: #7F8E88 (lolos WCAG AA di atas #151918 dan #1D2220)
+- `--accent`: #74E3BE, teks di atasnya #081410
 - `--accent-cta-landing`: #F5B83D, teks di atasnya #1A1206
 - `--warning`: #E8A33D
-- `--destructive`: #E5484D
-- Sukses menyatu dengan teal.
+- `--destructive`: #E55353, teks di atasnya #081410
+- Nol shadow berat pada kartu di atas kanvas; gunakan `1px solid var(--border-hairline)`.
 
 ### Light
 
-- `--canvas`: #F6F7F4
+- `--canvas`: #F7F8F6
+- `--sidebar`: #F0F2EE
 - `--surface`: #FFFFFF
-- `--sidebar`: #EEF1EC
-- `--border-hairline`: #DDE2DC
-- `--text-primary`: #101A17
-- `--text-secondary`: #4C5A54
-- `--text-muted`: #6B7672
-- `--accent`: #007A66
+- `--surface-inset`: #F3F5F2
+- `--surface-active`: #E5EAE6
+- `--border-hairline`: #E2E6E2
+- `--text-primary`: #111816
+- `--text-secondary`: #4E5B56
+- `--text-muted`: #5E6C66 (lolos WCAG AA di atas #FFFFFF, #F7F8F6, #F3F5F2, #F0F2EE)
+- `--accent`: #0F766E, teks di atasnya #FFFFFF
 - `--accent-cta-landing`: #F5B83D, teks di atasnya #1A1206
-- `--warning`: #B97A1E
-- `--destructive`: #C62F36
+- `--warning`: #9A6214
+- `--destructive`: #C62F36, teks di atasnya #FFFFFF
 
 Aturan: gradient hanya di hero overview dan landing. Artwork hanya di login dan
 hero. Amber di panel hanya berarti peringatan, bukan brand.
@@ -79,19 +83,19 @@ hero. Amber di panel hanya berarti peringatan, bukan brand.
 
 ## 5. Shell panel
 
-- Sidebar tetap 250px desktop, bisa diciutkan jadi icon rail 56px,
+- Sidebar tetap 244px desktop, bisa diciutkan jadi icon rail 56px,
   drawer di mobile.
-- Navigasi berkelompok:
+- Navigasi berkelompok (hanya fitur hidup di backend):
   - Overview, berdiri sendiri
-  - HOSTING: Domains, Databases, Files
-  - MONITOR: Logs, Usage
-  - AKUN: Plan & Billing, Settings, Support
-- Footer sidebar dipin: kartu plan dan kuota dengan CTA upgrade/perpanjang,
+  - Hosting: Domains, Databases, Files
+  - Monitor: Logs
+  - Akun: Settings
+- Footer sidebar dipin: kartu paket aktif ringkas (tombol secondary)
   lalu baris akun.
-- Topbar 56px: nama section kiri; pencarian Ctrl K, notifikasi, tema, akun kanan.
+- Topbar 56px: nama section kiri; pencarian Ctrl K, indikator WIB/API, tema, akun kanan.
 - Konten full width, tanpa max-w-6xl untuk halaman data.
 - Command palette Ctrl K: lompat ke domain, database, file, dan halaman.
-- Nav aktif: pill background halus dengan ikon teal. Label grup kecil muted.
+- Nav aktif: latar `var(--surface-active)` + teks `var(--text-primary)` (bukan warna mint solid).
 
 Admin memakai shell yang sama, grupnya: Overview; KELOLA: Users, Plans,
 Resources; MONITOR: Audit Logs, Status Layanan; AKUN: Settings, Support.

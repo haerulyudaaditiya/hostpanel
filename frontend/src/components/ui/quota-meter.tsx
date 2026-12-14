@@ -9,7 +9,6 @@ export function quotaPercent(used: number, max: number): number {
 export function quotaTone(percent: number): { bar: string; text: string } {
   if (percent >= 100) return { bar: "bg-status-suspended", text: "text-status-suspended" };
   if (percent >= 90) return { bar: "bg-status-pending", text: "text-status-pending" };
-  if (percent >= 70) return { bar: "bg-status-pending", text: "text-status-pending" };
   return { bar: "bg-status-active", text: "text-status-active" };
 }
 
@@ -30,7 +29,7 @@ export function QuotaMeter({ used, max, label, className }: QuotaMeterProps) {
       aria-valuenow={Math.round(percent)}
       aria-valuemin={0}
       aria-valuemax={100}
-      className={cn("h-1.5 w-full overflow-hidden rounded-full bg-surface-inset", className)}
+      className={cn("h-1 w-full overflow-hidden rounded-full bg-surface-active", className)}
     >
       <div
         className={cn("h-full rounded-full transition-[width] duration-300 ease-[var(--ease-out)]", tone.bar)}

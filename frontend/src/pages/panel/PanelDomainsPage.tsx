@@ -8,7 +8,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { useCallback, useEffect, useId, useMemo, useState, type FormEvent } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { CopyButton } from "@/components/shared/copy-button";
 import { DestructiveConfirmModal } from "@/components/shared/destructive-confirm-modal";
@@ -55,6 +55,7 @@ const RESERVED_SUBDOMAINS = new Set([
 ]);
 
 export function PanelDomainsPage() {
+  const [searchParams, setSearchParams] = useSearchParams();
   const [overview, setOverview] = useState<PanelOverview | null>(null);
   const [domains, setDomains] = useState<PanelDomain[]>([]);
   const [loading, setLoading] = useState(true);
@@ -98,6 +99,20 @@ export function PanelDomainsPage() {
   useEffect(() => {
     void loadData(false);
   }, [loadData]);
+
+  useEffect(() => {
+    if (loading || searchParams.get("create") !== "1") {
+      return;
+    }
+    const maxAllowed = overview?.plan.max_domains ?? 0;
+    if (overview !== null && domains.length < maxAllowed) {
+      setSubdomain("");
+      setPhpVersion(overview.default_php_version ?? overview.enabled_php_versions[0] ?? "8.3");
+      setCreateError(null);
+      setCreateOpen(true);
+    }
+    setSearchParams({}, { replace: true });
+  }, [loading, overview, domains.length, searchParams, setSearchParams]);
 
   const phpVersions = overview?.enabled_php_versions ?? ["8.2", "8.3", "8.4"];
   const maxDomains = overview?.plan.max_domains ?? 0;

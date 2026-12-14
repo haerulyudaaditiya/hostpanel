@@ -1,30 +1,25 @@
 import {
-  BarChart3,
-  CreditCard,
   Database,
   FileText,
   FolderOpen,
   Globe,
   LayoutDashboard,
-  LifeBuoy,
   Settings,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, Outlet, useLocation } from "react-router-dom";
 import { DashboardShell, type DashboardNavItem } from "@/components/shared/dashboard-shell";
-import { QuotaMeter, quotaPercent } from "@/components/ui/quota-meter";
-import { api, type PanelOverview } from "@/lib/api";
+import { buttonVariants } from "@/components/ui/button";
+import { api, formatIDR, type PanelOverview } from "@/lib/api";
+import { cn } from "@/lib/utils";
 
 const PANEL_NAV_ITEMS: DashboardNavItem[] = [
   { to: "/panel", label: "Overview", icon: LayoutDashboard, end: true },
-  { to: "/panel/domains", label: "Domains", icon: Globe, group: "HOSTING" },
-  { to: "/panel/databases", label: "Databases", icon: Database, group: "HOSTING" },
-  { to: "/panel/files", label: "Files", icon: FolderOpen, group: "HOSTING" },
-  { to: "/panel/logs", label: "Logs", icon: FileText, group: "MONITOR" },
-  { to: "/panel/usage", label: "Usage", icon: BarChart3, group: "MONITOR" },
-  { to: "/panel/plan", label: "Plan & Billing", icon: CreditCard, group: "AKUN" },
-  { to: "/panel/settings", label: "Settings", icon: Settings, group: "AKUN" },
-  { to: "/panel/support", label: "Support", icon: LifeBuoy, group: "AKUN" },
+  { to: "/panel/domains", label: "Domains", icon: Globe, group: "Hosting" },
+  { to: "/panel/databases", label: "Databases", icon: Database, group: "Hosting" },
+  { to: "/panel/files", label: "Files", icon: FolderOpen, group: "Hosting" },
+  { to: "/panel/logs", label: "Logs", icon: FileText, group: "Monitor" },
+  { to: "/panel/settings", label: "Settings", icon: Settings, group: "Akun" },
 ];
 
 const PAGE_TITLES: Record<string, string> = {
@@ -33,33 +28,49 @@ const PAGE_TITLES: Record<string, string> = {
   "/panel/databases": "Databases",
   "/panel/files": "Files",
   "/panel/logs": "Logs",
-  "/panel/usage": "Usage",
-  "/panel/plan": "Plan & Billing",
   "/panel/settings": "Settings",
-  "/panel/support": "Support",
 };
 
 function PlanFooterCard() {
   const [overview, setOverview] = useState<PanelOverview | null>(null);
+
   useEffect(() => {
     let cancelled = false;
-    api.panelOverview().then((data) => { if (!cancelled) setOverview(data); }).catch(() => {});
-    return () => { cancelled = true; };
+    api
+      .panelOverview()
+      .then((data) => {
+        if (!cancelled) {
+          setOverview(data);
+        }
+      })
+      .catch(() => {
+        // Silently omit sidebar plan card if request fails.
+      });
+    return () => {
+      cancelled = true;
+    };
   }, []);
-  if (!overview) return null;
-  const percent = quotaPercent(overview.disk_used_mb, overview.plan.disk_quota_mb);
+
+  if (!overview) {
+    return null;
+  }
+
+  const remainingMb = Math.max(0, overview.plan.disk_quota_mb - overview.disk_used_mb);
+
   return (
-    <div className="surface-card rounded-xl p-3.5">
-      <div className="flex items-baseline justify-between gap-2">
-        <p className="font-mono text-[11px] font-medium uppercase tracking-[0.14em] text-text-muted">Plan · <span className="text-text-primary">{overview.plan.name}</span></p>
-        <span className="font-mono text-[11px] tabular-nums text-text-muted">{percent.toFixed(0)}% disk</span>
-      </div>
-      <QuotaMeter used={overview.disk_used_mb} max={overview.plan.disk_quota_mb} label="Disk quota" className="mt-2.5" />
-      <p className="mt-2 font-mono text-[11px] tabular-nums text-text-muted">
-        {overview.disk_used_mb.toFixed(1)} / {overview.plan.disk_quota_mb} MB
+    <div className="rounded-[12px] border border-border-hairline bg-surface p-3">
+      <p className="text-[11px] font-medium text-text-muted">Paket aktif</p>
+      <p className="mt-1 truncate font-mono text-xs font-medium text-text-primary tabular-nums">
+        {overview.plan.name} · {formatIDR(overview.plan.price_idr)}
       </p>
-      <Link to="/panel/plan" className="mt-3 flex min-h-9 items-center justify-center rounded-[10px] border border-border-hairline bg-surface px-3 text-xs font-medium text-text-primary hover:bg-surface-hover transition-opacity hover:opacity-92 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-        Lihat Plan
+      <p className="mt-0.5 font-mono text-[11px] text-text-secondary tabular-nums">
+        Sisa {remainingMb.toFixed(0)} MB dari {overview.plan.disk_quota_mb} MB
+      </p>
+      <Link
+        to="/panel/domains"
+        className={cn(buttonVariants({ variant: "secondary", size: "sm" }), "mt-2.5 w-full")}
+      >
+        Kelola Domain
       </Link>
     </div>
   );
@@ -68,8 +79,14 @@ function PlanFooterCard() {
 export function PanelLayout() {
   const location = useLocation();
   const pageTitle = PAGE_TITLES[location.pathname] ?? "Overview";
+
   return (
-    <DashboardShell sectionLabel="Panel" navItems={PANEL_NAV_ITEMS} pageTitle={pageTitle} sidebarFooter={<PlanFooterCard />}>
+    <DashboardShell
+      sectionLabel="Panel"
+      navItems={PANEL_NAV_ITEMS}
+      pageTitle={pageTitle}
+      sidebarFooter={<PlanFooterCard />}
+    >
       <Outlet />
     </DashboardShell>
   );

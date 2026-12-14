@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="light dark" />
-    <meta name="theme-color" content="#F6F7F4" />
+    <meta name="theme-color" content="#F7F8F6" />
     <script>
       (function () {
         var pref = "light";
@@ -28,7 +28,7 @@
         var scheme = document.querySelector('meta[name="color-scheme"]');
         if (scheme) scheme.setAttribute("content", pref === "system" ? "light dark" : resolved);
         var tc = document.querySelector('meta[name="theme-color"]');
-        if (tc) tc.setAttribute("content", resolved === "dark" ? "#08110F" : "#F6F7F4");
+        if (tc) tc.setAttribute("content", resolved === "dark" ? "#0E1110" : "#F7F8F6");
       })();
     </script>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
