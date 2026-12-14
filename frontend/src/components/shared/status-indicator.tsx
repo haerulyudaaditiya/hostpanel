@@ -21,7 +21,7 @@ export function StatusBadge({ tone, label, pulse = false, className }: StatusBad
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-md border border-border-hairline bg-surface-inset px-2 py-0.5 text-xs font-medium text-text-primary",
+        "inline-flex items-center gap-1.5 rounded-full border border-border-hairline bg-surface-inset px-2.5 py-0.5 text-xs font-medium text-text-primary",
         className,
       )}
     >
@@ -59,7 +59,7 @@ export function ServiceStatusIndicator({ label, status }: { label: string; statu
       : "pending";
 
   return (
-    <div className="surface-card flex items-center justify-between gap-3 rounded-lg px-4 py-3">
+    <div className="surface-card flex items-center justify-between gap-3 rounded-xl px-4 py-3">
       <span className="font-mono text-xs text-text-secondary">{label}</span>
       <span className="inline-flex items-center gap-1.5 font-mono text-xs font-medium text-text-primary">
         <span

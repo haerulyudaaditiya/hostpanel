@@ -1,21 +1,23 @@
 # DESIGN.md — UI Tokens & Anti-Slop Rules
 
+> Acuan utama: `docs/DESIGN-SPEC.md` (disepakati 14 Desember 2026). File ini ringkasan token yang berlaku; bila bertentangan, DESIGN-SPEC yang menang.
+
 ## 1. Visual System
-- **Theme:** Light Mode default with an optional Deep Obsidian Dark Mode toggle (`hostpanel-theme` in `localStorage`, applied synchronously before first paint).
+- **Theme:** Light sage mode and dark green-charcoal mode, both first-class toggle (`hostpanel-theme` in `localStorage`, applied synchronously before first paint).
 - **Semantic CSS Tokens (no hardcoded component hex or raw palette classes):**
-  - `--canvas`: page background (`#F7F8FA` light / `#090B10` dark)
-  - `--surface`: card/panel background (`#FFFFFF` light / `#11141C` dark)
-  - `--surface-raised`: popovers, menus, dialogs (`#FFFFFF` light / `#161A24` dark)
-  - `--surface-inset`: text inputs, credential boxes, log/code areas (`#F1F5F9` light / `#181C27` dark)
-  - `--surface-hover`: subtle hover fill (`#F1F5F9` light / `#181C27` dark)
-  - `--border-hairline`: `rgba(15, 23, 42, 0.08)` light / `rgba(255, 255, 255, 0.08)` dark
-  - `--border-strong`: `rgba(15, 23, 42, 0.14)` light / `rgba(255, 255, 255, 0.14)` dark
-  - `--text-primary`: `#0F172A` light / `#F1F5F9` dark
-  - `--text-secondary`: `#475569` light / `#94A3B8` dark
-  - `--text-muted`: `#64748B` light / `#8B95A7` dark
-  - Primary Action: high-contrast ink neutral (`#0F172A` on `#F8FAFC` light / `#F1F5F9` on `#090B10` dark)
-  - Brand Accent (focus rings & active markers only): Electric Indigo `--brand-accent` (`#4F46E5` light / `#6366F1` dark)
-  - Status Colors (badges/dots only): Emerald `#059669`/`#10B981` (`active`), Amber `#D97706`/`#F59E0B` (`pending`), Rose `#E11D48`/`#F43F5E` (`suspended`/destructive)
+  - `--canvas`: page background (`#F6F7F4` light / `#08110F` dark)
+  - `--surface`: card/panel background (`#FFFFFF` light / `#0D1714` dark)
+  - `--surface-raised`: popovers, menus, dialogs (`#FFFFFF` light / `#12201B` dark)
+  - `--surface-inset`: text inputs, credential boxes, log/code areas (`#EEF1EC` light / `#0A130F` dark)
+  - `--surface-hover`: subtle hover fill (`#EEF1EC` light / `#0A130F` dark)
+  - `--border-hairline`: `#DDE2DC` light / `rgba(255, 255, 255, 0.09)` dark
+  - `--border-strong`: `#C9D2CA` light / `rgba(255, 255, 255, 0.16)` dark
+  - `--text-primary`: `#101A17` light / `#EDF3F0` dark
+  - `--text-secondary`: `#4C5A54` light / `#9DB0A8` dark
+  - `--text-muted`: `#5F6D66` light / `#7E938A` dark
+  - Primary Action: teal (`#007A66` light, white text / `#00C9A7` dark, `#04110D` text). Amber `#F5B83D` only for the main landing CTA, never panel brand
+  - Brand Accent (focus rings & active markers): teal `--brand-accent` (`#007A66` light / `#00C9A7` dark), sidebar `--sidebar` (`#EEF1EC` light)
+  - Status Colors (badges/dots only): Teal (`active`), amber `#B97A1E`/`#E8A33D` (`pending`/warning), red `#C62F36`/`#E5484D` (`suspended`/destructive)
 - **Elevation Strategy:**
   - Light mode: crisp 1px hairline borders paired with subtle layered shadows (`--shadow-surface`, `--shadow-raised`).
   - Dark mode: hairline borders paired with a quiet top-edge inner highlight (`inset 0 1px 0 rgba(255, 255, 255, 0.05)`) rather than heavy drop shadows.
@@ -37,7 +39,7 @@
 - No Monaco Editor in v1; use a monospace `<textarea>` with line/character count for config edits.
 
 ## 5. Page Shells & Interaction Patterns
-- **Dashboard (`/admin/*`, `/panel/*`):** `240px` fixed left sidebar on desktop (slide-over drawer on mobile with `>= 44px` tap targets), sticky top header with breadcrumb + `Cmd+K` trigger + theme toggle + account menu, `max-w-6xl` content container.
+- **Dashboard (`/admin/*`, `/panel/*`):** `250px` fixed left sidebar, collapsible to 56px icon rail on desktop (slide-over drawer on mobile with `>= 44px` tap targets), sticky top header with breadcrumb + `Cmd+K` trigger + theme toggle + account menu, full-width content, 32px desktop padding.
 - **Workbench Signature Elements:**
   - Domain rows include an inline **PHP-version segmented switcher** (`8.2 | 8.3 | 8.4`) alongside a live status dot.
   - `/panel` overview leads with a compact monospace **quota strip** (`tabular-nums`) for Disk, Domains, and Databases.

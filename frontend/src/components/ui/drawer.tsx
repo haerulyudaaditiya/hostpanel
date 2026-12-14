@@ -1,0 +1,83 @@
+import * as DialogPrimitive from "@radix-ui/react-dialog";
+import { X } from "lucide-react";
+import type { ComponentPropsWithoutRef, ReactNode } from "react";
+import { cn } from "@/lib/utils";
+
+export const Drawer = DialogPrimitive.Root;
+export const DrawerTrigger = DialogPrimitive.Trigger;
+export const DrawerClose = DialogPrimitive.Close;
+
+/** Right drawer for create/edit flows. Sticky footer via DrawerFooter. */
+export function DrawerContent({
+  className,
+  children,
+  ...props
+}: ComponentPropsWithoutRef<typeof DialogPrimitive.Content>) {
+  return (
+    <DialogPrimitive.Portal>
+      <DialogPrimitive.Overlay className="dialog-overlay fixed inset-0 z-50 bg-black/45 backdrop-blur-[2px] dark:bg-black/65" />
+      <DialogPrimitive.Content
+        className={cn(
+          "drawer-content fixed inset-y-0 right-0 z-50 flex w-full max-w-[460px] flex-col border-l border-border-hairline bg-surface text-text-primary shadow-[var(--shadow-raised)] focus-visible:outline-none",
+          className,
+        )}
+        {...props}
+      >
+        {children}
+      </DialogPrimitive.Content>
+    </DialogPrimitive.Portal>
+  );
+}
+
+export function DrawerHeader({
+  title,
+  description,
+  className,
+}: {
+  title: string;
+  description?: string;
+  className?: string;
+}) {
+  return (
+    <div
+      className={cn(
+        "flex items-start justify-between gap-3 border-b border-border-hairline px-5 py-4",
+        className,
+      )}
+    >
+      <div className="min-w-0">
+        <DialogPrimitive.Title className="text-base font-semibold tracking-tight text-text-primary">
+          {title}
+        </DialogPrimitive.Title>
+        {description ? (
+          <DialogPrimitive.Description className="mt-0.5 text-sm text-text-secondary">
+            {description}
+          </DialogPrimitive.Description>
+        ) : null}
+      </div>
+      <DialogPrimitive.Close
+        aria-label="Tutup"
+        className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[8px] text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+      >
+        <X className="h-4 w-4" strokeWidth={1.75} />
+      </DialogPrimitive.Close>
+    </div>
+  );
+}
+
+export function DrawerBody({ className, children }: { className?: string; children: ReactNode }) {
+  return <div className={cn("flex-1 overflow-y-auto px-5 py-4", className)}>{children}</div>;
+}
+
+export function DrawerFooter({ className, children }: { className?: string; children: ReactNode }) {
+  return (
+    <div
+      className={cn(
+        "sticky bottom-0 flex items-center justify-end gap-2 border-t border-border-hairline bg-surface px-5 py-4",
+        className,
+      )}
+    >
+      {children}
+    </div>
+  );
+}

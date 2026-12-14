@@ -4,18 +4,20 @@ import type { ButtonHTMLAttributes } from "react";
 import { cn } from "@/lib/utils";
 
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-[color,background-color,border-color,opacity,transform,box-shadow] duration-150 ease-[var(--ease-out)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas disabled:pointer-events-none disabled:opacity-50 disabled:active:scale-100 active:scale-[0.98] cursor-pointer",
+  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-[10px] text-sm font-medium transition-[color,background-color,border-color,opacity,transform,box-shadow] duration-150 ease-[var(--ease-out)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas disabled:pointer-events-none disabled:opacity-50 disabled:active:scale-100 active:scale-[0.98] cursor-pointer",
   {
     variants: {
       variant: {
-        primary: "bg-primary text-primary-foreground shadow-[0_1px_2px_rgba(15,23,42,0.12)] hover:opacity-92",
+        primary: "bg-primary text-primary-foreground hover:opacity-92",
+        cta: "bg-cta-landing text-cta-landing-foreground hover:opacity-92",
         secondary:
           "bg-surface text-text-primary border border-border-hairline shadow-[var(--shadow-surface)] hover:bg-surface-hover",
         outline:
           "bg-transparent text-text-primary border border-border-strong hover:bg-surface-hover",
         ghost: "text-text-secondary hover:text-text-primary hover:bg-surface-hover",
-        destructive:
-          "bg-destructive text-destructive-foreground shadow-[0_1px_2px_rgba(225,29,72,0.18)] hover:opacity-92",
+        destructive: "bg-destructive text-destructive-foreground hover:opacity-92",
+        "destructive-outline":
+          "bg-transparent text-destructive border border-destructive/40 hover:bg-destructive/10",
       },
       size: {
         default: "min-h-11 sm:min-h-10 px-4 py-2",

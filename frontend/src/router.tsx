@@ -19,6 +19,12 @@ import { PanelFilesPage } from "@/pages/panel/PanelFilesPage";
 import { PanelLayout } from "@/pages/panel/PanelLayout";
 import { PanelLogsPage } from "@/pages/panel/PanelLogsPage";
 import { PanelOverviewPage } from "@/pages/panel/PanelOverviewPage";
+import {
+  PanelPlanPage,
+  PanelSettingsPage,
+  PanelSupportPage,
+  PanelUsagePage,
+} from "@/pages/panel/PanelAccountPage";
 
 function AuthLoadingScreen() {
   return (
@@ -109,7 +115,7 @@ function RoutePlaceholder({ title, section }: RoutePlaceholderProps) {
 
   return (
     <main className="min-h-screen bg-canvas text-text-primary flex items-center justify-center p-6">
-      <div className="w-full max-w-md rounded-md border border-border-hairline bg-surface p-6">
+      <div className="w-full max-w-md rounded-2xl border border-border-hairline bg-surface p-6">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 text-text-secondary text-xs uppercase tracking-wider">
             <HostpanelLogo size="sm" showWordmark={false} />
@@ -173,6 +179,10 @@ export const router = createBrowserRouter([
       { path: "databases", element: <PanelDatabasesPage /> },
       { path: "files", element: <PanelFilesPage /> },
       { path: "logs", element: <PanelLogsPage /> },
+      { path: "usage", element: <PanelUsagePage /> },
+      { path: "plan", element: <PanelPlanPage /> },
+      { path: "settings", element: <PanelSettingsPage /> },
+      { path: "support", element: <PanelSupportPage /> },
     ],
   },
   {

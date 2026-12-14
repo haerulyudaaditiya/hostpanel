@@ -1,4 +1,4 @@
-import { ChevronDown, KeyRound, LogOut, Menu, Search, X, type LucideIcon } from "lucide-react";
+import { ChevronDown, KeyRound, LogOut, Menu, PanelLeft, Search, X, type LucideIcon } from "lucide-react";
 import { m, useReducedMotion } from "motion/react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
@@ -30,6 +30,7 @@ interface DashboardShellProps {
   navItems: DashboardNavItem[];
   pageTitle: string;
   children: ReactNode;
+  sidebarFooter?: ReactNode;
 }
 
 interface NavGroup {
@@ -63,8 +64,27 @@ export function DashboardShell({
   navItems,
   pageTitle,
   children,
+  sidebarFooter,
 }: DashboardShellProps) {
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem("hostpanel-sidebar") === "collapsed";
+    } catch {
+      return false;
+    }
+  });
+
+  function toggleCollapsed() {
+    setCollapsed((prev) => {
+      try {
+        localStorage.setItem("hostpanel-sidebar", prev ? "expanded" : "collapsed");
+      } catch {
+        // storage unavailable, collapse still applies for this session
+      }
+      return !prev;
+    });
+  }
   const [commandOpen, setCommandOpen] = useState(false);
   const [passwordModalOpen, setPasswordModalOpen] = useState(false);
   const pendingPasswordModalRef = useRef(false);
@@ -99,6 +119,7 @@ export function DashboardShell({
   }
 
   function renderNavList(mode: "desktop" | "mobile") {
+    const rail = mode === "desktop" && collapsed;
     return (
       <nav
         aria-label={`${sectionLabel} navigation`}
@@ -106,8 +127,10 @@ export function DashboardShell({
       >
         {navGroups.map((group, groupIdx) => (
           <div key={group.label ?? `group-${groupIdx}`} className="space-y-1">
-            {group.label ? (
-              <p className="px-3 pb-1 text-[11px] font-medium text-text-muted">{group.label}</p>
+            {group.label && !rail ? (
+              <p className="px-3 pb-1 font-mono text-[11px] font-medium uppercase tracking-wider text-text-muted">
+                {group.label}
+              </p>
             ) : null}
             {group.items.map((item) => {
               const Icon = item.icon;
@@ -116,10 +139,13 @@ export function DashboardShell({
                   key={item.to}
                   to={item.to}
                   end={item.end}
+                  title={rail ? item.label : undefined}
+                  aria-label={rail ? item.label : undefined}
                   className={({ isActive }) =>
                     cn(
-                      "relative flex items-center gap-2.5 rounded-md px-3 text-sm font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                      "relative flex items-center gap-2.5 rounded-[10px] px-3 text-sm font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                       mode === "mobile" ? "min-h-11" : "min-h-9",
+                      rail && "justify-center px-0",
                       isActive ? "text-text-primary" : "text-text-secondary hover:bg-surface-hover hover:text-text-primary",
                     )
                   }
@@ -135,12 +161,12 @@ export function DashboardShell({
                               : { type: "spring", stiffness: 460, damping: 36 }
                           }
                           aria-hidden="true"
-                          className="surface-card absolute inset-0 rounded-md"
+                          className="surface-card absolute inset-0 rounded-[10px]"
                         />
                       ) : isActive ? (
                         <span
                           aria-hidden="true"
-                          className="surface-card absolute inset-0 rounded-md"
+                          className="surface-card absolute inset-0 rounded-[10px]"
                         />
                       ) : null}
                       <Icon
@@ -150,7 +176,7 @@ export function DashboardShell({
                         )}
                         strokeWidth={1.75}
                       />
-                      <span className="relative z-10 truncate">{item.label}</span>
+                      {rail ? <span className="sr-only">{item.label}</span> : <span className="relative z-10 truncate">{item.label}</span>}
                     </>
                   )}
                 </NavLink>
@@ -164,35 +190,68 @@ export function DashboardShell({
 
   return (
     <div className="min-h-screen bg-canvas text-text-primary flex overflow-x-clip">
-      {/* Desktop fixed 240px sidebar */}
-      <aside className="hidden lg:flex lg:w-60 lg:shrink-0 lg:flex-col lg:fixed lg:inset-y-0 lg:left-0 border-r border-border-hairline bg-canvas">
-        <div className="flex h-14 items-center justify-between border-b border-border-hairline px-4">
+      {/* Desktop fixed sidebar: 250px, collapsible to a 56px icon rail */}
+      <aside
+        className={cn(
+          "hidden lg:flex lg:shrink-0 lg:flex-col lg:fixed lg:inset-y-0 lg:left-0 border-r border-border-hairline bg-sidebar transition-[width] duration-200 ease-[var(--ease-out)]",
+          collapsed ? "lg:w-14" : "lg:w-[250px]",
+        )}
+      >
+        <div className={cn("flex h-14 items-center border-b border-border-hairline px-4", collapsed ? "justify-center px-2" : "justify-between")}>
           <Link
             to={navItems[0]?.to ?? "/"}
             className="inline-flex items-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            <HostpanelLogo size="sm" />
+            <HostpanelLogo size="sm" showWordmark={!collapsed} />
           </Link>
-          <span className="rounded-md border border-border-hairline bg-surface-inset px-1.5 py-0.5 font-mono text-[11px] font-medium text-text-secondary">
-            {sectionLabel}
-          </span>
+          {collapsed ? null : (
+            <div className="flex items-center gap-1.5">
+              <span className="rounded-full border border-border-hairline bg-surface-inset px-2 py-0.5 font-mono text-[11px] font-medium text-text-secondary">
+                {sectionLabel}
+              </span>
+              <button
+                type="button"
+                onClick={toggleCollapsed}
+                aria-label="Ciutkan sidebar"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-[8px] text-text-muted transition-colors hover:bg-surface-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+              >
+                <PanelLeft className="h-4 w-4" strokeWidth={1.75} />
+              </button>
+            </div>
+          )}
         </div>
         {renderNavList("desktop")}
-        <div className="border-t border-border-hairline p-3">
-          <div className="surface-card rounded-lg px-3 py-2.5">
+        {collapsed ? (
+          <div className="flex justify-center border-t border-border-hairline p-2">
+            <button
+              type="button"
+              onClick={toggleCollapsed}
+              aria-label="Lebarkan sidebar"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-[8px] text-text-muted transition-colors hover:bg-surface-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+            >
+              <PanelLeft className="h-4 w-4" strokeWidth={1.75} />
+            </button>
+          </div>
+        ) : (
+          <>
+            {sidebarFooter ? <div className="px-3 pb-3">{sidebarFooter}</div> : null}
+            <div className="border-t border-border-hairline p-3">
+          <div className="surface-card rounded-xl px-3 py-2.5">
             <div className="flex items-center justify-between gap-2">
               <p className="truncate font-mono text-xs font-medium text-text-primary">
                 {user?.username ?? "account"}
               </p>
               {user ? (
-                <span className="shrink-0 rounded bg-brand-accent-soft px-1.5 py-0.5 font-mono text-[10px] font-medium text-brand-accent">
+                <span className="shrink-0 rounded-full bg-brand-accent-soft px-1.5 py-0.5 font-mono text-[10px] font-medium text-brand-accent">
                   {user.role}
                 </span>
               ) : null}
             </div>
             <p className="mt-0.5 truncate text-xs text-text-muted">{user?.email ?? ""}</p>
-          </div>
-        </div>
+            </div>
+            </div>
+          </>
+        )}
       </aside>
 
       {/* Mobile slide-over drawer */}
@@ -203,14 +262,14 @@ export function DashboardShell({
             aria-hidden="true"
             onClick={() => setDrawerOpen(false)}
           />
-          <aside className="relative z-50 flex w-64 max-w-[82vw] flex-col border-r border-border-hairline bg-canvas shadow-xl">
+          <aside className="relative z-50 flex w-64 max-w-[82vw] flex-col border-r border-border-hairline bg-sidebar shadow-xl">
             <div className="flex h-14 items-center justify-between border-b border-border-hairline px-4">
               <HostpanelLogo size="sm" />
               <button
                 type="button"
                 onClick={() => setDrawerOpen(false)}
                 aria-label="Close navigation menu"
-                className="inline-flex h-11 w-11 items-center justify-center rounded-md text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+                className="inline-flex h-11 w-11 items-center justify-center rounded-[10px] text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
               >
                 <X className="h-4 w-4" strokeWidth={1.75} />
               </button>
@@ -221,14 +280,14 @@ export function DashboardShell({
       ) : null}
 
       {/* Main area */}
-      <div className="flex min-w-0 flex-1 flex-col lg:pl-60">
+      <div className={cn("flex min-w-0 flex-1 flex-col transition-[padding] duration-200 ease-[var(--ease-out)]", collapsed ? "lg:pl-14" : "lg:pl-[250px]")}>
         <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-3 border-b border-border-hairline bg-canvas/95 px-4 backdrop-blur-sm sm:px-6 lg:px-8">
           <div className="flex min-w-0 items-center gap-3">
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}
               aria-label="Open navigation menu"
-              className="inline-flex h-11 w-11 items-center justify-center rounded-md border border-border-hairline bg-surface text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:hidden cursor-pointer"
+              className="inline-flex h-11 w-11 items-center justify-center rounded-[10px] border border-border-hairline bg-surface text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:hidden cursor-pointer"
             >
               <Menu className="h-4 w-4" strokeWidth={1.75} />
             </button>
@@ -248,7 +307,7 @@ export function DashboardShell({
               type="button"
               onClick={() => setCommandOpen(true)}
               aria-label="Open command palette"
-              className="inline-flex h-11 w-11 justify-center sm:h-9 sm:w-auto sm:justify-start items-center gap-2 rounded-md border border-border-hairline bg-surface px-2.5 text-xs text-text-muted shadow-[var(--shadow-surface)] transition-[color,background-color,border-color] duration-150 hover:border-border-strong hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-w-44 cursor-pointer"
+              className="inline-flex h-11 w-11 justify-center sm:h-9 sm:w-auto sm:justify-start items-center gap-2 rounded-[10px] border border-border-hairline bg-surface px-2.5 text-xs text-text-muted shadow-[var(--shadow-surface)] transition-[color,background-color,border-color] duration-150 hover:border-border-strong hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-w-44 cursor-pointer"
             >
               <Search className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
               <span className="hidden sm:inline">Search...</span>
@@ -264,7 +323,7 @@ export function DashboardShell({
                 <button
                   type="button"
                   aria-label="Account menu"
-                  className="inline-flex h-11 sm:h-9 items-center gap-2 rounded-md border border-border-hairline bg-surface px-2.5 text-xs font-medium text-text-primary shadow-[var(--shadow-surface)] transition-[background-color,border-color] duration-150 hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+                  className="inline-flex h-11 sm:h-9 items-center gap-2 rounded-[10px] border border-border-hairline bg-surface px-2.5 text-xs font-medium text-text-primary shadow-[var(--shadow-surface)] transition-[background-color,border-color] duration-150 hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
                 >
                   <span className="flex h-5 w-5 items-center justify-center rounded-full bg-brand-accent-soft font-mono text-[11px] font-semibold text-brand-accent uppercase">
                     {(user?.username ?? "u").slice(0, 1)}
@@ -322,7 +381,7 @@ export function DashboardShell({
             initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 4 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.15, ease: [0.23, 1, 0.32, 1] }}
-            className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 lg:px-8"
+            className="w-full px-4 py-6 sm:px-6 lg:px-8 lg:py-8"
           >
             {children}
           </m.div>
