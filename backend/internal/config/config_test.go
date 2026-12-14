@@ -32,6 +32,9 @@ func TestLoadDevDefaults(t *testing.T) {
 	if cfg.SFTPEnabled {
 		t.Errorf("SFTPEnabled = true, want false")
 	}
+	if cfg.WebTerminalURL != "" {
+		t.Errorf("WebTerminalURL = %q, want empty", cfg.WebTerminalURL)
+	}
 	if cfg.CookieSecure {
 		t.Errorf("CookieSecure = true, want false")
 	}
@@ -50,6 +53,7 @@ APP_ENV=dev
 APP_ORIGIN="https://panel.example.test"
 SFTP_ENABLED='true'
 SFTP_HOST=files.example.test
+WEB_TERMINAL_URL=https://term.example.test
 export BASE_DOMAIN=example.test
 ADMIN_USERNAME=admin
 `)
@@ -72,6 +76,9 @@ ADMIN_USERNAME=admin
 	}
 	if cfg.BaseDomain != "example.test" {
 		t.Errorf("BaseDomain = %q, want example.test", cfg.BaseDomain)
+	}
+	if cfg.WebTerminalURL != "https://term.example.test" {
+		t.Errorf("WebTerminalURL = %q, want https://term.example.test", cfg.WebTerminalURL)
 	}
 }
 
@@ -184,6 +191,16 @@ func TestValidateRejections(t *testing.T) {
 			name:    "invalid ADMIN_USERNAME",
 			mutate:  func(c *Config) { c.AdminUsername = "Admin-1" },
 			wantErr: "ADMIN_USERNAME",
+		},
+		{
+			name:    "invalid WEB_TERMINAL_URL javascript scheme",
+			mutate:  func(c *Config) { c.WebTerminalURL = "javascript:alert(1)" },
+			wantErr: "WEB_TERMINAL_URL",
+		},
+		{
+			name:    "invalid WEB_TERMINAL_URL bare text",
+			mutate:  func(c *Config) { c.WebTerminalURL = "not-a-url" },
+			wantErr: "WEB_TERMINAL_URL",
 		},
 	}
 

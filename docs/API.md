@@ -77,7 +77,7 @@ All API routes are prefixed with `/api` and exchange `application/json` (except 
 
 | Method | Path | Description |
 | :--- | :--- | :--- |
-| `GET` | `/api/panel/overview` | Plan quotas, current disk MB, domain count, DB count, `sftp_enabled` (plus `sftp_host`/`sftp_port` when enabled), PMA URL, announcement. |
+| `GET` | `/api/panel/overview` | Plan quotas, current disk MB, domain count, DB count, `sftp_enabled` (plus `sftp_host`/`sftp_port` when enabled), `pma_url`, optional `web_terminal_url` (empty string when unconfigured), announcement. |
 | `GET` | `/api/panel/domains` | User's domains (`full_domain`, `php_version`, `has_index`). |
 | `POST` | `/api/panel/domains` | Body: `{subdomain, php_version}`. Checks `max_domains`, creates vhost + starter `index.html`. |
 | `PATCH` | `/api/panel/domains/:id/php` | Body: `{php_version}`. Re-runs idempotent `add-vhost.sh` with new PHP-FPM socket and reloads Apache. |

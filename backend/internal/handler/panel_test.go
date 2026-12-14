@@ -122,6 +122,9 @@ func TestPanelOverviewDiskUsageAndSFTPGating(t *testing.T) {
 	if payload.Data.Announcement != "Scheduled upgrade Sunday" || payload.Data.PMAURL != "https://pma.example.my.id" {
 		t.Fatalf("unexpected overview metadata: %+v", payload.Data)
 	}
+	if payload.Data.WebTerminalURL != "" {
+		t.Fatalf("expected empty web_terminal_url when unconfigured, got %q", payload.Data.WebTerminalURL)
+	}
 
 	// Test with SFTP enabled.
 	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "sftp.db"))
@@ -142,6 +145,7 @@ func TestPanelOverviewDiskUsageAndSFTPGating(t *testing.T) {
 		AppOrigin:          testOrigin,
 		BaseDomain:         "example.my.id",
 		PMAURL:             "https://pma.example.my.id",
+		WebTerminalURL:     "https://term.example.my.id",
 		SFTPEnabled:        true,
 		SFTPHost:           "sftp.example.my.id",
 		SFTPPort:           2222,
@@ -185,6 +189,9 @@ func TestPanelOverviewDiskUsageAndSFTPGating(t *testing.T) {
 	}
 	if !sftpPayload.Data.SFTPEnabled || sftpPayload.Data.SFTPHost != "sftp.example.my.id" || sftpPayload.Data.SFTPPort != 2222 || sftpPayload.Data.SFTPUsername != "bobuser" {
 		t.Fatalf("expected SFTP details when enabled, got %+v", sftpPayload.Data)
+	}
+	if sftpPayload.Data.WebTerminalURL != "https://term.example.my.id" {
+		t.Fatalf("expected web_terminal_url https://term.example.my.id, got %q", sftpPayload.Data.WebTerminalURL)
 	}
 }
 
