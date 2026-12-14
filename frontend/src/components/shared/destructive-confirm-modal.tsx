@@ -25,7 +25,7 @@ export function DestructiveConfirmModal({
   description,
   targetLabel,
   targetValue,
-  confirmLabel = "Delete",
+  confirmLabel = "Hapus",
   submitting = false,
   error,
   onConfirm,
@@ -53,14 +53,14 @@ export function DestructiveConfirmModal({
     <Modal open={open} onClose={onClose} title={title} description={description} dismissible={!submitting}>
       <form onSubmit={handleSubmit} className="space-y-4">
         <div className="flex items-start gap-2.5 rounded-md border border-destructive/30 bg-destructive/8 px-3.5 py-3 text-xs text-text-primary">
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" strokeWidth={1.75} />
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" strokeWidth={1.5} />
           <p>
-            Type <span className="font-mono font-semibold select-all">{targetValue}</span> to confirm permanent deletion.
+            Ketik <span className="font-mono font-semibold select-all">{targetValue}</span> untuk mengonfirmasi penghapusan permanen.
           </p>
         </div>
 
         <div>
-          <Label htmlFor={inputId}>Confirm {targetLabel}</Label>
+          <Label htmlFor={inputId}>Konfirmasi {targetLabel}</Label>
           <Input
             id={inputId}
             value={typed}
@@ -84,10 +84,10 @@ export function DestructiveConfirmModal({
 
         <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
           <Button type="button" variant="secondary" onClick={onClose} disabled={submitting}>
-            Cancel
+            Batal
           </Button>
           <Button type="submit" variant="destructive" disabled={!matches || submitting}>
-            {submitting ? "Deleting..." : confirmLabel}
+            {submitting ? "Menghapus..." : confirmLabel}
           </Button>
         </div>
       </form>

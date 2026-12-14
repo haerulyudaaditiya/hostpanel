@@ -67,7 +67,7 @@ export function SegmentedControl<T extends string>({
             }}
             className={cn(
               "relative inline-flex items-center justify-center whitespace-nowrap rounded-[8px] py-1",
-              size === "sm" ? "min-h-9 sm:min-h-7 px-2.5" : "min-h-10 sm:min-h-8 px-3",
+              size === "sm" ? "min-h-10 sm:min-h-7 px-2.5" : "min-h-10 sm:min-h-8 px-3",
               "text-xs font-medium transition-colors duration-150 focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent disabled:pointer-events-none disabled:opacity-50 cursor-pointer",
               mono && "font-mono tabular-nums",
               selected ? "text-text-primary" : "text-text-secondary hover:text-text-primary",

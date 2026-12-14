@@ -75,7 +75,7 @@ export function PanelDomainsPage() {
   const [domains, setDomains] = useState<PanelDomain[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [busyDomainId, setBusyDomainId] = useState<number | null>(null);
+  const [busyDomainIds, setBusyDomainIds] = useState<Set<number>>(() => new Set());
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
 
@@ -129,8 +129,12 @@ export function PanelDomainsPage() {
       setPhpVersion(overview.default_php_version ?? overview.enabled_php_versions[0] ?? "8.3");
       setCreateError(null);
       setCreateOpen(true);
+    } else if (overview !== null && domains.length >= maxAllowed) {
+      toast.error("Kuota domain penuh. Hapus subdomain atau tingkatkan paket.");
     }
-    setSearchParams({}, { replace: true });
+    const next = new URLSearchParams(searchParams);
+    next.delete("create");
+    setSearchParams(next, { replace: true });
   }, [loading, overview, domains.length, searchParams, setSearchParams]);
 
   const phpVersions = overview?.enabled_php_versions ?? ["8.2", "8.3", "8.4"];
@@ -220,9 +224,13 @@ export function PanelDomainsPage() {
   }
 
   async function handleSwitchPHP(domain: PanelDomain, nextVersion: string) {
-    if (domain.php_version === nextVersion) return;
-    const previous = domains;
-    setBusyDomainId(domain.id);
+    if (domain.php_version === nextVersion || busyDomainIds.has(domain.id)) return;
+    const previousVersion = domain.php_version;
+    setBusyDomainIds((prev) => {
+      const next = new Set(prev);
+      next.add(domain.id);
+      return next;
+    });
     setError(null);
     setDomains((prev) =>
       prev.map((item) => (item.id === domain.id ? { ...item, php_version: nextVersion } : item)),
@@ -232,12 +240,20 @@ export function PanelDomainsPage() {
       setDomains((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
       toast.success(`${updated.full_domain} sekarang PHP ${updated.php_version}`);
     } catch (err) {
-      setDomains(previous);
+      setDomains((prev) =>
+        prev.map((item) =>
+          item.id === domain.id ? { ...item, php_version: previousVersion } : item,
+        ),
+      );
       const message = err instanceof ApiError ? err.message : "Gagal mengganti versi PHP.";
       setError(message);
       toast.error(message);
     } finally {
-      setBusyDomainId(null);
+      setBusyDomainIds((prev) => {
+        const next = new Set(prev);
+        next.delete(domain.id);
+        return next;
+      });
     }
   }
 
@@ -478,6 +494,7 @@ export function PanelDomainsPage() {
                           {domains.length === 0 ? (
                             <Button
                               type="button"
+                              variant="secondary"
                               size="sm"
                               onClick={openCreate}
                               disabled={atQuota}
@@ -504,7 +521,7 @@ export function PanelDomainsPage() {
                   </TableRow>
                 ) : (
                   filtered.map((dom) => {
-                    const isBusy = busyDomainId === dom.id;
+                    const isBusy = busyDomainIds.has(dom.id);
                     return (
                       <TableRow key={dom.id}>
                         <TableCell>
@@ -528,7 +545,7 @@ export function PanelDomainsPage() {
                               showLabel={false}
                               label={`Salin URL ${dom.full_domain}`}
                               copiedMessage="URL domain disalin"
-                              className="h-9 w-9 sm:h-7 sm:w-7 shrink-0 text-text-muted hover:text-text-primary"
+                              className="h-11 w-11 sm:h-7 sm:w-7 shrink-0 text-text-muted hover:text-text-primary"
                             />
                             {isBusy ? (
                               <Loader2
@@ -578,6 +595,9 @@ export function PanelDomainsPage() {
                             </DropdownMenuTrigger>
                             <DropdownMenuContent
                               align="end"
+                              onPointerDownOutside={() => {
+                                closedRowMenuByPointerRef.current = true;
+                              }}
                               onCloseAutoFocus={(event) => {
                                 if (pendingDeleteRef.current) {
                                   event.preventDefault();
@@ -613,7 +633,11 @@ export function PanelDomainsPage() {
                                 onPointerDown={() => {
                                   closedRowMenuByPointerRef.current = true;
                                 }}
-                                onSelect={() => navigate("/panel/files")}
+                                onSelect={() =>
+                                  navigate(
+                                    `/panel/files?path=${encodeURIComponent(`/${dom.subdomain}/public_html`)}`,
+                                  )
+                                }
                               >
                                 <FolderOpen
                                   className="h-4 w-4 text-text-secondary"
@@ -769,6 +793,7 @@ export function PanelDomainsPage() {
             : undefined
         }
         dismissible={!deleting}
+        preventCloseAutoFocus={confirmPurgeTarget !== null}
       >
         <form onSubmit={handleDeleteOptionSubmit} className="space-y-4">
           <label

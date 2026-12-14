@@ -123,8 +123,12 @@ export function PanelDatabasesPage() {
       setDbSuffix("");
       setCreateError(null);
       setCreateOpen(true);
+    } else if (overview !== null && databases.length >= maxAllowed) {
+      toast.error("Kuota database penuh. Hapus database atau tingkatkan paket.");
     }
-    setSearchParams({}, { replace: true });
+    const next = new URLSearchParams(searchParams);
+    next.delete("create");
+    setSearchParams(next, { replace: true });
   }, [loading, overview, databases.length, searchParams, setSearchParams]);
 
   const maxDatabases = overview?.plan.max_databases ?? 0;
@@ -380,7 +384,7 @@ export function PanelDatabasesPage() {
               showLabel={false}
               label="Salin host database"
               copiedMessage="Host database disalin"
-              className="h-9 w-9 sm:h-7 sm:w-7 text-text-muted hover:text-text-primary"
+              className="h-11 w-11 sm:h-7 sm:w-7 text-text-muted hover:text-text-primary"
             />
           </div>
           <p className="mt-1 text-xs text-text-secondary">Port 3306 · MariaDB lokal</p>
@@ -461,6 +465,7 @@ export function PanelDatabasesPage() {
                           {databases.length === 0 ? (
                             <Button
                               type="button"
+                              variant="secondary"
                               size="sm"
                               onClick={openCreateDrawer}
                               disabled={atQuota}
@@ -497,7 +502,7 @@ export function PanelDatabasesPage() {
                               showLabel={false}
                               label={`Salin ${db.db_name}`}
                               copiedMessage="Nama database disalin"
-                              className="h-9 w-9 sm:h-7 sm:w-7 text-text-muted hover:text-text-primary"
+                              className="h-11 w-11 sm:h-7 sm:w-7 text-text-muted hover:text-text-primary"
                             />
                           </div>
                         </TableCell>
@@ -511,7 +516,7 @@ export function PanelDatabasesPage() {
                               showLabel={false}
                               label={`Salin ${db.db_user}`}
                               copiedMessage="Username database disalin"
-                              className="h-9 w-9 sm:h-7 sm:w-7 text-text-muted hover:text-text-primary"
+                              className="h-11 w-11 sm:h-7 sm:w-7 text-text-muted hover:text-text-primary"
                             />
                           </div>
                         </TableCell>
@@ -542,6 +547,9 @@ export function PanelDatabasesPage() {
                             </DropdownMenuTrigger>
                             <DropdownMenuContent
                               align="end"
+                              onPointerDownOutside={() => {
+                                closedRowMenuByPointerRef.current = true;
+                              }}
                               onCloseAutoFocus={(event) => {
                                 if (pendingModalRef.current) {
                                   event.preventDefault();

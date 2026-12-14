@@ -17,8 +17,8 @@ interface CopyButtonProps {
 
 export function CopyButton({
   value,
-  label = "Copy",
-  copiedMessage = "Copied to clipboard",
+  label = "Salin",
+  copiedMessage = "Disalin ke clipboard",
   variant = "secondary",
   size = "sm",
   className,
@@ -41,7 +41,7 @@ export function CopyButton({
       setCopied(true);
       toast.success(copiedMessage);
     } catch {
-      toast.error("Unable to access clipboard. Copy manually.");
+      toast.error("Gagal mengakses clipboard. Salin secara manual.");
     }
   }
 
