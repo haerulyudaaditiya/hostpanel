@@ -140,7 +140,7 @@ export function PanelLogsPage() {
             value={logData?.content ?? ""}
             label="Copy"
             copiedMessage="Error log copied"
-            className={cn(!hasEntries && "pointer-events-none opacity-50")}
+            disabled={!hasEntries}
           />
 
           <Button

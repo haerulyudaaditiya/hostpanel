@@ -248,7 +248,7 @@ export function DashboardShell({
               type="button"
               onClick={() => setCommandOpen(true)}
               aria-label="Open command palette"
-              className="inline-flex h-9 items-center gap-2 rounded-md border border-border-hairline bg-surface px-2.5 text-xs text-text-muted shadow-[var(--shadow-surface)] transition-[color,background-color,border-color] duration-150 hover:border-border-strong hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-w-44 cursor-pointer"
+              className="inline-flex h-11 w-11 justify-center sm:h-9 sm:w-auto sm:justify-start items-center gap-2 rounded-md border border-border-hairline bg-surface px-2.5 text-xs text-text-muted shadow-[var(--shadow-surface)] transition-[color,background-color,border-color] duration-150 hover:border-border-strong hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-w-44 cursor-pointer"
             >
               <Search className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
               <span className="hidden sm:inline">Search...</span>
@@ -264,7 +264,7 @@ export function DashboardShell({
                 <button
                   type="button"
                   aria-label="Account menu"
-                  className="inline-flex h-9 items-center gap-2 rounded-md border border-border-hairline bg-surface px-2.5 text-xs font-medium text-text-primary shadow-[var(--shadow-surface)] transition-[background-color,border-color] duration-150 hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+                  className="inline-flex h-11 sm:h-9 items-center gap-2 rounded-md border border-border-hairline bg-surface px-2.5 text-xs font-medium text-text-primary shadow-[var(--shadow-surface)] transition-[background-color,border-color] duration-150 hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
                 >
                   <span className="flex h-5 w-5 items-center justify-center rounded-full bg-brand-accent-soft font-mono text-[11px] font-semibold text-brand-accent uppercase">
                     {(user?.username ?? "u").slice(0, 1)}

@@ -44,7 +44,7 @@ export function ThemeToggle({ className }: ThemeToggleProps) {
           type="button"
           aria-label={`Theme: ${theme}`}
           className={cn(
-            "relative inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-transparent text-text-secondary transition-[color,background-color,border-color,transform] duration-150 ease-[var(--ease-out)] hover:bg-surface-hover hover:text-text-primary active:scale-[0.95] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
+            "relative inline-flex h-11 w-11 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-md border border-transparent text-text-secondary transition-[color,background-color,border-color,transform] duration-150 ease-[var(--ease-out)] hover:bg-surface-hover hover:text-text-primary active:scale-[0.95] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
             className,
           )}
         >

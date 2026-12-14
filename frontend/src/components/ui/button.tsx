@@ -18,8 +18,8 @@ const buttonVariants = cva(
           "bg-destructive text-destructive-foreground shadow-[0_1px_2px_rgba(225,29,72,0.18)] hover:opacity-92",
       },
       size: {
-        default: "min-h-10 px-4 py-2",
-        sm: "min-h-9 px-3 py-1.5 text-xs",
+        default: "min-h-11 sm:min-h-10 px-4 py-2",
+        sm: "min-h-10 sm:min-h-9 px-3 py-1.5 text-xs",
         icon: "h-9 w-9",
       },
     },

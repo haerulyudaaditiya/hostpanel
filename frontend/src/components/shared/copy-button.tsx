@@ -12,6 +12,7 @@ interface CopyButtonProps {
   size?: ButtonProps["size"];
   className?: string;
   showLabel?: boolean;
+  disabled?: boolean;
 }
 
 export function CopyButton({
@@ -22,6 +23,7 @@ export function CopyButton({
   size = "sm",
   className,
   showLabel = true,
+  disabled = false,
 }: CopyButtonProps) {
   const [copied, setCopied] = useState(false);
 
@@ -48,6 +50,7 @@ export function CopyButton({
       type="button"
       variant={variant}
       size={size}
+      disabled={disabled}
       onClick={() => void handleCopy()}
       aria-label={copied ? "Copied" : label}
       className={cn("shrink-0", className)}

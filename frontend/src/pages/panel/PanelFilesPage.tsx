@@ -992,7 +992,7 @@ export function PanelFilesPage() {
             transition={{ duration: 0.16, ease: EASE_OUT }}
             role="toolbar"
             aria-label="Selected files actions"
-            className="surface-raised fixed bottom-5 left-1/2 z-30 flex -translate-x-1/2 items-center gap-2 rounded-lg px-3.5 py-2.5"
+            className="surface-raised fixed bottom-[max(1.25rem,env(safe-area-inset-bottom))] left-1/2 z-30 flex w-max max-w-[calc(100vw-1.5rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-2 rounded-lg px-3.5 py-2.5"
           >
             <span className="pr-1 font-mono text-xs font-medium text-text-primary tabular-nums whitespace-nowrap">
               {selectedPaths.length} selected

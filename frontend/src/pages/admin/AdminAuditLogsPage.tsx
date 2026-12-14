@@ -137,7 +137,7 @@ export function AdminAuditLogsPage() {
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Filter this page..."
+              placeholder="Filter current page..."
               className="h-9 pl-9 pr-8 text-xs"
             />
             {query ? (

@@ -110,7 +110,7 @@ export default function CodeEditor({
     >
       <CodeMirror
         value={value}
-        height="420px"
+        height="min(52vh, 420px)"
         theme={resolvedTheme}
         extensions={extensions}
         onChange={onChange}
