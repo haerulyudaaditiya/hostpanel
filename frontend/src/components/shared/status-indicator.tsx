@@ -1,36 +1,71 @@
 import type { UserStatus } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
-const USER_STATUS_STYLES: Record<UserStatus, { dot: string; label: string }> = {
-  active: { dot: "bg-status-active", label: "Active" },
-  pending: { dot: "bg-status-pending", label: "Pending" },
-  suspended: { dot: "bg-status-suspended", label: "Suspended" },
+export type StatusTone = "active" | "pending" | "danger" | "neutral";
+
+const TONE_DOT: Record<StatusTone, string> = {
+  active: "bg-status-active",
+  pending: "bg-status-pending",
+  danger: "bg-status-suspended",
+  neutral: "bg-text-muted",
 };
 
-export function UserStatusBadge({ status }: { status: UserStatus }) {
-  const style = USER_STATUS_STYLES[status];
+interface StatusBadgeProps {
+  tone: StatusTone;
+  label: string;
+  pulse?: boolean;
+  className?: string;
+}
+
+export function StatusBadge({ tone, label, pulse = false, className }: StatusBadgeProps) {
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-sm border border-border-hairline bg-surface-inset px-2 py-0.5 text-xs font-medium text-text-primary">
-      <span className={cn("h-1.5 w-1.5 rounded-full", style.dot)} aria-hidden="true" />
-      <span>{style.label}</span>
+    <span
+      className={cn(
+        "inline-flex items-center gap-1.5 rounded-md border border-border-hairline bg-surface-inset px-2 py-0.5 text-xs font-medium text-text-primary",
+        className,
+      )}
+    >
+      <span
+        aria-hidden="true"
+        className={cn(
+          "h-1.5 w-1.5 rounded-full",
+          TONE_DOT[tone],
+          pulse && tone === "active" && "animate-status-breathe",
+        )}
+      />
+      <span>{label}</span>
     </span>
   );
 }
 
+const USER_STATUS_MAP: Record<UserStatus, { tone: StatusTone; label: string }> = {
+  active: { tone: "active", label: "Active" },
+  pending: { tone: "pending", label: "Pending" },
+  suspended: { tone: "danger", label: "Suspended" },
+};
+
+export function UserStatusBadge({ status }: { status: UserStatus }) {
+  const mapped = USER_STATUS_MAP[status];
+  return <StatusBadge tone={mapped.tone} label={mapped.label} pulse={status === "active"} />;
+}
+
 export function ServiceStatusIndicator({ label, status }: { label: string; status: string }) {
   const normalized = status.toLowerCase();
-  const dotClass =
-    normalized === "running" || normalized === "active"
-      ? "bg-status-active"
-      : normalized === "stopped" || normalized === "inactive"
-        ? "bg-status-suspended"
-        : "bg-status-pending";
+  const isHealthy = normalized === "running" || normalized === "active";
+  const tone: StatusTone = isHealthy
+    ? "active"
+    : normalized === "stopped" || normalized === "inactive"
+      ? "danger"
+      : "pending";
 
   return (
-    <div className="flex items-center justify-between gap-3 rounded-md border border-border-hairline bg-surface px-3.5 py-2.5">
+    <div className="surface-card flex items-center justify-between gap-3 rounded-lg px-4 py-3">
       <span className="font-mono text-xs text-text-secondary">{label}</span>
       <span className="inline-flex items-center gap-1.5 font-mono text-xs font-medium text-text-primary">
-        <span className={cn("h-2 w-2 rounded-full", dotClass)} aria-hidden="true" />
+        <span
+          className={cn("h-2 w-2 rounded-full", TONE_DOT[tone], isHealthy && "animate-status-breathe")}
+          aria-hidden="true"
+        />
         <span>{status}</span>
       </span>
     </div>

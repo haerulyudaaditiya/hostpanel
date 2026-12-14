@@ -1,21 +1,26 @@
 import { cva, type VariantProps } from "class-variance-authority";
+import { Loader2 } from "lucide-react";
 import type { ButtonHTMLAttributes } from "react";
 import { cn } from "@/lib/utils";
 
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-[color,background-color,border-color,opacity,transform] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas disabled:pointer-events-none disabled:opacity-50 active:scale-[0.98] cursor-pointer",
+  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-[color,background-color,border-color,opacity,transform,box-shadow] duration-150 ease-[var(--ease-out)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas disabled:pointer-events-none disabled:opacity-50 disabled:active:scale-100 active:scale-[0.98] cursor-pointer",
   {
     variants: {
       variant: {
-        primary: "bg-primary text-primary-foreground hover:opacity-90",
-        secondary: "bg-secondary text-secondary-foreground border border-border-hairline hover:bg-accent",
-        ghost: "text-text-secondary hover:text-text-primary hover:bg-accent",
-        destructive: "bg-destructive text-destructive-foreground hover:opacity-90",
+        primary: "bg-primary text-primary-foreground shadow-[0_1px_2px_rgba(15,23,42,0.12)] hover:opacity-92",
+        secondary:
+          "bg-surface text-text-primary border border-border-hairline shadow-[var(--shadow-surface)] hover:bg-surface-hover",
+        outline:
+          "bg-transparent text-text-primary border border-border-strong hover:bg-surface-hover",
+        ghost: "text-text-secondary hover:text-text-primary hover:bg-surface-hover",
+        destructive:
+          "bg-destructive text-destructive-foreground shadow-[0_1px_2px_rgba(225,29,72,0.18)] hover:opacity-92",
       },
       size: {
         default: "min-h-10 px-4 py-2",
         sm: "min-h-9 px-3 py-1.5 text-xs",
-        icon: "h-10 w-10",
+        icon: "h-9 w-9",
       },
     },
     defaultVariants: {
@@ -27,14 +32,30 @@ const buttonVariants = cva(
 
 export interface ButtonProps
   extends ButtonHTMLAttributes<HTMLButtonElement>,
-    VariantProps<typeof buttonVariants> {}
+    VariantProps<typeof buttonVariants> {
+  loading?: boolean;
+}
 
-export function Button({ className, variant, size, type = "button", ...props }: ButtonProps) {
+export function Button({
+  className,
+  variant,
+  size,
+  type = "button",
+  loading = false,
+  disabled,
+  children,
+  ...props
+}: ButtonProps) {
   return (
     <button
       type={type}
+      disabled={disabled || loading}
+      aria-busy={loading || undefined}
       className={cn(buttonVariants({ variant, size }), className)}
       {...props}
-    />
+    >
+      {loading ? <Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden="true" /> : null}
+      {children}
+    </button>
   );
 }

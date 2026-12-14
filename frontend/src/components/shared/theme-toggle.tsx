@@ -1,0 +1,84 @@
+import { Check, Monitor, Moon, Sun } from "lucide-react";
+import { useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { useTheme, type Theme } from "@/lib/theme";
+import { cn } from "@/lib/utils";
+
+interface ThemeToggleProps {
+  className?: string;
+}
+
+const THEME_OPTIONS: { value: Theme; label: string; icon: typeof Sun }[] = [
+  { value: "light", label: "Light", icon: Sun },
+  { value: "dark", label: "Dark", icon: Moon },
+  { value: "system", label: "System", icon: Monitor },
+];
+
+export function ThemeToggle({ className }: ThemeToggleProps) {
+  const { theme, resolvedTheme, setTheme } = useTheme();
+  const [open, setOpen] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+
+  function handleSelect(next: Theme) {
+    const rect = triggerRef.current?.getBoundingClientRect();
+    const origin = rect
+      ? { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }
+      : undefined;
+    flushSync(() => {
+      setOpen(false);
+    });
+    setTheme(next, origin);
+  }
+
+  return (
+    <DropdownMenu modal={false} open={open} onOpenChange={setOpen}>
+      <DropdownMenuTrigger asChild>
+        <button
+          ref={triggerRef}
+          type="button"
+          aria-label={`Theme: ${theme}`}
+          className={cn(
+            "relative inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-transparent text-text-secondary transition-[color,background-color,border-color,transform] duration-150 ease-[var(--ease-out)] hover:bg-surface-hover hover:text-text-primary active:scale-[0.95] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
+            className,
+          )}
+        >
+          {theme === "system" ? (
+            <Monitor className="h-4 w-4" strokeWidth={1.75} />
+          ) : theme === "dark" ? (
+            <Moon className="h-4 w-4" strokeWidth={1.75} />
+          ) : (
+            <Sun className="h-4 w-4" strokeWidth={1.75} />
+          )}
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-40">
+        {THEME_OPTIONS.map((option) => {
+          const Icon = option.icon;
+          const active = theme === option.value;
+          return (
+            <DropdownMenuItem
+              key={option.value}
+              onSelect={() => handleSelect(option.value)}
+              className="justify-between"
+            >
+              <span className="inline-flex items-center gap-2">
+                <Icon className="h-4 w-4 text-text-secondary" strokeWidth={1.75} />
+                <span>{option.label}</span>
+                {option.value === "system" && active ? (
+                  <span className="text-[11px] text-text-muted">({resolvedTheme})</span>
+                ) : null}
+              </span>
+              {active ? <Check className="h-3.5 w-3.5 text-brand-accent" strokeWidth={2} /> : null}
+            </DropdownMenuItem>
+          );
+        })}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}

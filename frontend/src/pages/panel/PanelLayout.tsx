@@ -3,11 +3,11 @@ import { Outlet, useLocation } from "react-router-dom";
 import { DashboardShell, type DashboardNavItem } from "@/components/shared/dashboard-shell";
 
 const PANEL_NAV_ITEMS: DashboardNavItem[] = [
-  { to: "/panel", label: "Overview", icon: LayoutDashboard, end: true },
-  { to: "/panel/domains", label: "Domains", icon: Globe },
-  { to: "/panel/databases", label: "Databases", icon: Database },
-  { to: "/panel/files", label: "File Manager", icon: FolderOpen },
-  { to: "/panel/logs", label: "Error Log", icon: FileText },
+  { to: "/panel", label: "Overview", icon: LayoutDashboard, end: true, group: "Workspace" },
+  { to: "/panel/domains", label: "Domains", icon: Globe, group: "Hosting" },
+  { to: "/panel/databases", label: "Databases", icon: Database, group: "Hosting" },
+  { to: "/panel/files", label: "File Manager", icon: FolderOpen, group: "Hosting" },
+  { to: "/panel/logs", label: "Error Log", icon: FileText, group: "Diagnostics" },
 ];
 
 const PAGE_TITLES: Record<string, string> = {

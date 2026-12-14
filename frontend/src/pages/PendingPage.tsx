@@ -1,10 +1,13 @@
 import { LogOut, RefreshCw } from "lucide-react";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { toast } from "sonner";
 import { AuthShell } from "@/components/auth/auth-shell";
+import { StatusBadge } from "@/components/shared/status-indicator";
 import { Button } from "@/components/ui/button";
 import { formatIDR } from "@/lib/api";
 import { getDefaultRouteForUser, useAuth } from "@/lib/auth";
+import { cn } from "@/lib/utils";
 
 export function PendingPage() {
   const navigate = useNavigate();
@@ -26,10 +29,13 @@ export function PendingPage() {
         return;
       }
       if (updated.status !== "pending") {
+        toast.success("Account status updated");
         navigate(getDefaultRouteForUser(updated), { replace: true });
         return;
       }
-      setStatusNote("Your account is still awaiting administrator approval.");
+      const message = "Your account is still awaiting administrator approval.";
+      setStatusNote(message);
+      toast.info(message);
     } finally {
       setChecking(false);
     }
@@ -52,16 +58,13 @@ export function PendingPage() {
       }
     >
       <div className="space-y-4">
-        <div className="rounded-md border border-border-hairline bg-surface-inset p-4 space-y-3">
+        <div className="rounded-lg border border-border-hairline bg-surface-inset p-4 space-y-3">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-medium text-text-secondary">Account status</span>
-            <span className="inline-flex items-center gap-2 font-mono text-xs text-text-primary">
-              <span className="h-2 w-2 rounded-full bg-status-pending" aria-hidden="true" />
-              <span>pending</span>
-            </span>
+            <StatusBadge tone="pending" label="Pending" />
           </div>
 
-          <dl className="space-y-2 border-t border-border-hairline pt-3 text-xs">
+          <dl className="space-y-2.5 border-t border-border-hairline pt-3 text-xs">
             <div className="flex items-center justify-between gap-4">
               <dt className="text-text-muted">Name</dt>
               <dd className="text-text-primary font-medium">{user.name}</dd>
@@ -72,7 +75,7 @@ export function PendingPage() {
             </div>
             <div className="flex items-center justify-between gap-4">
               <dt className="text-text-muted">Email</dt>
-              <dd className="text-text-secondary">{user.email}</dd>
+              <dd className="text-text-secondary truncate">{user.email}</dd>
             </div>
             {user.plan ? (
               <div className="flex items-center justify-between gap-4">
@@ -88,15 +91,15 @@ export function PendingPage() {
             <div className="grid grid-cols-3 gap-2 border-t border-border-hairline pt-3 font-mono text-[11px] tabular-nums">
               <div>
                 <div className="text-text-muted">Domains</div>
-                <div className="text-text-primary">{user.plan.max_domains}</div>
+                <div className="mt-0.5 text-sm font-medium text-text-primary">{user.plan.max_domains}</div>
               </div>
               <div>
                 <div className="text-text-muted">Databases</div>
-                <div className="text-text-primary">{user.plan.max_databases}</div>
+                <div className="mt-0.5 text-sm font-medium text-text-primary">{user.plan.max_databases}</div>
               </div>
               <div>
                 <div className="text-text-muted">Disk</div>
-                <div className="text-text-primary">{user.plan.disk_quota_mb} MB</div>
+                <div className="mt-0.5 text-sm font-medium text-text-primary">{user.plan.disk_quota_mb} MB</div>
               </div>
             </div>
           ) : null}
@@ -115,7 +118,7 @@ export function PendingPage() {
             onClick={() => void handleCheckStatus()}
             disabled={checking}
           >
-            <RefreshCw className="h-4 w-4" strokeWidth={1.75} />
+            <RefreshCw className={cn("h-4 w-4", checking && "animate-spin")} strokeWidth={1.75} />
             <span>{checking ? "Checking..." : "Check status"}</span>
           </Button>
           <Button

@@ -1,10 +1,11 @@
-import { AlertCircle, Eye, EyeOff, RefreshCw } from "lucide-react";
+import { Eye, EyeOff, RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { AuthShell } from "@/components/auth/auth-shell";
+import { AuthAlert, AuthShell } from "@/components/auth/auth-shell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError, api, formatIDR, type Plan } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
@@ -43,6 +44,12 @@ export function RegisterPage() {
 
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [errorShakeKey, setErrorShakeKey] = useState(0);
+
+  function triggerError(msg: string) {
+    setErrorMessage(msg);
+    setErrorShakeKey((k) => k + 1);
+  }
 
   const loadPlans = useCallback(async () => {
     setPlansLoading(true);
@@ -105,7 +112,7 @@ export function RegisterPage() {
     event.preventDefault();
     const validationError = validateForm();
     if (validationError) {
-      setErrorMessage(validationError);
+      triggerError(validationError);
       return;
     }
     if (!selectedPlanId) {
@@ -125,9 +132,9 @@ export function RegisterPage() {
       navigate("/login?registered=1", { replace: true });
     } catch (err) {
       if (err instanceof ApiError) {
-        setErrorMessage(err.message);
+        triggerError(err.message);
       } else {
-        setErrorMessage("Registration failed. Please try again.");
+        triggerError("Registration failed. Please try again.");
       }
     } finally {
       setSubmitting(false);
@@ -148,23 +155,27 @@ export function RegisterPage() {
         </Link>
       }
     >
-      {errorMessage ? (
-        <div
-          role="alert"
-          className="mb-5 flex items-start gap-2.5 rounded-md border border-destructive/40 bg-surface-inset px-3.5 py-3 text-sm text-text-primary"
-        >
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" strokeWidth={1.75} />
-          <span>{errorMessage}</span>
-        </div>
-      ) : null}
+      <AuthAlert tone="error" message={errorMessage} shakeKey={errorShakeKey} className="mb-1" />
 
       <form onSubmit={handleSubmit} className="space-y-5" noValidate>
         <fieldset className="space-y-2">
           <legend className="text-xs font-medium text-text-secondary">Select plan</legend>
 
           {plansLoading ? (
-            <div className="rounded-md border border-border-hairline bg-surface-inset px-4 py-3 text-xs text-text-muted">
-              Loading hosting plans...
+            <div className="grid gap-2.5 sm:grid-cols-3" aria-busy="true">
+              {[0, 1, 2].map((idx) => (
+                <div
+                  key={idx}
+                  className="rounded-md border border-border-hairline bg-surface-inset p-3 space-y-2.5"
+                >
+                  <Skeleton className="h-4 w-16" />
+                  <Skeleton className="h-3.5 w-20" />
+                  <div className="space-y-1.5 border-t border-border-hairline pt-2">
+                    <Skeleton className="h-3 w-full" />
+                    <Skeleton className="h-3 w-4/5" />
+                  </div>
+                </div>
+              ))}
             </div>
           ) : plansError ? (
             <div className="flex items-center justify-between gap-3 rounded-md border border-destructive/40 bg-surface-inset px-4 py-3 text-xs text-text-primary">
@@ -186,10 +197,10 @@ export function RegisterPage() {
                   <label
                     key={plan.id}
                     className={cn(
-                      "flex cursor-pointer flex-col justify-between rounded-md border p-3 transition-colors",
+                      "flex cursor-pointer flex-col justify-between rounded-md border p-3 transition-[border-color,background-color,box-shadow] duration-150 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring has-[:focus-visible]:ring-offset-2 has-[:focus-visible]:ring-offset-surface",
                       selected
-                        ? "border-primary bg-surface-raised"
-                        : "border-border-hairline bg-surface-inset hover:border-ring",
+                        ? "border-brand-accent bg-brand-accent-soft"
+                        : "border-border-hairline bg-surface-inset hover:border-border-strong",
                     )}
                   >
                     <input
@@ -241,6 +252,7 @@ export function RegisterPage() {
               name="name"
               type="text"
               autoComplete="name"
+              autoFocus
               placeholder="Your Name"
               value={name}
               onChange={(e) => setName(e.target.value)}
@@ -256,6 +268,10 @@ export function RegisterPage() {
               name="username"
               type="text"
               autoComplete="username"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              enterKeyHint="next"
               placeholder="yourhandle"
               className="font-mono"
               value={username}
@@ -276,6 +292,8 @@ export function RegisterPage() {
             name="email"
             type="email"
             autoComplete="email"
+            spellCheck={false}
+            enterKeyHint="next"
             placeholder="email@example.com"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
@@ -304,13 +322,23 @@ export function RegisterPage() {
                 type="button"
                 onClick={() => setShowPassword((prev) => !prev)}
                 aria-label={showPassword ? "Hide password" : "Show password"}
-                className="absolute inset-y-0 right-0 flex w-10 items-center justify-center text-text-muted hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-r-md cursor-pointer"
+                aria-pressed={showPassword}
+                className="absolute inset-y-0 right-0 flex w-10 items-center justify-center text-text-muted transition-colors duration-150 hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-r-md cursor-pointer"
               >
-                {showPassword ? (
-                  <EyeOff className="h-4 w-4" strokeWidth={1.75} />
-                ) : (
-                  <Eye className="h-4 w-4" strokeWidth={1.75} />
-                )}
+                <Eye
+                  strokeWidth={1.75}
+                  className={cn(
+                    "h-4 w-4 transition-[transform,opacity] duration-150 ease-[var(--ease-out)]",
+                    showPassword ? "scale-75 opacity-0" : "scale-100 opacity-100",
+                  )}
+                />
+                <EyeOff
+                  strokeWidth={1.75}
+                  className={cn(
+                    "absolute h-4 w-4 transition-[transform,opacity] duration-150 ease-[var(--ease-out)]",
+                    showPassword ? "scale-100 opacity-100" : "scale-75 opacity-0",
+                  )}
+                />
               </button>
             </div>
           </div>
@@ -334,7 +362,8 @@ export function RegisterPage() {
         <Button
           type="submit"
           className="w-full"
-          disabled={submitting || plansLoading || plans.length === 0}
+          loading={submitting}
+          disabled={plansLoading || plans.length === 0}
         >
           {submitting ? "Creating account..." : "Create account"}
         </Button>

@@ -1,5 +1,11 @@
 import { X } from "lucide-react";
-import { useEffect, useId, useRef, type PointerEvent, type ReactNode } from "react";
+import type { ReactNode } from "react";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 
 interface ModalProps {
@@ -21,91 +27,49 @@ export function Modal({
   maxWidthClass = "max-w-md",
   children,
 }: ModalProps) {
-  const dialogRef = useRef<HTMLDialogElement>(null);
-  const pressedOutsideRef = useRef(false);
-  const titleId = useId();
-  const descriptionId = useId();
-
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) {
-      return;
-    }
-    if (open && !dialog.open) {
-      dialog.showModal();
-    } else if (!open && dialog.open) {
-      dialog.close();
-    }
-  }, [open]);
-
-  function isPointerOutside(event: PointerEvent<HTMLDialogElement>): boolean {
-    const dialog = dialogRef.current;
-    if (!dialog) {
-      return false;
-    }
-    const rect = dialog.getBoundingClientRect();
-    return (
-      event.clientX < rect.left ||
-      event.clientX > rect.right ||
-      event.clientY < rect.top ||
-      event.clientY > rect.bottom
-    );
-  }
-
-  function handlePointerDown(event: PointerEvent<HTMLDialogElement>) {
-    pressedOutsideRef.current = dismissible && isPointerOutside(event);
-  }
-
-  function handlePointerUp(event: PointerEvent<HTMLDialogElement>) {
-    if (dismissible && pressedOutsideRef.current && isPointerOutside(event)) {
-      onClose();
-    }
-    pressedOutsideRef.current = false;
-  }
-
   return (
-    <dialog
-      ref={dialogRef}
-      aria-labelledby={titleId}
-      aria-describedby={description ? descriptionId : undefined}
-      onCancel={(event) => {
-        event.preventDefault();
-        if (dismissible) {
+    <Dialog
+      open={open}
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen && dismissible) {
           onClose();
         }
       }}
-      onPointerDown={handlePointerDown}
-      onPointerUp={handlePointerUp}
-      className={cn(
-        "m-auto w-[calc(100%-2rem)] rounded-md border border-border-hairline bg-surface-raised p-0 text-text-primary shadow-none",
-        maxWidthClass,
-      )}
     >
-      <div className="p-5 sm:p-6">
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <h1 id={titleId} className="text-base font-semibold tracking-tight text-text-primary">
-              {title}
-            </h1>
-            {description ? (
-              <p id={descriptionId} className="mt-1 text-sm text-text-secondary">
-                {description}
-              </p>
+      <DialogContent
+        {...(description ? {} : { "aria-describedby": undefined })}
+        onEscapeKeyDown={(event) => {
+          if (!dismissible) {
+            event.preventDefault();
+          }
+        }}
+        onPointerDownOutside={(event) => {
+          if (!dismissible) {
+            event.preventDefault();
+          }
+        }}
+        className={cn("max-h-[calc(100vh-2rem)] overflow-y-auto p-0", maxWidthClass)}
+      >
+        <div className="p-5 sm:p-6">
+          <div className="flex items-start justify-between gap-4">
+            <div className="min-w-0">
+              <DialogTitle>{title}</DialogTitle>
+              {description ? <DialogDescription>{description}</DialogDescription> : null}
+            </div>
+            {dismissible ? (
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="Close dialog"
+                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-text-muted transition-colors duration-150 hover:bg-surface-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+              >
+                <X className="h-4 w-4" strokeWidth={1.75} />
+              </button>
             ) : null}
           </div>
-          {dismissible ? (
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Close dialog"
-              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-text-muted hover:bg-accent hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
-            >
-              <X className="h-4 w-4" strokeWidth={1.75} />
-            </button>
-          ) : null}
+          <div className="mt-5">{children}</div>
         </div>
-        <div className="mt-4">{children}</div>
-      </div>
-    </dialog>
+      </DialogContent>
+    </Dialog>
   );
 }
