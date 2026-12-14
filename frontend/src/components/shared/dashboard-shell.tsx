@@ -251,12 +251,12 @@ export function DashboardShell({
                               : { type: "spring", stiffness: 460, damping: 36 }
                           }
                           aria-hidden="true"
-                          className="absolute inset-0 rounded-[10px] bg-surface-active"
+                          className="absolute inset-0 rounded-[10px] bg-white shadow-[0_1px_2px_rgba(16,24,20,0.06)] dark:bg-surface-active dark:shadow-none"
                         />
                       ) : isActive ? (
                         <span
                           aria-hidden="true"
-                          className="absolute inset-0 rounded-[10px] bg-surface-active"
+                          className="absolute inset-0 rounded-[10px] bg-white shadow-[0_1px_2px_rgba(16,24,20,0.06)] dark:bg-surface-active dark:shadow-none"
                         />
                       ) : null}
                       <Icon
@@ -303,7 +303,7 @@ export function DashboardShell({
               <button
                 type="button"
                 aria-label="Menu akun"
-                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] text-text-muted transition-colors hover:bg-surface-hover hover:text-text-primary focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent cursor-pointer"
+                className="inline-flex h-11 w-11 sm:h-8 sm:w-8 shrink-0 items-center justify-center rounded-[8px] text-text-muted transition-colors hover:bg-surface-hover hover:text-text-primary focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent cursor-pointer"
               >
                 <MoreHorizontal className="h-4 w-4" strokeWidth={1.5} />
               </button>
@@ -378,7 +378,7 @@ export function DashboardShell({
       {/* Desktop fixed sidebar: 244px, collapsible to a 56px icon rail */}
       <aside
         className={cn(
-          "hidden lg:flex lg:shrink-0 lg:flex-col lg:fixed lg:inset-y-0 lg:left-0 border-r border-border-hairline bg-sidebar transition-[width] duration-200 ease-[var(--ease-out)]",
+          "hidden lg:flex lg:shrink-0 lg:flex-col lg:fixed lg:inset-y-0 lg:left-0 border-r border-[var(--border-sidebar)] bg-sidebar transition-[width] duration-200 ease-[var(--ease-out)]",
           collapsed ? "lg:w-14" : "lg:w-[244px]",
         )}
       >
@@ -474,7 +474,7 @@ export function DashboardShell({
               type="button"
               onClick={() => setCommandOpen(true)}
               aria-label="Search or jump to"
-              className="inline-flex h-11 w-11 justify-center sm:h-9 sm:w-auto sm:justify-start items-center gap-2 rounded-[10px] border border-border-hairline bg-surface-inset px-3 text-xs text-text-muted transition-[color,background-color,border-color] duration-150 hover:border-border-strong hover:text-text-primary focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent sm:min-w-52 cursor-pointer"
+              className="inline-flex h-11 w-11 justify-center sm:h-9 sm:w-auto sm:justify-start items-center gap-2 rounded-[10px] border border-border-hairline bg-white px-3 text-xs text-text-muted shadow-[0_1px_2px_rgba(16,24,20,0.03)] transition-[color,background-color,border-color] duration-150 hover:border-border-strong hover:text-text-primary focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent sm:min-w-52 dark:bg-surface-inset dark:shadow-none cursor-pointer"
             >
               <Search className="h-3.5 w-3.5 shrink-0" strokeWidth={1.5} />
               <span className="hidden sm:inline">Search or jump to...</span>

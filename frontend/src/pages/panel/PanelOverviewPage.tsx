@@ -80,7 +80,7 @@ function OverviewSkeleton() {
         <SkeletonCard className="lg:col-span-8 min-h-[214px]" />
         <SkeletonCard className="lg:col-span-4 min-h-[214px]" />
       </div>
-      <div className="grid grid-cols-2 rounded-[14px] border border-border-hairline bg-surface lg:grid-cols-4 lg:divide-x lg:divide-border-hairline">
+      <div className="surface-card grid grid-cols-2 rounded-[14px] lg:grid-cols-4 lg:divide-x lg:divide-border-hairline">
         <div className="border-b border-r border-border-hairline p-5 lg:border-b-0 lg:border-r-0 space-y-2">
           <Skeleton className="h-3 w-20" />
           <Skeleton className="h-7 w-24" />
@@ -264,7 +264,7 @@ export function PanelOverviewPage() {
               </div>
             </section>
 
-            <section className="rounded-[14px] border border-border-hairline bg-surface p-5 lg:col-span-4">
+            <section className="surface-card rounded-[14px] p-5 lg:col-span-4">
               <h3 className="text-[15px] font-semibold tracking-tight text-text-primary">
                 Akses & Layanan
               </h3>
@@ -351,7 +351,7 @@ export function PanelOverviewPage() {
           {/* Row 2: Single Container 4-Cell Stat Strip */}
           <section
             aria-label="Ringkasan kuota"
-            className="grid grid-cols-2 rounded-[14px] border border-border-hairline bg-surface lg:grid-cols-4 lg:divide-x lg:divide-border-hairline"
+            className="surface-card grid grid-cols-2 rounded-[14px] lg:grid-cols-4 lg:divide-x lg:divide-border-hairline"
           >
             <div className="border-b border-r border-border-hairline p-5 lg:border-b-0 lg:border-r-0">
               <p className="text-xs font-medium text-text-muted">Disk Terpakai</p>
@@ -400,7 +400,7 @@ export function PanelOverviewPage() {
 
           {/* Row 3: Domains Summary (7) + Penggunaan Kuota (5) */}
           <div className="grid gap-4 lg:grid-cols-12">
-            <section className="rounded-[14px] border border-border-hairline bg-surface p-5 lg:col-span-7">
+            <section className="surface-card rounded-[14px] p-5 lg:col-span-7">
               <div className="flex items-center justify-between gap-3">
                 <h3 className="text-[15px] font-semibold tracking-tight text-text-primary">
                   Domains aktif
@@ -463,7 +463,7 @@ export function PanelOverviewPage() {
               )}
             </section>
 
-            <section className="rounded-[14px] border border-border-hairline bg-surface p-5 lg:col-span-5">
+            <section className="surface-card rounded-[14px] p-5 lg:col-span-5">
               <h3 className="text-[15px] font-semibold tracking-tight text-text-primary">
                 Penggunaan Kuota
               </h3>

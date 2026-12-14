@@ -36,7 +36,7 @@ export function SegmentedControl<T extends string>({
       role="radiogroup"
       aria-label={ariaLabel}
       className={cn(
-        "inline-flex items-center gap-1 rounded-[10px] border border-border-hairline bg-surface-inset p-1",
+        "inline-flex items-center gap-1 rounded-[10px] border border-[rgba(16,26,23,0.08)] bg-[#E9ECE9] p-1 dark:border-border-hairline dark:bg-surface-inset",
         className,
       )}
     >
@@ -82,7 +82,7 @@ export function SegmentedControl<T extends string>({
                     : { type: "spring", stiffness: 460, damping: 36 }
                 }
                 aria-hidden="true"
-                className="absolute inset-0 rounded-[8px] bg-surface-active"
+                className="absolute inset-0 rounded-[8px] bg-white shadow-[0_1px_2px_rgba(16,24,20,0.08)] dark:bg-surface-active dark:shadow-none"
               />
             ) : null}
             <span className="relative z-10">{option.label}</span>

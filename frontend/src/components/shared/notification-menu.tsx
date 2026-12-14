@@ -221,7 +221,7 @@ export function NotificationMenu({ role, panelOverview }: NotificationMenuProps)
       </DropdownMenuTrigger>
       <DropdownMenuContent
         align="end"
-        className="w-[380px] max-w-[calc(100vw-1.5rem)] rounded-[14px] border border-border-hairline bg-surface p-0 shadow-[0_16px_40px_rgba(17,24,22,0.12)] dark:shadow-[0_16px_40px_rgba(0,0,0,0.45)]"
+        className="w-[380px] max-w-[calc(100vw-1.5rem)] rounded-[14px] border border-border-hairline bg-white p-0 shadow-[0_14px_36px_-6px_rgba(16,24,20,0.12),0_2px_6px_-2px_rgba(16,24,20,0.05)] dark:bg-surface dark:shadow-[0_16px_40px_rgba(0,0,0,0.45)]"
         onCloseAutoFocus={(event) => {
           if (closedByPointerRef.current) {
             event.preventDefault();
@@ -235,6 +235,9 @@ export function NotificationMenu({ role, panelOverview }: NotificationMenuProps)
             <button
               type="button"
               disabled={unreadCount === 0}
+              onPointerDown={() => {
+                closedByPointerRef.current = true;
+              }}
               onClick={markAllRead}
               className="text-xs font-medium text-brand-accent transition-opacity hover:opacity-80 disabled:opacity-40 disabled:pointer-events-none focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent rounded-sm cursor-pointer"
             >
@@ -268,10 +271,13 @@ export function NotificationMenu({ role, panelOverview }: NotificationMenuProps)
               return (
                 <div
                   key={item.id}
+                  onPointerDown={() => {
+                    closedByPointerRef.current = true;
+                  }}
                   onClick={() => markOneRead(item.id)}
                   className={cn(
                     "flex items-start gap-3 px-4 py-3.5 transition-colors duration-200",
-                    unread ? "bg-[#EFF7F4] dark:bg-[#172420]" : "bg-transparent",
+                    unread ? "bg-[#EEF7F3] dark:bg-[#172420]" : "bg-transparent",
                   )}
                 >
                   <div

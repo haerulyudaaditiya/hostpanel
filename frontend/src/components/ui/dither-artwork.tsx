@@ -2,7 +2,12 @@ import { useEffect, useRef } from "react";
 import { useTheme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 
-export type DitherArtworkVariant = "server-rack" | "network-grid" | "docs-hero" | "footer-texture";
+export type DitherArtworkVariant =
+  | "server-rack"
+  | "network-grid"
+  | "docs-hero"
+  | "footer-texture"
+  | "support-beacon";
 export type DitherArtworkMask = "fade-left" | "fade-bottom" | "fade-top" | "none";
 export type DitherArtworkFadeMode = "left" | "top" | "none";
 
@@ -24,8 +29,12 @@ const BAYER_4X4: readonly (readonly number[])[] = [
 const DARK_TONES = ["#1C342D", "#29584A", "#74E3BE"] as const;
 const LIGHT_TONES = ["#DCECE5", "#8AC5B0", "#0F766E"] as const;
 
+const SERVER_RACK_LIGHT = ["#1D4E42", "#2E6F5E", "#6AB39E", "#C9F7E8"] as const;
+const SUPPORT_BEACON_DARK = ["#1C3D34", "#367A68", "#74E3BE"] as const;
+const SUPPORT_BEACON_LIGHT = ["#1D5647", "#4C9984", "#B9EFE0"] as const;
+
 const DOCS_HERO_DARK = ["#0B1210", "#183830", "#38836E", "#74E3BE"] as const;
-const DOCS_HERO_LIGHT = ["#F3F6F4", "#C7E3DA", "#5BA893", "#0F766E"] as const;
+const DOCS_HERO_LIGHT = ["#F2F4F2", "#C7E3DA", "#4C9984", "#236B58"] as const;
 
 const FOOTER_DARK = ["#12231E", "#1C3B32", "#2C5E50"] as const;
 const FOOTER_LIGHT = ["#DCEAE4", "#B8D6CA", "#84B8A8"] as const;
@@ -290,6 +299,50 @@ function sampleDocsHero(u: number, v: number): number {
   return clamp01(intensity);
 }
 
+function sampleSupportBeacon(u: number, v: number): number {
+  const cx = 0.76;
+  const cy = 0.5;
+  const dx = (u - cx) * 1.48;
+  const dy = v - cy;
+  const dist = Math.hypot(dx, dy);
+
+  let intensity = 0.06;
+
+  // Concentric radar / signal portal rings radiating from right focal core
+  const ringFreq = Math.sin(dist * 34) * 0.5 + 0.5;
+  const ringEnvelope = Math.max(0, 1 - dist * 1.15);
+  intensity += ringEnvelope * (0.14 + Math.pow(ringFreq, 1.8) * 0.42);
+
+  // Subtle optical reticle grid on the right half
+  const gridX = ((u * 20) % 1 + 1) % 1;
+  const gridY = ((v * 12) % 1 + 1) % 1;
+  if (gridX < 0.055 || gridY < 0.075) {
+    intensity = Math.max(intensity, 0.24 * smoothstep(0.18, 0.72, u));
+  }
+
+  // Three angled uplink telemetry beams with moving-style pulse dashes
+  const angles = [-0.48, 0.0, 0.48];
+  const angle = Math.atan2(dy, dx);
+  for (const targetAngle of angles) {
+    const delta = Math.abs(Math.sin(angle - targetAngle));
+    if (dx < 0.06 && dist > 0.08 && dist < 0.92 && delta < 0.065) {
+      const pulse = Math.sin(dist * 40) * 0.5 + 0.5;
+      if (pulse > 0.35) {
+        intensity = Math.max(intensity, 0.62 * (1 - dist * 0.65));
+      }
+    }
+  }
+
+  // Bright central beacon core
+  if (dist < 0.07) {
+    intensity = 0.98;
+  } else if (dist < 0.16) {
+    intensity = Math.max(intensity, (1 - (dist - 0.07) / 0.09) * 0.78);
+  }
+
+  return clamp01(intensity);
+}
+
 function sampleFooterTexture(u: number, v: number): number {
   const waveA = Math.sin(u * 14 + Math.sin(v * 6) * 1.4) * 0.5 + 0.5;
   const waveB = Math.sin(v * 18 - Math.cos(u * 9) * 1.6) * 0.5 + 0.5;
@@ -354,6 +407,74 @@ function renderDithered(
           continue;
         }
         ctx.fillStyle = palette[level];
+        ctx.fillRect(col * PIXEL_CSS, row * PIXEL_CSS, PIXEL_CSS, PIXEL_CSS);
+      }
+    }
+    return;
+  }
+
+  if (variant === "server-rack" && !isDark) {
+    ctx.fillStyle = SERVER_RACK_LIGHT[0];
+    ctx.fillRect(0, 0, cssW, cssH);
+
+    for (let row = 0; row < rows; row += 1) {
+      const bayerRow = BAYER_4X4[row & 3];
+      const v = (row + 0.5) / rows;
+      for (let col = 0; col < cols; col += 1) {
+        const u = (col + 0.5) / cols;
+        const raw = sampleServerRack(u, v, false);
+        const dither = (bayerRow[col & 3] / 16 - 0.5) * 0.26;
+        const adjusted = clamp01(raw + dither);
+        const level = Math.min(3, Math.floor(adjusted * 4));
+        if (level <= 0) {
+          continue;
+        }
+        ctx.fillStyle = SERVER_RACK_LIGHT[level];
+        ctx.fillRect(col * PIXEL_CSS, row * PIXEL_CSS, PIXEL_CSS, PIXEL_CSS);
+      }
+    }
+    return;
+  }
+
+  if (variant === "support-beacon") {
+    if (!isDark) {
+      ctx.fillStyle = SUPPORT_BEACON_LIGHT[0];
+      ctx.fillRect(0, 0, cssW, cssH);
+      for (let row = 0; row < rows; row += 1) {
+        const bayerRow = BAYER_4X4[row & 3];
+        const v = (row + 0.5) / rows;
+        for (let col = 0; col < cols; col += 1) {
+          const u = (col + 0.5) / cols;
+          const raw = sampleSupportBeacon(u, v);
+          const dither = (bayerRow[col & 3] / 16 - 0.5) * 0.26;
+          const adjusted = clamp01(raw + dither);
+          const level = Math.min(2, Math.floor(adjusted * 3));
+          if (level <= 0) {
+            continue;
+          }
+          ctx.fillStyle = SUPPORT_BEACON_LIGHT[level];
+          ctx.fillRect(col * PIXEL_CSS, row * PIXEL_CSS, PIXEL_CSS, PIXEL_CSS);
+        }
+      }
+      return;
+    }
+
+    for (let row = 0; row < rows; row += 1) {
+      const bayerRow = BAYER_4X4[row & 3];
+      const v = (row + 0.5) / rows;
+      for (let col = 0; col < cols; col += 1) {
+        const u = (col + 0.5) / cols;
+        const raw = sampleSupportBeacon(u, v);
+        if (raw <= 0.08) {
+          continue;
+        }
+        const dither = (bayerRow[col & 3] / 16 - 0.5) * 0.28;
+        const adjusted = clamp01(raw + dither);
+        const level = Math.floor(adjusted * 4);
+        if (level <= 0) {
+          continue;
+        }
+        ctx.fillStyle = SUPPORT_BEACON_DARK[Math.min(2, level - 1)];
         ctx.fillRect(col * PIXEL_CSS, row * PIXEL_CSS, PIXEL_CSS, PIXEL_CSS);
       }
     }
@@ -435,7 +556,7 @@ export function DitherArtwork({
 
   const maskValue =
     effectiveMask === "fade-left"
-      ? "linear-gradient(to left, rgba(0,0,0,0.94) 34%, rgba(0,0,0,0.45) 68%, transparent 100%)"
+      ? "linear-gradient(to left, rgba(0,0,0,0.96) 32%, rgba(0,0,0,0.56) 62%, transparent 98%)"
       : effectiveMask === "fade-bottom"
         ? "linear-gradient(to top, rgba(0,0,0,0.38) 0%, rgba(0,0,0,0.94) 48%, rgba(0,0,0,0.94) 100%)"
         : effectiveMask === "fade-top"

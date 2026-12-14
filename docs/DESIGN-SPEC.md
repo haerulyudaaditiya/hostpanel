@@ -53,19 +53,20 @@ Aksen: teal untuk panel dan status. Amber hanya untuk CTA utama landing.
 
 ### Light
 
-- `--canvas`: #F7F8F6
-- `--sidebar`: #F0F2EE
+- `--canvas`: #F2F4F2
+- `--sidebar`: #ECEFEC (border kanan `rgba(16, 26, 23, 0.07)`)
 - `--surface`: #FFFFFF
-- `--surface-inset`: #F3F5F2
+- `--surface-inset`: #F4F6F4
 - `--surface-active`: #E5EAE6
-- `--border-hairline`: #E2E6E2
-- `--text-primary`: #111816
-- `--text-secondary`: #4E5B56
-- `--text-muted`: #5E6C66 (lolos WCAG AA di atas #FFFFFF, #F7F8F6, #F3F5F2, #F0F2EE)
-- `--accent`: #0F766E, teks di atasnya #FFFFFF
+- `--border-hairline`: rgba(16, 26, 23, 0.08) (tepi kartu utama `rgba(16, 26, 23, 0.06)`)
+- `--text-primary`: #101A17
+- `--text-secondary`: #4B5853
+- `--text-muted`: #5D6B65 (lolos WCAG AA di atas #FFFFFF, #F2F4F2, #F4F6F4, #ECEFEC)
+- `--accent`: #236B58 (hover #1C5949), teks di atasnya #FFFFFF
 - `--accent-cta-landing`: #F5B83D, teks di atasnya #1A1206
 - `--warning`: #9A6214
 - `--destructive`: #C62F36, teks di atasnya #FFFFFF
+- `--shadow-surface`: `0 1px 2px rgba(16, 24, 20, 0.04), 0 6px 20px -6px rgba(16, 24, 20, 0.06)` (ambient elevation khusus Light Mode; tetap `none` di Dark Mode).
 
 Aturan: gradient hanya di hero overview dan landing. Artwork hanya di login dan
 hero. Amber di panel hanya berarti peringatan, bukan brand.

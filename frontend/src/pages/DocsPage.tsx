@@ -68,7 +68,7 @@ function StackedConfigBox({ items }: { items: readonly DocConfigItem[] }) {
                 className={cn(
                   "inline-flex w-[84px] shrink-0 items-center justify-center rounded-[5px] py-0.5 font-mono text-[10.5px] uppercase tracking-[0.06em]",
                   isTeal
-                    ? "bg-[#E6F4F0] text-[#0F766E] dark:bg-[#152E28] dark:text-[#74E3BE]"
+                    ? "bg-[#E3F5EE] text-[#18634E] dark:bg-[#152E28] dark:text-[#74E3BE]"
                     : "bg-black/[0.05] text-text-secondary dark:bg-white/[0.06]",
                 )}
               >
@@ -238,7 +238,7 @@ function renderDocBlock(block: DocBlock, index: number): ReactNode {
               key={i}
               className="flex gap-3.5 rounded-[12px] border border-border-hairline bg-surface p-4"
             >
-              <span className="mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#E6F4F0] font-mono text-[11px] font-semibold text-[#0F766E] dark:bg-[#152E28] dark:text-[#74E3BE]">
+              <span className="mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#E3F5EE] font-mono text-[11px] font-semibold text-[#18634E] dark:bg-[#152E28] dark:text-[#74E3BE]">
                 {i + 1}
               </span>
               <div className="min-w-0 flex-1 space-y-1">
@@ -468,9 +468,9 @@ export function DocsPage() {
                         to={getArticlePath(article.slug)}
                         onClick={onNavigate}
                         className={cn(
-                          "flex items-center justify-between gap-2 rounded-[8px] px-2.5 py-1.5 text-[13.5px] transition-colors focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent",
+                          "flex min-h-11 items-center justify-between gap-2 rounded-[8px] px-2.5 py-1.5 text-[13.5px] transition-colors focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent lg:min-h-0",
                           active
-                            ? "bg-[#E6F4F0] font-medium text-[#0F766E] dark:bg-[#162C26] dark:text-[#74E3BE]"
+                            ? "bg-[#E3F5EE] font-medium text-[#18634E] dark:bg-[#162C26] dark:text-[#74E3BE]"
                             : "text-text-secondary hover:bg-surface-hover hover:text-text-primary",
                         )}
                       >
@@ -497,7 +497,7 @@ export function DocsPage() {
       {/* Conditional Announcement Strip */}
       {showAnnouncement ? (
         <div className="relative flex h-9 items-center justify-center gap-3 border-b border-border-hairline bg-surface px-10 text-xs">
-          <span className="shrink-0 rounded bg-[#E6F4F0] px-1.5 py-0.5 font-mono text-[10px] font-medium uppercase tracking-[0.06em] text-[#0F766E] dark:bg-[#152E28] dark:text-[#74E3BE]">
+          <span className="shrink-0 rounded bg-[#E3F5EE] px-1.5 py-0.5 font-mono text-[10px] font-medium uppercase tracking-[0.06em] text-[#18634E] dark:bg-[#152E28] dark:text-[#74E3BE]">
             INFO
           </span>
           <span className="truncate text-text-secondary">{announcement}</span>
@@ -512,7 +512,7 @@ export function DocsPage() {
             type="button"
             onClick={() => setAnnouncementDismissed(true)}
             aria-label="Tutup pengumuman"
-            className="absolute right-2.5 inline-flex h-6 w-6 items-center justify-center rounded-md text-text-muted hover:bg-surface-hover hover:text-text-primary focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent cursor-pointer"
+            className="absolute right-2.5 inline-flex h-9 w-9 sm:h-6 sm:w-6 items-center justify-center rounded-md text-text-muted hover:bg-surface-hover hover:text-text-primary focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent cursor-pointer"
           >
             <X className="h-3.5 w-3.5" strokeWidth={1.5} />
           </button>
@@ -527,7 +527,7 @@ export function DocsPage() {
               type="button"
               onClick={() => setDrawerOpen(true)}
               aria-label="Buka menu dokumentasi"
-              className="inline-flex h-9 w-9 items-center justify-center rounded-[8px] border border-border-hairline bg-surface text-text-secondary hover:bg-surface-hover lg:hidden cursor-pointer"
+              className="inline-flex h-11 w-11 sm:h-9 sm:w-9 items-center justify-center rounded-[8px] border border-border-hairline bg-surface text-text-secondary hover:bg-surface-hover lg:hidden cursor-pointer"
             >
               <Menu className="h-4 w-4" strokeWidth={1.5} />
             </button>
@@ -593,7 +593,7 @@ export function DocsPage() {
                 type="button"
                 onClick={() => setDrawerOpen(false)}
                 aria-label="Tutup menu dokumentasi"
-                className="inline-flex h-9 w-9 items-center justify-center rounded-[8px] text-text-secondary hover:bg-surface-hover cursor-pointer"
+                className="inline-flex h-11 w-11 items-center justify-center rounded-[8px] text-text-secondary hover:bg-surface-hover cursor-pointer"
               >
                 <X className="h-4 w-4" strokeWidth={1.5} />
               </button>
@@ -626,7 +626,7 @@ export function DocsPage() {
           {/* Dense Dither Hero Banner */}
           <div
             className={cn(
-              "relative mt-4 overflow-hidden border border-border-hairline bg-[#F3F6F4] dark:bg-[#0B1210]",
+              "relative mt-4 overflow-hidden border border-border-hairline bg-[#F2F4F2] dark:bg-[#0B1210]",
               activeArticle.showFullHero
                 ? "mb-8 h-[200px] rounded-[16px] sm:h-[220px]"
                 : "mb-7 h-[112px] rounded-[14px] sm:h-[128px]",
@@ -771,7 +771,7 @@ export function DocsPage() {
       </div>
 
       {/* Full-Width Editorial Footer */}
-      <footer className="w-full border-t border-border-hairline bg-[#F1F3F0] dark:bg-[#0B0E0D]">
+      <footer className="w-full border-t border-border-hairline bg-[#E8ECE8] dark:bg-[#0B0E0D]">
         <div className="mx-auto grid max-w-[1280px] grid-cols-1 gap-10 px-6 pt-14 pb-16 md:grid-cols-12 lg:px-10">
           <div className="space-y-3 md:col-span-4">
             <HostpanelLogo size="sm" />
@@ -900,7 +900,7 @@ export function DocsPage() {
           />
           <p
             aria-hidden="true"
-            className="pointer-events-none relative z-10 w-full translate-y-[6%] select-none text-center text-[clamp(4.2rem,17.2vw,16.5rem)] font-bold leading-[0.82] tracking-[-0.055em] text-[#111816]/[0.09] dark:text-[#EFF3F1]/[0.15]"
+            className="pointer-events-none relative z-10 w-full translate-y-[6%] select-none text-center text-[clamp(4.2rem,17.2vw,16.5rem)] font-bold leading-[0.82] tracking-[-0.055em] text-[#101A17]/[0.09] dark:text-[#EFF3F1]/[0.15]"
           >
             hostpanel
           </p>

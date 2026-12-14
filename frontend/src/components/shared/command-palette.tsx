@@ -81,10 +81,14 @@ export function CommandPalette({
         className="max-w-lg overflow-hidden p-0 top-[20%] translate-y-0"
       >
         <DialogTitle className="sr-only">Command palette</DialogTitle>
-        <Command label={`${sectionLabel} commands`} className="bg-surface-raised text-text-primary">
+        <Command
+          label={`${sectionLabel} commands`}
+          className="bg-white text-text-primary dark:bg-surface-raised"
+        >
           <div className="flex items-center gap-2.5 border-b border-border-hairline px-4">
             <Search className="h-4 w-4 shrink-0 text-text-muted" strokeWidth={1.5} />
             <Command.Input
+              aria-label="Cari halaman atau aksi"
               placeholder={`Search or jump to ${sectionLabel.toLowerCase()} page or action...`}
               autoFocus
               className="h-12 w-full bg-transparent text-sm text-text-primary placeholder:text-text-muted outline-none"
@@ -118,7 +122,7 @@ export function CommandPalette({
                         }
                       })
                     }
-                    className="flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2.5 text-sm text-text-primary outline-none data-[selected=true]:bg-surface-hover"
+                    className="flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2.5 text-sm text-text-primary outline-none data-[selected=true]:bg-[#EEF2EE] dark:data-[selected=true]:bg-surface-hover"
                   >
                     <Icon className="h-4 w-4 shrink-0 text-text-secondary" strokeWidth={1.5} />
                     <span>{item.label}</span>
@@ -142,7 +146,7 @@ export function CommandPalette({
                   <Command.Item
                     value="buat subdomain baru create domain"
                     onSelect={() => runAndClose(() => navigate("/panel/domains?create=1"))}
-                    className="flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2.5 text-sm text-text-primary outline-none data-[selected=true]:bg-surface-hover"
+                    className="flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2.5 text-sm text-text-primary outline-none data-[selected=true]:bg-[#EEF2EE] dark:data-[selected=true]:bg-surface-hover"
                   >
                     <Plus className="h-4 w-4 shrink-0 text-text-secondary" strokeWidth={1.5} />
                     <span>Buat Subdomain Baru</span>
@@ -150,7 +154,7 @@ export function CommandPalette({
                   <Command.Item
                     value="buat database baru create mariadb"
                     onSelect={() => runAndClose(() => navigate("/panel/databases?create=1"))}
-                    className="flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2.5 text-sm text-text-primary outline-none data-[selected=true]:bg-surface-hover"
+                    className="flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2.5 text-sm text-text-primary outline-none data-[selected=true]:bg-[#EEF2EE] dark:data-[selected=true]:bg-surface-hover"
                   >
                     <Database className="h-4 w-4 shrink-0 text-text-secondary" strokeWidth={1.5} />
                     <span>Buat Database Baru</span>
@@ -158,7 +162,7 @@ export function CommandPalette({
                   <Command.Item
                     value="buka dokumentasi docs panduan"
                     onSelect={() => runAndClose(() => openExternal("/docs"))}
-                    className="flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2.5 text-sm text-text-primary outline-none data-[selected=true]:bg-surface-hover"
+                    className="flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2.5 text-sm text-text-primary outline-none data-[selected=true]:bg-[#EEF2EE] dark:data-[selected=true]:bg-surface-hover"
                   >
                     <BookOpen className="h-4 w-4 shrink-0 text-text-secondary" strokeWidth={1.5} />
                     <span>Buka Dokumentasi</span>
@@ -167,7 +171,7 @@ export function CommandPalette({
                   <Command.Item
                     value="buka support faq bantuan"
                     onSelect={() => runAndClose(() => navigate("/panel/support"))}
-                    className="flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2.5 text-sm text-text-primary outline-none data-[selected=true]:bg-surface-hover"
+                    className="flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2.5 text-sm text-text-primary outline-none data-[selected=true]:bg-[#EEF2EE] dark:data-[selected=true]:bg-surface-hover"
                   >
                     <LifeBuoy className="h-4 w-4 shrink-0 text-text-secondary" strokeWidth={1.5} />
                     <span>Buka Support & FAQ</span>
@@ -176,7 +180,7 @@ export function CommandPalette({
                     <Command.Item
                       value="buka web terminal shell console"
                       onSelect={() => runAndClose(() => openExternal(trimmedTerminalUrl))}
-                      className="flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2.5 text-sm text-text-primary outline-none data-[selected=true]:bg-surface-hover"
+                      className="flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2.5 text-sm text-text-primary outline-none data-[selected=true]:bg-[#EEF2EE] dark:data-[selected=true]:bg-surface-hover"
                     >
                       <Terminal className="h-4 w-4 shrink-0 text-text-secondary" strokeWidth={1.5} />
                       <span>Buka Web Terminal</span>
@@ -201,7 +205,7 @@ export function CommandPalette({
                     key={cmd.value}
                     value={`${cmd.label} appearance mode`}
                     onSelect={() => runAndClose(() => setTheme(cmd.value))}
-                    className="flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2.5 text-sm text-text-primary outline-none data-[selected=true]:bg-surface-hover"
+                    className="flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2.5 text-sm text-text-primary outline-none data-[selected=true]:bg-[#EEF2EE] dark:data-[selected=true]:bg-surface-hover"
                   >
                     <Icon className="h-4 w-4 shrink-0 text-text-secondary" strokeWidth={1.5} />
                     <span>{cmd.label}</span>
@@ -215,7 +219,7 @@ export function CommandPalette({
               <Command.Item
                 value="change password security ubah"
                 onSelect={() => runAndClose(onOpenPasswordModal)}
-                className="flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2.5 text-sm text-text-primary outline-none data-[selected=true]:bg-surface-hover"
+                className="flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2.5 text-sm text-text-primary outline-none data-[selected=true]:bg-[#EEF2EE] dark:data-[selected=true]:bg-surface-hover"
               >
                 <KeyRound className="h-4 w-4 shrink-0 text-text-secondary" strokeWidth={1.5} />
                 <span>Ubah Password</span>

@@ -1,4 +1,5 @@
 import { ArrowRight, ArrowUpRight, BookOpen, ChevronDown, Gauge, Settings } from "lucide-react";
+import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { buttonVariants } from "@/components/ui/button";
@@ -73,6 +74,7 @@ const SHORTCUTS = [
 
 export function PanelSupportPage() {
   const [openId, setOpenId] = useState<string | null>(FAQ_ITEMS[0].id);
+  const reduceMotion = useReducedMotion();
 
   function toggleItem(id: string) {
     setOpenId((prev) => (prev === id ? null : id));
@@ -81,9 +83,9 @@ export function PanelSupportPage() {
   return (
     <div className="w-full space-y-6 pb-16">
       {/* Banner */}
-      <section className="relative overflow-hidden rounded-[14px] border border-border-hairline bg-surface p-6 sm:p-8">
+      <section className="surface-card relative overflow-hidden rounded-[14px] p-6 sm:p-8">
         <DitherArtwork
-          variant="network-grid"
+          variant="support-beacon"
           className="absolute inset-y-0 right-0 hidden w-[48%] sm:block"
         />
         <div className="relative z-10 max-w-xl">
@@ -121,13 +123,28 @@ export function PanelSupportPage() {
           const content = (
             <>
               <div>
-                <Icon className="h-4 w-4 text-text-muted" strokeWidth={1.5} />
-                <h3 className="mt-3 text-sm font-semibold text-text-primary">{card.title}</h3>
+                <div className="flex items-start justify-between gap-2">
+                  <span className="inline-flex h-9 w-9 items-center justify-center rounded-[10px] bg-brand-accent/12 text-brand-accent">
+                    <Icon className="h-4 w-4" strokeWidth={1.5} />
+                  </span>
+                  {isDocs ? (
+                    <ArrowUpRight
+                      className="h-4 w-4 text-text-muted transition-colors group-hover:text-text-primary"
+                      strokeWidth={1.5}
+                    />
+                  ) : (
+                    <ArrowRight
+                      className="h-4 w-4 text-text-muted transition-colors group-hover:text-text-primary"
+                      strokeWidth={1.5}
+                    />
+                  )}
+                </div>
+                <h3 className="mt-3.5 text-sm font-semibold text-text-primary">{card.title}</h3>
                 <p className="mt-1 text-xs leading-relaxed text-text-secondary">
                   {card.description}
                 </p>
               </div>
-              <span className="mt-4 inline-flex items-center gap-1 text-xs font-medium text-text-secondary group-hover:text-text-primary">
+              <span className="mt-4 inline-flex items-center gap-1 text-xs font-medium text-brand-accent group-hover:opacity-85">
                 <span>Buka</span>
                 {isDocs ? (
                   <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={1.5} />
@@ -138,7 +155,7 @@ export function PanelSupportPage() {
             </>
           );
           const cls =
-            "group flex flex-col justify-between rounded-[14px] border border-border-hairline bg-surface p-5 transition-colors hover:border-border-strong hover:bg-surface-hover focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent";
+            "surface-card group flex flex-col justify-between rounded-[14px] p-5 transition-colors hover:border-border-strong hover:bg-surface-hover focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent";
 
           return isDocs ? (
             <a
@@ -169,7 +186,7 @@ export function PanelSupportPage() {
           </p>
         </div>
 
-        <div className="divide-y divide-border-hairline overflow-hidden rounded-[14px] border border-border-hairline bg-surface">
+        <div className="surface-card divide-y divide-border-hairline overflow-hidden rounded-[14px]">
           {FAQ_ITEMS.map((item) => {
             const expanded = openId === item.id;
             const panelId = `faq-panel-${item.id}`;
@@ -180,7 +197,7 @@ export function PanelSupportPage() {
                   aria-expanded={expanded}
                   aria-controls={panelId}
                   onClick={() => toggleItem(item.id)}
-                  className="flex w-full items-center justify-between gap-4 px-5 py-4 text-left text-sm font-medium text-text-primary transition-colors hover:bg-surface-hover focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-brand-accent cursor-pointer"
+                  className="flex min-h-11 w-full items-center justify-between gap-4 px-5 py-4 text-left text-sm font-medium text-text-primary transition-colors hover:bg-surface-hover focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-brand-accent cursor-pointer"
                 >
                   <span>{item.question}</span>
                   <ChevronDown
@@ -191,15 +208,27 @@ export function PanelSupportPage() {
                     strokeWidth={1.5}
                   />
                 </button>
-                {expanded ? (
-                  <div
-                    id={panelId}
-                    role="region"
-                    className="px-5 pb-4 text-sm leading-relaxed text-text-secondary"
-                  >
-                    {item.answer}
-                  </div>
-                ) : null}
+                <AnimatePresence initial={false}>
+                  {expanded ? (
+                    <m.div
+                      id={panelId}
+                      role="region"
+                      initial={reduceMotion ? { opacity: 0 } : { height: 0, opacity: 0 }}
+                      animate={reduceMotion ? { opacity: 1 } : { height: "auto", opacity: 1 }}
+                      exit={reduceMotion ? { opacity: 0 } : { height: 0, opacity: 0 }}
+                      transition={
+                        reduceMotion
+                          ? { duration: 0.08 }
+                          : { duration: 0.18, ease: [0.23, 1, 0.32, 1] }
+                      }
+                      className="overflow-hidden"
+                    >
+                      <div className="px-5 pb-4 text-sm leading-relaxed text-text-secondary">
+                        {item.answer}
+                      </div>
+                    </m.div>
+                  ) : null}
+                </AnimatePresence>
               </div>
             );
           })}

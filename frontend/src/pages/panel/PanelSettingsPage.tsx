@@ -119,7 +119,7 @@ export function PanelSettingsPage() {
                   showLabel={false}
                   label="Copy username"
                   copiedMessage="Username disalin"
-                  className="h-8 w-8"
+                  className="h-10 w-10 sm:h-8 sm:w-8"
                 />
               ) : null}
             </div>
@@ -205,7 +205,7 @@ export function PanelSettingsPage() {
                         showLabel={false}
                         label="Copy SFTP host"
                         copiedMessage="Host SFTP disalin"
-                        className="h-6 w-6"
+                        className="h-9 w-9 sm:h-6 sm:w-6"
                       />
                     ) : null}
                   </span>
@@ -225,7 +225,7 @@ export function PanelSettingsPage() {
                         showLabel={false}
                         label="Copy SFTP username"
                         copiedMessage="Username SFTP disalin"
-                        className="h-6 w-6"
+                        className="h-9 w-9 sm:h-6 sm:w-6"
                       />
                     ) : null}
                   </span>

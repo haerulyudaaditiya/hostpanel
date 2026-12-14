@@ -34,7 +34,7 @@ function PlanFooterCard({ overview }: { overview: PanelOverview | null }) {
   const remainingMb = Math.max(0, overview.plan.disk_quota_mb - overview.disk_used_mb);
 
   return (
-    <div className="rounded-[12px] border border-border-hairline bg-surface p-3">
+    <div className="surface-card rounded-[12px] p-3">
       <p className="text-[11px] font-medium text-text-muted">Paket aktif</p>
       <p className="mt-1 truncate font-mono text-xs font-medium text-text-primary tabular-nums">
         {overview.plan.name} ·{" "}

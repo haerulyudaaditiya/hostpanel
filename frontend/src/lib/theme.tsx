@@ -49,7 +49,7 @@ function applyThemeToDOM(theme: Theme, resolved: ResolvedTheme): void {
   const root = document.documentElement;
   root.classList.remove("dark", "light");
   root.classList.add(resolved);
-  const bg = resolved === "dark" ? "#0E1110" : "#F7F8F6";
+  const bg = resolved === "dark" ? "#0E1110" : "#F2F4F2";
   root.style.backgroundColor = bg;
   const schemeMeta = document.querySelector('meta[name="color-scheme"]');
   if (schemeMeta) {

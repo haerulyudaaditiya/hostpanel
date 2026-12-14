@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="light dark" />
-    <meta name="theme-color" content="#F7F8F6" />
+    <meta name="theme-color" content="#F2F4F2" />
     <script>
       (function () {
         var pref = "light";
@@ -25,7 +25,7 @@
         var root = document.documentElement;
         root.classList.remove("dark", "light");
         root.classList.add(resolved);
-        var bg = resolved === "dark" ? "#0E1110" : "#F7F8F6";
+        var bg = resolved === "dark" ? "#0E1110" : "#F2F4F2";
         root.style.backgroundColor = bg;
         var scheme = document.querySelector('meta[name="color-scheme"]');
         if (scheme) scheme.setAttribute("content", pref === "system" ? "light dark" : resolved);
