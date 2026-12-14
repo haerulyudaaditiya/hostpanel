@@ -20,6 +20,8 @@ import (
 
 type commandRunner func(ctx context.Context, stdin string, name string, args ...string) ([]byte, error)
 
+const mariaDBUserResourceLimits = "WITH MAX_USER_CONNECTIONS 15 MAX_QUERIES_PER_HOUR 5000 MAX_UPDATES_PER_HOUR 1000 MAX_CONNECTIONS_PER_HOUR 500"
+
 type sqlClient interface {
 	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
 	PingContext(ctx context.Context) error
@@ -218,8 +220,8 @@ func (l *LinuxExecutor) CreateDatabase(ctx context.Context, dbName, dbUser, pass
 	}
 
 	for _, host := range []string{"localhost", "127.0.0.1"} {
-		// #nosec G201 -- dbUser validated against ^[a-z0-9_]{1,32}$ and host is static
-		createUserQuery := fmt.Sprintf("CREATE USER '%s'@'%s' IDENTIFIED BY ?", dbUser, host)
+		// #nosec G201 -- dbUser validated against ^[a-z0-9_]{1,32}$ and host/limits are static
+		createUserQuery := fmt.Sprintf("CREATE USER '%s'@'%s' IDENTIFIED BY ? %s", dbUser, host, mariaDBUserResourceLimits)
 		if _, err := l.db.ExecContext(ctx, createUserQuery, password); err != nil {
 			if isMySQLErrorNumber(err, 1396) {
 				return cleanup(fmt.Errorf("%w: database user %q", ErrAlreadyExists, dbUser))
@@ -249,8 +251,8 @@ func (l *LinuxExecutor) ResetDatabasePassword(ctx context.Context, dbUser, newPa
 	}
 
 	for _, host := range []string{"localhost", "127.0.0.1"} {
-		// #nosec G201 -- dbUser validated against ^[a-z0-9_]{1,32}$ and host is static
-		alterQuery := fmt.Sprintf("ALTER USER '%s'@'%s' IDENTIFIED BY ?", dbUser, host)
+		// #nosec G201 -- dbUser validated against ^[a-z0-9_]{1,32}$ and host/limits are static
+		alterQuery := fmt.Sprintf("ALTER USER '%s'@'%s' IDENTIFIED BY ? %s", dbUser, host, mariaDBUserResourceLimits)
 		if _, err := l.db.ExecContext(ctx, alterQuery, newPassword); err != nil {
 			if isMySQLErrorNumber(err, 1396) {
 				return fmt.Errorf("%w: database user %q", ErrNotFound, dbUser)

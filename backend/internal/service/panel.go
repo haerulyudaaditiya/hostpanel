@@ -30,6 +30,7 @@ type PanelOverview struct {
 	SFTPPort           int        `json:"sftp_port,omitempty"`
 	SFTPUsername       string     `json:"sftp_username,omitempty"`
 	PMAURL             string     `json:"pma_url"`
+	WebTerminalURL     string     `json:"web_terminal_url"`
 	BaseDomain         string     `json:"base_domain"`
 	EnabledPHPVersions []string   `json:"enabled_php_versions"`
 	DefaultPHPVersion  string     `json:"default_php_version"`
@@ -111,6 +112,7 @@ func (s *PanelService) GetOverview(ctx context.Context, user store.User) (PanelO
 		DatabasesCount:     counts.DatabasesCount,
 		SFTPEnabled:        s.cfg.SFTPEnabled,
 		PMAURL:             s.cfg.PMAURL,
+		WebTerminalURL:     s.cfg.WebTerminalURL,
 		BaseDomain:         s.cfg.BaseDomain,
 		EnabledPHPVersions: slices.Clone(s.cfg.EnabledPHPVersions),
 		DefaultPHPVersion:  s.cfg.DefaultPHPVersion,

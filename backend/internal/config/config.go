@@ -41,6 +41,7 @@ type Config struct {
 	AppOrigin            string
 	BaseDomain           string
 	PMAURL               string
+	WebTerminalURL       string
 	SFTPEnabled          bool
 	SFTPHost             string
 	SFTPPort             int
@@ -178,6 +179,7 @@ func Load(paths ...string) (Config, error) {
 		AppOrigin:            strOr("APP_ORIGIN", defaultOrigin),
 		BaseDomain:           baseDomain,
 		PMAURL:               strOr("PMA_URL", "https://pma."+baseDomain),
+		WebTerminalURL:       strOr("WEB_TERMINAL_URL", ""),
 		SFTPEnabled:          sftpEnabled,
 		SFTPHost:             strOr("SFTP_HOST", "sftp."+baseDomain),
 		SFTPPort:             sftpPort,
@@ -304,6 +306,11 @@ func (c Config) Validate() error {
 	}
 	if err := validateHTTPURL("PMA_URL", c.PMAURL); err != nil {
 		return err
+	}
+	if c.WebTerminalURL != "" {
+		if err := validateHTTPURL("WEB_TERMINAL_URL", c.WebTerminalURL); err != nil {
+			return err
+		}
 	}
 	if c.SFTPEnabled && strings.TrimSpace(c.SFTPHost) == "" {
 		return errors.New("SFTP_HOST must not be empty when SFTP_ENABLED=true")

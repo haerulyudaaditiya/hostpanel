@@ -393,9 +393,9 @@ func TestLinuxExecutorMariaDBDDLAndRollback(t *testing.T) {
 
 	wantQueries := []string{
 		"CREATE DATABASE `alice01_app` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci",
-		"CREATE USER 'alice01_app'@'localhost' IDENTIFIED BY ?",
+		"CREATE USER 'alice01_app'@'localhost' IDENTIFIED BY ? WITH MAX_USER_CONNECTIONS 15 MAX_QUERIES_PER_HOUR 5000 MAX_UPDATES_PER_HOUR 1000 MAX_CONNECTIONS_PER_HOUR 500",
 		"GRANT ALL PRIVILEGES ON `alice01_app`.* TO 'alice01_app'@'localhost'",
-		"CREATE USER 'alice01_app'@'127.0.0.1' IDENTIFIED BY ?",
+		"CREATE USER 'alice01_app'@'127.0.0.1' IDENTIFIED BY ? WITH MAX_USER_CONNECTIONS 15 MAX_QUERIES_PER_HOUR 5000 MAX_UPDATES_PER_HOUR 1000 MAX_CONNECTIONS_PER_HOUR 500",
 		"GRANT ALL PRIVILEGES ON `alice01_app`.* TO 'alice01_app'@'127.0.0.1'",
 		"FLUSH PRIVILEGES",
 	}
@@ -428,8 +428,8 @@ func TestLinuxExecutorMariaDBDDLAndRollback(t *testing.T) {
 		t.Fatalf("ResetDatabasePassword() error = %v", err)
 	}
 	if len(sqlFake.execs) != 3 ||
-		sqlFake.execs[0].query != "ALTER USER 'alice01_app'@'localhost' IDENTIFIED BY ?" ||
-		sqlFake.execs[1].query != "ALTER USER 'alice01_app'@'127.0.0.1' IDENTIFIED BY ?" {
+		sqlFake.execs[0].query != "ALTER USER 'alice01_app'@'localhost' IDENTIFIED BY ? WITH MAX_USER_CONNECTIONS 15 MAX_QUERIES_PER_HOUR 5000 MAX_UPDATES_PER_HOUR 1000 MAX_CONNECTIONS_PER_HOUR 500" ||
+		sqlFake.execs[1].query != "ALTER USER 'alice01_app'@'127.0.0.1' IDENTIFIED BY ? WITH MAX_USER_CONNECTIONS 15 MAX_QUERIES_PER_HOUR 5000 MAX_UPDATES_PER_HOUR 1000 MAX_CONNECTIONS_PER_HOUR 500" {
 		t.Fatalf("unexpected ResetDatabasePassword queries: %+v", sqlFake.execs)
 	}
 

@@ -160,6 +160,7 @@ export interface PanelOverview {
   sftp_port?: number;
   sftp_username?: string;
   pma_url: string;
+  web_terminal_url: string;
   base_domain: string;
   enabled_php_versions: string[];
   default_php_version: string;

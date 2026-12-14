@@ -15,7 +15,7 @@ Work one phase/slice at a time. Run `make check` and `make test` before marking 
 ## Phase 2: Authentication & RBAC
 - [x] `DONE` Implement `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me`, and `POST /api/auth/change-password` (incrementing `token_version`).
 - [x] `DONE` Implement `__Host-hp_session` JWT `HttpOnly` cookie middleware (`RequireAuth` validating `role`, `status`, and `token_version` against SQLite on every request; `RequireAdmin`, `RequireActiveUser`), strict CSRF middleware (`Origin == APP_ORIGIN`, custom header, reject form-encoding on JSON routes), and loopback-only `CF-Connecting-IP` rate limiter on login/register.
-- [x] `TODO` Build frontend `/login`, `/register`, and `/panel/pending`.
+- [x] `DONE` Build frontend `/login`, `/register`, and `/panel/pending`.
 - [x] `DONE` Add negative tests (reserved/invalid usernames, wrong password, `pending`/`suspended` blocked from `/api/panel/*`, active JWT revoked on suspend/`token_version` bump, CSRF/`Origin` mismatch, non-admin blocked from `/api/admin/*`).
 
 ## Phase 3: Executor Layer (`MockExecutor` & `LinuxExecutor`)
@@ -52,7 +52,7 @@ Work one phase/slice at a time. Run `make check` and `make test` before marking 
 - [x] `DONE` Add security tests for Zip Slip, Zip Bomb, move-into-self, and `SFTP_ENABLED=false` gating.
 
 ## Phase 8: Public Landing Page & Single Binary Build
-- [ ] `TODO` Implement `GET /api/public/plans` and `GET /api/public/status`.
+- [x] `DONE` Implement `GET /api/public/plans` and `GET /api/public/status`.
 - [ ] `TODO` Build `/` Landing Page with live HTML UI preview frame in hero following `docs/DESIGN.md` and `design-taste-frontend`.
 - [ ] `TODO` Embed `frontend/dist` into Go via `go:embed` with SPA fallback routing and verify `make build-linux`.
 
