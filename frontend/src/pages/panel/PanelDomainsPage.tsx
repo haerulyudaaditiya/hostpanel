@@ -7,7 +7,8 @@ import {
   Search,
   Trash2,
 } from "lucide-react";
-import { useCallback, useEffect, useId, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
+import { useSlashFocus } from "@/lib/use-slash-focus";
 import { Link, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { CopyButton } from "@/components/shared/copy-button";
@@ -79,6 +80,8 @@ export function PanelDomainsPage() {
   const subdomainId = useId();
   const searchId = useId();
   const deleteFilesId = useId();
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  useSlashFocus(searchInputRef);
 
   const loadData = useCallback(async (silent = false) => {
     if (silent) setRefreshing(true);
@@ -315,6 +318,7 @@ export function PanelDomainsPage() {
         <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted" strokeWidth={1.75} />
         <Label htmlFor={searchId} className="sr-only">Cari domain</Label>
         <Input
+          ref={searchInputRef}
           id={searchId}
           value={query}
           onChange={(e) => setQuery(e.target.value)}

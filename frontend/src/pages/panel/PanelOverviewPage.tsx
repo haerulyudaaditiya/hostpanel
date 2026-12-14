@@ -77,20 +77,34 @@ function OverviewSkeleton() {
   return (
     <div className="space-y-5" aria-busy="true">
       <div className="grid gap-4 lg:grid-cols-12">
-        <SkeletonCard className="lg:col-span-8 h-52" />
-        <SkeletonCard className="lg:col-span-4 h-52" />
+        <SkeletonCard className="lg:col-span-8 min-h-[214px]" />
+        <SkeletonCard className="lg:col-span-4 min-h-[214px]" />
       </div>
-      <div className="rounded-[14px] border border-border-hairline bg-surface p-5">
-        <div className="grid grid-cols-2 gap-6 lg:grid-cols-4">
-          <Skeleton className="h-14 w-full" />
-          <Skeleton className="h-14 w-full" />
-          <Skeleton className="h-14 w-full" />
-          <Skeleton className="h-14 w-full" />
+      <div className="grid grid-cols-2 rounded-[14px] border border-border-hairline bg-surface lg:grid-cols-4 lg:divide-x lg:divide-border-hairline">
+        <div className="border-b border-r border-border-hairline p-5 lg:border-b-0 lg:border-r-0 space-y-2">
+          <Skeleton className="h-3 w-20" />
+          <Skeleton className="h-7 w-24" />
+          <Skeleton className="h-3 w-28" />
+        </div>
+        <div className="border-b border-border-hairline p-5 lg:border-b-0 space-y-2">
+          <Skeleton className="h-3 w-16" />
+          <Skeleton className="h-7 w-16" />
+          <Skeleton className="h-3 w-20" />
+        </div>
+        <div className="border-r border-border-hairline p-5 lg:border-r-0 space-y-2">
+          <Skeleton className="h-3 w-20" />
+          <Skeleton className="h-7 w-16" />
+          <Skeleton className="h-3 w-24" />
+        </div>
+        <div className="p-5 space-y-2">
+          <Skeleton className="h-3 w-20" />
+          <Skeleton className="h-7 w-16" />
+          <Skeleton className="h-3 w-28" />
         </div>
       </div>
       <div className="grid gap-4 lg:grid-cols-12">
-        <SkeletonCard className="lg:col-span-7 h-64" />
-        <SkeletonCard className="lg:col-span-5 h-64" />
+        <SkeletonCard className="lg:col-span-7 min-h-[256px]" />
+        <SkeletonCard className="lg:col-span-5 min-h-[256px]" />
       </div>
     </div>
   );

@@ -49,13 +49,15 @@ function applyThemeToDOM(theme: Theme, resolved: ResolvedTheme): void {
   const root = document.documentElement;
   root.classList.remove("dark", "light");
   root.classList.add(resolved);
+  const bg = resolved === "dark" ? "#0E1110" : "#F7F8F6";
+  root.style.backgroundColor = bg;
   const schemeMeta = document.querySelector('meta[name="color-scheme"]');
   if (schemeMeta) {
     schemeMeta.setAttribute("content", theme === "system" ? "light dark" : resolved);
   }
   const themeColorMeta = document.querySelector('meta[name="theme-color"]');
   if (themeColorMeta) {
-    themeColorMeta.setAttribute("content", resolved === "dark" ? "#0E1110" : "#F7F8F6");
+    themeColorMeta.setAttribute("content", bg);
   }
 }
 

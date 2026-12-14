@@ -22,7 +22,6 @@ const PAGE_TITLES: Record<string, string> = {
   "/panel/databases": "Databases",
   "/panel/files": "Files",
   "/panel/logs": "Logs",
-  "/panel/docs": "Docs",
   "/panel/support": "Support",
   "/panel/settings": "Settings",
 };
@@ -95,7 +94,7 @@ export function PanelLayout() {
     }
     items.push(
       { to: "/panel/logs", label: "Logs", icon: FileText, group: "Monitor" },
-      { to: "/panel/docs", label: "Docs", icon: BookOpen, group: "Akun" },
+      { to: "/docs", label: "Dokumentasi", icon: BookOpen, group: "Akun", external: true },
       { to: "/panel/support", label: "Support", icon: LifeBuoy, group: "Akun" },
       { to: "/panel/settings", label: "Settings", icon: Settings, group: "Akun" },
     );
@@ -110,6 +109,7 @@ export function PanelLayout() {
       navItems={navItems}
       pageTitle={pageTitle}
       webTerminalUrl={webTerminalUrl}
+      panelOverview={overview}
       sidebarFooter={<PlanFooterCard overview={overview} />}
     >
       <Outlet />

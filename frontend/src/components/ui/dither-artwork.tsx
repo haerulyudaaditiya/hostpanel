@@ -3,9 +3,11 @@ import { useTheme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 
 export type DitherArtworkVariant = "server-rack" | "network-grid";
+export type DitherArtworkMask = "fade-left" | "fade-bottom" | "none";
 
 interface DitherArtworkProps {
   variant?: DitherArtworkVariant;
+  mask?: DitherArtworkMask;
   className?: string;
 }
 
@@ -49,7 +51,7 @@ const RACKS: readonly RackSpec[] = [
   { x0: 0.72, x1: 0.98, sideW: 0.085, yTopLeft: 0.07, yTopRight: 0.02, yBottom: 1.0, units: 11, depth: 1.0, ledSeed: 7 },
 ];
 
-function sampleServerRack(u: number, v: number): number {
+function sampleServerRack(u: number, v: number, edgeFade: boolean): number {
   let intensity = 0;
 
   // Soft diagonal light beam sweeping from upper-right across the rack silhouettes
@@ -140,14 +142,16 @@ function sampleServerRack(u: number, v: number): number {
     }
   }
 
-  // Organic edge fades inside canvas (left, top, bottom)
+  if (!edgeFade) {
+    return clamp01(intensity);
+  }
   const leftFade = smoothstep(0.06, 0.46, u);
   const topFade = smoothstep(0.0, 0.09, v);
   const bottomFade = smoothstep(1.0, 0.9, v);
   return clamp01(intensity * leftFade * topFade * bottomFade);
 }
 
-function sampleNetworkGrid(u: number, v: number): number {
+function sampleNetworkGrid(u: number, v: number, edgeFade: boolean): number {
   let intensity = 0;
   const dist = Math.hypot((u - 0.76) * 1.45, v - 0.5);
   const wave = Math.sin(dist * 26) * 0.5 + 0.5;
@@ -180,6 +184,9 @@ function sampleNetworkGrid(u: number, v: number): number {
     }
   }
 
+  if (!edgeFade) {
+    return clamp01(intensity);
+  }
   const leftFade = smoothstep(0.06, 0.42, u);
   const topFade = smoothstep(0.0, 0.08, v);
   const bottomFade = smoothstep(1.0, 0.92, v);
@@ -190,6 +197,7 @@ function renderDithered(
   canvas: HTMLCanvasElement,
   variant: DitherArtworkVariant,
   isDark: boolean,
+  edgeFade: boolean,
 ) {
   const ctx = canvas.getContext("2d");
   if (!ctx) {
@@ -217,7 +225,7 @@ function renderDithered(
     const v = (row + 0.5) / rows;
     for (let col = 0; col < cols; col += 1) {
       const u = (col + 0.5) / cols;
-      const raw = sampler(u, v);
+      const raw = sampler(u, v, edgeFade);
       if (raw <= minThreshold) {
         continue;
       }
@@ -237,9 +245,14 @@ function renderDithered(
   }
 }
 
-export function DitherArtwork({ variant = "server-rack", className }: DitherArtworkProps) {
+export function DitherArtwork({
+  variant = "server-rack",
+  mask = "fade-left",
+  className,
+}: DitherArtworkProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const { resolvedTheme } = useTheme();
+  const edgeFade = mask === "fade-left";
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -248,25 +261,34 @@ export function DitherArtwork({ variant = "server-rack", className }: DitherArtw
     }
 
     const draw = () => {
-      renderDithered(canvas, variant, resolvedTheme === "dark");
+      renderDithered(canvas, variant, resolvedTheme === "dark", edgeFade);
     };
 
     draw();
     const observer = new ResizeObserver(draw);
     observer.observe(canvas);
     return () => observer.disconnect();
-  }, [variant, resolvedTheme]);
+  }, [variant, resolvedTheme, edgeFade]);
+
+  const maskValue =
+    mask === "fade-left"
+      ? "linear-gradient(to left, rgba(0,0,0,0.94) 34%, rgba(0,0,0,0.45) 68%, transparent 100%)"
+      : mask === "fade-bottom"
+        ? "linear-gradient(to top, rgba(0,0,0,0.38) 0%, rgba(0,0,0,0.94) 48%, rgba(0,0,0,0.94) 100%)"
+        : undefined;
 
   return (
     <div
       aria-hidden="true"
       className={cn("pointer-events-none select-none overflow-hidden", className)}
-      style={{
-        maskImage:
-          "linear-gradient(to left, rgba(0,0,0,0.94) 34%, rgba(0,0,0,0.45) 68%, transparent 100%)",
-        WebkitMaskImage:
-          "linear-gradient(to left, rgba(0,0,0,0.94) 34%, rgba(0,0,0,0.45) 68%, transparent 100%)",
-      }}
+      style={
+        maskValue
+          ? {
+              maskImage: maskValue,
+              WebkitMaskImage: maskValue,
+            }
+          : undefined
+      }
     >
       <canvas ref={canvasRef} className="block h-full w-full" />
     </div>

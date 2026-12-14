@@ -52,12 +52,13 @@ export function CopyButton({
       size={size}
       disabled={disabled}
       onClick={() => void handleCopy()}
-      aria-label={copied ? "Copied" : label}
+      aria-label={copied ? "Disalin" : label}
+      title={copied ? "Disalin" : label}
       className={cn("shrink-0", className)}
     >
       <span className="relative inline-flex h-3.5 w-3.5 items-center justify-center">
         <Copy
-          strokeWidth={1.75}
+          strokeWidth={1.5}
           className={cn(
             "h-3.5 w-3.5 transition-[transform,opacity] duration-150",
             copied ? "scale-75 opacity-0" : "scale-100 opacity-100",
@@ -66,12 +67,12 @@ export function CopyButton({
         <Check
           strokeWidth={2}
           className={cn(
-            "absolute h-3.5 w-3.5 text-status-active transition-[transform,opacity] duration-150",
+            "absolute h-3.5 w-3.5 text-brand-accent transition-[transform,opacity] duration-150",
             copied ? "scale-100 opacity-100" : "scale-75 opacity-0",
           )}
         />
       </span>
-      {showLabel ? <span>{copied ? "Copied" : label}</span> : null}
+      {showLabel ? <span>{copied ? "Disalin" : label}</span> : null}
     </Button>
   );
 }

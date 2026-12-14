@@ -1,4 +1,4 @@
-import { ArrowRight, BookOpen, ChevronDown, Gauge, Settings } from "lucide-react";
+import { ArrowRight, ArrowUpRight, BookOpen, ChevronDown, Gauge, Settings } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { buttonVariants } from "@/components/ui/button";
@@ -99,10 +99,16 @@ export function PanelSupportPage() {
             menyertakan username akun.
           </p>
           <div className="mt-4">
-            <Link to="/panel/docs" className={buttonVariants({ variant: "secondary", size: "sm" })}>
+            <a
+              href="/docs"
+              target="_blank"
+              rel="noopener noreferrer"
+              className={buttonVariants({ variant: "secondary", size: "sm" })}
+            >
               <BookOpen className="h-3.5 w-3.5" strokeWidth={1.5} />
               <span>Buka Dokumentasi</span>
-            </Link>
+              <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={1.5} />
+            </a>
           </div>
         </div>
       </section>
@@ -111,12 +117,9 @@ export function PanelSupportPage() {
       <section aria-label="Pintasan bantuan" className="grid gap-4 md:grid-cols-3">
         {SHORTCUTS.map((card) => {
           const Icon = card.icon;
-          return (
-            <Link
-              key={card.to}
-              to={card.to}
-              className="group flex flex-col justify-between rounded-[14px] border border-border-hairline bg-surface p-5 transition-colors hover:border-border-strong hover:bg-surface-hover focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent"
-            >
+          const isDocs = card.to === "/panel/docs";
+          const content = (
+            <>
               <div>
                 <Icon className="h-4 w-4 text-text-muted" strokeWidth={1.5} />
                 <h3 className="mt-3 text-sm font-semibold text-text-primary">{card.title}</h3>
@@ -126,8 +129,30 @@ export function PanelSupportPage() {
               </div>
               <span className="mt-4 inline-flex items-center gap-1 text-xs font-medium text-text-secondary group-hover:text-text-primary">
                 <span>Buka</span>
-                <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.5} />
+                {isDocs ? (
+                  <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={1.5} />
+                ) : (
+                  <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.5} />
+                )}
               </span>
+            </>
+          );
+          const cls =
+            "group flex flex-col justify-between rounded-[14px] border border-border-hairline bg-surface p-5 transition-colors hover:border-border-strong hover:bg-surface-hover focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent";
+
+          return isDocs ? (
+            <a
+              key={card.to}
+              href="/docs"
+              target="_blank"
+              rel="noopener noreferrer"
+              className={cls}
+            >
+              {content}
+            </a>
+          ) : (
+            <Link key={card.to} to={card.to} className={cls}>
+              {content}
             </Link>
           );
         })}

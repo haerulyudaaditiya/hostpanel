@@ -1,3 +1,5 @@
+import { m, useReducedMotion } from "motion/react";
+import { useId } from "react";
 import { cn } from "@/lib/utils";
 
 export interface SegmentedOption<T extends string> {
@@ -26,6 +28,9 @@ export function SegmentedControl<T extends string>({
   mono = false,
   size = "default",
 }: SegmentedControlProps<T>) {
+  const pillId = useId();
+  const reduceMotion = useReducedMotion();
+
   return (
     <div
       role="radiogroup"
@@ -55,20 +60,32 @@ export function SegmentedControl<T extends string>({
               if (next) {
                 onChange(next.value);
                 const group = event.currentTarget.closest('[role="radiogroup"]');
-                group?.querySelectorAll<HTMLButtonElement>('[role="radio"]')[options.indexOf(next)]?.focus();
+                group
+                  ?.querySelectorAll<HTMLButtonElement>('[role="radio"]')
+                  [options.indexOf(next)]?.focus();
               }
             }}
             className={cn(
-              "inline-flex items-center justify-center whitespace-nowrap rounded-[8px] py-1",
+              "relative inline-flex items-center justify-center whitespace-nowrap rounded-[8px] py-1",
               size === "sm" ? "min-h-9 sm:min-h-7 px-2.5" : "min-h-10 sm:min-h-8 px-3",
-              "text-xs font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 cursor-pointer",
+              "text-xs font-medium transition-colors duration-150 focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent disabled:pointer-events-none disabled:opacity-50 cursor-pointer",
               mono && "font-mono tabular-nums",
-              selected
-                ? "bg-surface-active text-text-primary"
-                : "text-text-secondary hover:text-text-primary",
+              selected ? "text-text-primary" : "text-text-secondary hover:text-text-primary",
             )}
           >
-            {option.label}
+            {selected ? (
+              <m.span
+                layoutId={pillId}
+                transition={
+                  reduceMotion
+                    ? { duration: 0 }
+                    : { type: "spring", stiffness: 460, damping: 36 }
+                }
+                aria-hidden="true"
+                className="absolute inset-0 rounded-[8px] bg-surface-active"
+              />
+            ) : null}
+            <span className="relative z-10">{option.label}</span>
           </button>
         );
       })}

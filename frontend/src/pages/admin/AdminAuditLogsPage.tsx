@@ -1,5 +1,6 @@
 import { ChevronLeft, ChevronRight, RefreshCw, Search, X } from "lucide-react";
-import { useCallback, useEffect, useId, useMemo, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useSlashFocus } from "@/lib/use-slash-focus";
 import { toast } from "sonner";
 import { CopyButton } from "@/components/shared/copy-button";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -54,6 +55,8 @@ export function AdminAuditLogsPage() {
   const [error, setError] = useState<string | null>(null);
 
   const searchId = useId();
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  useSlashFocus(searchInputRef);
 
   const loadLogs = useCallback(async (nextOffset: number, silent = false) => {
     if (silent) {
@@ -133,6 +136,7 @@ export function AdminAuditLogsPage() {
               strokeWidth={1.75}
             />
             <Input
+              ref={searchInputRef}
               id={searchId}
               type="search"
               value={query}

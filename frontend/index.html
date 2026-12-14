@@ -25,10 +25,12 @@
         var root = document.documentElement;
         root.classList.remove("dark", "light");
         root.classList.add(resolved);
+        var bg = resolved === "dark" ? "#0E1110" : "#F7F8F6";
+        root.style.backgroundColor = bg;
         var scheme = document.querySelector('meta[name="color-scheme"]');
         if (scheme) scheme.setAttribute("content", pref === "system" ? "light dark" : resolved);
         var tc = document.querySelector('meta[name="theme-color"]');
-        if (tc) tc.setAttribute("content", resolved === "dark" ? "#0E1110" : "#F7F8F6");
+        if (tc) tc.setAttribute("content", bg);
       })();
     </script>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />

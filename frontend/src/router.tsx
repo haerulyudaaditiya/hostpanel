@@ -3,7 +3,9 @@ import type { ReactNode } from "react";
 import { Navigate, createBrowserRouter, useLocation, useNavigate } from "react-router-dom";
 import { HostpanelLogo } from "@/components/brand/hostpanel-logo";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { getDefaultRouteForUser, useAuth } from "@/lib/auth";
+import { DocsPage } from "@/pages/DocsPage";
 import { LoginPage } from "@/pages/LoginPage";
 import { PendingPage } from "@/pages/PendingPage";
 import { RegisterPage } from "@/pages/RegisterPage";
@@ -19,25 +21,88 @@ import { PanelFilesPage } from "@/pages/panel/PanelFilesPage";
 import { PanelLayout } from "@/pages/panel/PanelLayout";
 import { PanelLogsPage } from "@/pages/panel/PanelLogsPage";
 import { PanelOverviewPage } from "@/pages/panel/PanelOverviewPage";
-import { PanelDocsPage } from "@/pages/panel/PanelDocsPage";
 import { PanelSettingsPage } from "@/pages/panel/PanelSettingsPage";
 import { PanelSupportPage } from "@/pages/panel/PanelSupportPage";
 
-function AuthLoadingScreen() {
+function AuthLoadingScreen({ variant = "shell" }: { variant?: "shell" | "auth" }) {
+  if (variant === "auth") {
+    return (
+      <main className="min-h-screen bg-canvas text-text-secondary flex items-center justify-center p-6">
+        <div className="fixed inset-x-0 top-0 h-0.5 bg-brand-accent/70 animate-pulse" />
+        <div className="flex flex-col items-center gap-3">
+          <HostpanelLogo size="md" showWordmark={false} />
+          <span className="font-mono text-xs text-text-muted">Loading session...</span>
+        </div>
+      </main>
+    );
+  }
+
   return (
-    <main className="min-h-screen bg-canvas text-text-secondary flex items-center justify-center p-6">
-      <div className="flex flex-col items-center gap-3">
-        <HostpanelLogo size="md" showWordmark={false} />
-        <span className="font-mono text-xs text-text-muted">Loading session...</span>
+    <div className="min-h-screen bg-canvas flex overflow-x-clip" aria-busy="true">
+      <div className="fixed inset-x-0 top-0 z-50 h-0.5 bg-brand-accent/70 animate-pulse" />
+      <aside className="hidden lg:flex lg:w-[244px] lg:shrink-0 lg:flex-col lg:fixed lg:inset-y-0 lg:left-0 border-r border-border-hairline bg-sidebar">
+        <div className="flex h-14 items-center gap-2.5 border-b border-border-hairline px-4">
+          <HostpanelLogo size="sm" showWordmark={false} />
+          <div className="space-y-1.5">
+            <Skeleton className="h-3.5 w-20" />
+            <Skeleton className="h-2.5 w-16" />
+          </div>
+        </div>
+        <div className="flex-1 space-y-5 px-3 py-4">
+          <div className="space-y-2">
+            <Skeleton className="h-8 w-full rounded-[10px]" />
+          </div>
+          <div className="space-y-2">
+            <Skeleton className="h-2.5 w-14 mx-2" />
+            <Skeleton className="h-8 w-full rounded-[10px]" />
+            <Skeleton className="h-8 w-full rounded-[10px]" />
+            <Skeleton className="h-8 w-full rounded-[10px]" />
+          </div>
+        </div>
+        <div className="border-t border-border-hairline px-3 py-3">
+          <div className="flex items-center gap-2.5">
+            <Skeleton className="h-7 w-7 rounded-full" />
+            <div className="flex-1 space-y-1.5">
+              <Skeleton className="h-3 w-20" />
+              <Skeleton className="h-2.5 w-28" />
+            </div>
+          </div>
+        </div>
+      </aside>
+      <div className="flex min-w-0 flex-1 flex-col lg:pl-[244px]">
+        <header className="flex h-14 items-center justify-between border-b border-border-hairline bg-canvas px-4 sm:px-6 lg:px-8">
+          <Skeleton className="h-4 w-24" />
+          <div className="flex items-center gap-2">
+            <Skeleton className="hidden sm:block h-9 w-52 rounded-[10px]" />
+            <Skeleton className="hidden md:block h-9 w-20 rounded-[10px]" />
+            <Skeleton className="h-9 w-9 rounded-[10px]" />
+            <Skeleton className="h-9 w-9 rounded-[10px]" />
+          </div>
+        </header>
+        <main className="w-full space-y-5 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+          <div className="space-y-2">
+            <Skeleton className="h-7 w-64" />
+            <Skeleton className="h-4 w-96 max-w-full" />
+          </div>
+          <div className="grid gap-4 lg:grid-cols-12">
+            <Skeleton className="h-[214px] rounded-[14px] lg:col-span-8" />
+            <Skeleton className="h-[214px] rounded-[14px] lg:col-span-4" />
+          </div>
+          <Skeleton className="h-24 w-full rounded-[14px]" />
+          <div className="grid gap-4 lg:grid-cols-12">
+            <Skeleton className="h-64 rounded-[14px] lg:col-span-7" />
+            <Skeleton className="h-64 rounded-[14px] lg:col-span-5" />
+          </div>
+        </main>
       </div>
-    </main>
+    </div>
   );
 }
 
 function GuestOnlyRoute({ children }: { children: ReactNode }) {
   const { user, loading } = useAuth();
   if (loading) {
-    return <AuthLoadingScreen />;
+    return <AuthLoadingScreen variant="auth" />;
   }
   if (user) {
     return <Navigate to={getDefaultRouteForUser(user)} replace />;
@@ -48,7 +113,7 @@ function GuestOnlyRoute({ children }: { children: ReactNode }) {
 function PendingRoute({ children }: { children: ReactNode }) {
   const { user, loading } = useAuth();
   if (loading) {
-    return <AuthLoadingScreen />;
+    return <AuthLoadingScreen variant="auth" />;
   }
   if (!user) {
     return <Navigate to="/login" replace />;
@@ -139,6 +204,7 @@ function RoutePlaceholder({ title, section }: RoutePlaceholderProps) {
 
 export const router = createBrowserRouter([
   { path: "/", element: <RoutePlaceholder section="Public" title="Landing" /> },
+  { path: "/docs", element: <DocsPage /> },
   {
     path: "/login",
     element: (
@@ -178,7 +244,7 @@ export const router = createBrowserRouter([
       { path: "logs", element: <PanelLogsPage /> },
       { path: "usage", element: <Navigate to="/panel" replace /> },
       { path: "plan", element: <Navigate to="/panel/settings" replace /> },
-      { path: "docs", element: <PanelDocsPage /> },
+      { path: "docs", element: <Navigate to="/docs" replace /> },
       { path: "settings", element: <PanelSettingsPage /> },
       { path: "support", element: <PanelSupportPage /> },
     ],

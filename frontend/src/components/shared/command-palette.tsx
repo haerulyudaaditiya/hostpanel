@@ -157,11 +157,12 @@ export function CommandPalette({
                   </Command.Item>
                   <Command.Item
                     value="buka dokumentasi docs panduan"
-                    onSelect={() => runAndClose(() => navigate("/panel/docs"))}
+                    onSelect={() => runAndClose(() => openExternal("/docs"))}
                     className="flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2.5 text-sm text-text-primary outline-none data-[selected=true]:bg-surface-hover"
                   >
                     <BookOpen className="h-4 w-4 shrink-0 text-text-secondary" strokeWidth={1.5} />
                     <span>Buka Dokumentasi</span>
+                    <ArrowUpRight className="ml-auto h-3.5 w-3.5 text-text-muted" strokeWidth={1.5} />
                   </Command.Item>
                   <Command.Item
                     value="buka support faq bantuan"
