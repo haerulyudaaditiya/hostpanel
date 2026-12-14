@@ -16,8 +16,12 @@ import {
   Terminal,
   Trash2,
   Upload,
+  X,
 } from "lucide-react";
+import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import {
+  Suspense,
+  lazy,
   useCallback,
   useEffect,
   useId,
@@ -27,12 +31,16 @@ import {
   type DragEvent,
   type FormEvent,
 } from "react";
+import { toast } from "sonner";
+import { CopyButton } from "@/components/shared/copy-button";
 import { DestructiveConfirmModal } from "@/components/shared/destructive-confirm-modal";
+import { EmptyState } from "@/components/shared/empty-state";
 import { Modal } from "@/components/shared/modal";
 import { OneTimePasswordModal, type OneTimeExtraField } from "@/components/shared/one-time-password-modal";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { SkeletonLogLines, SkeletonTableRows } from "@/components/ui/skeleton";
 import {
   ApiError,
   api,
@@ -43,8 +51,18 @@ import {
 import { formatBytes, formatTimestamp } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
+const CodeEditor = lazy(() => import("@/components/panel/code-editor"));
+
 const MAX_UPLOAD_CAP_MB = 95;
 const MAX_EDITABLE_BYTES = 1024 * 1024;
+const EASE_OUT = [0.23, 1, 0.32, 1] as const;
+
+interface UploadProgressState {
+  percent: number;
+  loaded: number;
+  total: number;
+  fileCount: number;
+}
 
 function splitBreadcrumbs(dirPath: string): Array<{ label: string; path: string }> {
   const crumbs: Array<{ label: string; path: string }> = [{ label: "root", path: "/" }];
@@ -85,6 +103,9 @@ function isCodeFile(name: string): boolean {
     lower.endsWith(".htm") ||
     lower.endsWith(".css") ||
     lower.endsWith(".js") ||
+    lower.endsWith(".ts") ||
+    lower.endsWith(".jsx") ||
+    lower.endsWith(".tsx") ||
     lower.endsWith(".json") ||
     lower.endsWith(".sql") ||
     lower.endsWith(".xml") ||
@@ -95,10 +116,10 @@ function isCodeFile(name: string): boolean {
 
 function renderEntryIcon(entry: FileEntry) {
   if (entry.type === "dir") {
-    return <Folder className="h-4 w-4 shrink-0 text-text-secondary" strokeWidth={1.75} />;
+    return <Folder className="h-4 w-4 shrink-0 text-brand-accent" strokeWidth={1.75} />;
   }
   if (isZipFile(entry)) {
-    return <FileArchive className="h-4 w-4 shrink-0 text-text-secondary" strokeWidth={1.75} />;
+    return <FileArchive className="h-4 w-4 shrink-0 text-status-pending" strokeWidth={1.75} />;
   }
   if (isCodeFile(entry.name)) {
     return <FileCode2 className="h-4 w-4 shrink-0 text-text-secondary" strokeWidth={1.75} />;
@@ -107,16 +128,20 @@ function renderEntryIcon(entry: FileEntry) {
 }
 
 export function PanelFilesPage() {
+  const reduceMotion = useReducedMotion();
   const [currentPath, setCurrentPath] = useState("/");
   const [overview, setOverview] = useState<PanelOverview | null>(null);
   const [entries, setEntries] = useState<FileEntry[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
 
   const [selectedPaths, setSelectedPaths] = useState<string[]>([]);
   const [dragActive, setDragActive] = useState(false);
+  const dragCounterRef = useRef(0);
   const [uploading, setUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState<UploadProgressState | null>(null);
+  const uploadAbortRef = useRef<AbortController | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [mkdirOpen, setMkdirOpen] = useState(false);
@@ -160,8 +185,12 @@ export function PanelFilesPage() {
   const moveDestInputId = useId();
   const extractDestInputId = useId();
 
-  const loadDirectory = useCallback(async (targetPath: string) => {
-    setLoading(true);
+  const loadDirectory = useCallback(async (targetPath: string, silent = false) => {
+    if (silent) {
+      setRefreshing(true);
+    } else {
+      setLoading(true);
+    }
     setError(null);
     try {
       const [ov, listing] = await Promise.all([api.panelOverview(), api.panelListFiles(targetPath)]);
@@ -173,16 +202,25 @@ export function PanelFilesPage() {
       setError(err instanceof ApiError ? err.message : "Failed to load directory.");
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   }, []);
 
   useEffect(() => {
-    void loadDirectory(currentPath);
+    void loadDirectory(currentPath, false);
   }, [currentPath, loadDirectory]);
+
+  useEffect(() => {
+    return () => {
+      uploadAbortRef.current?.abort();
+    };
+  }, []);
 
   const breadcrumbs = useMemo(() => splitBreadcrumbs(currentPath), [currentPath]);
   const allSelected = entries.length > 0 && selectedPaths.length === entries.length;
-  const effectiveUploadMB = overview ? Math.min(overview.plan.max_upload_mb, MAX_UPLOAD_CAP_MB) : MAX_UPLOAD_CAP_MB;
+  const effectiveUploadMB = overview
+    ? Math.min(overview.plan.max_upload_mb, MAX_UPLOAD_CAP_MB)
+    : MAX_UPLOAD_CAP_MB;
   const remainingQuotaMB = overview
     ? Math.max(0, overview.plan.disk_quota_mb - overview.disk_used_mb)
     : 0;
@@ -192,9 +230,8 @@ export function PanelFilesPage() {
   );
 
   function navigateTo(nextPath: string) {
-    setNotice(null);
     if (nextPath === currentPath) {
-      void loadDirectory(nextPath);
+      void loadDirectory(nextPath, true);
       return;
     }
     setCurrentPath(nextPath);
@@ -218,22 +255,64 @@ export function PanelFilesPage() {
     if (files.length === 0) {
       return;
     }
+    const totalBytes = files.reduce((sum, file) => sum + file.size, 0);
+    const controller = new AbortController();
+    uploadAbortRef.current = controller;
+
     setUploading(true);
     setError(null);
-    setNotice(null);
+    setUploadProgress({ percent: 0, loaded: 0, total: totalBytes, fileCount: files.length });
+
     try {
-      const res = await api.panelUploadFiles(currentPath, files);
-      await loadDirectory(currentPath);
-      setNotice(`Uploaded ${res.files.length} file${res.files.length === 1 ? "" : "s"} to ${res.path}.`);
+      const res = await api.panelUploadFilesWithProgress(
+        currentPath,
+        files,
+        ({ percent, loaded, total }) => {
+          setUploadProgress({ percent, loaded, total, fileCount: files.length });
+        },
+        controller.signal,
+      );
+      toast.success(`Uploaded ${res.files.length} file${res.files.length === 1 ? "" : "s"} to ${res.path}`);
+      await loadDirectory(currentPath, true);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "File upload failed.");
+      if (err instanceof ApiError && err.code === "UPLOAD_ABORTED") {
+        toast.info("Upload cancelled");
+      } else {
+        const message = err instanceof ApiError ? err.message : "File upload failed.";
+        setError(message);
+        toast.error(message);
+      }
     } finally {
+      uploadAbortRef.current = null;
       setUploading(false);
+      setUploadProgress(null);
+    }
+  }
+
+  function handleDragEnter(event: DragEvent<HTMLDivElement>) {
+    event.preventDefault();
+    if (uploading) {
+      return;
+    }
+    dragCounterRef.current += 1;
+    setDragActive(true);
+  }
+
+  function handleDragOver(event: DragEvent<HTMLDivElement>) {
+    event.preventDefault();
+  }
+
+  function handleDragLeave(event: DragEvent<HTMLDivElement>) {
+    event.preventDefault();
+    dragCounterRef.current = Math.max(0, dragCounterRef.current - 1);
+    if (dragCounterRef.current === 0) {
+      setDragActive(false);
     }
   }
 
   function handleDrop(event: DragEvent<HTMLDivElement>) {
     event.preventDefault();
+    dragCounterRef.current = 0;
     setDragActive(false);
     if (uploading) {
       return;
@@ -254,8 +333,8 @@ export function PanelFilesPage() {
     try {
       const created = await api.panelCreateDir(currentPath, trimmed);
       setMkdirOpen(false);
-      await loadDirectory(currentPath);
-      setNotice(`Created folder ${created.path}.`);
+      toast.success(`Created folder ${created.name}`);
+      await loadDirectory(currentPath, true);
     } catch (err) {
       setMkdirError(err instanceof ApiError ? err.message : "Failed to create folder.");
     } finally {
@@ -288,10 +367,10 @@ export function PanelFilesPage() {
     setRenameSaving(true);
     setRenameError(null);
     try {
-      const res = await api.panelRenameFile(renameTarget.path, toPath);
+      await api.panelRenameFile(renameTarget.path, toPath);
       setRenameTarget(null);
-      await loadDirectory(currentPath);
-      setNotice(`Renamed to ${res.path}.`);
+      toast.success(`Renamed to ${trimmed}`);
+      await loadDirectory(currentPath, true);
     } catch (err) {
       setRenameError(err instanceof ApiError ? err.message : "Failed to rename item.");
     } finally {
@@ -313,8 +392,8 @@ export function PanelFilesPage() {
     try {
       const res = await api.panelBulkMoveFiles(selectedPaths, dest);
       setMoveOpen(false);
-      await loadDirectory(currentPath);
-      setNotice(`Moved ${res.moved} item${res.moved === 1 ? "" : "s"} to ${dest}.`);
+      toast.success(`Moved ${res.moved} item${res.moved === 1 ? "" : "s"} to ${dest}`);
+      await loadDirectory(currentPath, true);
     } catch (err) {
       setMoveError(err instanceof ApiError ? err.message : "Failed to move selected items.");
     } finally {
@@ -339,10 +418,10 @@ export function PanelFilesPage() {
     try {
       const res = await api.panelExtractArchive(extractTarget.path, dest);
       setExtractTarget(null);
-      await loadDirectory(currentPath);
-      setNotice(
-        `Extracted ${res.files_extracted} file${res.files_extracted === 1 ? "" : "s"} (${formatBytes(res.bytes_extracted)}) into ${res.dest_dir}.`,
+      toast.success(
+        `Extracted ${res.files_extracted} file${res.files_extracted === 1 ? "" : "s"} (${formatBytes(res.bytes_extracted)})`,
       );
+      await loadDirectory(currentPath, true);
     } catch (err) {
       setExtractError(err instanceof ApiError ? err.message : "Failed to extract ZIP archive.");
     } finally {
@@ -369,9 +448,11 @@ export function PanelFilesPage() {
     }
   }
 
-  async function handleSaveEditor(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!editorTarget) {
+  const editorDirty =
+    editorTarget !== null && !editorLoading && !editorLoadError && editorDraft !== editorOriginal;
+
+  async function saveEditorContent() {
+    if (!editorTarget || editorSaving || !editorDirty) {
       return;
     }
     const byteLength = new TextEncoder().encode(editorDraft).length;
@@ -385,15 +466,20 @@ export function PanelFilesPage() {
     try {
       await api.panelSaveFileContent(editorTarget.path, editorDraft);
       setEditorOriginal(editorDraft);
-      const savedPath = editorTarget.path;
+      const savedName = editorTarget.name;
       setEditorTarget(null);
-      await loadDirectory(currentPath);
-      setNotice(`Saved ${savedPath}.`);
+      toast.success(`Saved ${savedName}`);
+      await loadDirectory(currentPath, true);
     } catch (err) {
       setEditorSaveError(err instanceof ApiError ? err.message : "Failed to save file.");
     } finally {
       setEditorSaving(false);
     }
+  }
+
+  function handleSaveEditor(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    void saveEditorContent();
   }
 
   async function handleConfirmSingleDelete() {
@@ -403,11 +489,11 @@ export function PanelFilesPage() {
     setDeleting(true);
     setDeleteError(null);
     try {
+      const removedName = singleDeleteTarget.name;
       await api.panelDeleteFile(singleDeleteTarget.path);
-      const removedPath = singleDeleteTarget.path;
       setSingleDeleteTarget(null);
-      await loadDirectory(currentPath);
-      setNotice(`Deleted ${removedPath}.`);
+      toast.success(`Deleted ${removedName}`);
+      await loadDirectory(currentPath, true);
     } catch (err) {
       setDeleteError(err instanceof ApiError ? err.message : "Failed to delete item.");
     } finally {
@@ -424,8 +510,8 @@ export function PanelFilesPage() {
     try {
       const res = await api.panelBulkDeleteFiles(selectedPaths);
       setBulkDeleteOpen(false);
-      await loadDirectory(currentPath);
-      setNotice(`Deleted ${res.deleted} item${res.deleted === 1 ? "" : "s"}.`);
+      toast.success(`Deleted ${res.deleted} item${res.deleted === 1 ? "" : "s"}`);
+      await loadDirectory(currentPath, true);
     } catch (err) {
       setDeleteError(err instanceof ApiError ? err.message : "Failed to delete selected items.");
     } finally {
@@ -440,13 +526,14 @@ export function PanelFilesPage() {
       const result = await api.panelResetSFTPPassword();
       setSftpModal(result);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Failed to reset SFTP password.");
+      const message = err instanceof ApiError ? err.message : "Failed to reset SFTP password.";
+      setError(message);
+      toast.error(message);
     } finally {
       setResettingSftp(false);
     }
   }
 
-  const editorDirty = editorTarget !== null && !editorLoading && !editorLoadError && editorDraft !== editorOriginal;
   const editorLineCount = editorDraft === "" ? 1 : editorDraft.split("\n").length;
   const editorByteCount = useMemo(() => new TextEncoder().encode(editorDraft).length, [editorDraft]);
 
@@ -459,25 +546,34 @@ export function PanelFilesPage() {
     : [];
 
   return (
-    <div className="space-y-5">
+    <div className={cn("space-y-5", selectedPaths.length > 0 && "pb-20")}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="flex items-center gap-2.5">
-            <h1 className="text-lg font-semibold tracking-tight text-text-primary">File Manager</h1>
+            <h2 className="text-lg font-semibold tracking-tight text-text-primary">File Manager</h2>
             {overview ? (
-              <span className="rounded-sm border border-border-hairline bg-surface-inset px-2 py-0.5 font-mono text-xs text-text-secondary tabular-nums">
+              <span className="rounded-md border border-border-hairline bg-surface-inset px-2 py-0.5 font-mono text-xs text-text-secondary tabular-nums">
                 {overview.disk_used_mb.toFixed(1)} / {overview.plan.disk_quota_mb} MB
               </span>
             ) : null}
           </div>
           <p className="text-sm text-text-secondary">
-            Browse your home directory, upload files, extract ZIP archives, and edit config files.
+            Browse your home directory, upload files, extract ZIP archives, and edit code.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <Button type="button" variant="secondary" size="sm" onClick={() => void loadDirectory(currentPath)} disabled={loading}>
-            <RefreshCw className={loading ? "h-3.5 w-3.5 animate-spin" : "h-3.5 w-3.5"} strokeWidth={1.75} />
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={() => void loadDirectory(currentPath, true)}
+            disabled={loading || refreshing}
+          >
+            <RefreshCw
+              className={cn("h-3.5 w-3.5", (loading || refreshing) && "animate-spin")}
+              strokeWidth={1.75}
+            />
             <span>Refresh</span>
           </Button>
           <Button
@@ -498,9 +594,9 @@ export function PanelFilesPage() {
             type="button"
             size="sm"
             onClick={() => fileInputRef.current?.click()}
-            disabled={uploading}
+            loading={uploading}
           >
-            <Upload className="h-3.5 w-3.5" strokeWidth={1.75} />
+            {uploading ? null : <Upload className="h-3.5 w-3.5" strokeWidth={1.75} />}
             <span>{uploading ? "Uploading..." : "Upload Files"}</span>
           </Button>
           <input
@@ -518,7 +614,7 @@ export function PanelFilesPage() {
       </div>
 
       {/* Breadcrumb bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border-hairline bg-surface px-3 py-2">
+      <div className="surface-card flex flex-wrap items-center justify-between gap-2 rounded-lg px-3 py-2">
         <nav aria-label="Directory breadcrumb" className="flex flex-wrap items-center gap-1 font-mono text-xs">
           {breadcrumbs.map((crumb, index) => {
             const isLast = index === breadcrumbs.length - 1;
@@ -529,10 +625,10 @@ export function PanelFilesPage() {
                   type="button"
                   onClick={() => navigateTo(crumb.path)}
                   className={cn(
-                    "rounded px-1.5 py-0.5 transition-colors",
+                    "rounded-md px-2 py-1 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
                     isLast
                       ? "bg-surface-inset font-medium text-text-primary"
-                      : "text-text-secondary hover:bg-surface-inset hover:text-text-primary",
+                      : "text-text-secondary hover:bg-surface-hover hover:text-text-primary",
                   )}
                 >
                   {crumb.label}
@@ -555,58 +651,87 @@ export function PanelFilesPage() {
         ) : null}
       </div>
 
-      {/* Drag-and-drop upload zone */}
+      {/* Magnetic dropzone & live upload progress */}
       <div
-        onDragOver={(event) => {
-          event.preventDefault();
-          if (!uploading) {
-            setDragActive(true);
-          }
-        }}
-        onDragLeave={() => setDragActive(false)}
+        onDragEnter={handleDragEnter}
+        onDragOver={handleDragOver}
+        onDragLeave={handleDragLeave}
         onDrop={handleDrop}
         className={cn(
-          "flex flex-col items-start justify-between gap-3 rounded-md border border-dashed px-4 py-3 transition-colors sm:flex-row sm:items-center",
+          "rounded-lg border border-dashed px-4 py-3.5 transition-[border-color,background-color] duration-150",
           dragActive
-            ? "border-text-primary bg-surface-inset"
-            : "border-border-hairline bg-surface",
+            ? "border-brand-accent bg-brand-accent-soft"
+            : "border-border-strong bg-surface",
         )}
       >
-        <div className="flex items-center gap-3">
-          <Upload className="h-4 w-4 shrink-0 text-text-secondary" strokeWidth={1.75} />
-          <div className="text-xs">
-            <p className="font-medium text-text-primary">
-              {uploading
-                ? "Uploading files..."
-                : `Drag and drop files here to upload into ${currentPath}`}
-            </p>
-            <p className="mt-0.5 font-mono text-text-muted tabular-nums">
-              Max {effectiveUploadMB} MB per upload · {remainingQuotaMB.toFixed(1)} MB quota remaining
-            </p>
+        <div className="flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-center">
+          <div className="flex items-center gap-3">
+            <Upload
+              className={cn(
+                "h-4 w-4 shrink-0 transition-colors duration-150",
+                dragActive ? "text-brand-accent" : "text-text-secondary",
+              )}
+              strokeWidth={1.75}
+            />
+            <div className="text-xs">
+              <p className="font-medium text-text-primary">
+                {uploading && uploadProgress
+                  ? `Uploading ${uploadProgress.fileCount} file${uploadProgress.fileCount === 1 ? "" : "s"} to ${currentPath}`
+                  : dragActive
+                    ? `Release to upload into ${currentPath}`
+                    : `Drag and drop files here to upload into ${currentPath}`}
+              </p>
+              <p className="mt-0.5 font-mono text-text-muted tabular-nums">
+                {uploading && uploadProgress
+                  ? `${uploadProgress.percent}% (${formatBytes(uploadProgress.loaded)} / ${formatBytes(uploadProgress.total)})`
+                  : `Max ${effectiveUploadMB} MB per upload / ${remainingQuotaMB.toFixed(1)} MB quota free`}
+              </p>
+            </div>
           </div>
+
+          {uploading ? (
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => uploadAbortRef.current?.abort()}
+            >
+              <X className="h-3.5 w-3.5" strokeWidth={1.75} />
+              <span>Cancel</span>
+            </Button>
+          ) : (
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => fileInputRef.current?.click()}
+            >
+              <span>Select Files</span>
+            </Button>
+          )}
         </div>
-        <Button
-          type="button"
-          variant="secondary"
-          size="sm"
-          onClick={() => fileInputRef.current?.click()}
-          disabled={uploading}
-        >
-          <span>Select Files</span>
-        </Button>
+
+        {uploading && uploadProgress ? (
+          <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-surface-inset">
+            <div
+              className="h-full rounded-full bg-brand-accent transition-[width] duration-150 ease-[var(--ease-out)]"
+              style={{ width: `${uploadProgress.percent}%` }}
+            />
+          </div>
+        ) : null}
       </div>
 
       {/* Conditional SFTP Info Card (strictly hidden when sftp_enabled=false) */}
       {overview?.sftp_enabled ? (
         <section
           aria-label="SFTP FileZilla connection"
-          className="rounded-md border border-border-hairline bg-surface p-4"
+          className="surface-card rounded-lg p-4"
         >
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2.5">
               <Terminal className="h-4 w-4 text-text-secondary" strokeWidth={1.75} />
               <div>
-                <h2 className="text-sm font-medium text-text-primary">SFTP Access (FileZilla)</h2>
+                <h3 className="text-sm font-medium text-text-primary">SFTP Access (FileZilla)</h3>
                 <p className="text-xs text-text-secondary">
                   Connect over SSH File Transfer Protocol inside your chrooted home directory.
                 </p>
@@ -616,10 +741,10 @@ export function PanelFilesPage() {
               type="button"
               variant="secondary"
               size="sm"
+              loading={resettingSftp}
               onClick={() => void handleResetSFTP()}
-              disabled={resettingSftp}
             >
-              <KeyRound className="h-3.5 w-3.5" strokeWidth={1.75} />
+              {resettingSftp ? null : <KeyRound className="h-3.5 w-3.5" strokeWidth={1.75} />}
               <span>{resettingSftp ? "Resetting..." : "Reset SFTP Password"}</span>
             </Button>
           </div>
@@ -627,78 +752,99 @@ export function PanelFilesPage() {
           <dl className="mt-3 grid gap-3 border-t border-border-hairline pt-3 text-xs sm:grid-cols-4">
             <div>
               <dt className="text-text-muted">Protocol</dt>
-              <dd className="mt-0.5 font-mono text-text-primary">SFTP</dd>
+              <dd className="mt-1 font-mono text-text-primary">SFTP</dd>
             </div>
             <div>
               <dt className="text-text-muted">Host</dt>
-              <dd className="mt-0.5 font-mono text-text-primary select-all">{overview.sftp_host}</dd>
+              <dd className="mt-1 flex items-center gap-1">
+                <span className="truncate font-mono text-text-primary select-all">{overview.sftp_host}</span>
+                {overview.sftp_host ? (
+                  <CopyButton
+                    value={overview.sftp_host}
+                    variant="ghost"
+                    size="icon"
+                    showLabel={false}
+                    label="Copy SFTP host"
+                    copiedMessage="SFTP host copied"
+                    className="h-6 w-6"
+                  />
+                ) : null}
+              </dd>
             </div>
             <div>
               <dt className="text-text-muted">Port</dt>
-              <dd className="mt-0.5 font-mono text-text-primary tabular-nums">{overview.sftp_port}</dd>
+              <dd className="mt-1 flex items-center gap-1">
+                <span className="font-mono text-text-primary tabular-nums">{overview.sftp_port}</span>
+                {overview.sftp_port ? (
+                  <CopyButton
+                    value={String(overview.sftp_port)}
+                    variant="ghost"
+                    size="icon"
+                    showLabel={false}
+                    label="Copy SFTP port"
+                    copiedMessage="SFTP port copied"
+                    className="h-6 w-6"
+                  />
+                ) : null}
+              </dd>
             </div>
             <div>
               <dt className="text-text-muted">Username</dt>
-              <dd className="mt-0.5 font-mono text-text-primary select-all">{overview.sftp_username}</dd>
+              <dd className="mt-1 flex items-center gap-1">
+                <span className="truncate font-mono text-text-primary select-all">{overview.sftp_username}</span>
+                {overview.sftp_username ? (
+                  <CopyButton
+                    value={overview.sftp_username}
+                    variant="ghost"
+                    size="icon"
+                    showLabel={false}
+                    label="Copy SFTP username"
+                    copiedMessage="SFTP username copied"
+                    className="h-6 w-6"
+                  />
+                ) : null}
+              </dd>
             </div>
           </dl>
         </section>
       ) : null}
 
-      {notice ? (
-        <div className="rounded-md border border-status-active/30 bg-status-active/10 px-4 py-2.5 text-xs text-text-primary">
-          {notice}
-        </div>
-      ) : null}
-
       {error ? (
-        <div role="alert" className="rounded-md border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+        <div
+          role="alert"
+          className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive"
+        >
           {error}
         </div>
       ) : null}
 
-      {selectedPaths.length > 0 ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border-hairline bg-surface-inset px-4 py-2.5">
-          <span className="font-mono text-xs text-text-primary tabular-nums">
-            {selectedPaths.length} item{selectedPaths.length === 1 ? "" : "s"} selected
-          </span>
-          <div className="flex flex-wrap items-center gap-2">
-            <Button type="button" variant="secondary" size="sm" onClick={openBulkMoveModal}>
-              <FolderInput className="h-3.5 w-3.5" strokeWidth={1.75} />
-              <span>Move Selected</span>
-            </Button>
+      {/* File table */}
+      {loading ? (
+        <div className="surface-card rounded-lg">
+          <SkeletonTableRows rows={5} cols={4} />
+        </div>
+      ) : entries.length === 0 ? (
+        <EmptyState
+          icon="files"
+          title="Directory is empty"
+          description={`Upload files or create a new folder inside ${currentPath}.`}
+          action={
             <Button
               type="button"
-              variant="destructive"
               size="sm"
               onClick={() => {
-                setDeleteError(null);
-                setBulkDeleteOpen(true);
+                setNewFolderName("");
+                setMkdirError(null);
+                setMkdirOpen(true);
               }}
             >
-              <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
-              <span>Delete Selected</span>
+              <FolderPlus className="h-3.5 w-3.5" strokeWidth={1.75} />
+              <span>New Folder</span>
             </Button>
-            <Button type="button" variant="ghost" size="sm" onClick={() => setSelectedPaths([])}>
-              <span>Clear</span>
-            </Button>
-          </div>
-        </div>
-      ) : null}
-
-      {/* File table */}
-      <div className="overflow-x-auto rounded-md border border-border-hairline bg-surface">
-        {loading ? (
-          <div className="p-6 text-center font-mono text-xs text-text-muted">Loading directory...</div>
-        ) : entries.length === 0 ? (
-          <div className="p-8 text-center">
-            <Folder className="mx-auto h-6 w-6 text-text-muted" strokeWidth={1.75} />
-            <p className="mt-2 text-sm font-medium text-text-primary">Directory is empty</p>
-            <p className="mt-1 text-xs text-text-secondary">
-              Upload files or create a new folder in <span className="font-mono">{currentPath}</span>.
-            </p>
-          </div>
-        ) : (
+          }
+        />
+      ) : (
+        <div className="surface-card overflow-x-auto rounded-lg">
           <table className="w-full border-collapse text-left text-sm">
             <thead>
               <tr className="border-b border-border-hairline bg-surface-inset text-[11px] font-medium uppercase tracking-wider text-text-muted">
@@ -708,7 +854,7 @@ export function PanelFilesPage() {
                     aria-label="Select all entries"
                     checked={allSelected}
                     onChange={toggleAll}
-                    className="h-3.5 w-3.5 rounded border-border-hairline accent-text-primary"
+                    className="h-3.5 w-3.5 rounded border-border-hairline accent-brand-accent cursor-pointer"
                   />
                 </th>
                 <th className="px-4 py-2.5">Name</th>
@@ -722,14 +868,20 @@ export function PanelFilesPage() {
                 const checked = selectedPaths.includes(entry.path);
                 const zip = isZipFile(entry);
                 return (
-                  <tr key={entry.path} className={cn("hover:bg-surface-inset/50", checked && "bg-surface-inset/40")}>
+                  <tr
+                    key={entry.path}
+                    className={cn(
+                      "transition-colors hover:bg-surface-hover/50",
+                      checked && "bg-brand-accent-soft",
+                    )}
+                  >
                     <td className="px-4 py-2.5">
                       <input
                         type="checkbox"
                         aria-label={`Select ${entry.name}`}
                         checked={checked}
                         onChange={() => toggleRow(entry.path)}
-                        className="h-3.5 w-3.5 rounded border-border-hairline accent-text-primary"
+                        className="h-3.5 w-3.5 rounded border-border-hairline accent-brand-accent cursor-pointer"
                       />
                     </td>
                     <td className="px-4 py-2.5">
@@ -737,7 +889,7 @@ export function PanelFilesPage() {
                         <button
                           type="button"
                           onClick={() => navigateTo(entry.path)}
-                          className="inline-flex items-center gap-2 font-mono text-xs font-medium text-text-primary hover:underline"
+                          className="inline-flex items-center gap-2 font-mono text-xs font-medium text-text-primary hover:underline cursor-pointer"
                         >
                           {renderEntryIcon(entry)}
                           <span>{entry.name}/</span>
@@ -763,7 +915,7 @@ export function PanelFilesPage() {
                             variant="ghost"
                             size="sm"
                             onClick={() => void openTextEditor(entry)}
-                            title="Edit text file"
+                            title="Edit file"
                           >
                             <FilePenLine className="h-3.5 w-3.5" strokeWidth={1.75} />
                             <span>Edit</span>
@@ -787,7 +939,7 @@ export function PanelFilesPage() {
                             href={api.panelDownloadUrl(entry.path)}
                             download={entry.name}
                             title={`Download ${entry.name}`}
-                            className="inline-flex h-8 items-center justify-center rounded-md px-2 text-xs text-text-secondary transition-colors hover:bg-surface-inset hover:text-text-primary"
+                            className="inline-flex h-9 w-9 items-center justify-center rounded-md text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                           >
                             <Download className="h-3.5 w-3.5" strokeWidth={1.75} />
                             <span className="sr-only">Download {entry.name}</span>
@@ -797,7 +949,7 @@ export function PanelFilesPage() {
                         <Button
                           type="button"
                           variant="ghost"
-                          size="sm"
+                          size="icon"
                           onClick={() => openRenameModal(entry)}
                           aria-label={`Rename ${entry.name}`}
                           title="Rename"
@@ -808,7 +960,7 @@ export function PanelFilesPage() {
                         <Button
                           type="button"
                           variant="ghost"
-                          size="sm"
+                          size="icon"
                           onClick={() => {
                             setDeleteError(null);
                             setSingleDeleteTarget(entry);
@@ -826,8 +978,53 @@ export function PanelFilesPage() {
               })}
             </tbody>
           </table>
-        )}
-      </div>
+        </div>
+      )}
+
+      {/* Floating bulk action dock */}
+      <AnimatePresence>
+        {selectedPaths.length > 0 ? (
+          <m.div
+            key="bulk-dock"
+            initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 12, scale: 0.98 }}
+            animate={reduceMotion ? { opacity: 1 } : { opacity: 1, y: 0, scale: 1 }}
+            exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 10, scale: 0.98 }}
+            transition={{ duration: 0.16, ease: EASE_OUT }}
+            role="toolbar"
+            aria-label="Selected files actions"
+            className="surface-raised fixed bottom-[max(1.25rem,env(safe-area-inset-bottom))] left-1/2 z-30 flex w-max max-w-[calc(100vw-1.5rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-2 rounded-lg px-3.5 py-2.5"
+          >
+            <span className="pr-1 font-mono text-xs font-medium text-text-primary tabular-nums whitespace-nowrap">
+              {selectedPaths.length} selected
+            </span>
+            <span className="h-4 w-px bg-border-hairline" aria-hidden="true" />
+            <Button type="button" variant="secondary" size="sm" onClick={openBulkMoveModal}>
+              <FolderInput className="h-3.5 w-3.5" strokeWidth={1.75} />
+              <span>Move</span>
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              size="sm"
+              onClick={() => {
+                setDeleteError(null);
+                setBulkDeleteOpen(true);
+              }}
+            >
+              <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
+              <span>Delete</span>
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => setSelectedPaths([])}
+            >
+              <span>Clear</span>
+            </Button>
+          </m.div>
+        ) : null}
+      </AnimatePresence>
 
       {/* New Folder modal */}
       <Modal
@@ -846,6 +1043,8 @@ export function PanelFilesPage() {
               onChange={(event) => setNewFolderName(event.target.value)}
               placeholder="assets"
               autoComplete="off"
+              autoCapitalize="none"
+              autoCorrect="off"
               spellCheck={false}
               disabled={mkdirSaving}
               className="mt-1.5 font-mono"
@@ -853,7 +1052,7 @@ export function PanelFilesPage() {
             />
           </div>
           {mkdirError ? (
-            <p role="alert" className="text-xs text-destructive">
+            <p role="alert" className="text-xs font-medium text-destructive">
               {mkdirError}
             </p>
           ) : null}
@@ -861,7 +1060,7 @@ export function PanelFilesPage() {
             <Button type="button" variant="secondary" onClick={() => setMkdirOpen(false)} disabled={mkdirSaving}>
               Cancel
             </Button>
-            <Button type="submit" disabled={mkdirSaving}>
+            <Button type="submit" loading={mkdirSaving}>
               {mkdirSaving ? "Creating..." : "Create Folder"}
             </Button>
           </div>
@@ -884,6 +1083,8 @@ export function PanelFilesPage() {
               value={renameName}
               onChange={(event) => setRenameName(event.target.value)}
               autoComplete="off"
+              autoCapitalize="none"
+              autoCorrect="off"
               spellCheck={false}
               disabled={renameSaving}
               className="mt-1.5 font-mono"
@@ -891,7 +1092,7 @@ export function PanelFilesPage() {
             />
           </div>
           {renameError ? (
-            <p role="alert" className="text-xs text-destructive">
+            <p role="alert" className="text-xs font-medium text-destructive">
               {renameError}
             </p>
           ) : null}
@@ -899,7 +1100,7 @@ export function PanelFilesPage() {
             <Button type="button" variant="secondary" onClick={() => setRenameTarget(null)} disabled={renameSaving}>
               Cancel
             </Button>
-            <Button type="submit" disabled={renameSaving}>
+            <Button type="submit" loading={renameSaving}>
               {renameSaving ? "Renaming..." : "Rename"}
             </Button>
           </div>
@@ -923,6 +1124,8 @@ export function PanelFilesPage() {
               onChange={(event) => setMoveDestDir(event.target.value)}
               placeholder="/public_html"
               autoComplete="off"
+              autoCapitalize="none"
+              autoCorrect="off"
               spellCheck={false}
               disabled={moveSaving}
               className="mt-1.5 font-mono"
@@ -932,7 +1135,7 @@ export function PanelFilesPage() {
               <button
                 type="button"
                 onClick={() => setMoveDestDir("/")}
-                className="rounded border border-border-hairline bg-surface-inset px-2 py-0.5 font-mono text-[11px] text-text-secondary hover:text-text-primary"
+                className="rounded border border-border-hairline bg-surface-inset px-2 py-0.5 font-mono text-[11px] text-text-secondary hover:text-text-primary cursor-pointer"
               >
                 /
               </button>
@@ -943,7 +1146,7 @@ export function PanelFilesPage() {
                     key={dir.path}
                     type="button"
                     onClick={() => setMoveDestDir(dir.path)}
-                    className="rounded border border-border-hairline bg-surface-inset px-2 py-0.5 font-mono text-[11px] text-text-secondary hover:text-text-primary"
+                    className="rounded border border-border-hairline bg-surface-inset px-2 py-0.5 font-mono text-[11px] text-text-secondary hover:text-text-primary cursor-pointer"
                   >
                     {dir.path}
                   </button>
@@ -951,7 +1154,7 @@ export function PanelFilesPage() {
             </div>
           </div>
           {moveError ? (
-            <p role="alert" className="text-xs text-destructive">
+            <p role="alert" className="text-xs font-medium text-destructive">
               {moveError}
             </p>
           ) : null}
@@ -959,7 +1162,7 @@ export function PanelFilesPage() {
             <Button type="button" variant="secondary" onClick={() => setMoveOpen(false)} disabled={moveSaving}>
               Cancel
             </Button>
-            <Button type="submit" disabled={moveSaving}>
+            <Button type="submit" loading={moveSaving}>
               {moveSaving ? "Moving..." : "Move Items"}
             </Button>
           </div>
@@ -983,17 +1186,19 @@ export function PanelFilesPage() {
               onChange={(event) => setExtractDestDir(event.target.value)}
               placeholder="/"
               autoComplete="off"
+              autoCapitalize="none"
+              autoCorrect="off"
               spellCheck={false}
               disabled={extracting}
               className="mt-1.5 font-mono"
               autoFocus
             />
             <p className="mt-1.5 text-[11px] text-text-muted">
-              Archive entries are verified against Zip Slip, symlinks, and remaining disk quota ({remainingQuotaMB.toFixed(1)} MB free).
+              Archive entries are checked against Zip Slip, symlinks, and remaining disk quota ({remainingQuotaMB.toFixed(1)} MB free).
             </p>
           </div>
           {extractError ? (
-            <p role="alert" className="text-xs text-destructive">
+            <p role="alert" className="text-xs font-medium text-destructive">
               {extractError}
             </p>
           ) : null}
@@ -1001,27 +1206,30 @@ export function PanelFilesPage() {
             <Button type="button" variant="secondary" onClick={() => setExtractTarget(null)} disabled={extracting}>
               Cancel
             </Button>
-            <Button type="submit" disabled={extracting}>
+            <Button type="submit" loading={extracting}>
               {extracting ? "Extracting..." : "Extract ZIP"}
             </Button>
           </div>
         </form>
       </Modal>
 
-      {/* Text Editor modal */}
+      {/* CodeMirror 6 Editor modal */}
       <Modal
         open={editorTarget !== null}
         onClose={() => setEditorTarget(null)}
         title={editorTarget ? `Edit ${editorTarget.name}` : "Edit File"}
         description={editorTarget ? editorTarget.path : undefined}
         dismissible={!editorSaving}
-        maxWidthClass="max-w-3xl"
+        maxWidthClass="max-w-4xl"
       >
         {editorLoading ? (
-          <div className="py-8 text-center font-mono text-xs text-text-muted">Loading file content...</div>
+          <SkeletonLogLines lines={12} />
         ) : editorLoadError ? (
           <div className="space-y-4">
-            <div role="alert" className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2.5 text-xs text-destructive">
+            <div
+              role="alert"
+              className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2.5 text-xs text-destructive"
+            >
               {editorLoadError}
             </div>
             <div className="flex justify-end">
@@ -1034,28 +1242,32 @@ export function PanelFilesPage() {
           <form onSubmit={handleSaveEditor} className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] text-text-muted tabular-nums">
               <span>
-                {editorLineCount} lines · {formatBytes(editorByteCount)} / 1 MiB UTF-8
+                {editorLineCount} lines / {formatBytes(editorByteCount)} / 1 MiB UTF-8
               </span>
-              {editorDirty ? (
-                <span className="rounded-sm border border-status-pending/40 bg-status-pending/10 px-1.5 py-0.5 text-status-pending">
-                  Unsaved changes
-                </span>
-              ) : (
-                <span>Saved</span>
-              )}
+              <div className="flex items-center gap-2">
+                <span className="hidden sm:inline">Ctrl/Cmd+S to save</span>
+                {editorDirty ? (
+                  <span className="rounded-sm border border-status-pending/40 bg-status-pending/10 px-1.5 py-0.5 text-status-pending">
+                    Unsaved changes
+                  </span>
+                ) : (
+                  <span className="text-text-secondary">Saved</span>
+                )}
+              </div>
             </div>
 
-            <textarea
-              value={editorDraft}
-              onChange={(event) => setEditorDraft(event.target.value)}
-              spellCheck={false}
-              disabled={editorSaving}
-              rows={16}
-              className="w-full rounded-md border border-border-hairline bg-surface-inset p-3 font-mono text-xs leading-5 text-text-primary focus:outline-none focus:ring-1 focus:ring-text-secondary"
-            />
+            <Suspense fallback={<SkeletonLogLines lines={12} />}>
+              <CodeEditor
+                filename={editorTarget?.name ?? ""}
+                value={editorDraft}
+                onChange={setEditorDraft}
+                readOnly={editorSaving}
+                onSaveShortcut={() => void saveEditorContent()}
+              />
+            </Suspense>
 
             {editorSaveError ? (
-              <p role="alert" className="text-xs text-destructive">
+              <p role="alert" className="text-xs font-medium text-destructive">
                 {editorSaveError}
               </p>
             ) : null}
@@ -1064,7 +1276,7 @@ export function PanelFilesPage() {
               <Button type="button" variant="secondary" onClick={() => setEditorTarget(null)} disabled={editorSaving}>
                 Cancel
               </Button>
-              <Button type="submit" disabled={editorSaving || !editorDirty}>
+              <Button type="submit" loading={editorSaving} disabled={!editorDirty}>
                 {editorSaving ? "Saving..." : "Save File"}
               </Button>
             </div>

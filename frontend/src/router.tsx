@@ -1,6 +1,7 @@
-import { LogOut, Server } from "lucide-react";
+import { LogOut } from "lucide-react";
 import type { ReactNode } from "react";
 import { Navigate, createBrowserRouter, useLocation, useNavigate } from "react-router-dom";
+import { HostpanelLogo } from "@/components/brand/hostpanel-logo";
 import { Button } from "@/components/ui/button";
 import { getDefaultRouteForUser, useAuth } from "@/lib/auth";
 import { LoginPage } from "@/pages/LoginPage";
@@ -22,9 +23,9 @@ import { PanelOverviewPage } from "@/pages/panel/PanelOverviewPage";
 function AuthLoadingScreen() {
   return (
     <main className="min-h-screen bg-canvas text-text-secondary flex items-center justify-center p-6">
-      <div className="flex items-center gap-2.5 text-xs font-mono">
-        <Server className="h-4 w-4 text-text-primary" strokeWidth={1.75} />
-        <span>Loading session...</span>
+      <div className="flex flex-col items-center gap-3">
+        <HostpanelLogo size="md" showWordmark={false} />
+        <span className="font-mono text-xs text-text-muted">Loading session...</span>
       </div>
     </main>
   );
@@ -70,6 +71,9 @@ function ActivePanelRoute({ children }: { children: ReactNode }) {
   if (user.status === "pending") {
     return <Navigate to="/panel/pending" replace />;
   }
+  if (user.status === "suspended") {
+    return <Navigate to="/login" replace />;
+  }
   return <>{children}</>;
 }
 
@@ -108,7 +112,7 @@ function RoutePlaceholder({ title, section }: RoutePlaceholderProps) {
       <div className="w-full max-w-md rounded-md border border-border-hairline bg-surface p-6">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 text-text-secondary text-xs uppercase tracking-wider">
-            <Server className="h-4 w-4 text-text-primary" strokeWidth={1.75} />
+            <HostpanelLogo size="sm" showWordmark={false} />
             <span>{section}</span>
           </div>
           {user ? (

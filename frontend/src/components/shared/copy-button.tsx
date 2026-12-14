@@ -1,0 +1,77 @@
+import { Check, Copy } from "lucide-react";
+import { useEffect, useState } from "react";
+import { toast } from "sonner";
+import { Button, type ButtonProps } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+
+interface CopyButtonProps {
+  value: string;
+  label?: string;
+  copiedMessage?: string;
+  variant?: ButtonProps["variant"];
+  size?: ButtonProps["size"];
+  className?: string;
+  showLabel?: boolean;
+  disabled?: boolean;
+}
+
+export function CopyButton({
+  value,
+  label = "Copy",
+  copiedMessage = "Copied to clipboard",
+  variant = "secondary",
+  size = "sm",
+  className,
+  showLabel = true,
+  disabled = false,
+}: CopyButtonProps) {
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    if (!copied) {
+      return;
+    }
+    const timer = window.setTimeout(() => setCopied(false), 1800);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
+
+  async function handleCopy() {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopied(true);
+      toast.success(copiedMessage);
+    } catch {
+      toast.error("Unable to access clipboard. Copy manually.");
+    }
+  }
+
+  return (
+    <Button
+      type="button"
+      variant={variant}
+      size={size}
+      disabled={disabled}
+      onClick={() => void handleCopy()}
+      aria-label={copied ? "Copied" : label}
+      className={cn("shrink-0", className)}
+    >
+      <span className="relative inline-flex h-3.5 w-3.5 items-center justify-center">
+        <Copy
+          strokeWidth={1.75}
+          className={cn(
+            "h-3.5 w-3.5 transition-[transform,opacity] duration-150",
+            copied ? "scale-75 opacity-0" : "scale-100 opacity-100",
+          )}
+        />
+        <Check
+          strokeWidth={2}
+          className={cn(
+            "absolute h-3.5 w-3.5 text-status-active transition-[transform,opacity] duration-150",
+            copied ? "scale-100 opacity-100" : "scale-75 opacity-0",
+          )}
+        />
+      </span>
+      {showLabel ? <span>{copied ? "Copied" : label}</span> : null}
+    </Button>
+  );
+}

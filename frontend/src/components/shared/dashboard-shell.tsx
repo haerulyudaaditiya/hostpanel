@@ -1,10 +1,20 @@
-import { KeyRound, LogOut, Menu, Moon, Server, Sun, X, type LucideIcon } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { ChevronDown, KeyRound, LogOut, Menu, Search, X, type LucideIcon } from "lucide-react";
+import { m, useReducedMotion } from "motion/react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
+import { HostpanelLogo } from "@/components/brand/hostpanel-logo";
 import { ChangePasswordModal } from "@/components/shared/change-password-modal";
-import { Button } from "@/components/ui/button";
+import { CommandPalette } from "@/components/shared/command-palette";
+import { ThemeToggle } from "@/components/shared/theme-toggle";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { useAuth } from "@/lib/auth";
-import { useTheme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 
 export interface DashboardNavItem {
@@ -12,6 +22,7 @@ export interface DashboardNavItem {
   label: string;
   icon: LucideIcon;
   end?: boolean;
+  group?: string;
 }
 
 interface DashboardShellProps {
@@ -21,6 +32,32 @@ interface DashboardShellProps {
   children: ReactNode;
 }
 
+interface NavGroup {
+  label: string | null;
+  items: DashboardNavItem[];
+}
+
+function groupNavItems(items: DashboardNavItem[]): NavGroup[] {
+  const groups: NavGroup[] = [];
+  for (const item of items) {
+    const label = item.group ?? null;
+    const existing = groups.find((g) => g.label === label);
+    if (existing) {
+      existing.items.push(item);
+    } else {
+      groups.push({ label, items: [item] });
+    }
+  }
+  return groups;
+}
+
+function isMacPlatform(): boolean {
+  if (typeof navigator === "undefined") {
+    return false;
+  }
+  return /mac|iphone|ipad|ipod/i.test(navigator.platform);
+}
+
 export function DashboardShell({
   sectionLabel,
   navItems,
@@ -28,11 +65,16 @@ export function DashboardShell({
   children,
 }: DashboardShellProps) {
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [commandOpen, setCommandOpen] = useState(false);
   const [passwordModalOpen, setPasswordModalOpen] = useState(false);
+  const pendingPasswordModalRef = useRef(false);
   const location = useLocation();
   const navigate = useNavigate();
   const { user, logout } = useAuth();
-  const { theme, toggleTheme } = useTheme();
+  const reduceMotion = useReducedMotion();
+
+  const navGroups = useMemo(() => groupNavItems(navItems), [navItems]);
+  const shortcutLabel = useMemo(() => (isMacPlatform() ? "⌘K" : "Ctrl K"), []);
 
   useEffect(() => {
     setDrawerOpen(false);
@@ -56,57 +98,99 @@ export function DashboardShell({
     navigate("/login", { replace: true });
   }
 
-  function renderNavList() {
+  function renderNavList(mode: "desktop" | "mobile") {
     return (
-      <nav aria-label={`${sectionLabel} navigation`} className="flex-1 space-y-1 px-3 py-4">
-        {navItems.map((item) => {
-          const Icon = item.icon;
-          return (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              end={item.end}
-              className={({ isActive }) =>
-                cn(
-                  "flex items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                  isActive
-                    ? "bg-surface text-text-primary border border-border-hairline"
-                    : "text-text-secondary hover:bg-accent hover:text-text-primary border border-transparent",
-                )
-              }
-            >
-              <Icon className="h-4 w-4 shrink-0" strokeWidth={1.75} />
-              <span>{item.label}</span>
-            </NavLink>
-          );
-        })}
+      <nav
+        aria-label={`${sectionLabel} navigation`}
+        className="flex-1 overflow-y-auto px-3 py-4 space-y-5"
+      >
+        {navGroups.map((group, groupIdx) => (
+          <div key={group.label ?? `group-${groupIdx}`} className="space-y-1">
+            {group.label ? (
+              <p className="px-3 pb-1 text-[11px] font-medium text-text-muted">{group.label}</p>
+            ) : null}
+            {group.items.map((item) => {
+              const Icon = item.icon;
+              return (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  end={item.end}
+                  className={({ isActive }) =>
+                    cn(
+                      "relative flex items-center gap-2.5 rounded-md px-3 text-sm font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                      mode === "mobile" ? "min-h-11" : "min-h-9",
+                      isActive ? "text-text-primary" : "text-text-secondary hover:bg-surface-hover hover:text-text-primary",
+                    )
+                  }
+                >
+                  {({ isActive }) => (
+                    <>
+                      {isActive && mode === "desktop" ? (
+                        <m.span
+                          layoutId="sidebar-active-pill"
+                          transition={
+                            reduceMotion
+                              ? { duration: 0 }
+                              : { type: "spring", stiffness: 460, damping: 36 }
+                          }
+                          aria-hidden="true"
+                          className="surface-card absolute inset-0 rounded-md"
+                        />
+                      ) : isActive ? (
+                        <span
+                          aria-hidden="true"
+                          className="surface-card absolute inset-0 rounded-md"
+                        />
+                      ) : null}
+                      <Icon
+                        className={cn(
+                          "relative z-10 h-4 w-4 shrink-0 transition-colors duration-150",
+                          isActive ? "text-brand-accent" : "text-text-muted",
+                        )}
+                        strokeWidth={1.75}
+                      />
+                      <span className="relative z-10 truncate">{item.label}</span>
+                    </>
+                  )}
+                </NavLink>
+              );
+            })}
+          </div>
+        ))}
       </nav>
     );
   }
 
   return (
-    <div className="min-h-screen bg-canvas text-text-primary flex">
+    <div className="min-h-screen bg-canvas text-text-primary flex overflow-x-clip">
       {/* Desktop fixed 240px sidebar */}
       <aside className="hidden lg:flex lg:w-60 lg:shrink-0 lg:flex-col lg:fixed lg:inset-y-0 lg:left-0 border-r border-border-hairline bg-canvas">
         <div className="flex h-14 items-center justify-between border-b border-border-hairline px-4">
           <Link
             to={navItems[0]?.to ?? "/"}
-            className="inline-flex items-center gap-2 text-sm font-semibold tracking-tight text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
+            className="inline-flex items-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            <Server className="h-4 w-4 text-text-primary" strokeWidth={1.75} />
-            <span>HostPanel</span>
+            <HostpanelLogo size="sm" />
           </Link>
-          <span className="rounded-sm border border-border-hairline bg-surface-inset px-1.5 py-0.5 font-mono text-[11px] uppercase tracking-wider text-text-secondary">
+          <span className="rounded-md border border-border-hairline bg-surface-inset px-1.5 py-0.5 font-mono text-[11px] font-medium text-text-secondary">
             {sectionLabel}
           </span>
         </div>
-        {renderNavList()}
+        {renderNavList("desktop")}
         <div className="border-t border-border-hairline p-3">
-          <div className="rounded-md border border-border-hairline bg-surface px-3 py-2">
-            <p className="truncate font-mono text-xs font-medium text-text-primary">
-              {user?.username ?? "unknown"}
-            </p>
-            <p className="truncate text-xs text-text-muted">{user?.email ?? ""}</p>
+          <div className="surface-card rounded-lg px-3 py-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <p className="truncate font-mono text-xs font-medium text-text-primary">
+                {user?.username ?? "account"}
+              </p>
+              {user ? (
+                <span className="shrink-0 rounded bg-brand-accent-soft px-1.5 py-0.5 font-mono text-[10px] font-medium text-brand-accent">
+                  {user.role}
+                </span>
+              ) : null}
+            </div>
+            <p className="mt-0.5 truncate text-xs text-text-muted">{user?.email ?? ""}</p>
           </div>
         </div>
       </aside>
@@ -115,39 +199,36 @@ export function DashboardShell({
       {drawerOpen ? (
         <div className="fixed inset-0 z-40 flex lg:hidden">
           <div
-            className="fixed inset-0 bg-black/60"
+            className="fixed inset-0 bg-black/45 backdrop-blur-[2px]"
             aria-hidden="true"
             onClick={() => setDrawerOpen(false)}
           />
-          <aside className="relative z-50 flex w-60 max-w-[80vw] flex-col border-r border-border-hairline bg-canvas">
+          <aside className="relative z-50 flex w-64 max-w-[82vw] flex-col border-r border-border-hairline bg-canvas shadow-xl">
             <div className="flex h-14 items-center justify-between border-b border-border-hairline px-4">
-              <div className="flex items-center gap-2 text-sm font-semibold text-text-primary">
-                <Server className="h-4 w-4" strokeWidth={1.75} />
-                <span>HostPanel</span>
-              </div>
+              <HostpanelLogo size="sm" />
               <button
                 type="button"
                 onClick={() => setDrawerOpen(false)}
                 aria-label="Close navigation menu"
-                className="inline-flex h-8 w-8 items-center justify-center rounded-md text-text-secondary hover:bg-accent hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+                className="inline-flex h-11 w-11 items-center justify-center rounded-md text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
               >
                 <X className="h-4 w-4" strokeWidth={1.75} />
               </button>
             </div>
-            {renderNavList()}
+            {renderNavList("mobile")}
           </aside>
         </div>
       ) : null}
 
       {/* Main area */}
       <div className="flex min-w-0 flex-1 flex-col lg:pl-60">
-        <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-3 border-b border-border-hairline bg-canvas px-4 sm:px-6 lg:px-8">
+        <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-3 border-b border-border-hairline bg-canvas/95 px-4 backdrop-blur-sm sm:px-6 lg:px-8">
           <div className="flex min-w-0 items-center gap-3">
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}
               aria-label="Open navigation menu"
-              className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-border-hairline bg-surface text-text-secondary hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:hidden cursor-pointer"
+              className="inline-flex h-11 w-11 items-center justify-center rounded-md border border-border-hairline bg-surface text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:hidden cursor-pointer"
             >
               <Menu className="h-4 w-4" strokeWidth={1.75} />
             </button>
@@ -156,55 +237,106 @@ export function DashboardShell({
               <span className="hidden text-text-muted sm:inline" aria-hidden="true">
                 /
               </span>
-              <span className="truncate font-semibold text-text-primary">{pageTitle}</span>
+              <h1 className="truncate font-semibold tracking-tight text-text-primary">
+                {pageTitle}
+              </h1>
             </div>
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2">
-            {user ? (
-              <span className="hidden items-center gap-1.5 rounded-md border border-border-hairline bg-surface px-2.5 py-1 font-mono text-xs text-text-secondary md:inline-flex">
-                <span>{user.username}</span>
-                <span className="text-text-muted">({user.role})</span>
-              </span>
-            ) : null}
-
-            <Button
+            <button
               type="button"
-              variant="ghost"
-              size="sm"
-              onClick={toggleTheme}
-              aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
-              title={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+              onClick={() => setCommandOpen(true)}
+              aria-label="Open command palette"
+              className="inline-flex h-11 w-11 justify-center sm:h-9 sm:w-auto sm:justify-start items-center gap-2 rounded-md border border-border-hairline bg-surface px-2.5 text-xs text-text-muted shadow-[var(--shadow-surface)] transition-[color,background-color,border-color] duration-150 hover:border-border-strong hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-w-44 cursor-pointer"
             >
-              {theme === "dark" ? (
-                <Sun className="h-4 w-4" strokeWidth={1.75} />
-              ) : (
-                <Moon className="h-4 w-4" strokeWidth={1.75} />
-              )}
-            </Button>
+              <Search className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
+              <span className="hidden sm:inline">Search...</span>
+              <kbd className="ml-auto hidden rounded border border-border-hairline bg-surface-inset px-1.5 py-0.5 font-mono text-[10px] font-medium text-text-muted sm:inline-block">
+                {shortcutLabel}
+              </kbd>
+            </button>
 
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => setPasswordModalOpen(true)}
-              title="Change Password"
-            >
-              <KeyRound className="h-3.5 w-3.5" strokeWidth={1.75} />
-              <span className="hidden sm:inline">Password</span>
-            </Button>
+            <ThemeToggle />
 
-            <Button type="button" variant="ghost" size="sm" onClick={() => void handleSignOut()}>
-              <LogOut className="h-3.5 w-3.5" strokeWidth={1.75} />
-              <span className="hidden sm:inline">Sign out</span>
-            </Button>
+            <DropdownMenu modal={false}>
+              <DropdownMenuTrigger asChild>
+                <button
+                  type="button"
+                  aria-label="Account menu"
+                  className="inline-flex h-11 sm:h-9 items-center gap-2 rounded-md border border-border-hairline bg-surface px-2.5 text-xs font-medium text-text-primary shadow-[var(--shadow-surface)] transition-[background-color,border-color] duration-150 hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+                >
+                  <span className="flex h-5 w-5 items-center justify-center rounded-full bg-brand-accent-soft font-mono text-[11px] font-semibold text-brand-accent uppercase">
+                    {(user?.username ?? "u").slice(0, 1)}
+                  </span>
+                  <span className="hidden max-w-28 truncate font-mono md:inline">
+                    {user?.username ?? "account"}
+                  </span>
+                  <ChevronDown className="h-3.5 w-3.5 text-text-muted" strokeWidth={1.75} />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent
+                align="end"
+                className="w-56"
+                onCloseAutoFocus={(event) => {
+                  if (pendingPasswordModalRef.current) {
+                    event.preventDefault();
+                    pendingPasswordModalRef.current = false;
+                  }
+                }}
+              >
+                <DropdownMenuLabel className="font-normal">
+                  <div className="flex flex-col space-y-0.5">
+                    <span className="truncate font-mono text-xs font-semibold text-text-primary">
+                      {user?.username ?? "account"}
+                    </span>
+                    <span className="truncate text-xs text-text-muted">{user?.email ?? ""}</span>
+                  </div>
+                </DropdownMenuLabel>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  onSelect={() => {
+                    pendingPasswordModalRef.current = true;
+                    setPasswordModalOpen(true);
+                  }}
+                >
+                  <KeyRound className="h-4 w-4 text-text-secondary" strokeWidth={1.75} />
+                  <span>Change Password</span>
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  onSelect={() => void handleSignOut()}
+                  className="text-destructive data-[highlighted]:bg-destructive/10"
+                >
+                  <LogOut className="h-4 w-4" strokeWidth={1.75} />
+                  <span>Sign out</span>
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
         </header>
 
         <main className="flex-1">
-          <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 lg:px-8">{children}</div>
+          <m.div
+            key={location.pathname}
+            initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 4 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.15, ease: [0.23, 1, 0.32, 1] }}
+            className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 lg:px-8"
+          >
+            {children}
+          </m.div>
         </main>
       </div>
+
+      <CommandPalette
+        open={commandOpen}
+        onOpenChange={setCommandOpen}
+        navItems={navItems}
+        sectionLabel={sectionLabel}
+        onOpenPasswordModal={() => setPasswordModalOpen(true)}
+        onSignOut={() => void handleSignOut()}
+      />
 
       <ChangePasswordModal open={passwordModalOpen} onClose={() => setPasswordModalOpen(false)} />
     </div>

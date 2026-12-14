@@ -1,12 +1,13 @@
-import { AlertCircle, CheckCircle2, Eye, EyeOff } from "lucide-react";
+import { Eye, EyeOff } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { AuthShell } from "@/components/auth/auth-shell";
+import { AuthAlert, AuthShell } from "@/components/auth/auth-shell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ApiError, api } from "@/lib/api";
 import { getDefaultRouteForUser, useAuth } from "@/lib/auth";
+import { cn } from "@/lib/utils";
 
 interface LoginLocationState {
   from?: string;
@@ -39,8 +40,14 @@ export function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [errorShakeKey, setErrorShakeKey] = useState(0);
 
   const visibleError = errorMessage ?? suspendedMessage;
+
+  function triggerError(msg: string) {
+    setErrorMessage(msg);
+    setErrorShakeKey((k) => k + 1);
+  }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -48,7 +55,7 @@ export function LoginPage() {
 
     const trimmedIdentifier = identifier.trim();
     if (!trimmedIdentifier || !password) {
-      setErrorMessage("Enter your username or email and password.");
+      triggerError("Enter your username or email and password.");
       return;
     }
 
@@ -64,9 +71,9 @@ export function LoginPage() {
       navigate(target, { replace: true });
     } catch (err) {
       if (err instanceof ApiError) {
-        setErrorMessage(err.message);
+        triggerError(err.message);
       } else {
-        setErrorMessage("Unable to sign in. Please try again.");
+        triggerError("Unable to sign in. Please try again.");
       }
     } finally {
       setSubmitting(false);
@@ -86,25 +93,14 @@ export function LoginPage() {
         </Link>
       }
     >
-      {registeredSuccess && !visibleError ? (
-        <div
-          role="status"
-          className="mb-4 flex items-start gap-2.5 rounded-md border border-border-hairline bg-surface-inset px-3.5 py-3 text-sm text-text-primary"
-        >
-          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-status-active" strokeWidth={1.75} />
-          <span>Account created. Sign in to check your approval status.</span>
-        </div>
-      ) : null}
-
-      {visibleError ? (
-        <div
-          role="alert"
-          className="mb-4 flex items-start gap-2.5 rounded-md border border-destructive/40 bg-surface-inset px-3.5 py-3 text-sm text-text-primary"
-        >
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" strokeWidth={1.75} />
-          <span>{visibleError}</span>
-        </div>
-      ) : null}
+      <AuthAlert
+        tone={visibleError ? "error" : "success"}
+        message={
+          visibleError ??
+          (registeredSuccess ? "Account created. Sign in to check your approval status." : null)
+        }
+        shakeKey={errorShakeKey}
+      />
 
       <form onSubmit={handleSubmit} className="space-y-4" noValidate>
         <div className="space-y-1.5">
@@ -114,6 +110,12 @@ export function LoginPage() {
             name="identifier"
             type="text"
             autoComplete="username"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            enterKeyHint="next"
+            aria-invalid={Boolean(visibleError)}
+            autoFocus
             placeholder="username or you@example.com"
             value={identifier}
             onChange={(e) => setIdentifier(e.target.value)}
@@ -130,6 +132,8 @@ export function LoginPage() {
               name="password"
               type={showPassword ? "text" : "password"}
               autoComplete="current-password"
+              enterKeyHint="done"
+              aria-invalid={Boolean(visibleError)}
               placeholder="Enter password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
@@ -141,18 +145,28 @@ export function LoginPage() {
               type="button"
               onClick={() => setShowPassword((prev) => !prev)}
               aria-label={showPassword ? "Hide password" : "Show password"}
-              className="absolute inset-y-0 right-0 flex w-10 items-center justify-center text-text-muted hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-r-md cursor-pointer"
+              aria-pressed={showPassword}
+              className="absolute inset-y-0 right-0 flex w-10 items-center justify-center text-text-muted transition-colors duration-150 hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-r-md cursor-pointer"
             >
-              {showPassword ? (
-                <EyeOff className="h-4 w-4" strokeWidth={1.75} />
-              ) : (
-                <Eye className="h-4 w-4" strokeWidth={1.75} />
-              )}
+              <Eye
+                strokeWidth={1.75}
+                className={cn(
+                  "h-4 w-4 transition-[transform,opacity] duration-150 ease-[var(--ease-out)]",
+                  showPassword ? "scale-75 opacity-0" : "scale-100 opacity-100",
+                )}
+              />
+              <EyeOff
+                strokeWidth={1.75}
+                className={cn(
+                  "absolute h-4 w-4 transition-[transform,opacity] duration-150 ease-[var(--ease-out)]",
+                  showPassword ? "scale-100 opacity-100" : "scale-75 opacity-0",
+                )}
+              />
             </button>
           </div>
         </div>
 
-        <Button type="submit" className="w-full" disabled={submitting}>
+        <Button type="submit" className="w-full" loading={submitting}>
           {submitting ? "Signing in..." : "Sign in"}
         </Button>
       </form>

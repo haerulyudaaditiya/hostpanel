@@ -1,31 +1,38 @@
 <!doctype html>
-<html lang="en" class="dark">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="color-scheme" content="dark light" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#F7F8FA" />
     <script>
       (function () {
-        var theme = "dark";
+        var pref = "light";
         try {
-          if (localStorage.getItem("hp-theme") === "light") {
-            theme = "light";
+          var stored = localStorage.getItem("hostpanel-theme");
+          if (stored === "dark" || stored === "system" || stored === "light") {
+            pref = stored;
           }
         } catch (e) {}
+        var resolved =
+          pref === "dark"
+            ? "dark"
+            : pref === "system"
+              ? window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches
+                ? "dark"
+                : "light"
+              : "light";
         var root = document.documentElement;
         root.classList.remove("dark", "light");
-        root.classList.add(theme);
-        var meta = document.querySelector('meta[name="color-scheme"]');
-        if (meta) meta.setAttribute("content", theme);
+        root.classList.add(resolved);
+        var scheme = document.querySelector('meta[name="color-scheme"]');
+        if (scheme) scheme.setAttribute("content", pref === "system" ? "light dark" : resolved);
+        var tc = document.querySelector('meta[name="theme-color"]');
+        if (tc) tc.setAttribute("content", resolved === "dark" ? "#090B10" : "#F7F8FA");
       })();
     </script>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>HostPanel</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      rel="stylesheet"
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
-    />
   </head>
   <body>
     <div id="root"></div>

@@ -1,3 +1,4 @@
+import { AlertTriangle } from "lucide-react";
 import { useEffect, useId, useState, type FormEvent } from "react";
 import { Modal } from "@/components/shared/modal";
 import { Button } from "@/components/ui/button";
@@ -51,8 +52,11 @@ export function DestructiveConfirmModal({
   return (
     <Modal open={open} onClose={onClose} title={title} description={description} dismissible={!submitting}>
       <form onSubmit={handleSubmit} className="space-y-4">
-        <div className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2.5 text-xs text-text-primary">
-          Type <span className="font-mono font-medium">{targetValue}</span> to confirm permanent deletion.
+        <div className="flex items-start gap-2.5 rounded-md border border-destructive/30 bg-destructive/8 px-3.5 py-3 text-xs text-text-primary">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" strokeWidth={1.75} />
+          <p>
+            Type <span className="font-mono font-semibold select-all">{targetValue}</span> to confirm permanent deletion.
+          </p>
         </div>
 
         <div>
@@ -63,6 +67,8 @@ export function DestructiveConfirmModal({
             onChange={(event) => setTyped(event.target.value)}
             placeholder={targetValue}
             autoComplete="off"
+            autoCapitalize="none"
+            autoCorrect="off"
             spellCheck={false}
             disabled={submitting}
             className="mt-1.5 font-mono"
@@ -71,7 +77,7 @@ export function DestructiveConfirmModal({
         </div>
 
         {error ? (
-          <p role="alert" className="text-xs text-destructive">
+          <p role="alert" className="text-xs font-medium text-destructive">
             {error}
           </p>
         ) : null}

@@ -3,6 +3,7 @@ import { Modal } from "@/components/shared/modal";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { toast } from "sonner";
 import { ApiError, api } from "@/lib/api";
 
 interface ChangePasswordModalProps {
@@ -57,6 +58,7 @@ export function ChangePasswordModal({ open, onClose }: ChangePasswordModalProps)
         new_password: newPassword,
       });
       setSaved(true);
+      toast.success("Password updated");
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");

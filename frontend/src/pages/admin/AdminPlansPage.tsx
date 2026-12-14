@@ -1,9 +1,13 @@
 import { Pencil, Plus, RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useId, useState, type FormEvent } from "react";
+import { toast } from "sonner";
+import { EmptyState } from "@/components/shared/empty-state";
 import { Modal } from "@/components/shared/modal";
+import { StatusBadge } from "@/components/shared/status-indicator";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { SkeletonCard } from "@/components/ui/skeleton";
 import { ApiError, api, formatIDR, type Plan, type PlanInput } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
@@ -20,6 +24,7 @@ const DEFAULT_PLAN_FORM: PlanInput = {
 export function AdminPlansPage() {
   const [plans, setPlans] = useState<Plan[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const [modalOpen, setModalOpen] = useState(false);
@@ -36,22 +41,35 @@ export function AdminPlansPage() {
   const uploadId = useId();
   const activeId = useId();
 
-  const loadPlans = useCallback(async () => {
-    setLoading(true);
+  const loadPlans = useCallback(async (silent = false) => {
+    if (silent) {
+      setRefreshing(true);
+    } else {
+      setLoading(true);
+    }
     setError(null);
     try {
       const data = await api.adminListPlans();
       setPlans(data);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Failed to load plans.");
+      const message = err instanceof ApiError ? err.message : "Failed to load plans.";
+      setError(message);
+      if (silent) {
+        toast.error(message);
+      }
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   }, []);
 
   useEffect(() => {
-    void loadPlans();
+    void loadPlans(false);
   }, [loadPlans]);
+
+  const activeCount = plans.filter((p) => p.is_active).length;
+  const uploadOutOfBounds =
+    !Number.isInteger(form.max_upload_mb) || form.max_upload_mb < 1 || form.max_upload_mb > 95;
 
   function openCreateModal() {
     setEditingPlan(null);
@@ -92,8 +110,12 @@ export function AdminPlansPage() {
     if (!Number.isInteger(input.disk_quota_mb) || input.disk_quota_mb < 10) {
       return "Disk quota must be at least 10 MB.";
     }
-    if (!Number.isInteger(input.max_upload_mb) || input.max_upload_mb < 1 || input.max_upload_mb > 95) {
-      return "Max upload size must be between 1 and 95 MB (Cloudflare Free 100 MB request cap).";
+    if (
+      !Number.isInteger(input.max_upload_mb) ||
+      input.max_upload_mb < 1 ||
+      input.max_upload_mb > 95
+    ) {
+      return "Max upload size must be between 1 and 95 MB (Cloudflare Free 100 MB request ceiling).";
     }
     return null;
   }
@@ -114,12 +136,14 @@ export function AdminPlansPage() {
         name: form.name.trim(),
       };
       if (editingPlan) {
-        await api.adminUpdatePlan(editingPlan.id, payload);
+        const updated = await api.adminUpdatePlan(editingPlan.id, payload);
+        toast.success(`Updated plan "${updated.name}"`);
       } else {
-        await api.adminCreatePlan(payload);
+        const created = await api.adminCreatePlan(payload);
+        toast.success(`Created plan "${created.name}"`);
       }
       setModalOpen(false);
-      await loadPlans();
+      await loadPlans(true);
     } catch (err) {
       setFormError(err instanceof ApiError ? err.message : "Failed to save plan.");
     } finally {
@@ -131,14 +155,30 @@ export function AdminPlansPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-lg font-semibold tracking-tight text-text-primary">Hosting Plans</h1>
+          <div className="flex items-center gap-2.5">
+            <h2 className="text-lg font-semibold tracking-tight text-text-primary">Hosting Plans</h2>
+            {!loading ? (
+              <span className="rounded-md border border-border-hairline bg-surface-inset px-2 py-0.5 font-mono text-xs text-text-secondary tabular-nums">
+                {activeCount} active / {plans.length} total
+              </span>
+            ) : null}
+          </div>
           <p className="text-sm text-text-secondary">
-            Configure resource quotas, pricing, and public registration availability.
+            Configure resource quotas, monthly IDR pricing, and public signup availability.
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <Button type="button" variant="secondary" size="sm" onClick={() => void loadPlans()} disabled={loading}>
-            <RefreshCw className={loading ? "h-3.5 w-3.5 animate-spin" : "h-3.5 w-3.5"} strokeWidth={1.75} />
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={() => void loadPlans(true)}
+            disabled={loading || refreshing}
+          >
+            <RefreshCw
+              className={cn("h-3.5 w-3.5", (loading || refreshing) && "animate-spin")}
+              strokeWidth={1.75}
+            />
             <span>Refresh</span>
           </Button>
           <Button type="button" size="sm" onClick={openCreateModal}>
@@ -149,84 +189,105 @@ export function AdminPlansPage() {
       </div>
 
       {error ? (
-        <div role="alert" className="rounded-md border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+        <div
+          role="alert"
+          className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive"
+        >
           {error}
         </div>
       ) : null}
 
-      <div
-        tabIndex={0}
-        role="region"
-        aria-label="Hosting plans table"
-        className="overflow-x-auto rounded-md border border-border-hairline bg-surface"
-      >
-        <table className="w-full border-collapse text-left text-sm">
-          <thead>
-            <tr className="border-b border-border-hairline bg-surface-inset text-xs font-medium text-text-secondary">
-              <th className="px-4 py-3">Plan</th>
-              <th className="px-4 py-3">Price</th>
-              <th className="px-4 py-3">Domains</th>
-              <th className="px-4 py-3">Databases</th>
-              <th className="px-4 py-3">Disk Quota</th>
-              <th className="px-4 py-3">Max Upload</th>
-              <th className="px-4 py-3">Status</th>
-              <th className="px-4 py-3 text-right">Actions</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-border-hairline">
-            {loading ? (
-              <tr>
-                <td colSpan={8} className="px-4 py-8 text-center font-mono text-xs text-text-muted">
-                  Loading plans...
-                </td>
-              </tr>
-            ) : plans.length === 0 ? (
-              <tr>
-                <td colSpan={8} className="px-4 py-8 text-center text-sm text-text-muted">
-                  No hosting plans configured. Create a plan to allow user registrations.
-                </td>
-              </tr>
-            ) : (
-              plans.map((p) => (
-                <tr key={p.id} className="hover:bg-surface-raised/50">
-                  <td className="px-4 py-3 font-medium text-text-primary">{p.name}</td>
-                  <td className="px-4 py-3 font-mono text-xs text-text-secondary tabular-nums">
-                    {formatIDR(p.price_idr)}
-                  </td>
-                  <td className="px-4 py-3 font-mono text-xs text-text-primary tabular-nums">{p.max_domains}</td>
-                  <td className="px-4 py-3 font-mono text-xs text-text-primary tabular-nums">{p.max_databases}</td>
-                  <td className="px-4 py-3 font-mono text-xs text-text-primary tabular-nums">{p.disk_quota_mb} MB</td>
-                  <td className="px-4 py-3 font-mono text-xs text-text-primary tabular-nums">{p.max_upload_mb} MB</td>
-                  <td className="px-4 py-3">
-                    <span className="inline-flex items-center gap-1.5 rounded-sm border border-border-hairline bg-surface-inset px-2 py-0.5 text-xs font-medium text-text-primary">
-                      <span
-                        className={cn(
-                          "h-1.5 w-1.5 rounded-full",
-                          p.is_active ? "bg-status-active" : "bg-text-muted",
-                        )}
-                        aria-hidden="true"
+      {loading && plans.length === 0 ? (
+        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3" aria-busy="true">
+          <SkeletonCard className="h-52" />
+          <SkeletonCard className="h-52" />
+          <SkeletonCard className="h-52" />
+        </div>
+      ) : plans.length === 0 ? (
+        <EmptyState
+          icon="generic"
+          title="No hosting plans configured"
+          description="Create at least one active plan so new users can select a quota tier during registration."
+          action={
+            <Button type="button" size="sm" onClick={openCreateModal}>
+              <Plus className="h-3.5 w-3.5" strokeWidth={1.75} />
+              <span>Create Plan</span>
+            </Button>
+          }
+        />
+      ) : (
+        <div
+          className={cn(
+            "grid gap-4 md:grid-cols-2 lg:grid-cols-3 transition-opacity duration-150",
+            refreshing && "opacity-70",
+          )}
+        >
+          {plans.map((p) => (
+            <article key={p.id} className="surface-card flex flex-col justify-between rounded-lg p-5">
+              <div>
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <h3 className="truncate text-base font-semibold text-text-primary">{p.name}</h3>
+                    <div className="mt-1.5">
+                      <StatusBadge
+                        tone={p.is_active ? "active" : "neutral"}
+                        label={p.is_active ? "Active" : "Inactive"}
+                        pulse={p.is_active}
                       />
-                      <span>{p.is_active ? "Active" : "Inactive"}</span>
-                    </span>
-                  </td>
-                  <td className="px-4 py-3 text-right">
-                    <Button type="button" variant="secondary" size="sm" onClick={() => openEditModal(p)}>
-                      <Pencil className="h-3.5 w-3.5" strokeWidth={1.75} />
-                      <span>Edit</span>
-                    </Button>
-                  </td>
-                </tr>
-              ))
-            )}
-          </tbody>
-        </table>
-      </div>
+                    </div>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => openEditModal(p)}
+                  >
+                    <Pencil className="h-3.5 w-3.5" strokeWidth={1.75} />
+                    <span>Edit</span>
+                  </Button>
+                </div>
+
+                <p className="mt-4 font-mono text-2xl font-semibold tracking-tight text-text-primary tabular-nums">
+                  {formatIDR(p.price_idr)}
+                </p>
+              </div>
+
+              <dl className="mt-4 grid grid-cols-2 gap-3 rounded-md border border-border-hairline bg-surface-inset p-3.5 text-xs">
+                <div>
+                  <dt className="text-text-muted">Disk Quota</dt>
+                  <dd className="mt-0.5 font-mono font-medium text-text-primary tabular-nums">
+                    {p.disk_quota_mb} MB
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-text-muted">Max Upload</dt>
+                  <dd className="mt-0.5 font-mono font-medium text-text-primary tabular-nums">
+                    {p.max_upload_mb} MB
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-text-muted">Max Domains</dt>
+                  <dd className="mt-0.5 font-mono font-medium text-text-primary tabular-nums">
+                    {p.max_domains}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-text-muted">Max Databases</dt>
+                  <dd className="mt-0.5 font-mono font-medium text-text-primary tabular-nums">
+                    {p.max_databases}
+                  </dd>
+                </div>
+              </dl>
+            </article>
+          ))}
+        </div>
+      )}
 
       <Modal
         open={modalOpen}
         onClose={() => setModalOpen(false)}
         title={editingPlan ? `Edit Plan: ${editingPlan.name}` : "Create Plan"}
-        description="Enforce per-user limits. Upload limit is capped at 95 MB for Cloudflare Free compatibility."
+        description="Configure per-user quotas. Upload size must stay within the 1-95 MB Cloudflare-safe ceiling."
         dismissible={!saving}
         maxWidthClass="max-w-lg"
       >
@@ -269,7 +330,9 @@ export function AdminPlansPage() {
                 min={10}
                 step={1}
                 value={form.disk_quota_mb}
-                onChange={(e) => setForm((prev) => ({ ...prev, disk_quota_mb: Number(e.target.value) }))}
+                onChange={(e) =>
+                  setForm((prev) => ({ ...prev, disk_quota_mb: Number(e.target.value) }))
+                }
                 required
                 disabled={saving}
                 className="mt-1.5 font-mono tabular-nums"
@@ -284,7 +347,9 @@ export function AdminPlansPage() {
                 min={1}
                 step={1}
                 value={form.max_domains}
-                onChange={(e) => setForm((prev) => ({ ...prev, max_domains: Number(e.target.value) }))}
+                onChange={(e) =>
+                  setForm((prev) => ({ ...prev, max_domains: Number(e.target.value) }))
+                }
                 required
                 disabled={saving}
                 className="mt-1.5 font-mono tabular-nums"
@@ -299,7 +364,9 @@ export function AdminPlansPage() {
                 min={1}
                 step={1}
                 value={form.max_databases}
-                onChange={(e) => setForm((prev) => ({ ...prev, max_databases: Number(e.target.value) }))}
+                onChange={(e) =>
+                  setForm((prev) => ({ ...prev, max_databases: Number(e.target.value) }))
+                }
                 required
                 disabled={saving}
                 className="mt-1.5 font-mono tabular-nums"
@@ -307,7 +374,7 @@ export function AdminPlansPage() {
             </div>
 
             <div className="sm:col-span-2">
-              <Label htmlFor={uploadId}>Max Upload Size (1–95 MB)</Label>
+              <Label htmlFor={uploadId}>Max Upload Size (1-95 MB)</Label>
               <Input
                 id={uploadId}
                 type="number"
@@ -315,13 +382,23 @@ export function AdminPlansPage() {
                 max={95}
                 step={1}
                 value={form.max_upload_mb}
-                onChange={(e) => setForm((prev) => ({ ...prev, max_upload_mb: Number(e.target.value) }))}
+                onChange={(e) =>
+                  setForm((prev) => ({ ...prev, max_upload_mb: Number(e.target.value) }))
+                }
+                aria-invalid={uploadOutOfBounds || undefined}
                 required
                 disabled={saving}
                 className="mt-1.5 font-mono tabular-nums"
               />
-              <p className="mt-1 text-xs text-text-muted">
-                Capped at 95 MB to stay under Cloudflare Free&apos;s 100 MB request body limit.
+              <p
+                className={cn(
+                  "mt-1 text-xs",
+                  uploadOutOfBounds ? "text-destructive" : "text-text-muted",
+                )}
+              >
+                {uploadOutOfBounds
+                  ? "Enter a whole number between 1 and 95 MB."
+                  : "Cloudflare-safe ceiling: capped at 1-95 MB to stay under Cloudflare Free's 100 MB request body limit."}
               </p>
             </div>
           </div>
@@ -340,7 +417,7 @@ export function AdminPlansPage() {
               checked={form.is_active}
               onChange={(e) => setForm((prev) => ({ ...prev, is_active: e.target.checked }))}
               disabled={saving}
-              className="h-4 w-4 accent-primary cursor-pointer"
+              className="h-4 w-4 accent-brand-accent cursor-pointer"
             />
           </label>
 
@@ -351,11 +428,16 @@ export function AdminPlansPage() {
           ) : null}
 
           <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
-            <Button type="button" variant="secondary" onClick={() => setModalOpen(false)} disabled={saving}>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => setModalOpen(false)}
+              disabled={saving}
+            >
               Cancel
             </Button>
-            <Button type="submit" disabled={saving}>
-              {saving ? "Saving..." : editingPlan ? "Save Changes" : "Create Plan"}
+            <Button type="submit" loading={saving}>
+              {editingPlan ? "Save Changes" : "Create Plan"}
             </Button>
           </div>
         </form>
