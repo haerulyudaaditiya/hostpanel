@@ -2,12 +2,14 @@ import { useEffect, useRef } from "react";
 import { useTheme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 
-export type DitherArtworkVariant = "server-rack" | "network-grid";
-export type DitherArtworkMask = "fade-left" | "fade-bottom" | "none";
+export type DitherArtworkVariant = "server-rack" | "network-grid" | "docs-hero" | "footer-texture";
+export type DitherArtworkMask = "fade-left" | "fade-bottom" | "fade-top" | "none";
+export type DitherArtworkFadeMode = "left" | "top" | "none";
 
 interface DitherArtworkProps {
   variant?: DitherArtworkVariant;
   mask?: DitherArtworkMask;
+  fadeMode?: DitherArtworkFadeMode;
   className?: string;
 }
 
@@ -21,6 +23,12 @@ const BAYER_4X4: readonly (readonly number[])[] = [
 // Index 0 is intentionally omitted (transparent via clearRect).
 const DARK_TONES = ["#1C342D", "#29584A", "#74E3BE"] as const;
 const LIGHT_TONES = ["#DCECE5", "#8AC5B0", "#0F766E"] as const;
+
+const DOCS_HERO_DARK = ["#0B1210", "#183830", "#38836E", "#74E3BE"] as const;
+const DOCS_HERO_LIGHT = ["#F3F6F4", "#C7E3DA", "#5BA893", "#0F766E"] as const;
+
+const FOOTER_DARK = ["#12231E", "#1C3B32", "#2C5E50"] as const;
+const FOOTER_LIGHT = ["#DCEAE4", "#B8D6CA", "#84B8A8"] as const;
 
 const PIXEL_CSS = 2;
 
@@ -193,6 +201,117 @@ function sampleNetworkGrid(u: number, v: number, edgeFade: boolean): number {
   return clamp01(intensity * leftFade * topFade * bottomFade);
 }
 
+function sampleDocsHero(u: number, v: number): number {
+  // Rich base architectural matrix so every quadrant carries subtle texture.
+  const gridX = ((u * 28) % 1 + 1) % 1;
+  const gridY = ((v * 14) % 1 + 1) % 1;
+  const fineLattice = gridX < 0.08 || gridY < 0.1 ? 0.16 : 0;
+  let intensity = 0.09 + fineLattice;
+
+  // Isometric diagonal topology arcs sweeping across the banner.
+  const isoA = ((u * 10 + v * 6.5) % 1 + 1) % 1;
+  const isoB = ((u * 10 - v * 6.5) % 1 + 1) % 1;
+  if (isoA < 0.055 || isoB < 0.055) {
+    intensity = Math.max(intensity, 0.34);
+  }
+
+  // Dual concentric signal waves anchored left-center and right-center.
+  const d1 = Math.hypot((u - 0.28) * 1.9, v - 0.54);
+  const d2 = Math.hypot((u - 0.78) * 1.75, v - 0.42);
+  const w1 = Math.sin(d1 * 28) * 0.5 + 0.5;
+  const w2 = Math.sin(d2 * 24) * 0.5 + 0.5;
+  intensity += Math.max(0, 1 - d1 * 1.35) * (0.12 + w1 * 0.28);
+  intensity += Math.max(0, 1 - d2 * 1.25) * (0.14 + w2 * 0.3);
+
+  // Full-width isometric server rack bays across left, center, and right.
+  const bays: readonly { x0: number; x1: number; sideW: number; yTop: number; units: number; depth: number; seed: number }[] = [
+    { x0: 0.04, x1: 0.17, sideW: 0.032, yTop: 0.18, units: 7, depth: 0.62, seed: 2 },
+    { x0: 0.19, x1: 0.33, sideW: 0.036, yTop: 0.09, units: 9, depth: 0.82, seed: 5 },
+    { x0: 0.42, x1: 0.58, sideW: 0.04, yTop: 0.13, units: 8, depth: 0.74, seed: 3 },
+    { x0: 0.63, x1: 0.79, sideW: 0.042, yTop: 0.06, units: 10, depth: 0.96, seed: 6 },
+    { x0: 0.81, x1: 0.96, sideW: 0.038, yTop: 0.15, units: 8, depth: 0.86, seed: 1 },
+  ];
+
+  for (const bay of bays) {
+    const frontLeft = bay.x0 + bay.sideW;
+    if (u >= bay.x0 && u < frontLeft) {
+      const sideT = (u - bay.x0) / bay.sideW;
+      const top = bay.yTop + (1 - sideT) * 0.06;
+      if (v >= top && v <= 0.98) {
+        const edgeBoost = sideT > 0.8 ? 0.18 : 0;
+        intensity = Math.max(intensity, (0.18 + sideT * 0.2 + edgeBoost) * bay.depth);
+      }
+      continue;
+    }
+
+    if (u >= frontLeft && u <= bay.x1) {
+      const faceT = (u - frontLeft) / (bay.x1 - frontLeft);
+      if (v < bay.yTop || v > 0.98) continue;
+
+      if (faceT < 0.05 || faceT > 0.95 || v - bay.yTop < 0.022) {
+        intensity = Math.max(intensity, 0.72 * bay.depth);
+        continue;
+      }
+
+      const bodyV = (v - bay.yTop) / (0.98 - bay.yTop);
+      const unitFloat = bodyV * bay.units;
+      const unitIdx = Math.floor(unitFloat);
+      const unitLocal = unitFloat - unitIdx;
+
+      if (unitLocal < 0.1 || unitLocal > 0.9) {
+        intensity = Math.max(intensity, 0.12 * bay.depth);
+        continue;
+      }
+
+      let blade = (0.28 + faceT * 0.22 + (1 - bodyV) * 0.1) * bay.depth;
+      if (unitLocal > 0.3 && unitLocal < 0.7 && faceT > 0.36 && faceT < 0.88) {
+        const vent = Math.sin(faceT * 92) * 0.5 + 0.5;
+        blade = vent > 0.5 ? Math.max(blade, (0.48 + faceT * 0.2) * bay.depth) : blade * 0.62;
+      }
+      if (unitLocal > 0.4 && unitLocal < 0.6 && faceT > 0.1 && faceT < 0.19) {
+        if ((unitIdx + bay.seed) % 3 !== 0) {
+          blade = 0.98;
+        }
+      }
+      intensity = Math.max(intensity, blade);
+    }
+  }
+
+  // Subtle horizontal bus links connecting rack bays.
+  for (const busV of [0.34, 0.62, 0.84]) {
+    if (Math.abs(v - busV) < 0.012) {
+      const pulse = Math.sin(u * 38 + busV * 17) * 0.5 + 0.5;
+      if (pulse > 0.45) {
+        intensity = Math.max(intensity, 0.52);
+      }
+    }
+  }
+
+  return clamp01(intensity);
+}
+
+function sampleFooterTexture(u: number, v: number): number {
+  const waveA = Math.sin(u * 14 + Math.sin(v * 6) * 1.4) * 0.5 + 0.5;
+  const waveB = Math.sin(v * 18 - Math.cos(u * 9) * 1.6) * 0.5 + 0.5;
+  const contour = Math.abs(waveA - waveB);
+
+  let intensity = 0;
+  if (contour < 0.24) {
+    intensity = 0.22 + (1 - contour / 0.24) * 0.36;
+  }
+
+  // Subtle server lattice layered underneath contours.
+  const latX = ((u * 24) % 1 + 1) % 1;
+  const latY = ((v * 10) % 1 + 1) % 1;
+  if (latX < 0.06 || latY < 0.08) {
+    intensity = Math.max(intensity, 0.2);
+  }
+
+  // Gentle vertical crescendo toward lower footer edge.
+  const verticalWeight = smoothstep(0.0, 0.78, v);
+  return clamp01(intensity * (0.38 + verticalWeight * 0.62));
+}
+
 function renderDithered(
   canvas: HTMLCanvasElement,
   variant: DitherArtworkVariant,
@@ -214,18 +333,54 @@ function renderDithered(
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, cssW, cssH);
 
-  const tones = isDark ? DARK_TONES : LIGHT_TONES;
-  const sampler = variant === "network-grid" ? sampleNetworkGrid : sampleServerRack;
   const cols = Math.ceil(cssW / PIXEL_CSS);
   const rows = Math.ceil(cssH / PIXEL_CSS);
-  const minThreshold = isDark ? 0.06 : 0.16;
+
+  if (variant === "docs-hero") {
+    const palette = isDark ? DOCS_HERO_DARK : DOCS_HERO_LIGHT;
+    ctx.fillStyle = palette[0];
+    ctx.fillRect(0, 0, cssW, cssH);
+
+    for (let row = 0; row < rows; row += 1) {
+      const bayerRow = BAYER_4X4[row & 3];
+      const v = (row + 0.5) / rows;
+      for (let col = 0; col < cols; col += 1) {
+        const u = (col + 0.5) / cols;
+        const raw = sampleDocsHero(u, v);
+        const dither = (bayerRow[col & 3] / 16 - 0.5) * 0.26;
+        const adjusted = clamp01(raw + dither);
+        const level = Math.min(3, Math.floor(adjusted * 4));
+        if (level <= 0) {
+          continue;
+        }
+        ctx.fillStyle = palette[level];
+        ctx.fillRect(col * PIXEL_CSS, row * PIXEL_CSS, PIXEL_CSS, PIXEL_CSS);
+      }
+    }
+    return;
+  }
+
+  const isFooter = variant === "footer-texture";
+  const tones = isFooter
+    ? isDark
+      ? FOOTER_DARK
+      : FOOTER_LIGHT
+    : isDark
+      ? DARK_TONES
+      : LIGHT_TONES;
+  const sampler = isFooter
+    ? (u: number, v: number) => sampleFooterTexture(u, v)
+    : variant === "network-grid"
+      ? (u: number, v: number) => sampleNetworkGrid(u, v, edgeFade)
+      : (u: number, v: number) => sampleServerRack(u, v, edgeFade);
+  const minThreshold = isFooter ? 0.08 : isDark ? 0.06 : 0.16;
 
   for (let row = 0; row < rows; row += 1) {
     const bayerRow = BAYER_4X4[row & 3];
     const v = (row + 0.5) / rows;
     for (let col = 0; col < cols; col += 1) {
       const u = (col + 0.5) / cols;
-      const raw = sampler(u, v, edgeFade);
+      const raw = sampler(u, v);
       if (raw <= minThreshold) {
         continue;
       }
@@ -248,11 +403,19 @@ function renderDithered(
 export function DitherArtwork({
   variant = "server-rack",
   mask = "fade-left",
+  fadeMode,
   className,
 }: DitherArtworkProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const { resolvedTheme } = useTheme();
-  const edgeFade = mask === "fade-left";
+  const effectiveMask: DitherArtworkMask = fadeMode
+    ? fadeMode === "left"
+      ? "fade-left"
+      : fadeMode === "top"
+        ? "fade-top"
+        : "none"
+    : mask;
+  const edgeFade = effectiveMask === "fade-left";
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -271,11 +434,13 @@ export function DitherArtwork({
   }, [variant, resolvedTheme, edgeFade]);
 
   const maskValue =
-    mask === "fade-left"
+    effectiveMask === "fade-left"
       ? "linear-gradient(to left, rgba(0,0,0,0.94) 34%, rgba(0,0,0,0.45) 68%, transparent 100%)"
-      : mask === "fade-bottom"
+      : effectiveMask === "fade-bottom"
         ? "linear-gradient(to top, rgba(0,0,0,0.38) 0%, rgba(0,0,0,0.94) 48%, rgba(0,0,0,0.94) 100%)"
-        : undefined;
+        : effectiveMask === "fade-top"
+          ? "linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.48) 36%, rgba(0,0,0,1) 82%)"
+          : undefined;
 
   return (
     <div

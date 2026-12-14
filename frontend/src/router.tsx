@@ -205,6 +205,7 @@ function RoutePlaceholder({ title, section }: RoutePlaceholderProps) {
 export const router = createBrowserRouter([
   { path: "/", element: <RoutePlaceholder section="Public" title="Landing" /> },
   { path: "/docs", element: <DocsPage /> },
+  { path: "/docs/:slug", element: <DocsPage /> },
   {
     path: "/login",
     element: (

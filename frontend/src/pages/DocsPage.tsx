@@ -1,220 +1,139 @@
 import {
+  AlertTriangle,
   ArrowLeft,
   ArrowRight,
-  ArrowUpRight,
+  BookOpen,
   ChevronRight,
+  Info,
+  LifeBuoy,
   Menu,
   Search,
   X,
 } from "lucide-react";
 import { m, useReducedMotion } from "motion/react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Link } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 import { HostpanelLogo } from "@/components/brand/hostpanel-logo";
 import { CopyButton } from "@/components/shared/copy-button";
 import { ThemeToggle } from "@/components/shared/theme-toggle";
 import { buttonVariants } from "@/components/ui/button";
 import { DitherArtwork } from "@/components/ui/dither-artwork";
+import {
+  DOCS_GROUP_ORDER,
+  buildDocsArticles,
+  type DocBlock,
+  type DocConfigItem,
+} from "@/data/docs-content";
 import { api, type PanelOverview } from "@/lib/api";
 import { getDefaultRouteForUser, useAuth } from "@/lib/auth";
 import { useSlashFocus } from "@/lib/use-slash-focus";
 import { cn } from "@/lib/utils";
 
-interface TocItem {
-  id: string;
-  label: string;
+function renderInlineText(text: string): ReactNode[] {
+  const tokens = text.split(/(`[^`]+`|\*\*[^*]+\*\*)/g);
+  return tokens.map((token, idx) => {
+    if (token.startsWith("`") && token.endsWith("`") && token.length > 2) {
+      return (
+        <code
+          key={idx}
+          className="rounded-[5px] border border-border-hairline bg-surface-inset px-1.5 py-0.5 font-mono text-[12.5px] text-text-primary"
+        >
+          {token.slice(1, -1)}
+        </code>
+      );
+    }
+    if (token.startsWith("**") && token.endsWith("**") && token.length > 4) {
+      return (
+        <strong key={idx} className="font-semibold text-text-primary">
+          {token.slice(2, -2)}
+        </strong>
+      );
+    }
+    return token;
+  });
 }
 
-interface DocsTopic {
-  id: string;
-  group: string;
-  title: string;
-  lead: string;
-  toc: readonly TocItem[];
-  keywords: string;
-}
-
-const DOC_TOPICS: readonly DocsTopic[] = [
-  {
-    id: "ringkasan",
-    group: "MULAI CEPAT",
-    title: "Ringkasan",
-    lead: "Gambaran arsitektur layanan hosting PHP, database MariaDB, dan batas operasional pada HostPanel.",
-    toc: [
-      { id: "arsitektur", label: "Arsitektur Hosting" },
-      { id: "spesifikasi", label: "Spesifikasi & Batas" },
-    ],
-    keywords: "ringkasan overview arsitektur apache php mariadb",
-  },
-  {
-    id: "alur-deploy",
-    group: "MULAI CEPAT",
-    title: "Alur Deploy Pertama",
-    lead: "Tiga langkah tercepat untuk menayangkan proyek PHP atau HTML dari komputer lokal ke subdomain aktif.",
-    toc: [
-      { id: "langkah-1", label: "1. Buat Subdomain" },
-      { id: "langkah-2", label: "2. Unggah & Ekstrak ZIP" },
-      { id: "langkah-3", label: "3. Verifikasi & Cek Log" },
-    ],
-    keywords: "deploy pertama upload zip extract subdomain launch",
-  },
-  {
-    id: "subdomain-php",
-    group: "HOSTING & PHP",
-    title: "Subdomain & Versi PHP",
-    lead: "Setiap subdomain memiliki VirtualHost Apache dan soket PHP-FPM terpisah yang dapat diganti inline.",
-    toc: [
-      { id: "aturan-subdomain", label: "Aturan Penamaan" },
-      { id: "multi-php", label: "Multi-PHP 8.2 / 8.3 / 8.4" },
-    ],
-    keywords: "subdomain domain php 8.2 8.3 8.4 fpm vhost",
-  },
-  {
-    id: "file-manager",
-    group: "HOSTING & PHP",
-    title: "File Manager & Batas Upload",
-    lead: "Kelola file web langsung dari browser dengan editor kode, unggah multi-file, dan ekstraksi arsip ZIP.",
-    toc: [
-      { id: "batas-upload", label: "Batas Unggah & Ekstraksi" },
-      { id: "direktori-sistem", label: "Direktori Terlindungi" },
-    ],
-    keywords: "file manager upload zip extract editor batas 95mb",
-  },
-  {
-    id: "koneksi-mariadb",
-    group: "DATABASE & AKSES",
-    title: "Koneksi MariaDB",
-    lead: "Hubungkan aplikasi PHP ke database MariaDB lokal menggunakan PDO atau mysqli dengan host 127.0.0.1.",
-    toc: [
-      { id: "format-kredensial", label: "Format Nama & Host" },
-      { id: "snippet-pdo", label: "Snippet PHP PDO" },
-      { id: "snippet-mysqli", label: "Snippet mysqli" },
-    ],
-    keywords: "database mariadb mysql pdo mysqli phpmyadmin 127.0.0.1",
-  },
-  {
-    id: "sftp-terminal",
-    group: "DATABASE & AKSES",
-    title: "SFTP & Web Terminal",
-    lead: "Status dan panduan penggunaan akses SFTP (FileZilla) serta Web Terminal sesuai konfigurasi server.",
-    toc: [
-      { id: "akses-sftp", label: "Koneksi SFTP" },
-      { id: "web-terminal", label: "Web Terminal" },
-    ],
-    keywords: "sftp filezilla ssh port 22 web terminal ttyd",
-  },
-  {
-    id: "error-logs",
-    group: "OPERASIONAL",
-    title: "Membaca Error Logs",
-    lead: "Diagnosis cepat error 500, warning PHP, dan masalah rewrite Apache melalui log terisolasi per akun.",
-    toc: [
-      { id: "lokasi-log", label: "Lokasi & Format Log" },
-      { id: "cara-debug", label: "Langkah Debugging" },
-    ],
-    keywords: "error log 500 apache php debug .logs/error.log",
-  },
-  {
-    id: "kuota-paket",
-    group: "OPERASIONAL",
-    title: "Kuota & Batas Paket",
-    lead: "Cara kerja batas disk, jumlah subdomain, database MariaDB, dan tindakan saat kuota mencapai 90% atau 100%.",
-    toc: [
-      { id: "ambang-peringatan", label: "Ambang Peringatan" },
-      { id: "perubahan-paket", label: "Perubahan Paket" },
-    ],
-    keywords: "kuota quota disk limit upgrade paket starter",
-  },
-];
-
-const GROUP_ORDER = [
-  "MULAI CEPAT",
-  "HOSTING & PHP",
-  "DATABASE & AKSES",
-  "OPERASIONAL",
-] as const;
-
-function CopySpecRow({
-  badge,
-  value,
-  hint,
-}: {
-  badge: string;
-  value: string;
-  hint?: string;
-}) {
+function StackedConfigBox({ items }: { items: readonly DocConfigItem[] }) {
   return (
-    <div className="flex flex-wrap items-center gap-3 rounded-[10px] border border-border-hairline bg-surface-inset px-3 py-2.5">
-      <span className="inline-flex shrink-0 items-center rounded-md border border-border-strong bg-surface px-2 py-0.5 font-mono text-[10px] font-semibold tracking-wider text-brand-accent">
-        {badge}
-      </span>
-      <code className="min-w-0 flex-1 truncate font-mono text-xs text-text-primary">{value}</code>
-      {hint ? <span className="hidden text-[11px] text-text-muted sm:inline">{hint}</span> : null}
-      <CopyButton
-        value={value}
-        variant="ghost"
-        size="sm"
-        label="Salin"
-        copiedMessage={`${badge} disalin`}
-        className="h-7 px-2 text-[11px]"
-      />
+    <div className="divide-y divide-border-hairline overflow-hidden rounded-[12px] border border-border-hairline bg-surface">
+      {items.map((item, idx) => {
+        const isTeal = item.badgeTone === "teal";
+        return (
+          <div
+            key={`${item.badge}-${idx}`}
+            className="flex items-center justify-between gap-3 px-4 py-3"
+          >
+            <div className="flex min-w-0 flex-1 items-center gap-3">
+              <span
+                className={cn(
+                  "inline-flex w-[84px] shrink-0 items-center justify-center rounded-[5px] py-0.5 font-mono text-[10.5px] uppercase tracking-[0.06em]",
+                  isTeal
+                    ? "bg-[#E6F4F0] text-[#0F766E] dark:bg-[#152E28] dark:text-[#74E3BE]"
+                    : "bg-black/[0.05] text-text-secondary dark:bg-white/[0.06]",
+                )}
+              >
+                {item.badge}
+              </span>
+              <code className="min-w-0 truncate font-mono text-[13px] text-text-primary">
+                {item.prefix ? (
+                  <span className="mr-1.5 text-text-muted">{item.prefix}</span>
+                ) : null}
+                {item.value}
+              </code>
+            </div>
+            {item.copyValue ? (
+              <CopyButton
+                value={item.copyValue}
+                variant="ghost"
+                size="sm"
+                label="Salin"
+                showLabel={false}
+                copiedMessage={`${item.badge} disalin`}
+                className="h-7 w-7 p-0 text-text-muted hover:text-text-primary"
+              />
+            ) : null}
+          </div>
+        );
+      })}
     </div>
   );
 }
 
-function CodeBlock({
-  badge,
-  title,
-  code,
+function SpecTable({
+  headers,
+  rows,
 }: {
-  badge: string;
-  title: string;
-  code: string;
+  headers: readonly string[];
+  rows: readonly (readonly string[])[];
 }) {
-  return (
-    <div className="overflow-hidden rounded-[12px] border border-border-hairline bg-surface-inset">
-      <div className="flex items-center justify-between gap-2 border-b border-border-hairline px-3.5 py-2">
-        <div className="flex items-center gap-2">
-          <span className="rounded border border-border-strong bg-surface px-1.5 py-0.5 font-mono text-[10px] font-semibold text-brand-accent">
-            {badge}
-          </span>
-          <span className="font-mono text-[11px] text-text-muted">{title}</span>
-        </div>
-        <CopyButton
-          value={code}
-          variant="ghost"
-          size="sm"
-          label="Salin"
-          copiedMessage={`${badge} disalin`}
-          className="h-7 px-2 text-[11px]"
-        />
-      </div>
-      <pre className="overflow-x-auto p-4 font-mono text-xs leading-6 text-text-primary">
-        <code>{code}</code>
-      </pre>
-    </div>
-  );
-}
-
-function SpecTable({ rows }: { rows: readonly [string, string, string][] }) {
   return (
     <div className="overflow-x-auto rounded-[12px] border border-border-hairline bg-surface">
-      <table className="w-full border-collapse text-left text-sm">
+      <table className="w-full border-collapse text-left">
         <thead>
-          <tr className="border-b border-border-hairline text-xs font-medium text-text-muted">
-            <th className="px-4 py-2.5">Parameter</th>
-            <th className="px-4 py-2.5">Nilai / Batas</th>
-            <th className="px-4 py-2.5">Keterangan</th>
+          <tr className="border-b border-border-hairline font-mono text-[10.5px] uppercase tracking-[0.08em] text-text-muted">
+            {headers.map((head) => (
+              <th key={head} className="px-4 py-2.5 font-medium whitespace-nowrap">
+                {head}
+              </th>
+            ))}
           </tr>
         </thead>
-        <tbody className="divide-y divide-border-hairline text-xs">
-          {rows.map(([param, val, note]) => (
-            <tr key={param}>
-              <td className="px-4 py-3 font-medium text-text-primary whitespace-nowrap">{param}</td>
-              <td className="px-4 py-3 font-mono text-text-primary tabular-nums whitespace-nowrap">
-                {val}
-              </td>
-              <td className="px-4 py-3 text-text-secondary">{note}</td>
+        <tbody className="divide-y divide-border-hairline text-[13.5px]">
+          {rows.map((cells, rIdx) => (
+            <tr key={rIdx}>
+              {cells.map((cell, cIdx) => (
+                <td
+                  key={cIdx}
+                  className={cn(
+                    "px-4 py-3 align-top",
+                    cIdx === 0 && "font-medium text-text-primary whitespace-nowrap",
+                    cIdx === 1 && "font-mono text-[12.5px] text-text-primary tabular-nums",
+                    cIdx >= 2 && "text-text-secondary",
+                  )}
+                >
+                  {cell}
+                </td>
+              ))}
             </tr>
           ))}
         </tbody>
@@ -223,24 +142,153 @@ function SpecTable({ rows }: { rows: readonly [string, string, string][] }) {
   );
 }
 
-function DocSection({
-  id,
-  title,
-  children,
+function CodeBlock({
+  filename,
+  lang,
+  code,
 }: {
-  id: string;
-  title: string;
-  children: ReactNode;
+  filename: string;
+  lang: string;
+  code: string;
 }) {
   return (
-    <section id={id} className="scroll-mt-20 space-y-3 border-b border-border-hairline pb-8 last:border-b-0">
-      <h2 className="text-lg font-semibold tracking-tight text-text-primary">{title}</h2>
-      {children}
-    </section>
+    <div className="overflow-hidden rounded-[12px] border border-border-hairline bg-surface-inset">
+      <div className="flex items-center justify-between gap-2 border-b border-border-hairline px-4 py-2">
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="shrink-0 rounded-[5px] bg-[#E6F4F0] px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-[0.06em] text-[#0F766E] dark:bg-[#152E28] dark:text-[#74E3BE]">
+            {lang}
+          </span>
+          <span className="truncate font-mono text-[12px] text-text-muted">{filename}</span>
+        </div>
+        <CopyButton
+          value={code}
+          variant="ghost"
+          size="sm"
+          label="Salin"
+          copiedMessage="Snippet disalin"
+          className="h-7 px-2 text-[11px]"
+        />
+      </div>
+      <pre className="overflow-x-auto p-4 font-mono text-[13px] leading-relaxed text-text-primary">
+        <code>{code}</code>
+      </pre>
+    </div>
   );
 }
 
+function FlowDiagram({ nodes }: { nodes: readonly { label: string; detail: string }[] }) {
+  return (
+    <div className="overflow-x-auto rounded-[12px] border border-border-hairline bg-surface p-4">
+      <div className="flex min-w-max items-center gap-2">
+        {nodes.map((node, idx) => (
+          <div key={node.label} className="flex items-center gap-2">
+            <div className="rounded-[10px] border border-border-hairline bg-surface-inset px-3.5 py-2.5">
+              <p className="font-mono text-[12.5px] font-medium text-text-primary">{node.label}</p>
+              <p className="mt-0.5 text-[11px] text-text-muted">{node.detail}</p>
+            </div>
+            {idx < nodes.length - 1 ? (
+              <ArrowRight className="h-3.5 w-3.5 shrink-0 text-text-muted" strokeWidth={1.5} />
+            ) : null}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function renderDocBlock(block: DocBlock, index: number): ReactNode {
+  switch (block.type) {
+    case "p":
+      return (
+        <p key={index} className="text-[14.5px] leading-[1.7] text-text-secondary">
+          {renderInlineText(block.text)}
+        </p>
+      );
+    case "config-stack":
+      return <StackedConfigBox key={index} items={block.items} />;
+    case "table":
+      return <SpecTable key={index} headers={block.headers} rows={block.rows} />;
+    case "code":
+      return (
+        <CodeBlock
+          key={index}
+          filename={block.filename}
+          lang={block.lang}
+          code={block.code}
+        />
+      );
+    case "flow":
+      return <FlowDiagram key={index} nodes={block.nodes} />;
+    case "list":
+      return (
+        <ul
+          key={index}
+          className="list-disc space-y-2 pl-5 text-[14.5px] leading-[1.65] text-text-secondary"
+        >
+          {block.items.map((item, i) => (
+            <li key={i}>{renderInlineText(item)}</li>
+          ))}
+        </ul>
+      );
+    case "steps":
+      return (
+        <ol key={index} className="space-y-3">
+          {block.items.map((step, i) => (
+            <li
+              key={i}
+              className="flex gap-3.5 rounded-[12px] border border-border-hairline bg-surface p-4"
+            >
+              <span className="mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#E6F4F0] font-mono text-[11px] font-semibold text-[#0F766E] dark:bg-[#152E28] dark:text-[#74E3BE]">
+                {i + 1}
+              </span>
+              <div className="min-w-0 flex-1 space-y-1">
+                <p className="text-[14px] font-semibold text-text-primary">{step.title}</p>
+                <p className="text-[13.5px] leading-relaxed text-text-secondary">
+                  {renderInlineText(step.detail)}
+                </p>
+              </div>
+            </li>
+          ))}
+        </ol>
+      );
+    case "callout": {
+      const isWarning = block.tone === "warning";
+      const Icon = isWarning ? AlertTriangle : Info;
+      return (
+        <div
+          key={index}
+          className={cn(
+            "flex gap-3 rounded-[12px] border p-4",
+            isWarning
+              ? "border-warning/30 bg-warning/8"
+              : "border-brand-accent/25 bg-[#E6F4F0]/60 dark:bg-[#152E28]/60",
+          )}
+        >
+          <Icon
+            className={cn(
+              "mt-0.5 h-4 w-4 shrink-0",
+              isWarning ? "text-warning" : "text-brand-accent",
+            )}
+            strokeWidth={1.5}
+          />
+          <div className="min-w-0 space-y-1">
+            <p className="text-[13.5px] font-semibold text-text-primary">{block.title}</p>
+            <p className="text-[13.5px] leading-relaxed text-text-secondary">
+              {renderInlineText(block.body)}
+            </p>
+          </div>
+        </div>
+      );
+    }
+  }
+}
+
+function getArticlePath(slug: string): string {
+  return slug === "ringkasan" ? "/docs" : `/docs/${slug}`;
+}
+
 export function DocsPage() {
+  const { slug } = useParams<{ slug?: string }>();
   const { user } = useAuth();
   const reduceMotion = useReducedMotion();
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -248,9 +296,10 @@ export function DocsPage() {
 
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const [activeTopicId, setActiveTopicId] = useState<string>(DOC_TOPICS[0].id);
-  const [activeAnchor, setActiveAnchor] = useState<string>(DOC_TOPICS[0].toc[0].id);
+  const [activeAnchor, setActiveAnchor] = useState("");
   const [baseDomain, setBaseDomain] = useState("example.my.id");
+  const [announcement, setAnnouncement] = useState("");
+  const [announcementDismissed, setAnnouncementDismissed] = useState(false);
   const [overview, setOverview] = useState<PanelOverview | null>(null);
 
   useEffect(() => {
@@ -258,12 +307,13 @@ export function DocsPage() {
     api
       .publicStatus()
       .then((status) => {
-        if (!cancelled && status.base_domain) {
-          setBaseDomain(status.base_domain);
+        if (!cancelled) {
+          if (status.base_domain) setBaseDomain(status.base_domain);
+          setAnnouncement(status.announcement.trim());
         }
       })
       .catch(() => {
-        // Fallback baseDomain already set.
+        // Keep safe defaults when public status request fails.
       });
 
     if (user && user.role !== "admin" && user.status === "active") {
@@ -272,13 +322,11 @@ export function DocsPage() {
         .then((ov) => {
           if (!cancelled) {
             setOverview(ov);
-            if (ov.base_domain) {
-              setBaseDomain(ov.base_domain);
-            }
+            if (ov.base_domain) setBaseDomain(ov.base_domain);
           }
         })
         .catch(() => {
-          // Optional account metadata on public docs.
+          // Optional account metadata on public docs portal.
         });
     }
 
@@ -287,130 +335,155 @@ export function DocsPage() {
     };
   }, [user]);
 
-  const activeTopicIndex = DOC_TOPICS.findIndex((t) => t.id === activeTopicId);
-  const activeTopic = DOC_TOPICS[activeTopicIndex >= 0 ? activeTopicIndex : 0];
-  const prevTopic = activeTopicIndex > 0 ? DOC_TOPICS[activeTopicIndex - 1] : null;
-  const nextTopic =
-    activeTopicIndex >= 0 && activeTopicIndex < DOC_TOPICS.length - 1
-      ? DOC_TOPICS[activeTopicIndex + 1]
-      : null;
+  const articles = useMemo(
+    () =>
+      buildDocsArticles({
+        baseDomain,
+        username: user?.username ?? "username",
+        phpVersions: overview?.enabled_php_versions ?? ["8.2", "8.3", "8.4"],
+        maxUploadMb: overview?.plan.max_upload_mb ?? 95,
+        sftpEnabled: overview?.sftp_enabled ?? false,
+        sftpHost: overview?.sftp_host ?? baseDomain,
+        sftpPort: overview?.sftp_port ?? 22,
+        sftpUsername: overview?.sftp_username ?? user?.username ?? "username",
+        webTerminalUrl: overview?.web_terminal_url.trim() ?? "",
+        pmaUrl: overview?.pma_url.trim() ?? "",
+      }),
+    [baseDomain, overview, user?.username],
+  );
+
+  const activeIndex = useMemo(() => {
+    if (!slug) return 0;
+    const found = articles.findIndex((a) => a.slug === slug);
+    return found >= 0 ? found : 0;
+  }, [articles, slug]);
+
+  const activeArticle = articles[activeIndex];
+  const prevArticle = activeIndex > 0 ? articles[activeIndex - 1] : null;
+  const nextArticle = activeIndex < articles.length - 1 ? articles[activeIndex + 1] : null;
 
   useEffect(() => {
-    setActiveAnchor(activeTopic.toc[0].id);
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  }, [activeTopic.id, activeTopic.toc]);
+    document.title = `${activeArticle.title} | Dokumentasi HostPanel`;
+    return () => {
+      document.title = "HostPanel";
+    };
+  }, [activeArticle.title]);
 
   useEffect(() => {
-    const elements = activeTopic.toc
-      .map((item) => document.getElementById(item.id))
+    setActiveAnchor(activeArticle.sections[0]?.id ?? "");
+    window.scrollTo({ top: 0, behavior: reduceMotion ? "auto" : "smooth" });
+  }, [activeArticle.slug, activeArticle.sections, reduceMotion]);
+
+  useEffect(() => {
+    if (!drawerOpen) return;
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") setDrawerOpen(false);
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [drawerOpen]);
+
+  useEffect(() => {
+    const elements = activeArticle.sections
+      .map((section) => document.getElementById(section.id))
       .filter((el): el is HTMLElement => el !== null);
     if (elements.length === 0) return;
 
     const observer = new IntersectionObserver(
       (entries) => {
-        const visible = entries.find((e) => e.isIntersecting);
+        const visible = entries.find((entry) => entry.isIntersecting);
         if (visible?.target.id) {
           setActiveAnchor(visible.target.id);
         }
       },
-      { rootMargin: "-18% 0px -65% 0px", threshold: 0.1 },
+      { rootMargin: "-16% 0px -68% 0px", threshold: 0.08 },
     );
 
     for (const el of elements) {
       observer.observe(el);
     }
     return () => observer.disconnect();
-  }, [activeTopic]);
+  }, [activeArticle]);
 
   const trimmedQuery = query.trim().toLowerCase();
 
-  const groupedTopics = useMemo(() => {
-    return GROUP_ORDER.map((group) => ({
+  const groupedArticles = useMemo(() => {
+    return DOCS_GROUP_ORDER.map((group) => ({
       group,
-      items: DOC_TOPICS.filter((topic) => {
-        if (topic.group !== group) return false;
+      items: articles.filter((article) => {
+        if (article.group !== group) return false;
         if (!trimmedQuery) return true;
         return (
-          topic.title.toLowerCase().includes(trimmedQuery) ||
-          topic.lead.toLowerCase().includes(trimmedQuery) ||
-          topic.keywords.toLowerCase().includes(trimmedQuery)
+          article.title.toLowerCase().includes(trimmedQuery) ||
+          article.description.toLowerCase().includes(trimmedQuery) ||
+          article.keywords.toLowerCase().includes(trimmedQuery)
         );
       }),
-    })).filter((g) => g.items.length > 0);
-  }, [trimmedQuery]);
+    })).filter((entry) => entry.items.length > 0);
+  }, [articles, trimmedQuery]);
 
-  const username = user?.username ?? "username";
-  const dbSample = `${username}_app`;
-  const phpVersions = overview?.enabled_php_versions ?? ["8.2", "8.3", "8.4"];
-  const maxUploadMb = overview?.plan.max_upload_mb ?? 95;
-  const webTerminalUrl = overview?.web_terminal_url.trim() ?? "";
+  const ctaTarget = user ? getDefaultRouteForUser(user) : "/login";
+  const ctaLabel = user ? "Dashboard" : "Masuk";
+  const showAnnouncement = announcement !== "" && !announcementDismissed;
 
-  const pdoSnippet = `<?php
-$dsn = "mysql:host=127.0.0.1;dbname=${dbSample};charset=utf8mb4";
-$pdo = new PDO($dsn, "${dbSample}", "PASSWORD_DATABASE_ANDA", [
-    PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-]);`;
-
-  const mysqliSnippet = `<?php
-$conn = new mysqli("127.0.0.1", "${dbSample}", "PASSWORD_DATABASE_ANDA", "${dbSample}");
-if ($conn->connect_error) {
-    die("Koneksi gagal: " . $conn->connect_error);
-}`;
-
-  function selectTopic(id: string) {
-    setActiveTopicId(id);
-    setDrawerOpen(false);
-  }
-
-  function renderSidebarContent() {
+  function renderSidebarBody(onNavigate?: () => void) {
     return (
-      <div className="space-y-5">
+      <div>
         <div className="relative">
           <Search
             className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-text-muted"
             strokeWidth={1.5}
           />
           <input
-            ref={searchInputRef}
+            ref={onNavigate ? undefined : searchInputRef}
             type="search"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Cari panduan..."
-            aria-label="Cari panduan dokumentasi"
-            className="h-9 w-full rounded-[10px] border border-border-hairline bg-surface-inset pl-8 pr-9 text-xs text-text-primary placeholder:text-text-muted transition-[border-color,box-shadow] duration-150 hover:border-border-strong focus:outline-none focus-visible:outline-none focus-visible:border-brand-accent focus-visible:ring-1 focus-visible:ring-brand-accent"
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Cari dokumentasi..."
+            aria-label="Cari dokumentasi"
+            className="h-9 w-full rounded-[10px] border border-border-hairline bg-surface pl-8 pr-9 text-[13px] text-text-primary placeholder:text-text-muted transition-[border-color,box-shadow] duration-150 hover:border-border-strong focus:outline-none focus-visible:outline-none focus-visible:border-brand-accent focus-visible:ring-1 focus-visible:ring-brand-accent"
           />
-          <kbd className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 rounded border border-border-hairline bg-surface px-1.5 py-0.5 font-mono text-[10px] text-text-muted">
+          <kbd className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 rounded border border-border-hairline bg-surface-inset px-1.5 py-0.5 font-mono text-[10px] text-text-muted">
             /
           </kbd>
         </div>
 
-        <nav aria-label="Daftar dokumentasi" className="space-y-5">
-          {groupedTopics.length === 0 ? (
-            <p className="px-2 text-xs text-text-muted">Tidak ada topik yang cocok.</p>
+        <nav aria-label="Daftar dokumentasi" className="pb-6">
+          {groupedArticles.length === 0 ? (
+            <p className="mt-6 px-2.5 text-[13px] text-text-muted">
+              Tidak ada panduan yang cocok.
+            </p>
           ) : (
-            groupedTopics.map(({ group, items }) => (
-              <div key={group} className="space-y-1">
-                <p className="px-2.5 pb-1 font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-text-muted">
+            groupedArticles.map(({ group, items }) => (
+              <div key={group}>
+                <p className="mt-6 mb-2 px-2.5 font-mono text-[10.5px] uppercase tracking-[0.12em] text-text-muted">
                   {group}
                 </p>
-                {items.map((topic) => {
-                  const active = topic.id === activeTopic.id;
-                  return (
-                    <button
-                      key={topic.id}
-                      type="button"
-                      onClick={() => selectTopic(topic.id)}
-                      className={cn(
-                        "flex w-full items-center rounded-[8px] border px-2.5 py-1.5 text-left text-[13px] transition-colors focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent cursor-pointer",
-                        active
-                          ? "border-brand-accent/20 bg-brand-accent/12 font-medium text-brand-accent"
-                          : "border-transparent text-text-secondary hover:bg-surface-hover hover:text-text-primary",
-                      )}
-                    >
-                      {topic.title}
-                    </button>
-                  );
-                })}
+                <div className="space-y-0.5">
+                  {items.map((article) => {
+                    const active = article.slug === activeArticle.slug;
+                    return (
+                      <Link
+                        key={article.slug}
+                        to={getArticlePath(article.slug)}
+                        onClick={onNavigate}
+                        className={cn(
+                          "flex items-center justify-between gap-2 rounded-[8px] px-2.5 py-1.5 text-[13.5px] transition-colors focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent",
+                          active
+                            ? "bg-[#E6F4F0] font-medium text-[#0F766E] dark:bg-[#162C26] dark:text-[#74E3BE]"
+                            : "text-text-secondary hover:bg-surface-hover hover:text-text-primary",
+                        )}
+                      >
+                        <span className="truncate">{article.title}</span>
+                        {article.duration ? (
+                          <span className="shrink-0 font-mono text-[11px] text-text-muted">
+                            {article.duration}
+                          </span>
+                        ) : null}
+                      </Link>
+                    );
+                  })}
+                </div>
               </div>
             ))
           )}
@@ -419,237 +492,42 @@ if ($conn->connect_error) {
     );
   }
 
-  function renderTopicContent() {
-    switch (activeTopic.id) {
-      case "ringkasan":
-        return (
-          <>
-            <DocSection id="arsitektur" title="Arsitektur Hosting">
-              <p className="text-sm leading-relaxed text-text-secondary">
-                HostPanel mengelola container Ubuntu 24.04 terisolasi dengan Apache2 (
-                <code className="font-mono text-xs text-text-primary">mpm_event</code>), PHP-FPM
-                multi-versi, MariaDB, dan phpMyAdmin. Setiap akun memiliki direktori root dan log
-                error tersendiri.
-              </p>
-              <div className="space-y-2 pt-1">
-                <CopySpecRow badge="DOMAIN" value={`*.${baseDomain}`} hint="Wildcard HTTPS" />
-                <CopySpecRow badge="PHP" value={phpVersions.join(" | ")} hint="Per subdomain" />
-                <CopySpecRow badge="MARIADB" value="127.0.0.1:3306" hint="Koneksi lokal" />
-              </div>
-            </DocSection>
-
-            <DocSection id="spesifikasi" title="Spesifikasi & Batas">
-              <SpecTable
-                rows={[
-                  ["Web Server", "Apache2 + mod_rewrite", "Mendukung .htaccess standar PHP"],
-                  ["Runtime PHP", `PHP ${phpVersions.join(", ")}`, "Mode ondemand per subdomain"],
-                  ["Database", "MariaDB (InnoDB)", "Batas nama 32 karakter"],
-                  ["Batas Upload", `<= ${maxUploadMb} MB`, "Maksimum sistem 95 MB"],
-                  ["SFTP", overview?.sftp_enabled ? "Aktif" : "Opsional", "Port 22 ChrootDirectory"],
-                ]}
-              />
-            </DocSection>
-          </>
-        );
-
-      case "alur-deploy":
-        return (
-          <>
-            <DocSection id="langkah-1" title="1. Buat Subdomain">
-              <p className="text-sm leading-relaxed text-text-secondary">
-                Buka halaman <Link to="/panel/domains?create=1" className="text-brand-accent hover:underline">Domains</Link>,
-                klik <strong>Buat Subdomain</strong>, masukkan nama tanpa titik (contoh{" "}
-                <code className="font-mono text-xs text-text-primary">tugas1</code>), lalu pilih
-                versi PHP yang sesuai dengan proyek Anda.
-              </p>
-              <CopySpecRow badge="FORMAT" value={`https://nama-proyek.${baseDomain}`} />
-            </DocSection>
-            <DocSection id="langkah-2" title="2. Unggah & Ekstrak ZIP">
-              <p className="text-sm leading-relaxed text-text-secondary">
-                Di menu <Link to="/panel/files" className="text-brand-accent hover:underline">Files</Link>,
-                masuk ke direktori subdomain Anda, unggah arsip <code className="font-mono text-xs text-text-primary">.zip</code>{" "}
-                (maksimal {maxUploadMb} MB), lalu gunakan tombol <strong>Extract</strong>.
-              </p>
-            </DocSection>
-            <DocSection id="langkah-3" title="3. Verifikasi & Cek Log">
-              <p className="text-sm leading-relaxed text-text-secondary">
-                Buka alamat subdomain di browser. Jika tampil halaman kosong atau HTTP 500, buka
-                menu <Link to="/panel/logs" className="text-brand-accent hover:underline">Logs</Link>{" "}
-                untuk membaca pesan error PHP terbaru.
-              </p>
-            </DocSection>
-          </>
-        );
-
-      case "subdomain-php":
-        return (
-          <>
-            <DocSection id="aturan-subdomain" title="Aturan Penamaan Subdomain">
-              <p className="text-sm leading-relaxed text-text-secondary">
-                Subdomain hanya mendukung satu level (tanpa titik) agar tercakup sertifikat HTTPS
-                wildcard <code className="font-mono text-xs text-text-primary">*.{baseDomain}</code>.
-              </p>
-              <SpecTable
-                rows={[
-                  ["Karakter Diizinkan", "a-z, 0-9, tanda hubung (-)", "Panjang 1 sampai 32 karakter"],
-                  ["Awal / Akhir", "Huruf atau angka", "Tidak boleh diawali/diakhiri -"],
-                  ["Nama Dicadangkan", "www, pma, admin, panel, api", "Diblokir otomatis sistem"],
-                ]}
-              />
-            </DocSection>
-            <DocSection id="multi-php" title="Multi-PHP 8.2 / 8.3 / 8.4">
-              <p className="text-sm leading-relaxed text-text-secondary">
-                Gunakan segmented switcher di baris tabel Domains untuk berpindah soket PHP-FPM
-                secara instan tanpa menghapus file di <code className="font-mono text-xs text-text-primary">public_html</code>.
-              </p>
-              <CopySpecRow badge="PHP 8.4" value="Cocok untuk proyek baru & Laravel terbaru" />
-              <CopySpecRow badge="PHP 8.3" value="Rekomendasi default untuk kompatibilitas luas" />
-              <CopySpecRow badge="PHP 8.2" value="Cocok untuk CodeIgniter / skrip warisan" />
-            </DocSection>
-          </>
-        );
-
-      case "file-manager":
-        return (
-          <>
-            <DocSection id="batas-upload" title="Batas Unggah & Ekstraksi">
-              <p className="text-sm leading-relaxed text-text-secondary">
-                Ukuran unggahan dibatasi per paket (saat ini{" "}
-                <span className="font-mono text-xs text-text-primary">{maxUploadMb} MB</span>) dan
-                maksimum global 95 MB agar tetap berada di bawah batas 100 MB proxy.
-              </p>
-              <SpecTable
-                rows={[
-                  ["Editor Teks", "CodeMirror 6 (UTF-8)", "Maksimal 1 MiB per file"],
-                  ["Ekstraksi ZIP", "Aman dari Zip Slip & Symlink", "Dibatasi sisa kuota disk"],
-                  ["Bulk Action", "Pindah & Hapus Massal", "Floating dock saat item dipilih"],
-                ]}
-              />
-            </DocSection>
-            <DocSection id="direktori-sistem" title="Direktori Terlindungi">
-              <p className="text-sm leading-relaxed text-text-secondary">
-                Folder internal <code className="font-mono text-xs text-text-primary">.logs</code> dan{" "}
-                <code className="font-mono text-xs text-text-primary">.tmp</code> disembunyikan dan
-                diblokir dari akses baca/tulis/hapus File Manager demi stabilitas server.
-              </p>
-            </DocSection>
-          </>
-        );
-
-      case "koneksi-mariadb":
-        return (
-          <>
-            <DocSection id="format-kredensial" title="Format Nama & Host">
-              <p className="text-sm leading-relaxed text-text-secondary">
-                Nama database dan user MariaDB selalu diawali username akun Anda dan dibatasi
-                maksimal 32 karakter. Password hanya ditampilkan sekali saat pembuatan atau reset.
-              </p>
-              <div className="space-y-2">
-                <CopySpecRow badge="HOST" value="127.0.0.1" hint="Gunakan 127.0.0.1 di PHP" />
-                <CopySpecRow badge="DB NAME" value={dbSample} hint="Contoh format" />
-              </div>
-            </DocSection>
-            <DocSection id="snippet-pdo" title="Snippet PHP PDO">
-              <CodeBlock badge="PDO" title="config/database.php" code={pdoSnippet} />
-            </DocSection>
-            <DocSection id="snippet-mysqli" title="Snippet mysqli">
-              <CodeBlock badge="MYSQLI" title="koneksi.php" code={mysqliSnippet} />
-            </DocSection>
-          </>
-        );
-
-      case "sftp-terminal":
-        return (
-          <>
-            <DocSection id="akses-sftp" title="Koneksi SFTP">
-              <p className="text-sm leading-relaxed text-text-secondary">
-                {overview?.sftp_enabled
-                  ? "SFTP aktif di server ini. Gunakan detail berikut pada FileZilla atau WinSCP."
-                  : "SFTP saat ini tidak diaktifkan oleh administrator. Gunakan Web File Manager untuk mengelola file."}
-              </p>
-              {overview?.sftp_enabled ? (
-                <div className="space-y-2">
-                  <CopySpecRow badge="SFTP" value={`sftp://${overview.sftp_host ?? baseDomain}:${overview.sftp_port ?? 22}`} />
-                  <CopySpecRow badge="USER" value={overview.sftp_username ?? username} />
-                </div>
-              ) : null}
-            </DocSection>
-            <DocSection id="web-terminal" title="Web Terminal">
-              <p className="text-sm leading-relaxed text-text-secondary">
-                {webTerminalUrl
-                  ? "Web Terminal tersedia dan dapat dibuka dari sidebar Hosting atau Command Palette (Ctrl+K)."
-                  : "Web Terminal belum dikonfigurasi pada server ini."}
-              </p>
-              {webTerminalUrl ? (
-                <a
-                  href={webTerminalUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className={buttonVariants({ variant: "secondary", size: "sm" })}
-                >
-                  <span>Buka Web Terminal</span>
-                  <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={1.5} />
-                </a>
-              ) : null}
-            </DocSection>
-          </>
-        );
-
-      case "error-logs":
-        return (
-          <>
-            <DocSection id="lokasi-log" title="Lokasi & Format Log">
-              <p className="text-sm leading-relaxed text-text-secondary">
-                Error Apache dan PHP-FPM untuk seluruh subdomain akun Anda digabung ke satu file
-                log yang dapat dibaca melalui menu <Link to="/panel/logs" className="text-brand-accent hover:underline">Logs</Link>.
-              </p>
-              <CopySpecRow badge="LOG" value=".logs/error.log" hint="Tail 50-500 baris" />
-            </DocSection>
-            <DocSection id="cara-debug" title="Langkah Debugging">
-              <ul className="list-disc space-y-1.5 pl-5 text-sm text-text-secondary">
-                <li>Pilih rentang 100 atau 200 baris bila pesan fatal tertutup peringatan baru.</li>
-                <li>Aktifkan mode <strong>Wrap</strong> untuk membaca stack trace panjang di layar sempit.</li>
-                <li>Periksa kecocokan ekstensi atau sintaks dengan versi PHP subdomain Anda.</li>
-              </ul>
-            </DocSection>
-          </>
-        );
-
-      default:
-        return (
-          <>
-            <DocSection id="ambang-peringatan" title="Ambang Peringatan Kuota">
-              <SpecTable
-                rows={[
-                  ["< 90%", "Normal (Soft Mint)", "Operasional berjalan penuh"],
-                  ["90% - 99%", "Peringatan (Amber)", "Muncul notifikasi lonceng & tautan kelola"],
-                  ["100%", "Penuh (Merah)", "Pembuatan resource baru diblokir"],
-                ]}
-              />
-            </DocSection>
-            <DocSection id="perubahan-paket" title="Perubahan Paket">
-              <p className="text-sm leading-relaxed text-text-secondary">
-                Upgrade paket dan penambahan kuota dilakukan melalui administrator hosting. Sertakan
-                username akun Anda (<code className="font-mono text-xs text-text-primary">{username}</code>)
-                saat meminta penyesuaian.
-              </p>
-            </DocSection>
-          </>
-        );
-    }
-  }
-
   return (
-    <div className="min-h-screen bg-canvas text-text-primary flex flex-col">
-      {/* Sticky Public Navbar */}
-      <header className="sticky top-0 z-30 border-b border-border-hairline bg-canvas/95 backdrop-blur-sm">
-        <div className="mx-auto flex h-14 max-w-[1380px] items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+    <div className="flex min-h-screen flex-col bg-canvas text-text-primary">
+      {/* Conditional Announcement Strip */}
+      {showAnnouncement ? (
+        <div className="relative flex h-9 items-center justify-center gap-3 border-b border-border-hairline bg-surface px-10 text-xs">
+          <span className="shrink-0 rounded bg-[#E6F4F0] px-1.5 py-0.5 font-mono text-[10px] font-medium uppercase tracking-[0.06em] text-[#0F766E] dark:bg-[#152E28] dark:text-[#74E3BE]">
+            INFO
+          </span>
+          <span className="truncate text-text-secondary">{announcement}</span>
+          <Link
+            to="/panel"
+            className="hidden shrink-0 items-center gap-1 font-medium text-brand-accent hover:opacity-80 sm:inline-flex"
+          >
+            <span>Buka Panel</span>
+            <ArrowRight className="h-3 w-3" strokeWidth={1.5} />
+          </Link>
+          <button
+            type="button"
+            onClick={() => setAnnouncementDismissed(true)}
+            aria-label="Tutup pengumuman"
+            className="absolute right-2.5 inline-flex h-6 w-6 items-center justify-center rounded-md text-text-muted hover:bg-surface-hover hover:text-text-primary focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent cursor-pointer"
+          >
+            <X className="h-3.5 w-3.5" strokeWidth={1.5} />
+          </button>
+        </div>
+      ) : null}
+
+      {/* Sticky Public Header */}
+      <header className="sticky top-0 z-40 border-b border-border-hairline bg-canvas/90 backdrop-blur-md">
+        <div className="mx-auto flex h-14 max-w-[1440px] items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
           <div className="flex items-center gap-2.5">
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}
-              aria-label="Buka navigasi dokumentasi"
-              className="inline-flex h-10 w-10 items-center justify-center rounded-[10px] border border-border-hairline bg-surface text-text-secondary hover:bg-surface-hover lg:hidden cursor-pointer"
+              aria-label="Buka menu dokumentasi"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-[8px] border border-border-hairline bg-surface text-text-secondary hover:bg-surface-hover lg:hidden cursor-pointer"
             >
               <Menu className="h-4 w-4" strokeWidth={1.5} />
             </button>
@@ -661,273 +539,384 @@ if ($conn->connect_error) {
             </Link>
           </div>
 
-          <nav aria-label="Navigasi utama" className="hidden items-center gap-1 md:flex">
-            <span className="rounded-[8px] bg-surface-active px-3 py-1.5 text-xs font-medium text-text-primary">
-              Dokumentasi
-            </span>
+          <nav aria-label="Navigasi utama" className="hidden items-center gap-7 text-[13px] md:flex">
             <Link
               to="/panel"
-              className="rounded-[8px] px-3 py-1.5 text-xs font-medium text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary"
+              className="text-text-secondary transition-colors hover:text-text-primary"
             >
               Panel
             </Link>
             <Link
+              to="/panel/domains"
+              className="text-text-secondary transition-colors hover:text-text-primary"
+            >
+              Domains
+            </Link>
+            <Link to="/docs" className="font-medium text-text-primary">
+              Docs
+            </Link>
+            <Link
               to="/panel/support"
-              className="rounded-[8px] px-3 py-1.5 text-xs font-medium text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary"
+              className="text-text-secondary transition-colors hover:text-text-primary"
             >
               Support
             </Link>
           </nav>
 
           <div className="flex items-center gap-2">
-            <ThemeToggle />
+            <ThemeToggle className="h-9 w-9 rounded-[8px] border border-border-hairline bg-surface" />
             <Link
-              to={user ? getDefaultRouteForUser(user) : "/login"}
-              className={buttonVariants({ variant: "primary", size: "sm" })}
+              to={ctaTarget}
+              className={cn(
+                buttonVariants({ variant: "primary", size: "sm" }),
+                "h-9 rounded-[8px] px-4 text-[13px] font-medium",
+              )}
             >
-              {user ? "Dashboard" : "Masuk"}
+              {ctaLabel}
             </Link>
           </div>
         </div>
       </header>
 
-      {/* Mobile Docs Drawer */}
+      {/* Mobile Docs Navigation Drawer */}
       {drawerOpen ? (
-        <div className="fixed inset-0 z-40 flex lg:hidden">
+        <div className="fixed inset-0 z-50 flex lg:hidden">
           <div
-            className="fixed inset-0 bg-black/45 backdrop-blur-[2px]"
             aria-hidden="true"
             onClick={() => setDrawerOpen(false)}
+            className="fixed inset-0 bg-black/45 backdrop-blur-[2px]"
           />
-          <aside className="relative z-50 flex w-72 max-w-[82vw] flex-col border-r border-border-hairline bg-sidebar p-4 shadow-xl">
+          <aside className="relative z-10 flex w-72 max-w-[84vw] flex-col border-r border-border-hairline bg-sidebar p-4">
             <div className="mb-4 flex items-center justify-between">
               <HostpanelLogo size="sm" />
               <button
                 type="button"
                 onClick={() => setDrawerOpen(false)}
-                aria-label="Tutup navigasi"
-                className="inline-flex h-10 w-10 items-center justify-center rounded-[10px] text-text-secondary hover:bg-surface-hover cursor-pointer"
+                aria-label="Tutup menu dokumentasi"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-[8px] text-text-secondary hover:bg-surface-hover cursor-pointer"
               >
                 <X className="h-4 w-4" strokeWidth={1.5} />
               </button>
             </div>
-            <div className="flex-1 overflow-y-auto">{renderSidebarContent()}</div>
+            <div className="flex-1 overflow-y-auto">
+              {renderSidebarBody(() => setDrawerOpen(false))}
+            </div>
           </aside>
         </div>
       ) : null}
 
-      {/* 3-Column Docs Body */}
-      <div className="mx-auto flex w-full max-w-[1380px] flex-1 gap-8 px-4 py-8 sm:px-6 lg:px-8 lg:py-10">
+      {/* 3-Column Editorial Layout */}
+      <div className="mx-auto flex w-full max-w-[1440px] flex-1 items-start">
         {/* Left Sticky Sidebar */}
-        <aside className="hidden lg:block lg:w-[240px] lg:shrink-0">
-          <div className="sticky top-22">{renderSidebarContent()}</div>
+        <aside className="sticky top-14 hidden h-[calc(100vh-3.5rem)] w-[256px] shrink-0 overflow-y-auto border-r border-border-hairline px-4 py-6 lg:block">
+          {renderSidebarBody()}
         </aside>
 
-        {/* Center Main Content */}
-        <main className="min-w-0 flex-1">
-          <div className="mx-auto max-w-[740px] space-y-8">
-            <nav
-              aria-label="Breadcrumb"
-              className="flex items-center gap-1.5 font-mono text-[11px] text-text-muted"
-            >
-              <span>{activeTopic.group}</span>
-              <ChevronRight className="h-3 w-3" strokeWidth={1.5} />
-              <span className="text-text-secondary">{activeTopic.title}</span>
-            </nav>
+        {/* Center Article Column */}
+        <main className="mx-auto min-w-0 max-w-[820px] flex-1 px-6 py-10 sm:px-10">
+          <nav
+            aria-label="Breadcrumb"
+            className="flex items-center gap-2 font-mono text-[12px] text-text-muted"
+          >
+            <span>{activeArticle.group}</span>
+            <ChevronRight className="h-3.5 w-3.5 shrink-0" strokeWidth={1.5} />
+            <span className="text-text-secondary">{activeArticle.title}</span>
+          </nav>
 
-            {/* Full-bleed Dither Hero Banner */}
-            <div className="relative h-[180px] overflow-hidden rounded-[14px] border border-border-hairline bg-surface">
-              <DitherArtwork
-                variant="network-grid"
-                mask="fade-bottom"
-                className="absolute inset-0"
-              />
-              <div
-                aria-hidden="true"
-                className="absolute inset-0 bg-gradient-to-t from-surface/90 via-surface/20 to-transparent"
-              />
-              <div className="absolute bottom-4 left-4">
-                <span className="inline-flex items-center rounded-full border border-border-strong bg-canvas/85 px-3 py-1 font-mono text-[10px] font-medium tracking-[0.12em] text-text-primary backdrop-blur-sm">
-                  DOKUMENTASI HOSTPANEL · V1
+          {/* Dense Dither Hero Banner */}
+          <div
+            className={cn(
+              "relative mt-4 overflow-hidden border border-border-hairline bg-[#F3F6F4] dark:bg-[#0B1210]",
+              activeArticle.showFullHero
+                ? "mb-8 h-[200px] rounded-[16px] sm:h-[220px]"
+                : "mb-7 h-[112px] rounded-[14px] sm:h-[128px]",
+            )}
+          >
+            <DitherArtwork
+              variant="docs-hero"
+              fadeMode="none"
+              className="absolute inset-0 h-full w-full"
+            />
+            <div
+              aria-hidden="true"
+              className="absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-[#0B1210]/55 to-transparent dark:from-[#0B1210]/70"
+            />
+            <div className="absolute bottom-3.5 left-3.5">
+              <span className="inline-flex items-center gap-1.5 rounded-[6px] border border-white/12 bg-[#0B1110]/88 px-2.5 py-1 font-mono text-[10.5px] uppercase tracking-[0.12em] text-[#EFF3F1] backdrop-blur-sm">
+                <BookOpen className="h-3 w-3" strokeWidth={1.5} />
+                {activeArticle.showFullHero
+                  ? "DOKUMENTASI HOSTPANEL · V1"
+                  : `${activeArticle.group} · HOSTPANEL`}
+              </span>
+            </div>
+          </div>
+
+          <header>
+            <h1 className="text-[34px] font-semibold leading-[1.12] tracking-[-0.03em] text-text-primary sm:text-[40px]">
+              {activeArticle.showFullHero ? "Dokumentasi HostPanel" : activeArticle.title}
+            </h1>
+            <p className="mt-4 text-[15.5px] leading-[1.7] text-text-secondary">
+              {activeArticle.description}
+            </p>
+          </header>
+
+          <div className="mt-10 space-y-10">
+            {activeArticle.sections.map((section) => (
+              <section
+                key={section.id}
+                id={section.id}
+                className="scroll-mt-20 space-y-4 border-b border-border-hairline pb-9 last:border-b-0 last:pb-0"
+              >
+                <h2 className="text-[20px] font-semibold tracking-[-0.02em] text-text-primary">
+                  {section.heading}
+                </h2>
+                {section.blocks.map((block, idx) => renderDocBlock(block, idx))}
+              </section>
+            ))}
+          </div>
+
+          {/* Prev / Next Navigation Cards */}
+          <div className="mt-14 grid gap-3 border-t border-border-hairline pt-8 sm:grid-cols-2">
+            {prevArticle ? (
+              <Link
+                to={getArticlePath(prevArticle.slug)}
+                className="flex flex-col items-start rounded-[12px] border border-border-hairline bg-surface p-4 text-left transition-colors hover:border-border-strong hover:bg-surface-hover focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent"
+              >
+                <span className="inline-flex items-center gap-1 font-mono text-[11px] text-text-muted">
+                  <ArrowLeft className="h-3 w-3" strokeWidth={1.5} />
+                  Sebelumnya
                 </span>
-              </div>
-            </div>
-
-            <header className="space-y-2 border-b border-border-hairline pb-6">
-              <h1 className="text-[32px] font-semibold leading-tight tracking-[-0.03em] text-text-primary sm:text-[36px]">
-                {activeTopic.id === "ringkasan" ? "Dokumentasi HostPanel" : activeTopic.title}
-              </h1>
-              <p className="text-base leading-relaxed text-text-secondary">{activeTopic.lead}</p>
-            </header>
-
-            <div className="space-y-8">{renderTopicContent()}</div>
-
-            {/* Prev / Next Cards */}
-            <div className="grid gap-3 border-t border-border-hairline pt-6 sm:grid-cols-2">
-              {prevTopic ? (
-                <button
-                  type="button"
-                  onClick={() => selectTopic(prevTopic.id)}
-                  className="flex flex-col items-start rounded-[12px] border border-border-hairline bg-surface p-4 text-left transition-colors hover:border-border-strong hover:bg-surface-hover cursor-pointer"
-                >
-                  <span className="inline-flex items-center gap-1 font-mono text-[11px] text-text-muted">
-                    <ArrowLeft className="h-3 w-3" strokeWidth={1.5} />
-                    Sebelumnya
-                  </span>
-                  <span className="mt-1 text-sm font-medium text-text-primary">
-                    {prevTopic.title}
-                  </span>
-                </button>
-              ) : (
-                <div />
-              )}
-              {nextTopic ? (
-                <button
-                  type="button"
-                  onClick={() => selectTopic(nextTopic.id)}
-                  className="flex flex-col items-end rounded-[12px] border border-border-hairline bg-surface p-4 text-right transition-colors hover:border-border-strong hover:bg-surface-hover cursor-pointer"
-                >
-                  <span className="inline-flex items-center gap-1 font-mono text-[11px] text-text-muted">
-                    Berikutnya
-                    <ArrowRight className="h-3 w-3" strokeWidth={1.5} />
-                  </span>
-                  <span className="mt-1 text-sm font-medium text-text-primary">
-                    {nextTopic.title}
-                  </span>
-                </button>
-              ) : null}
-            </div>
+                <span className="mt-1 text-[14px] font-medium text-text-primary">
+                  {prevArticle.title}
+                </span>
+              </Link>
+            ) : (
+              <div />
+            )}
+            {nextArticle ? (
+              <Link
+                to={getArticlePath(nextArticle.slug)}
+                className="flex flex-col items-end rounded-[12px] border border-border-hairline bg-surface p-4 text-right transition-colors hover:border-border-strong hover:bg-surface-hover focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent"
+              >
+                <span className="inline-flex items-center gap-1 font-mono text-[11px] text-text-muted">
+                  Berikutnya
+                  <ArrowRight className="h-3 w-3" strokeWidth={1.5} />
+                </span>
+                <span className="mt-1 text-[14px] font-medium text-text-primary">
+                  {nextArticle.title}
+                </span>
+              </Link>
+            ) : null}
           </div>
         </main>
 
         {/* Right Sticky TOC Rail */}
-        <aside className="hidden xl:block xl:w-[210px] xl:shrink-0">
-          <div className="sticky top-22 space-y-6">
-            <nav aria-label="Di halaman ini" className="space-y-2">
-              <p className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-text-muted">
-                DI HALAMAN INI
-              </p>
-              <ul className="relative space-y-0.5 border-l border-border-hairline">
-                {activeTopic.toc.map((item) => {
-                  const active = activeAnchor === item.id;
-                  return (
-                    <li key={item.id} className="relative">
-                      {active ? (
-                        <m.span
-                          layoutId="docs-toc-indicator"
-                          transition={
-                            reduceMotion
-                              ? { duration: 0 }
-                              : { type: "spring", stiffness: 460, damping: 36 }
-                          }
-                          aria-hidden="true"
-                          className="absolute -left-px top-1 bottom-1 w-0.5 rounded-full bg-brand-accent"
-                        />
-                      ) : null}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setActiveAnchor(item.id);
-                          document
-                            .getElementById(item.id)
-                            ?.scrollIntoView({ behavior: "smooth", block: "start" });
-                        }}
-                        className={cn(
-                          "block w-full py-1.5 pl-3 text-left text-xs transition-colors focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent cursor-pointer",
-                          active
-                            ? "font-medium text-text-primary"
-                            : "text-text-muted hover:text-text-primary",
-                        )}
-                      >
-                        {item.label}
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            </nav>
+        <aside className="sticky top-14 hidden h-[calc(100vh-3.5rem)] w-[230px] shrink-0 overflow-y-auto px-5 py-10 xl:block">
+          <p className="mb-3 font-mono text-[10.5px] uppercase tracking-[0.12em] text-text-muted">
+            DI HALAMAN INI
+          </p>
+          <ul className="relative space-y-0.5 border-l border-border-hairline">
+            {activeArticle.sections.map((section) => {
+              const active = activeAnchor === section.id;
+              return (
+                <li key={section.id} className="relative">
+                  {active ? (
+                    <m.span
+                      layoutId="docs-toc-active-bar"
+                      transition={
+                        reduceMotion
+                          ? { duration: 0 }
+                          : { type: "spring", stiffness: 460, damping: 36 }
+                      }
+                      aria-hidden="true"
+                      className="absolute -left-[1.5px] top-1 bottom-1 w-[2px] rounded-full bg-brand-accent"
+                    />
+                  ) : null}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveAnchor(section.id);
+                      document
+                        .getElementById(section.id)
+                        ?.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
+                    }}
+                    className={cn(
+                      "block w-full py-1.5 pl-3.5 text-left text-[13px] leading-snug transition-colors focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent cursor-pointer",
+                      active
+                        ? "font-medium text-text-primary"
+                        : "text-text-muted hover:text-text-primary",
+                    )}
+                  >
+                    {section.heading}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
 
-            <div className="rounded-[12px] border border-border-hairline bg-surface p-4">
-              <p className="text-xs font-semibold text-text-primary">Butuh bantuan?</p>
-              <p className="mt-1 text-xs leading-relaxed text-text-secondary">
-                Cek jawaban kendala umum di FAQ atau hubungi admin hosting Anda.
-              </p>
-              <Link
-                to="/panel/support"
-                className="mt-3 inline-flex items-center gap-1 text-xs font-medium text-brand-accent hover:opacity-80"
-              >
-                <span>Buka Support</span>
-                <ArrowRight className="h-3 w-3" strokeWidth={1.5} />
-              </Link>
-            </div>
+          <div className="mt-7 rounded-[12px] border border-border-hairline bg-surface p-4">
+            <p className="text-[13.5px] font-semibold text-text-primary">Butuh bantuan?</p>
+            <p className="mt-1.5 text-[12.5px] leading-relaxed text-text-secondary">
+              Kendala kuota, subdomain, atau akun? Cek panduan bantuan atau hubungi admin.
+            </p>
+            <Link
+              to="/panel/support"
+              className="mt-3 inline-flex items-center gap-1.5 text-[12.5px] font-medium text-brand-accent hover:opacity-80"
+            >
+              <LifeBuoy className="h-3.5 w-3.5" strokeWidth={1.5} />
+              <span>Buka Support & FAQ</span>
+            </Link>
           </div>
         </aside>
       </div>
 
-      {/* Editorial Footer with Giant Wordmark */}
-      <footer className="mt-12 border-t border-border-hairline bg-canvas">
-        <div className="mx-auto max-w-[1380px] px-4 py-10 sm:px-6 lg:px-8">
-          <div className="grid gap-8 md:grid-cols-4">
-            <div className="space-y-2.5">
-              <HostpanelLogo size="sm" />
-              <p className="max-w-xs text-xs leading-relaxed text-text-secondary">
-                Control panel shared hosting PHP & MariaDB yang tenang, cepat, dan terisolasi.
+      {/* Full-Width Editorial Footer */}
+      <footer className="w-full border-t border-border-hairline bg-[#F1F3F0] dark:bg-[#0B0E0D]">
+        <div className="mx-auto grid max-w-[1280px] grid-cols-1 gap-10 px-6 pt-14 pb-16 md:grid-cols-12 lg:px-10">
+          <div className="space-y-3 md:col-span-4">
+            <HostpanelLogo size="sm" />
+            <p className="max-w-xs text-[13px] leading-relaxed text-text-secondary">
+              Panel kontrol shared hosting PHP multi-versi dan MariaDB yang tenang, cepat, dan
+              terisolasi dalam container LXD.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-2 gap-8 sm:grid-cols-4 md:col-span-8">
+            <div>
+              <p className="mb-3 font-mono text-[10.5px] uppercase tracking-[0.12em] text-text-muted">
+                PLATFORM
               </p>
-            </div>
-            <div>
-              <p className="text-xs font-semibold text-text-primary">Platform</p>
-              <ul className="mt-3 space-y-2 text-xs text-text-secondary">
-                <li><Link to="/panel" className="hover:text-text-primary">Dashboard</Link></li>
-                <li><Link to="/panel/domains" className="hover:text-text-primary">Domains</Link></li>
-                <li><Link to="/panel/databases" className="hover:text-text-primary">Databases</Link></li>
-              </ul>
-            </div>
-            <div>
-              <p className="text-xs font-semibold text-text-primary">Dokumentasi</p>
-              <ul className="mt-3 space-y-2 text-xs text-text-secondary">
+              <ul className="space-y-2 text-[13px] text-text-secondary">
                 <li>
-                  <button type="button" onClick={() => selectTopic("alur-deploy")} className="hover:text-text-primary cursor-pointer">
-                    Alur Deploy Pertama
-                  </button>
+                  <Link to="/panel" className="hover:text-text-primary">
+                    Dashboard Panel
+                  </Link>
                 </li>
                 <li>
-                  <button type="button" onClick={() => selectTopic("koneksi-mariadb")} className="hover:text-text-primary cursor-pointer">
+                  <Link to="/panel/domains" className="hover:text-text-primary">
+                    Domains
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/panel/databases" className="hover:text-text-primary">
+                    Databases
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/panel/files" className="hover:text-text-primary">
+                    File Manager
+                  </Link>
+                </li>
+              </ul>
+            </div>
+
+            <div>
+              <p className="mb-3 font-mono text-[10.5px] uppercase tracking-[0.12em] text-text-muted">
+                DOKUMENTASI
+              </p>
+              <ul className="space-y-2 text-[13px] text-text-secondary">
+                <li>
+                  <Link to="/docs" className="hover:text-text-primary">
+                    Ringkasan
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/docs/mulai-cepat" className="hover:text-text-primary">
+                    Mulai Cepat
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/docs/mariadb-dan-koneksi" className="hover:text-text-primary">
                     Koneksi MariaDB
-                  </button>
+                  </Link>
                 </li>
                 <li>
-                  <button type="button" onClick={() => selectTopic("error-logs")} className="hover:text-text-primary cursor-pointer">
-                    Membaca Error Logs
-                  </button>
+                  <Link to="/docs/pemecahan-masalah" className="hover:text-text-primary">
+                    Pemecahan Masalah
+                  </Link>
                 </li>
               </ul>
             </div>
+
             <div>
-              <p className="text-xs font-semibold text-text-primary">Dukungan</p>
-              <ul className="mt-3 space-y-2 text-xs text-text-secondary">
-                <li><Link to="/panel/support" className="hover:text-text-primary">Support & FAQ</Link></li>
-                <li><Link to="/panel/settings" className="hover:text-text-primary">Pengaturan Akun</Link></li>
+              <p className="mb-3 font-mono text-[10.5px] uppercase tracking-[0.12em] text-text-muted">
+                AKSES
+              </p>
+              <ul className="space-y-2 text-[13px] text-text-secondary">
+                <li>
+                  <Link to="/login" className="hover:text-text-primary">
+                    Masuk Panel
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/register" className="hover:text-text-primary">
+                    Daftar Akun
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/panel/settings" className="hover:text-text-primary">
+                    Pengaturan
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/panel/logs" className="hover:text-text-primary">
+                    Error Logs
+                  </Link>
+                </li>
+              </ul>
+            </div>
+
+            <div>
+              <p className="mb-3 font-mono text-[10.5px] uppercase tracking-[0.12em] text-text-muted">
+                DUKUNGAN
+              </p>
+              <ul className="space-y-2 text-[13px] text-text-secondary">
+                <li>
+                  <Link to="/panel/support" className="hover:text-text-primary">
+                    Support & FAQ
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/docs/error-logs" className="hover:text-text-primary">
+                    Status Layanan
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/docs/akun-dan-paket" className="hover:text-text-primary">
+                    Batas Kuota
+                  </Link>
+                </li>
               </ul>
             </div>
           </div>
         </div>
 
-        <div className="relative overflow-hidden border-t border-border-hairline py-8 sm:py-10">
+        {/* Giant Wordmark Band */}
+        <div className="relative flex min-h-[220px] w-full flex-col justify-end overflow-hidden sm:min-h-[290px]">
           <DitherArtwork
-            variant="network-grid"
-            mask="none"
-            className="absolute inset-0 opacity-15 dark:opacity-25"
+            variant="footer-texture"
+            fadeMode="top"
+            className="absolute inset-0 h-full w-full opacity-55 dark:opacity-65"
           />
-          <div className="relative z-10 mx-auto max-w-[1380px] px-4 sm:px-6 lg:px-8">
-            <p
-              aria-hidden="true"
-              className="select-none font-bold leading-none tracking-[-0.05em] text-text-primary/[0.08] dark:text-text-primary/[0.09] text-[clamp(4.5rem,14vw,11rem)]"
-            >
-              hostpanel
-            </p>
-            <p className="mt-4 font-mono text-[11px] text-text-muted">
-              © {new Date().getFullYear()} HostPanel. Shared Hosting Control Panel.
-            </p>
+          <p
+            aria-hidden="true"
+            className="pointer-events-none relative z-10 w-full translate-y-[6%] select-none text-center text-[clamp(4.2rem,17.2vw,16.5rem)] font-bold leading-[0.82] tracking-[-0.055em] text-[#111816]/[0.09] dark:text-[#EFF3F1]/[0.15]"
+          >
+            hostpanel
+          </p>
+          <div className="relative z-20 mx-auto flex w-full max-w-[1280px] flex-wrap items-center justify-between gap-4 px-6 pt-4 pb-6 text-[12px] text-text-muted lg:px-10">
+            <span>© 2026 HostPanel. Semua hak dilindungi.</span>
+            <div className="flex items-center gap-5">
+              <Link to="/docs" className="hover:text-text-primary">
+                Dokumentasi
+              </Link>
+              <Link to="/panel/support" className="hover:text-text-primary">
+                Support & FAQ
+              </Link>
+              <Link to="/login" className="hover:text-text-primary">
+                Masuk Panel
+              </Link>
+            </div>
           </div>
         </div>
       </footer>
