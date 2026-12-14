@@ -7,7 +7,8 @@ export function quotaPercent(used: number, max: number): number {
 
 /** 70% context, 90% warning, 100% exit path is the caller's copy. */
 export function quotaTone(percent: number): { bar: string; text: string } {
-  if (percent >= 90) return { bar: "bg-status-suspended", text: "text-status-suspended" };
+  if (percent >= 100) return { bar: "bg-status-suspended", text: "text-status-suspended" };
+  if (percent >= 90) return { bar: "bg-status-pending", text: "text-status-pending" };
   if (percent >= 70) return { bar: "bg-status-pending", text: "text-status-pending" };
   return { bar: "bg-status-active", text: "text-status-active" };
 }

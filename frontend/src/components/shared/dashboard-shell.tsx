@@ -213,7 +213,7 @@ export function DashboardShell({
                 type="button"
                 onClick={toggleCollapsed}
                 aria-label="Ciutkan sidebar"
-                className="inline-flex h-8 w-8 items-center justify-center rounded-[8px] text-text-muted transition-colors hover:bg-surface-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+                className="inline-flex h-10 w-10 items-center justify-center rounded-[8px] text-text-muted transition-colors hover:bg-surface-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
               >
                 <PanelLeft className="h-4 w-4" strokeWidth={1.75} />
               </button>
@@ -227,7 +227,7 @@ export function DashboardShell({
               type="button"
               onClick={toggleCollapsed}
               aria-label="Lebarkan sidebar"
-              className="inline-flex h-9 w-9 items-center justify-center rounded-[8px] text-text-muted transition-colors hover:bg-surface-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-[8px] text-text-muted transition-colors hover:bg-surface-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
             >
               <PanelLeft className="h-4 w-4" strokeWidth={1.75} />
             </button>

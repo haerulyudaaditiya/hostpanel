@@ -43,8 +43,21 @@ export function SegmentedControl<T extends string>({
             aria-checked={selected}
             disabled={option.disabled}
             onClick={() => onChange(option.value)}
+            onKeyDown={(event) => {
+              if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
+              event.preventDefault();
+              const dir = event.key === "ArrowRight" ? 1 : -1;
+              const enabled = options.filter((o) => !o.disabled);
+              const current = enabled.findIndex((o) => o.value === value);
+              const next = enabled[(current + dir + enabled.length) % enabled.length];
+              if (next) {
+                onChange(next.value);
+                const group = event.currentTarget.closest('[role="radiogroup"]');
+                group?.querySelectorAll<HTMLButtonElement>('[role="radio"]')[options.indexOf(next)]?.focus();
+              }
+            }}
             className={cn(
-              "inline-flex min-h-8 items-center justify-center whitespace-nowrap rounded-[8px] px-3 py-1 text-xs font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 cursor-pointer",
+              "inline-flex min-h-10 items-center justify-center whitespace-nowrap rounded-[8px] px-3 py-1 text-xs font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 cursor-pointer",
               mono && "font-mono tabular-nums",
               selected
                 ? "bg-surface text-text-primary shadow-[var(--shadow-surface)]"

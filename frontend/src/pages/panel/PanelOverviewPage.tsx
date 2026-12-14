@@ -13,7 +13,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { CopyButton } from "@/components/shared/copy-button";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { QuotaMeter, quotaPercent, quotaTone } from "@/components/ui/quota-meter";
 import { SkeletonCard } from "@/components/ui/skeleton";
@@ -174,12 +174,8 @@ export function PanelOverviewPage() {
                     : ""}
                 </p>
                 <div className="mt-5 flex flex-wrap gap-2">
-                  <Link to="/panel/plan">
-                    <Button type="button" size="sm">Lihat Plan</Button>
-                  </Link>
-                  <Link to="/panel/usage">
-                    <Button type="button" variant="secondary" size="sm">Lihat Usage</Button>
-                  </Link>
+                  <Link to="/panel/plan" className={buttonVariants({ size: "sm" })}>Lihat Plan</Link>
+                  <Link to="/panel/usage" className={buttonVariants({ variant: "secondary", size: "sm" })}>Lihat Usage</Link>
                 </div>
               </div>
             </section>
@@ -211,7 +207,7 @@ export function PanelOverviewPage() {
                       showLabel={false}
                       label="Copy base domain"
                       copiedMessage="Base domain copied"
-                      className="h-6 w-6"
+                      className="h-10 w-10"
                     />
                   </dd>
                 </div>
@@ -302,32 +298,22 @@ export function PanelOverviewPage() {
                 Langsung ke alat hosting yang paling sering dipakai.
               </p>
               <div className="mt-4 flex flex-wrap gap-2">
-                <Link to="/panel/domains">
-                  <Button type="button" variant="secondary" size="sm">
+                <Link to="/panel/domains" className={buttonVariants({ variant: "secondary", size: "sm" })}>
                     <Globe className="h-3.5 w-3.5" strokeWidth={1.75} /> Domains
-                  </Button>
-                </Link>
-                <Link to="/panel/databases">
-                  <Button type="button" variant="secondary" size="sm">
+                  </Link>
+                <Link to="/panel/databases" className={buttonVariants({ variant: "secondary", size: "sm" })}>
                     <Database className="h-3.5 w-3.5" strokeWidth={1.75} /> Databases
-                  </Button>
-                </Link>
-                <Link to="/panel/files">
-                  <Button type="button" variant="secondary" size="sm">
+                  </Link>
+                <Link to="/panel/files" className={buttonVariants({ variant: "secondary", size: "sm" })}>
                     <FolderOpen className="h-3.5 w-3.5" strokeWidth={1.75} /> Files
-                  </Button>
-                </Link>
-                <Link to="/panel/logs">
-                  <Button type="button" variant="secondary" size="sm">
+                  </Link>
+                <Link to="/panel/logs" className={buttonVariants({ variant: "secondary", size: "sm" })}>
                     <FileText className="h-3.5 w-3.5" strokeWidth={1.75} /> Logs
-                  </Button>
-                </Link>
+                  </Link>
                 {webTerminalUrl ? (
-                  <a href={webTerminalUrl} target="_blank" rel="noopener noreferrer">
-                    <Button type="button" variant="outline" size="sm">
+                  <a href={webTerminalUrl} target="_blank" rel="noopener noreferrer" className={buttonVariants({ variant: "outline", size: "sm" })}>
                       <Terminal className="h-3.5 w-3.5" strokeWidth={1.75} /> Web Terminal
                       <ArrowUpRight className="h-3.5 w-3.5 text-text-muted" strokeWidth={1.75} />
-                    </Button>
                   </a>
                 ) : null}
               </div>

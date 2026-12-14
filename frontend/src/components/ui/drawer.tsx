@@ -57,7 +57,7 @@ export function DrawerHeader({
       </div>
       <DialogPrimitive.Close
         aria-label="Tutup"
-        className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[8px] text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+        className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-[8px] text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
       >
         <X className="h-4 w-4" strokeWidth={1.75} />
       </DialogPrimitive.Close>

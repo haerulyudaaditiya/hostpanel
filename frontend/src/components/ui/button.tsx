@@ -22,7 +22,7 @@ const buttonVariants = cva(
       size: {
         default: "min-h-11 sm:min-h-10 px-4 py-2",
         sm: "min-h-10 sm:min-h-9 px-3 py-1.5 text-xs",
-        icon: "h-9 w-9",
+        icon: "h-10 w-10",
       },
     },
     defaultVariants: {
@@ -31,6 +31,8 @@ const buttonVariants = cva(
     },
   },
 );
+
+export { buttonVariants };
 
 export interface ButtonProps
   extends ButtonHTMLAttributes<HTMLButtonElement>,

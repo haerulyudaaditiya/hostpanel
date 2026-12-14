@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { QuotaMeter, quotaPercent, quotaTone } from "@/components/ui/quota-meter";
 import { SkeletonCard } from "@/components/ui/skeleton";
@@ -168,12 +168,8 @@ export function PanelSupportPage() {
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-wrap gap-2">
-          <Link to="/panel/logs">
-            <Button type="button" size="sm">Lihat Error Log</Button>
-          </Link>
-          <Link to="/panel/usage">
-            <Button type="button" variant="secondary" size="sm">Lihat Usage</Button>
-          </Link>
+          <Link to="/panel/logs" className={buttonVariants({ size: "sm" })}>Lihat Error Log</Link>
+          <Link to="/panel/usage" className={buttonVariants({ variant: "secondary", size: "sm" })}>Lihat Usage</Link>
         </CardContent>
       </Card>
       <p className={cn("text-xs text-text-muted")}>

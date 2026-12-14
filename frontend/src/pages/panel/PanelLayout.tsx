@@ -58,7 +58,7 @@ function PlanFooterCard() {
       <p className="mt-2 font-mono text-[11px] tabular-nums text-text-muted">
         {overview.disk_used_mb.toFixed(1)} / {overview.plan.disk_quota_mb} MB
       </p>
-      <Link to="/panel/plan" className="mt-3 flex min-h-9 items-center justify-center rounded-[10px] bg-primary px-3 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-92 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+      <Link to="/panel/plan" className="mt-3 flex min-h-9 items-center justify-center rounded-[10px] border border-border-hairline bg-surface px-3 text-xs font-medium text-text-primary hover:bg-surface-hover transition-opacity hover:opacity-92 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
         Lihat Plan
       </Link>
     </div>
