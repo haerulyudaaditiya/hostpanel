@@ -2,13 +2,15 @@ export type DocGroup =
   | "MULAI CEPAT"
   | "HOSTING & RUNTIME"
   | "DATABASE & AKSES"
-  | "OPERASIONAL";
+  | "OPERASIONAL"
+  | "LEGAL";
 
 export const DOCS_GROUP_ORDER: readonly DocGroup[] = [
   "MULAI CEPAT",
   "HOSTING & RUNTIME",
   "DATABASE & AKSES",
   "OPERASIONAL",
+  "LEGAL",
 ];
 
 export interface DocsRuntimeContext {
@@ -54,6 +56,7 @@ export interface DocArticle {
   title: string;
   description: string;
   duration?: string;
+  updatedAt?: string;
   keywords: string;
   showFullHero?: boolean;
   sections: readonly DocSection[];
@@ -812,6 +815,274 @@ RewriteRule ^ index.php [L]`;
                 "Kode status HTTP atau potongan baris terbaru dari `.logs/error.log`.",
                 "Perkiraan waktu kejadian serta perubahan terakhir sebelum error muncul.",
               ],
+            },
+          ],
+        },
+      ],
+    },
+    {
+      slug: "terms",
+      group: "LEGAL",
+      title: "Ketentuan Layanan",
+      description:
+        "Aturan penggunaan layanan hosting HostPanel, termasuk proses aktivasi akun, batasan kuota, keamanan kredensial, dan kebijakan penggunaan wajar.",
+      updatedAt: "16 Desember 2026",
+      keywords: "legal terms ketentuan layanan syarat penggunaan kuota penangguhan fair use",
+      sections: [
+        {
+          id: "ruang-lingkup",
+          heading: "1. Ruang Lingkup Layanan",
+          blocks: [
+            {
+              type: "p",
+              text: "HostPanel menyediakan lingkungan shared hosting LAMP terisolasi di dalam container LXD `hosting-server` untuk keperluan pengembangan, pembelajaran, dan publikasi aplikasi web yang sah.",
+            },
+            {
+              type: "list",
+              items: [
+                `Web server Apache2 dengan VirtualHost subdomain \`*.${ctx.baseDomain}\`.`,
+                `Runtime PHP-FPM multi-versi (${phpList}) yang dapat dipilih per domain.`,
+                "Database MariaDB dengan akses pengelolaan melalui phpMyAdmin.",
+                "File Manager berbasis web, editor teks, unggah dan ekstrak arsip ZIP, serta pemantauan error log.",
+                "Akses SFTP terisolasi (chroot) dan Web Terminal apabila diaktifkan oleh administrator.",
+              ],
+            },
+          ],
+        },
+        {
+          id: "pendaftaran-dan-persetujuan",
+          heading: "2. Pendaftaran Akun, Verifikasi, & Persetujuan Administrator",
+          blocks: [
+            {
+              type: "p",
+              text: "Pengguna dapat mendaftar menggunakan alamat email dan password atau melalui penyedia identitas Google OAuth apabila fitur tersebut diaktifkan pada server.",
+            },
+            {
+              type: "p",
+              text: "Seluruh akun baru wajib menyelesaikan verifikasi email dan akan ditempatkan pada antrean persetujuan (`/panel/pending`). Lingkungan hosting (direktori akun, VirtualHost, dan akses SFTP) baru disiapkan setelah administrator menyetujui pendaftaran tersebut.",
+            },
+          ],
+        },
+        {
+          id: "paket-dan-kuota",
+          heading: "3. Paket Hosting & Batasan Kuota",
+          blocks: [
+            {
+              type: "p",
+              text: "Setiap akun terikat pada paket hosting yang dipilih saat pendaftaran atau ditetapkan oleh administrator. Batasan mencakup kuota ruang disk, jumlah maksimal subdomain, jumlah maksimal database MariaDB, serta batas ukuran unggah file per permintaan.",
+            },
+            {
+              type: "p",
+              text: `Ukuran unggah file pada paket dibatasi maksimal ${ctx.maxUploadMb} MB (dengan plafon sistem 95 MB agar tetap selaras dengan batas permintaan Cloudflare Free). Permintaan perubahan paket atau penyesuaian kuota dilakukan melalui administrator.`,
+            },
+          ],
+        },
+        {
+          id: "penggunaan-wajar",
+          heading: "4. Kebijakan Penggunaan Wajar",
+          blocks: [
+            {
+              type: "p",
+              text: "Untuk menjaga stabilitas layanan bersama bagi seluruh pengguna, aktivitas berikut dilarang keras pada infrastruktur HostPanel:",
+            },
+            {
+              type: "list",
+              items: [
+                "Mengunggah atau menjalankan malware, webshell, ransomware, atau skrip berbahaya.",
+                "Menyelenggarakan phishing, penipuan, konten ilegal, atau distribusi spam.",
+                "Melakukan serangan jaringan, pemindaian port tanpa izin, DoS, atau upaya eskalasi hak akses.",
+                "Menjalankan penambangan kripto (crypto mining) atau proses latar belakang yang membebani CPU, RAM, maupun I/O disk secara berlebihan.",
+                "Menyalahgunakan akses File Manager, SFTP, atau database untuk mengakses data milik pengguna lain.",
+              ],
+            },
+          ],
+        },
+        {
+          id: "keamanan-kredensial",
+          heading: "5. Keamanan Kredensial Akun & SFTP",
+          blocks: [
+            {
+              type: "p",
+              text: "Pengguna bertanggung jawab penuh atas kerahasiaan password panel, password database MariaDB, dan password SFTP. Password database dan SFTP hanya ditampilkan satu kali saat pembuatan atau reset dan tidak disimpan dalam bentuk teks biasa oleh server.",
+            },
+            {
+              type: "p",
+              text: "Segera lakukan reset password melalui panel apabila Anda menduga adanya akses tidak sah, dan laporkan kejadian tersebut kepada administrator.",
+            },
+          ],
+        },
+        {
+          id: "pencadangan-dan-ketersediaan",
+          heading: "6. Pencadangan Data & Ketersediaan Sistem",
+          blocks: [
+            {
+              type: "p",
+              text: "HostPanel diupayakan berjalan stabil melalui pemantauan layanan rutin, namun pemeliharaan terjadwal atau gangguan infrastruktur dapat menyebabkan waktu henti sementara. Pengumuman pemeliharaan akan ditampilkan melalui banner pada panel.",
+            },
+            {
+              type: "p",
+              text: "Pengguna tetap dianjurkan menyimpan salinan cadangan (backup) mandiri atas berkas aplikasi dan ekspor database MariaDB secara berkala.",
+            },
+          ],
+        },
+        {
+          id: "penangguhan-dan-penghentian",
+          heading: "7. Penangguhan & Penghentian Akun",
+          blocks: [
+            {
+              type: "p",
+              text: "Administrator berhak menangguhkan akun yang melanggar Ketentuan Layanan, membahayakan stabilitas server, atau terindikasi mengalami kompromi keamanan. Saat ditangguhkan, akses panel, VirtualHost, dan SFTP dihentikan sementara hingga tinjauan selesai.",
+            },
+            {
+              type: "p",
+              text: "Penghapusan akun bersifat permanen dan mencakup penghapusan seluruh database MariaDB, VirtualHost, akun SFTP Linux, berkas direktori pengguna, serta catatan akun di sistem.",
+            },
+          ],
+        },
+        {
+          id: "perubahan-dan-kontak",
+          heading: "8. Perubahan Ketentuan & Kontak Pengelola",
+          blocks: [
+            {
+              type: "p",
+              text: "Ketentuan Layanan ini dapat diperbarui sewaktu-waktu seiring perkembangan fitur atau kebutuhan operasional server. Tanggal pembaruan terbaru selalu dicantumkan di bagian atas halaman ini.",
+            },
+            {
+              type: "p",
+              text: "Apabila Anda memiliki pertanyaan terkait ketentuan, kuota, atau permintaan penutupan akun, hubungi administrator hosting melalui saluran dukungan resmi yang tertera pada halaman Support.",
+            },
+          ],
+        },
+      ],
+    },
+    {
+      slug: "privacy",
+      group: "LEGAL",
+      title: "Kebijakan Privasi",
+      description:
+        "Penjelasan transparan mengenai data yang dikumpulkan HostPanel, penggunaan Google OAuth dan Cloudflare Turnstile, pencatatan log keamanan, serta hak pengguna.",
+      updatedAt: "16 Desember 2026",
+      keywords: "legal privacy kebijakan privasi data google oauth turnstile cookie audit log",
+      sections: [
+        {
+          id: "data-dikumpulkan",
+          heading: "1. Data yang Dikumpulkan",
+          blocks: [
+            {
+              type: "p",
+              text: "HostPanel hanya mengumpulkan data minimal yang diperlukan untuk menyediakan dan mengamankan layanan hosting:",
+            },
+            {
+              type: "list",
+              items: [
+                "Identitas akun: nama lengkap, alamat email, dan status persetujuan akun.",
+                "Identitas teknis: username hosting / SFTP, pilihan paket hosting, serta versi PHP yang dipilih.",
+                "Metadata sumber daya: daftar subdomain yang dibuat, nama database MariaDB, nama user database, dan total pemakaian disk.",
+              ],
+            },
+            {
+              type: "p",
+              text: "Password login panel disimpan dalam bentuk hash bcrypt, sedangkan password database MariaDB dan password SFTP tidak disimpan dalam database kontrol panel.",
+            },
+          ],
+        },
+        {
+          id: "google-oauth",
+          heading: "2. Autentikasi Google OAuth",
+          blocks: [
+            {
+              type: "p",
+              text: "Apabila pengguna memilih masuk atau mendaftar dengan Google, HostPanel hanya meminta profil dasar (nama tampilan) dan alamat email yang telah terverifikasi oleh Google untuk keperluan identifikasi dan pembuatan akun.",
+            },
+            {
+              type: "p",
+              text: "HostPanel tidak meminta akses ke Google Drive, kontak, kalender, atau isi kotak masuk Gmail pengguna.",
+            },
+          ],
+        },
+        {
+          id: "verifikasi-anti-bot",
+          heading: "3. Keamanan & Verifikasi Anti-Bot",
+          blocks: [
+            {
+              type: "p",
+              text: "Gerbang autentikasi (masuk, pendaftaran, dan permintaan reset password) dapat menggunakan Cloudflare Turnstile untuk melindungi layanan dari bot dan penyalahgunaan otomatis.",
+            },
+            {
+              type: "p",
+              text: "Saat widget aktif, Cloudflare dapat memproses sinyal teknis peramban sesuai kebijakan privasi Cloudflare guna memvalidasi bahwa permintaan berasal dari pengguna manusia.",
+            },
+          ],
+        },
+        {
+          id: "log-sistem",
+          heading: "4. Log Sistem & Keamanan",
+          blocks: [
+            {
+              type: "p",
+              text: "Untuk kebutuhan audit dan pemecahan masalah, sistem mencatat dua jenis log yang terpisah:",
+            },
+            {
+              type: "list",
+              items: [
+                "Audit Logs administratif: mencatat aksi penting (seperti persetujuan akun, perubahan paket, penangguhan, penghapusan sumber daya, dan reset password), waktu kejadian, target, serta alamat IP sumber.",
+                "Error Logs aplikasi: catatan error Apache dan PHP pada `.logs/error.log` yang hanya dapat diakses oleh pemilik akun terkait melalui panel.",
+              ],
+            },
+          ],
+        },
+        {
+          id: "penggunaan-data-cookie",
+          heading: "5. Penggunaan Data & Cookie Sesi",
+          blocks: [
+            {
+              type: "p",
+              text: "Data digunakan semata-mata untuk mengautentikasi sesi, membatasi kuota sesuai paket, mengonfigurasi layanan hosting, dan mencegah penyalahgunaan sistem.",
+            },
+            {
+              type: "list",
+              items: [
+                "Cookie sesi autentikasi (`HttpOnly`, `SameSite=Lax`, serta `Secure` pada HTTPS) untuk menjaga status login Anda dengan aman.",
+                "Penyimpanan lokal peramban (`localStorage`) hanya digunakan untuk preferensi tampilan tema (Light, Dark, atau System) dan status baca notifikasi, tidak pernah untuk menyimpan token autentikasi atau password.",
+              ],
+            },
+          ],
+        },
+        {
+          id: "pihak-ketiga",
+          heading: "6. Pembagian Data dengan Pihak Ketiga",
+          blocks: [
+            {
+              type: "p",
+              text: "HostPanel tidak menjual, menyewakan, atau memperdagangkan data pribadi pengguna kepada pihak mana pun. Pertukaran data terbatas hanya terjadi dengan penyedia infrastruktur autentikasi dan keamanan yang relevan (seperti Google OAuth dan Cloudflare Turnstile) sesuai fitur yang aktif.",
+            },
+          ],
+        },
+        {
+          id: "retensi-dan-penghapusan",
+          heading: "7. Retensi, Keamanan, & Penghapusan Akun",
+          blocks: [
+            {
+              type: "p",
+              text: "Data akun dan sumber daya disimpan selama akun aktif. Komunikasi antara peramban dan server dilindungi dengan enkripsi HTTPS, pembatasan akses berbasis kepemilikan akun, serta pencabutan sesi seketika ketika password direset atau akun ditangguhkan.",
+            },
+            {
+              type: "p",
+              text: "Apabila akun dihapus oleh administrator, seluruh berkas hosting, database MariaDB, VirtualHost, akun SFTP, serta baris pengguna pada SQLite akan dihapus secara permanen. Catatan Audit Logs dapat dipertahankan seperlunya untuk jejak keamanan sistem.",
+            },
+          ],
+        },
+        {
+          id: "hak-pengguna",
+          heading: "8. Hak Pengguna & Pembaruan Kebijakan",
+          blocks: [
+            {
+              type: "p",
+              text: "Pengguna berhak melihat informasi akun, mengelola atau menghapus domain dan database miliknya, mengganti password, serta mengajukan permintaan perbaikan atau penghapusan akun kepada administrator hosting.",
+            },
+            {
+              type: "p",
+              text: "Kebijakan Privasi ini dapat diperbarui mengikuti perubahan fitur atau kepatuhan keamanan. Tanggal pembaruan terakhir akan selalu ditampilkan di bagian atas halaman ini.",
             },
           ],
         },

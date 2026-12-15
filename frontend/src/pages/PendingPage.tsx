@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { AuthShell } from "@/components/auth/auth-shell";
-import { StatusBadge } from "@/components/shared/status-indicator";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { formatIDR } from "@/lib/api";
 import { getDefaultRouteForUser, useAuth } from "@/lib/auth";
@@ -29,11 +29,11 @@ export function PendingPage() {
         return;
       }
       if (updated.status !== "pending") {
-        toast.success("Account status updated");
+        toast.success("Status akun diperbarui");
         navigate(getDefaultRouteForUser(updated), { replace: true });
         return;
       }
-      const message = "Your account is still awaiting administrator approval.";
+      const message = "Akun Anda masih menunggu persetujuan admin.";
       setStatusNote(message);
       toast.info(message);
     } finally {
@@ -48,26 +48,21 @@ export function PendingPage() {
 
   return (
     <AuthShell
-      title="Pending approval"
-      description="An administrator must approve your account before your hosting environment is provisioned."
-      topAction={
-        <Button type="button" variant="ghost" size="sm" onClick={() => void handleLogout()}>
-          <LogOut className="h-4 w-4" strokeWidth={1.75} />
-          <span>Sign out</span>
-        </Button>
-      }
+      title="Menunggu persetujuan"
+      description="Admin harus menyetujui akun Anda terlebih dahulu sebelum lingkungan hosting disiapkan."
+      artworkTitle={["Pendaftaran diterima.", "Sedang ditinjau admin."]}
     >
       <div className="space-y-4">
-        <div className="rounded-lg border border-border-hairline bg-surface-inset p-4 space-y-3">
+        <div className="surface-card space-y-3 rounded-[14px] p-5">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-medium text-text-secondary">Account status</span>
-            <StatusBadge tone="pending" label="Pending" />
+            <span className="text-xs font-medium text-text-secondary">Status Akun</span>
+            <Badge tone="pending">Menunggu Persetujuan</Badge>
           </div>
 
           <dl className="space-y-2.5 border-t border-border-hairline pt-3 text-xs">
             <div className="flex items-center justify-between gap-4">
-              <dt className="text-text-muted">Name</dt>
-              <dd className="text-text-primary font-medium">{user.name}</dd>
+              <dt className="text-text-muted">Nama</dt>
+              <dd className="font-medium text-text-primary">{user.name}</dd>
             </div>
             <div className="flex items-center justify-between gap-4">
               <dt className="text-text-muted">Username</dt>
@@ -75,11 +70,11 @@ export function PendingPage() {
             </div>
             <div className="flex items-center justify-between gap-4">
               <dt className="text-text-muted">Email</dt>
-              <dd className="text-text-secondary truncate">{user.email}</dd>
+              <dd className="truncate text-text-secondary">{user.email}</dd>
             </div>
             {user.plan ? (
               <div className="flex items-center justify-between gap-4">
-                <dt className="text-text-muted">Selected plan</dt>
+                <dt className="text-text-muted">Paket Dipilih</dt>
                 <dd className="font-mono text-text-primary tabular-nums">
                   {user.plan.name} ({formatIDR(user.plan.price_idr)})
                 </dd>
@@ -90,16 +85,22 @@ export function PendingPage() {
           {user.plan ? (
             <div className="grid grid-cols-3 gap-2 border-t border-border-hairline pt-3 font-mono text-[11px] tabular-nums">
               <div>
-                <div className="text-text-muted">Domains</div>
-                <div className="mt-0.5 text-sm font-medium text-text-primary">{user.plan.max_domains}</div>
+                <div className="text-text-muted">Domain</div>
+                <div className="mt-0.5 text-sm font-medium text-text-primary">
+                  {user.plan.max_domains}
+                </div>
               </div>
               <div>
-                <div className="text-text-muted">Databases</div>
-                <div className="mt-0.5 text-sm font-medium text-text-primary">{user.plan.max_databases}</div>
+                <div className="text-text-muted">Database</div>
+                <div className="mt-0.5 text-sm font-medium text-text-primary">
+                  {user.plan.max_databases}
+                </div>
               </div>
               <div>
                 <div className="text-text-muted">Disk</div>
-                <div className="mt-0.5 text-sm font-medium text-text-primary">{user.plan.disk_quota_mb} MB</div>
+                <div className="mt-0.5 text-sm font-medium text-text-primary">
+                  {user.plan.disk_quota_mb} MB
+                </div>
               </div>
             </div>
           ) : null}
@@ -114,21 +115,21 @@ export function PendingPage() {
         <div className="flex flex-col gap-2 sm:flex-row">
           <Button
             type="button"
-            className="flex-1"
+            className="h-10 flex-1 rounded-[10px]"
             onClick={() => void handleCheckStatus()}
             disabled={checking}
           >
-            <RefreshCw className={cn("h-4 w-4", checking && "animate-spin")} strokeWidth={1.75} />
-            <span>{checking ? "Checking..." : "Check status"}</span>
+            <RefreshCw className={cn("h-4 w-4", checking && "animate-spin")} strokeWidth={1.5} />
+            <span>{checking ? "Memeriksa..." : "Periksa Status"}</span>
           </Button>
           <Button
             type="button"
             variant="secondary"
-            className="sm:w-auto"
+            className="h-10 rounded-[10px] sm:w-auto"
             onClick={() => void handleLogout()}
           >
-            <LogOut className="h-4 w-4" strokeWidth={1.75} />
-            <span>Sign out</span>
+            <LogOut className="h-4 w-4" strokeWidth={1.5} />
+            <span>Keluar</span>
           </Button>
         </div>
       </div>

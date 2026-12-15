@@ -7,7 +7,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { quotaPercent } from "@/components/ui/quota-meter";
-import { api, type PanelOverview, type UserRole } from "@/lib/api";
+import { api, type AdminOverview, type PanelOverview, type UserRole } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 const STORAGE_KEY = "hostpanel-notif-seen-ids";
@@ -102,49 +102,65 @@ function buildClientItems(overview: PanelOverview): NotificationItem[] {
   return next;
 }
 
+function buildAdminItems(overview: AdminOverview | null, announcement: string): NotificationItem[] {
+  const next: NotificationItem[] = [];
+  const trimmedAnnouncement = announcement.trim();
+
+  if (trimmedAnnouncement) {
+    next.push({
+      id: `ann:${trimmedAnnouncement}`,
+      tone: "info",
+      title: "Pengumuman Admin Aktif",
+      description: trimmedAnnouncement,
+      meta: "Aktif sekarang",
+      href: "/admin/resources#announcement",
+      linkLabel: "Kelola Pengumuman",
+      kind: "announcement",
+    });
+  }
+
+  if (overview && overview.counts.users_pending > 0) {
+    next.push({
+      id: `pending:${overview.counts.users_pending}`,
+      tone: "pending",
+      title: "Akun Menunggu Approval",
+      description: `${overview.counts.users_pending} pendaftaran akun baru perlu ditinjau oleh admin.`,
+      meta: `${overview.counts.users_pending} pending`,
+      href: "/admin/users?status=pending",
+      linkLabel: "Tinjau Akun",
+      kind: "admin",
+    });
+  }
+
+  return next;
+}
+
 interface NotificationMenuProps {
   role?: UserRole;
   panelOverview?: PanelOverview | null;
+  adminOverview?: AdminOverview | null;
 }
 
-export function NotificationMenu({ role, panelOverview }: NotificationMenuProps) {
+export function NotificationMenu({ role, panelOverview, adminOverview }: NotificationMenuProps) {
   const [fetchedItems, setFetchedItems] = useState<NotificationItem[]>([]);
+  const [adminAnnouncement, setAdminAnnouncement] = useState("");
   const [seenIds, setSeenIds] = useState<Set<string>>(() => readSeenIds());
   const [open, setOpen] = useState(false);
   const closedByPointerRef = useRef(false);
 
   const shouldFetchClient = role !== "admin" && panelOverview === undefined;
+  const hasSharedAdminOverview = role === "admin" && adminOverview !== undefined;
 
   const loadNotifications = useCallback(async () => {
     try {
       if (role === "admin") {
-        const next: NotificationItem[] = [];
+        if (hasSharedAdminOverview) {
+          const status = await api.publicStatus();
+          setAdminAnnouncement(status.announcement);
+          return;
+        }
         const [status, overview] = await Promise.all([api.publicStatus(), api.adminOverview()]);
-        if (status.announcement.trim()) {
-          next.push({
-            id: `ann:${status.announcement.trim()}`,
-            tone: "info",
-            title: "Pengumuman Admin Aktif",
-            description: status.announcement.trim(),
-            meta: "Aktif sekarang",
-            href: "/admin/resources#announcement",
-            linkLabel: "Kelola Pengumuman",
-            kind: "announcement",
-          });
-        }
-        if (overview.counts.users_pending > 0) {
-          next.push({
-            id: `pending:${overview.counts.users_pending}`,
-            tone: "pending",
-            title: "Akun Menunggu Approval",
-            description: `${overview.counts.users_pending} pendaftaran akun baru perlu ditinjau oleh admin.`,
-            meta: `${overview.counts.users_pending} pending`,
-            href: "/admin/users?status=pending",
-            linkLabel: "Tinjau Akun",
-            kind: "admin",
-          });
-        }
-        setFetchedItems(next);
+        setFetchedItems(buildAdminItems(overview, status.announcement));
         return;
       }
 
@@ -155,7 +171,7 @@ export function NotificationMenu({ role, panelOverview }: NotificationMenuProps)
     } catch {
       // Non-critical topbar menu; ignore transient errors silently.
     }
-  }, [role, shouldFetchClient]);
+  }, [role, shouldFetchClient, hasSharedAdminOverview]);
 
   useEffect(() => {
     if (role === "admin" || shouldFetchClient) {
@@ -164,11 +180,14 @@ export function NotificationMenu({ role, panelOverview }: NotificationMenuProps)
   }, [role, shouldFetchClient, loadNotifications]);
 
   const items = useMemo<NotificationItem[]>(() => {
+    if (role === "admin" && adminOverview !== undefined) {
+      return buildAdminItems(adminOverview, adminAnnouncement);
+    }
     if (role !== "admin" && panelOverview !== undefined) {
       return panelOverview ? buildClientItems(panelOverview) : [];
     }
     return fetchedItems;
-  }, [role, panelOverview, fetchedItems]);
+  }, [role, adminOverview, adminAnnouncement, panelOverview, fetchedItems]);
 
   const unreadCount = useMemo(
     () => items.reduce((count, item) => (seenIds.has(item.id) ? count : count + 1), 0),

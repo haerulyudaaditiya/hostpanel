@@ -5,10 +5,15 @@ import { HostpanelLogo } from "@/components/brand/hostpanel-logo";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getDefaultRouteForUser, useAuth } from "@/lib/auth";
+import { AuthCallbackPage } from "@/pages/AuthCallbackPage";
 import { DocsPage } from "@/pages/DocsPage";
+import { ForgotPasswordPage } from "@/pages/ForgotPasswordPage";
 import { LoginPage } from "@/pages/LoginPage";
+import { OnboardingPage } from "@/pages/OnboardingPage";
 import { PendingPage } from "@/pages/PendingPage";
 import { RegisterPage } from "@/pages/RegisterPage";
+import { ResetPasswordPage } from "@/pages/ResetPasswordPage";
+import { VerifyEmailPage } from "@/pages/VerifyEmailPage";
 import { AdminAuditLogsPage } from "@/pages/admin/AdminAuditLogsPage";
 import { AdminLayout } from "@/pages/admin/AdminLayout";
 import { AdminOverviewPage } from "@/pages/admin/AdminOverviewPage";
@@ -31,7 +36,7 @@ function AuthLoadingScreen({ variant = "shell" }: { variant?: "shell" | "auth" }
         <div className="fixed inset-x-0 top-0 h-0.5 bg-brand-accent/70 animate-pulse" />
         <div className="flex flex-col items-center gap-3">
           <HostpanelLogo size="md" showWordmark={false} />
-          <span className="font-mono text-xs text-text-muted">Loading session...</span>
+          <span className="font-mono text-xs text-text-muted">Memuat sesi...</span>
         </div>
       </main>
     );
@@ -206,6 +211,8 @@ export const router = createBrowserRouter([
   { path: "/", element: <RoutePlaceholder section="Public" title="Landing" /> },
   { path: "/docs", element: <DocsPage /> },
   { path: "/docs/:slug", element: <DocsPage /> },
+  { path: "/terms", element: <Navigate to="/docs/terms" replace /> },
+  { path: "/privacy", element: <Navigate to="/docs/privacy" replace /> },
   {
     path: "/login",
     element: (
@@ -222,6 +229,33 @@ export const router = createBrowserRouter([
       </GuestOnlyRoute>
     ),
   },
+  // Upgrade to OnboardingRoute once backend adds an onboarding user status.
+  {
+    path: "/onboarding",
+    element: (
+      <GuestOnlyRoute>
+        <OnboardingPage />
+      </GuestOnlyRoute>
+    ),
+  },
+  {
+    path: "/forgot-password",
+    element: (
+      <GuestOnlyRoute>
+        <ForgotPasswordPage />
+      </GuestOnlyRoute>
+    ),
+  },
+  {
+    path: "/reset-password",
+    element: (
+      <GuestOnlyRoute>
+        <ResetPasswordPage />
+      </GuestOnlyRoute>
+    ),
+  },
+  { path: "/verify-email", element: <VerifyEmailPage /> },
+  { path: "/auth/callback", element: <AuthCallbackPage /> },
   {
     path: "/panel/pending",
     element: (

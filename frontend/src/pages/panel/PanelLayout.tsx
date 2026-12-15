@@ -61,7 +61,7 @@ function PlanFooterCard({ overview }: { overview: PanelOverview | null }) {
           "min-h-9 h-9 w-full rounded-[8px] px-3 text-[13px]",
         )}
       >
-        <Plus className="h-4 w-4" strokeWidth={1.6} />
+        <Plus className="h-4 w-4" strokeWidth={1.5} />
         <span>Buat Subdomain</span>
       </Link>
     </div>

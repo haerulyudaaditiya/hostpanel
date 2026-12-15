@@ -27,7 +27,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useAuth } from "@/lib/auth";
-import type { PanelOverview } from "@/lib/api";
+import type { AdminOverview, PanelOverview } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 export interface DashboardNavItem {
@@ -47,6 +47,7 @@ interface DashboardShellProps {
   sidebarFooter?: ReactNode;
   webTerminalUrl?: string;
   panelOverview?: PanelOverview | null;
+  adminOverview?: AdminOverview | null;
 }
 
 interface NavGroup {
@@ -93,6 +94,7 @@ export function DashboardShell({
   sidebarFooter,
   webTerminalUrl,
   panelOverview,
+  adminOverview,
 }: DashboardShellProps) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [wibTime, setWibTime] = useState(() => formatWIBClock(new Date()));
@@ -585,7 +587,11 @@ export function DashboardShell({
               {wibTime}
             </span>
 
-            <NotificationMenu role={user?.role} panelOverview={panelOverview} />
+            <NotificationMenu
+              role={user?.role}
+              panelOverview={panelOverview}
+              adminOverview={adminOverview}
+            />
 
             <ThemeToggle />
           </div>

@@ -146,7 +146,7 @@ export function PanelSettingsPage() {
               <div className="sm:text-right">
                 <p className="font-mono text-sm font-medium text-text-primary tabular-nums">
                   {overview.plan.name} ·{" "}
-                  {overview.plan.price_idr <= 0 ? "Gratis" : formatIDR(overview.plan.price_idr)}
+                  {formatIDR(overview.plan.price_idr)}
                 </p>
                 <p className="mt-0.5 font-mono text-xs text-text-muted tabular-nums">
                   {overview.plan.disk_quota_mb} MB disk · {overview.plan.max_domains} domain ·{" "}

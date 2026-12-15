@@ -1,0 +1,163 @@
+import { AlertCircle, Eye, EyeOff } from "lucide-react";
+import { useState, type FormEvent } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { AuthAlert, AuthShell } from "@/components/auth/auth-shell";
+import { PasswordStrength } from "@/components/auth/password-strength";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { cn } from "@/lib/utils";
+
+export function ResetPasswordPage() {
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const token = searchParams.get("token")?.trim() ?? "";
+
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [errorShakeKey, setErrorShakeKey] = useState(0);
+
+  function triggerError(msg: string) {
+    setErrorMessage(msg);
+    setErrorShakeKey((k) => k + 1);
+  }
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (password.length < 8) {
+      triggerError("Password baru minimal 8 karakter.");
+      return;
+    }
+    if (new TextEncoder().encode(password).length > 72) {
+      triggerError("Password baru maksimal 72 byte.");
+      return;
+    }
+    if (password !== confirmPassword) {
+      triggerError("Konfirmasi password tidak cocok.");
+      return;
+    }
+
+    setErrorMessage(null);
+    navigate("/login?reset=1", { replace: true });
+  }
+
+  if (!token) {
+    return (
+      <AuthShell
+        title="Tautan tidak valid atau kedaluwarsa"
+        description="Tautan pengaturan ulang password tidak ditemukan atau sudah tidak berlaku."
+        artworkTitle={["Keamanan akun.", "Perlu tautan baru."]}
+      >
+        <div className="space-y-4">
+          <div className="surface-card flex items-start gap-3 rounded-[14px] p-5 text-sm leading-relaxed text-text-secondary">
+            <AlertCircle
+              className="mt-0.5 h-5 w-5 shrink-0 text-status-pending"
+              strokeWidth={1.5}
+            />
+            <p>
+              Demi keamanan, silakan ajukan tautan pengaturan ulang password baru melalui halaman
+              lupa password.
+            </p>
+          </div>
+          <Link
+            to="/forgot-password"
+            className={cn(buttonVariants({ variant: "primary" }), "h-10 w-full rounded-[10px]")}
+          >
+            Minta tautan baru
+          </Link>
+          <p className="text-left text-[13px] text-text-secondary">
+            <Link
+              to="/login"
+              className="rounded-[4px] font-medium text-text-primary underline underline-offset-4 transition-opacity hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent/40 focus-visible:ring-offset-2"
+            >
+              Kembali ke halaman masuk
+            </Link>
+          </p>
+        </div>
+      </AuthShell>
+    );
+  }
+
+  return (
+    <AuthShell
+      title="Atur ulang password"
+      description="Buat password baru yang kuat untuk mengamankan akses akun Anda."
+      artworkTitle={["Password baru.", "Perlindungan penuh."]}
+    >
+      <AuthAlert tone="error" message={errorMessage} shakeKey={errorShakeKey} />
+
+      <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+        <div className="space-y-1.5">
+          <Label htmlFor="reset-password">Password Baru</Label>
+          <div className="relative">
+            <Input
+              id="reset-password"
+              name="password"
+              type={showPassword ? "text" : "password"}
+              autoComplete="new-password"
+              autoFocus
+              placeholder="Min. 8 karakter"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              className="h-11 sm:h-10 bg-white pr-12 sm:pr-11 dark:bg-surface-inset"
+              required
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword((prev) => !prev)}
+              aria-label={showPassword ? "Sembunyikan password" : "Tampilkan password"}
+              aria-pressed={showPassword}
+              className="absolute inset-y-0 right-0 flex min-h-11 min-w-11 sm:min-h-9 sm:min-w-9 items-center justify-center rounded-[8px] text-text-muted transition-colors duration-150 hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent/40 cursor-pointer"
+            >
+              <Eye
+                strokeWidth={1.5}
+                className={cn(
+                  "h-4 w-4 transition-[transform,opacity] duration-150 ease-[var(--ease-out)]",
+                  showPassword ? "scale-75 opacity-0" : "scale-100 opacity-100",
+                )}
+              />
+              <EyeOff
+                strokeWidth={1.5}
+                className={cn(
+                  "absolute h-4 w-4 transition-[transform,opacity] duration-150 ease-[var(--ease-out)]",
+                  showPassword ? "scale-100 opacity-100" : "scale-75 opacity-0",
+                )}
+              />
+            </button>
+          </div>
+          <PasswordStrength password={password} />
+        </div>
+
+        <div className="space-y-1.5">
+          <Label htmlFor="reset-confirm-password">Konfirmasi Password Baru</Label>
+          <Input
+            id="reset-confirm-password"
+            name="confirm_password"
+            type={showPassword ? "text" : "password"}
+            autoComplete="new-password"
+            placeholder="Ulangi password baru"
+            value={confirmPassword}
+            onChange={(e) => setConfirmPassword(e.target.value)}
+            className="h-11 sm:h-10 bg-white dark:bg-surface-inset"
+            required
+          />
+        </div>
+
+        <Button type="submit" className="h-10 w-full rounded-[10px]">
+          Simpan password baru
+        </Button>
+      </form>
+
+      <p className="mt-6 text-left text-[13px] text-text-secondary">
+        <Link
+          to="/login"
+          className="rounded-[4px] font-medium text-text-primary underline underline-offset-4 transition-opacity hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent/40 focus-visible:ring-offset-2"
+        >
+          Kembali ke halaman masuk
+        </Link>
+      </p>
+    </AuthShell>
+  );
+}

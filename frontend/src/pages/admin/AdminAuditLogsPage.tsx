@@ -124,69 +124,61 @@ export function AdminAuditLogsPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <div className="flex items-center gap-2.5">
-            <h2 className="text-[26px] sm:text-[28px] font-semibold leading-tight tracking-[-0.025em] text-text-primary">
-              Audit Logs
-            </h2>
-            {hasLoaded ? (
-              <Badge tone="neutral" dot={false} className="font-mono tabular-nums">
-                {page.total} entri
-              </Badge>
-            ) : null}
-          </div>
+          <h2 className="text-[26px] sm:text-[28px] font-semibold leading-tight tracking-[-0.025em] text-text-primary">
+            Audit Logs
+          </h2>
           <p className="mt-1 text-[14px] text-text-secondary">
             Catatan permanen aktivitas administratif, target, dan alamat IP sumber.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative w-full sm:w-64">
-            <Label htmlFor={searchId} className="sr-only">
-              Filter Audit Logs pada halaman aktif
-            </Label>
-            <Search
-              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted"
-              strokeWidth={1.5}
-            />
-            <Input
-              ref={searchInputRef}
-              id={searchId}
-              type="search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Filter halaman aktif..."
-              autoComplete="off"
-              className="bg-white pl-9 pr-9 dark:bg-surface-inset"
-            />
-            {query ? (
-              <button
-                type="button"
-                onClick={() => setQuery("")}
-                aria-label="Bersihkan pencarian"
-                className="absolute right-2 top-1/2 inline-flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-[6px] text-text-muted hover:bg-surface-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent cursor-pointer"
-              >
-                <X className="h-3.5 w-3.5" strokeWidth={1.5} />
-              </button>
-            ) : (
-              <kbd className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 rounded border border-border-hairline bg-surface-inset px-1.5 py-0.5 font-mono text-[10px] text-text-muted dark:bg-surface">
-                /
-              </kbd>
-            )}
-          </div>
-          <Button
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          onClick={() => void loadLogs(offset, true)}
+          disabled={loading || refreshing}
+        >
+          <RefreshCw
+            className={cn("h-3.5 w-3.5", (loading || refreshing) && "animate-spin")}
+            strokeWidth={1.5}
+          />
+          <span>{refreshing ? "Memuat..." : "Muat ulang"}</span>
+        </Button>
+      </div>
+
+      <div className="relative w-full sm:max-w-sm">
+        <Label htmlFor={searchId} className="sr-only">
+          Filter Audit Logs pada halaman aktif
+        </Label>
+        <Search
+          className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted"
+          strokeWidth={1.5}
+        />
+        <Input
+          ref={searchInputRef}
+          id={searchId}
+          type="text"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Filter halaman aktif..."
+          autoComplete="off"
+          className="bg-white pl-9 pr-9 dark:bg-surface-inset"
+        />
+        {query ? (
+          <button
             type="button"
-            variant="secondary"
-            size="sm"
-            onClick={() => void loadLogs(offset, true)}
-            disabled={loading || refreshing}
+            onClick={() => setQuery("")}
+            aria-label="Bersihkan pencarian"
+            className="absolute right-2 top-1/2 inline-flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-[6px] text-text-muted hover:bg-surface-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent cursor-pointer"
           >
-            <RefreshCw
-              className={cn("h-3.5 w-3.5", (loading || refreshing) && "animate-spin")}
-              strokeWidth={1.5}
-            />
-            <span>{refreshing ? "Memuat..." : "Muat Ulang"}</span>
-          </Button>
-        </div>
+            <X className="h-3.5 w-3.5" strokeWidth={1.5} />
+          </button>
+        ) : (
+          <kbd className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 rounded border border-border-hairline bg-surface-inset px-1.5 py-0.5 font-mono text-[10px] text-text-muted dark:bg-surface">
+            /
+          </kbd>
+        )}
       </div>
 
       {error ? (
@@ -201,7 +193,7 @@ export function AdminAuditLogsPage() {
             size="sm"
             onClick={() => void loadLogs(offset, hasLoadedRef.current)}
           >
-            Coba Lagi
+            Coba lagi
           </Button>
         </div>
       ) : null}
@@ -318,34 +310,36 @@ export function AdminAuditLogsPage() {
         </div>
       )}
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="font-mono text-xs text-text-muted tabular-nums">
-          Menampilkan {startRow}-{endRow} dari {page.total} entri · Halaman {currentPage} dari{" "}
-          {totalPages}
-        </p>
-        <div className="flex items-center gap-2">
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            disabled={!hasPrev || loading || refreshing}
-            onClick={() => setOffset((prev) => Math.max(0, prev - PAGE_SIZE))}
-          >
-            <ChevronLeft className="h-3.5 w-3.5" strokeWidth={1.5} />
-            <span>Sebelumnya</span>
-          </Button>
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            disabled={!hasNext || loading || refreshing}
-            onClick={() => setOffset((prev) => prev + PAGE_SIZE)}
-          >
-            <span>Berikutnya</span>
-            <ChevronRight className="h-3.5 w-3.5" strokeWidth={1.5} />
-          </Button>
+      {page.total > 0 ? (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="font-mono text-xs text-text-muted tabular-nums">
+            Menampilkan {startRow}-{endRow} dari {page.total} entri · Halaman {currentPage} dari{" "}
+            {totalPages}
+          </p>
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              disabled={!hasPrev || loading || refreshing}
+              onClick={() => setOffset((prev) => Math.max(0, prev - PAGE_SIZE))}
+            >
+              <ChevronLeft className="h-3.5 w-3.5" strokeWidth={1.5} />
+              <span>Sebelumnya</span>
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              disabled={!hasNext || loading || refreshing}
+              onClick={() => setOffset((prev) => prev + PAGE_SIZE)}
+            >
+              <span>Berikutnya</span>
+              <ChevronRight className="h-3.5 w-3.5" strokeWidth={1.5} />
+            </Button>
+          </div>
         </div>
-      </div>
+      ) : null}
     </div>
   );
 }

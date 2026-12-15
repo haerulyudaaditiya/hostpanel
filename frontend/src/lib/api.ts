@@ -654,7 +654,7 @@ const idrFormatter = new Intl.NumberFormat("id-ID");
 
 export function formatIDR(priceIDR: number): string {
   if (priceIDR <= 0) {
-    return "Free";
+    return "Gratis";
   }
-  return `Rp ${idrFormatter.format(priceIDR)}/mo`;
+  return `Rp ${idrFormatter.format(priceIDR)}/bln`;
 }

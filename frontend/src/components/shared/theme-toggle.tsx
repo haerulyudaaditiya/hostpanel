@@ -90,7 +90,7 @@ export function ThemeToggle({ className }: ThemeToggleProps) {
                   <span className="text-[11px] text-text-muted">({resolvedTheme})</span>
                 ) : null}
               </span>
-              {active ? <Check className="h-3.5 w-3.5 text-brand-accent" strokeWidth={1.75} /> : null}
+              {active ? <Check className="h-3.5 w-3.5 text-brand-accent" strokeWidth={1.5} /> : null}
             </DropdownMenuItem>
           );
         })}

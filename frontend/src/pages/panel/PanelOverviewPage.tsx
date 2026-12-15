@@ -234,13 +234,11 @@ export function PanelOverviewPage() {
                 <div>
                   <p className="text-[13px] font-medium text-text-muted">Paket aktif</p>
                   <div className="mt-2 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                    <h3 className="text-[30px] sm:text-[34px] font-semibold leading-[1.08] tracking-[-0.03em] text-text-primary">
+                    <h3 className="text-[28px] sm:text-[32px] font-semibold leading-[1.1] tracking-[-0.03em] text-text-primary">
                       {overview.plan.name}
                     </h3>
                     <span className="font-mono text-[14px] text-text-muted tabular-nums">
-                      {overview.plan.price_idr <= 0
-                        ? "Gratis"
-                        : formatIDR(overview.plan.price_idr)}
+                      {formatIDR(overview.plan.price_idr)}
                     </span>
                   </div>
                   <p className="mt-2.5 font-mono text-[13px] text-text-secondary tabular-nums">
@@ -275,14 +273,14 @@ export function PanelOverviewPage() {
                     to="/panel/domains?create=1"
                     className={cn(buttonVariants({ variant: "primary" }), "h-10 px-4")}
                   >
-                    <Plus className="h-[15px] w-[15px]" strokeWidth={1.6} />
+                    <Plus className="h-[15px] w-[15px]" strokeWidth={1.5} />
                     <span>Buat Subdomain</span>
                   </Link>
                   <Link
                     to="/panel/files"
                     className={cn(buttonVariants({ variant: "secondary" }), "h-10 px-4")}
                   >
-                    <FolderOpen className="h-[15px] w-[15px]" strokeWidth={1.6} />
+                    <FolderOpen className="h-[15px] w-[15px]" strokeWidth={1.5} />
                     <span>Kelola Files</span>
                   </Link>
                 </div>

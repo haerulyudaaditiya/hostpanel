@@ -83,13 +83,6 @@ function parseStatusFilter(raw: string | null): StatusFilter {
   return "all";
 }
 
-function formatPlanPrice(priceIDR: number): string {
-  if (priceIDR <= 0) {
-    return "Gratis";
-  }
-  return formatIDR(priceIDR).replace("/mo", "/bln");
-}
-
 export function AdminUsersPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [filter, setFilter] = useState<StatusFilter>(() =>
@@ -357,7 +350,7 @@ export function AdminUsersPage() {
             className={cn("h-3.5 w-3.5", (loading || refreshing) && "animate-spin")}
             strokeWidth={1.5}
           />
-          <span>{refreshing ? "Memuat..." : "Muat Ulang"}</span>
+          <span>{refreshing ? "Memuat..." : "Muat ulang"}</span>
         </Button>
       </div>
 
@@ -416,7 +409,7 @@ export function AdminUsersPage() {
           <Input
             ref={searchInputRef}
             id={searchInputId}
-            type="search"
+            type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Cari nama, username, email, atau paket..."
@@ -447,7 +440,7 @@ export function AdminUsersPage() {
         >
           <span>{error}</span>
           <Button type="button" variant="secondary" size="sm" onClick={() => void loadUsers(true)}>
-            Coba Lagi
+            Coba lagi
           </Button>
         </div>
       ) : null}
@@ -553,10 +546,12 @@ export function AdminUsersPage() {
                         {!isAdmin && u.status === "pending" ? (
                           <Button
                             type="button"
+                            variant="secondary"
                             size="sm"
                             loading={isApproving}
                             disabled={isBusy}
                             onClick={() => void handleApprove(u)}
+                            className="border-brand-accent/40 text-brand-accent hover:border-brand-accent/60 hover:bg-brand-accent/10 dark:border-brand-accent/35 dark:text-brand-accent dark:hover:bg-brand-accent/12"
                           >
                             {!isApproving ? <Check className="h-3.5 w-3.5" strokeWidth={1.5} /> : null}
                             <span>Setujui</span>
@@ -745,7 +740,7 @@ export function AdminUsersPage() {
                 >
                   {plans.map((p) => (
                     <option key={p.id} value={p.id}>
-                      {p.name} · {formatPlanPrice(p.price_idr)} ({p.max_domains} domain,{" "}
+                      {p.name} · {formatIDR(p.price_idr)} ({p.max_domains} domain,{" "}
                       {p.max_databases} database, {p.disk_quota_mb} MB)
                     </option>
                   ))}
