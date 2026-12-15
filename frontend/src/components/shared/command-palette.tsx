@@ -5,14 +5,18 @@ import {
   Check,
   Database,
   KeyRound,
+  Layers,
   LifeBuoy,
   LogOut,
+  Megaphone,
   Monitor,
   Moon,
   Plus,
+  ScrollText,
   Search,
   Sun,
   Terminal,
+  Users,
 } from "lucide-react";
 import { useEffect } from "react";
 import { useNavigate } from "react-router-dom";
@@ -187,6 +191,47 @@ export function CommandPalette({
                       <ArrowUpRight className="ml-auto h-3.5 w-3.5 text-text-muted" strokeWidth={1.5} />
                     </Command.Item>
                   ) : null}
+                </Command.Group>
+              </>
+            ) : sectionLabel === "Admin" ? (
+              <>
+                <Command.Separator className="my-1.5 h-px bg-border-hairline" />
+                <Command.Group
+                  heading="Aksi Cepat"
+                  className="[&_[cmdk-group-heading]]:px-2.5 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-[11px] [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-text-muted"
+                >
+                  <Command.Item
+                    value="tinjau akun pending users approval"
+                    onSelect={() => runAndClose(() => navigate("/admin/users?status=pending"))}
+                    className="flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2.5 text-sm text-text-primary outline-none data-[selected=true]:bg-[#EEF2EE] dark:data-[selected=true]:bg-surface-hover"
+                  >
+                    <Users className="h-4 w-4 shrink-0 text-text-secondary" strokeWidth={1.5} />
+                    <span>Tinjau Akun Pending</span>
+                  </Command.Item>
+                  <Command.Item
+                    value="kelola paket hosting plans kuota"
+                    onSelect={() => runAndClose(() => navigate("/admin/plans"))}
+                    className="flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2.5 text-sm text-text-primary outline-none data-[selected=true]:bg-[#EEF2EE] dark:data-[selected=true]:bg-surface-hover"
+                  >
+                    <Layers className="h-4 w-4 shrink-0 text-text-secondary" strokeWidth={1.5} />
+                    <span>Kelola Paket Hosting</span>
+                  </Command.Item>
+                  <Command.Item
+                    value="edit pengumuman global announcement banner"
+                    onSelect={() => runAndClose(() => navigate("/admin/resources#announcement"))}
+                    className="flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2.5 text-sm text-text-primary outline-none data-[selected=true]:bg-[#EEF2EE] dark:data-[selected=true]:bg-surface-hover"
+                  >
+                    <Megaphone className="h-4 w-4 shrink-0 text-text-secondary" strokeWidth={1.5} />
+                    <span>Edit Pengumuman Global</span>
+                  </Command.Item>
+                  <Command.Item
+                    value="buka audit logs riwayat keamanan"
+                    onSelect={() => runAndClose(() => navigate("/admin/audit-logs"))}
+                    className="flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2.5 text-sm text-text-primary outline-none data-[selected=true]:bg-[#EEF2EE] dark:data-[selected=true]:bg-surface-hover"
+                  >
+                    <ScrollText className="h-4 w-4 shrink-0 text-text-secondary" strokeWidth={1.5} />
+                    <span>Buka Audit Logs</span>
+                  </Command.Item>
                 </Command.Group>
               </>
             ) : null}

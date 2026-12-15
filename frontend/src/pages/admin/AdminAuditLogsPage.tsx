@@ -1,20 +1,29 @@
 import { ChevronLeft, ChevronRight, RefreshCw, Search, X } from "lucide-react";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import { useSlashFocus } from "@/lib/use-slash-focus";
 import { toast } from "sonner";
 import { CopyButton } from "@/components/shared/copy-button";
 import { EmptyState } from "@/components/shared/empty-state";
-import { StatusBadge, type StatusTone } from "@/components/shared/status-indicator";
+import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { SkeletonTableRows } from "@/components/ui/skeleton";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { ApiError, api, type AuditLogPage } from "@/lib/api";
 import { formatTimestamp } from "@/lib/format";
+import { useSlashFocus } from "@/lib/use-slash-focus";
 import { cn } from "@/lib/utils";
 
 const PAGE_SIZE = 25;
 
-function auditActionTone(action: string): StatusTone {
+function auditActionTone(action: string): BadgeTone {
   const normalized = action.toLowerCase();
   if (
     normalized.includes("delete") ||
@@ -54,6 +63,7 @@ export function AdminAuditLogsPage() {
   const [hasLoaded, setHasLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const hasLoadedRef = useRef(false);
   const searchId = useId();
   const searchInputRef = useRef<HTMLInputElement>(null);
   useSlashFocus(searchInputRef);
@@ -68,9 +78,10 @@ export function AdminAuditLogsPage() {
     try {
       const data = await api.adminListAuditLogs(PAGE_SIZE, nextOffset);
       setPage(data);
+      hasLoadedRef.current = true;
       setHasLoaded(true);
     } catch (err) {
-      const message = err instanceof ApiError ? err.message : "Failed to load audit logs.";
+      const message = err instanceof ApiError ? err.message : "Gagal memuat Audit Logs.";
       setError(message);
       if (silent) {
         toast.error(message);
@@ -82,8 +93,8 @@ export function AdminAuditLogsPage() {
   }, []);
 
   useEffect(() => {
-    void loadLogs(offset, hasLoaded);
-  }, [loadLogs, offset, hasLoaded]);
+    void loadLogs(offset, hasLoadedRef.current);
+  }, [loadLogs, offset]);
 
   const trimmedQuery = query.trim().toLowerCase();
 
@@ -111,29 +122,31 @@ export function AdminAuditLogsPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <div className="flex items-center gap-2.5">
-            <h2 className="text-lg font-semibold tracking-tight text-text-primary">Audit Logs</h2>
+            <h2 className="text-[26px] sm:text-[28px] font-semibold leading-tight tracking-[-0.025em] text-text-primary">
+              Audit Logs
+            </h2>
             {hasLoaded ? (
-              <span className="rounded-md border border-border-hairline bg-surface-inset px-2 py-0.5 font-mono text-xs text-text-secondary tabular-nums">
-                {page.total} events
-              </span>
+              <Badge tone="neutral" dot={false} className="font-mono tabular-nums">
+                {page.total} entri
+              </Badge>
             ) : null}
           </div>
-          <p className="text-sm text-text-secondary">
-            Immutable record of administrative actions, targets, and source IP addresses.
+          <p className="mt-1 text-[14px] text-text-secondary">
+            Catatan permanen aktivitas administratif, target, dan alamat IP sumber.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative w-full sm:w-64">
-            <label htmlFor={searchId} className="sr-only">
-              Filter audit logs on current page
-            </label>
+            <Label htmlFor={searchId} className="sr-only">
+              Filter Audit Logs pada halaman aktif
+            </Label>
             <Search
-              className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-text-muted"
-              strokeWidth={1.75}
+              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted"
+              strokeWidth={1.5}
             />
             <Input
               ref={searchInputRef}
@@ -141,19 +154,24 @@ export function AdminAuditLogsPage() {
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Filter current page..."
-              className="h-9 pl-9 pr-8 text-xs"
+              placeholder="Filter halaman aktif..."
+              autoComplete="off"
+              className="bg-white pl-9 pr-9 dark:bg-surface-inset"
             />
             {query ? (
               <button
                 type="button"
                 onClick={() => setQuery("")}
-                aria-label="Clear filter"
-                className="absolute right-2 top-1/2 inline-flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded text-text-muted hover:bg-surface-hover hover:text-text-primary cursor-pointer"
+                aria-label="Bersihkan pencarian"
+                className="absolute right-2 top-1/2 inline-flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-[6px] text-text-muted hover:bg-surface-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent cursor-pointer"
               >
-                <X className="h-3 w-3" strokeWidth={1.75} />
+                <X className="h-3.5 w-3.5" strokeWidth={1.5} />
               </button>
-            ) : null}
+            ) : (
+              <kbd className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 rounded border border-border-hairline bg-surface-inset px-1.5 py-0.5 font-mono text-[10px] text-text-muted dark:bg-surface">
+                /
+              </kbd>
+            )}
           </div>
           <Button
             type="button"
@@ -164,9 +182,9 @@ export function AdminAuditLogsPage() {
           >
             <RefreshCw
               className={cn("h-3.5 w-3.5", (loading || refreshing) && "animate-spin")}
-              strokeWidth={1.75}
+              strokeWidth={1.5}
             />
-            <span>Refresh</span>
+            <span>{refreshing ? "Memuat..." : "Muat Ulang"}</span>
           </Button>
         </div>
       </div>
@@ -174,29 +192,37 @@ export function AdminAuditLogsPage() {
       {error ? (
         <div
           role="alert"
-          className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-destructive/35 bg-destructive/10 px-4 py-3 text-sm text-text-primary"
         >
-          {error}
+          <span>{error}</span>
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={() => void loadLogs(offset, hasLoadedRef.current)}
+          >
+            Coba Lagi
+          </Button>
         </div>
       ) : null}
 
       {loading && !hasLoaded ? (
-        <div className="surface-card overflow-hidden rounded-lg">
+        <div className="surface-card overflow-hidden rounded-[14px]" aria-busy="true">
           <SkeletonTableRows rows={6} cols={6} />
         </div>
       ) : filteredItems.length === 0 ? (
         <EmptyState
           icon="logs"
-          title={trimmedQuery ? "No matching audit entries" : "No audit logs recorded"}
+          title={trimmedQuery ? "Tidak ada entri yang cocok" : "Belum ada catatan audit"}
           description={
             trimmedQuery
-              ? "No events on this page match your filter."
-              : "Administrative actions such as approvals, plan changes, and resets will appear here."
+              ? "Tidak ada aktivitas pada halaman ini yang sesuai dengan filter Anda."
+              : "Aktivitas administratif seperti persetujuan akun, perubahan paket, dan reset password akan tampil di sini."
           }
           action={
             trimmedQuery ? (
               <Button type="button" variant="secondary" size="sm" onClick={() => setQuery("")}>
-                Clear filter
+                Bersihkan pencarian
               </Button>
             ) : undefined
           }
@@ -205,45 +231,40 @@ export function AdminAuditLogsPage() {
         <div
           tabIndex={0}
           role="region"
-          aria-label="Audit logs table"
+          aria-label="Tabel Audit Logs"
           className={cn(
-            "surface-card overflow-x-auto rounded-lg transition-opacity duration-150",
+            "surface-card overflow-hidden rounded-[14px] transition-opacity duration-150",
             refreshing && "opacity-65",
           )}
         >
-          <table className="w-full border-collapse text-left text-sm">
-            <thead>
-              <tr className="border-b border-border-hairline bg-surface-inset text-xs font-medium text-text-secondary">
-                <th className="px-4 py-3">Timestamp</th>
-                <th className="px-4 py-3">Actor</th>
-                <th className="px-4 py-3">Action</th>
-                <th className="px-4 py-3">Target</th>
-                <th className="px-4 py-3">Details</th>
-                <th className="px-4 py-3">IP Address</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border-hairline">
+          <Table>
+            <TableHeader>
+              <TableRow className="hover:bg-transparent">
+                <TableHead>Waktu</TableHead>
+                <TableHead>Aktor</TableHead>
+                <TableHead>Aksi</TableHead>
+                <TableHead>Target</TableHead>
+                <TableHead>Detail</TableHead>
+                <TableHead>Alamat IP</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {filteredItems.map((entry) => {
                 const targetValue = `${entry.target_type}:${entry.target_id}`;
                 return (
-                  <tr
-                    key={entry.id}
-                    className="transition-colors duration-100 hover:bg-surface-hover/50"
-                  >
-                    <td className="px-4 py-3 font-mono text-xs text-text-muted tabular-nums whitespace-nowrap">
+                  <TableRow key={entry.id}>
+                    <TableCell className="font-mono text-xs text-text-muted tabular-nums whitespace-nowrap">
                       {formatTimestamp(entry.created_at)}
-                    </td>
-                    <td className="px-4 py-3 font-mono text-xs text-text-primary whitespace-nowrap">
+                    </TableCell>
+                    <TableCell className="font-mono text-xs text-text-primary whitespace-nowrap">
                       {entry.actor_username ?? "system"}
-                    </td>
-                    <td className="px-4 py-3 whitespace-nowrap">
-                      <StatusBadge
-                        tone={auditActionTone(entry.action)}
-                        label={entry.action}
-                        className="font-mono"
-                      />
-                    </td>
-                    <td className="px-4 py-3 whitespace-nowrap">
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap">
+                      <Badge tone={auditActionTone(entry.action)} className="font-mono">
+                        {entry.action}
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap">
                       <div className="flex items-center gap-1">
                         <span className="font-mono text-xs text-text-secondary">{targetValue}</span>
                         <CopyButton
@@ -251,13 +272,13 @@ export function AdminAuditLogsPage() {
                           variant="ghost"
                           size="icon"
                           showLabel={false}
-                          label={`Copy target ${targetValue}`}
-                          copiedMessage="Target copied"
+                          label={`Salin target ${targetValue}`}
+                          copiedMessage="Target disalin"
                           className="h-6 w-6"
                         />
                       </div>
-                    </td>
-                    <td className="px-4 py-3">
+                    </TableCell>
+                    <TableCell>
                       {entry.details ? (
                         <span
                           title={entry.details}
@@ -268,8 +289,8 @@ export function AdminAuditLogsPage() {
                       ) : (
                         <span className="font-mono text-xs text-text-muted">-</span>
                       )}
-                    </td>
-                    <td className="px-4 py-3 whitespace-nowrap">
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap">
                       {entry.ip_address ? (
                         <div className="flex items-center gap-1">
                           <span className="font-mono text-xs text-text-muted tabular-nums">
@@ -280,26 +301,27 @@ export function AdminAuditLogsPage() {
                             variant="ghost"
                             size="icon"
                             showLabel={false}
-                            label={`Copy IP ${entry.ip_address}`}
-                            copiedMessage="IP address copied"
+                            label={`Salin IP ${entry.ip_address}`}
+                            copiedMessage="Alamat IP disalin"
                             className="h-6 w-6"
                           />
                         </div>
                       ) : (
                         <span className="font-mono text-xs text-text-muted">-</span>
                       )}
-                    </td>
-                  </tr>
+                    </TableCell>
+                  </TableRow>
                 );
               })}
-            </tbody>
-          </table>
+            </TableBody>
+          </Table>
         </div>
       )}
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="font-mono text-xs text-text-muted tabular-nums">
-          Showing {startRow}-{endRow} of {page.total} · Page {currentPage} of {totalPages}
+          Menampilkan {startRow}-{endRow} dari {page.total} entri · Halaman {currentPage} dari{" "}
+          {totalPages}
         </p>
         <div className="flex items-center gap-2">
           <Button
@@ -309,8 +331,8 @@ export function AdminAuditLogsPage() {
             disabled={!hasPrev || loading || refreshing}
             onClick={() => setOffset((prev) => Math.max(0, prev - PAGE_SIZE))}
           >
-            <ChevronLeft className="h-3.5 w-3.5" strokeWidth={1.75} />
-            <span>Previous</span>
+            <ChevronLeft className="h-3.5 w-3.5" strokeWidth={1.5} />
+            <span>Sebelumnya</span>
           </Button>
           <Button
             type="button"
@@ -319,8 +341,8 @@ export function AdminAuditLogsPage() {
             disabled={!hasNext || loading || refreshing}
             onClick={() => setOffset((prev) => prev + PAGE_SIZE)}
           >
-            <span>Next</span>
-            <ChevronRight className="h-3.5 w-3.5" strokeWidth={1.75} />
+            <span>Berikutnya</span>
+            <ChevronRight className="h-3.5 w-3.5" strokeWidth={1.5} />
           </Button>
         </div>
       </div>

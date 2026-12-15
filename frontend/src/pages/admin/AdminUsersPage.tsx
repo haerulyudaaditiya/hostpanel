@@ -10,7 +10,6 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { m, useReducedMotion } from "motion/react";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
 import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
@@ -20,7 +19,15 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { Modal } from "@/components/shared/modal";
 import { OneTimePasswordModal } from "@/components/shared/one-time-password-modal";
 import { UserStatusBadge } from "@/components/shared/status-indicator";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  Drawer,
+  DrawerBody,
+  DrawerContent,
+  DrawerFooter,
+  DrawerHeader,
+} from "@/components/ui/drawer";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -30,7 +37,16 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { SegmentedControl, type SegmentedOption } from "@/components/ui/segmented-control";
 import { SkeletonTableRows } from "@/components/ui/skeleton";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { ApiError, api, formatIDR, type Plan, type User, type UserStatus } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { formatTimestamp } from "@/lib/format";
@@ -53,11 +69,11 @@ interface OtpModalState {
   note?: string;
 }
 
-const FILTER_TABS: { value: StatusFilter; label: string }[] = [
-  { value: "all", label: "All" },
+const FILTER_OPTIONS: SegmentedOption<StatusFilter>[] = [
+  { value: "all", label: "Semua" },
+  { value: "active", label: "Aktif" },
   { value: "pending", label: "Pending" },
-  { value: "active", label: "Active" },
-  { value: "suspended", label: "Suspended" },
+  { value: "suspended", label: "Ditangguhkan" },
 ];
 
 function parseStatusFilter(raw: string | null): StatusFilter {
@@ -67,8 +83,14 @@ function parseStatusFilter(raw: string | null): StatusFilter {
   return "all";
 }
 
+function formatPlanPrice(priceIDR: number): string {
+  if (priceIDR <= 0) {
+    return "Gratis";
+  }
+  return formatIDR(priceIDR).replace("/mo", "/bln");
+}
+
 export function AdminUsersPage() {
-  const reduceMotion = useReducedMotion();
   const [searchParams, setSearchParams] = useSearchParams();
   const [filter, setFilter] = useState<StatusFilter>(() =>
     parseStatusFilter(searchParams.get("status")),
@@ -87,18 +109,27 @@ export function AdminUsersPage() {
   const [planError, setPlanError] = useState<string | null>(null);
   const [savingPlan, setSavingPlan] = useState(false);
 
+  const [suspendTarget, setSuspendTarget] = useState<User | null>(null);
+  const [suspending, setSuspending] = useState(false);
+  const [suspendError, setSuspendError] = useState<string | null>(null);
+
   const [deleteTarget, setDeleteTarget] = useState<User | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const pendingModalRef = useRef(false);
+  const closedByPointerRef = useRef(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
   useSlashFocus(searchInputRef);
   const { user: currentUser } = useAuth();
   const planSelectId = useId();
   const searchInputId = useId();
 
-  const loadUsers = useCallback(async (activeFilter: StatusFilter, silent = false) => {
+  useEffect(() => {
+    setFilter(parseStatusFilter(searchParams.get("status")));
+  }, [searchParams]);
+
+  const loadUsers = useCallback(async (silent = false) => {
     if (silent) {
       setRefreshing(true);
     } else {
@@ -106,10 +137,10 @@ export function AdminUsersPage() {
     }
     setError(null);
     try {
-      const data = await api.adminListUsers(activeFilter === "all" ? undefined : activeFilter);
+      const data = await api.adminListUsers();
       setUsers(data);
     } catch (err) {
-      const message = err instanceof ApiError ? err.message : "Failed to load users.";
+      const message = err instanceof ApiError ? err.message : "Gagal memuat daftar pengguna.";
       setError(message);
       if (silent) {
         toast.error(message);
@@ -125,32 +156,48 @@ export function AdminUsersPage() {
       const allPlans = await api.adminListPlans();
       setPlans(allPlans.filter((p) => p.is_active));
     } catch {
-      // Loaded lazily when opening change-plan modal.
+      // Loaded lazily when opening change-plan drawer.
     }
   }, []);
 
   useEffect(() => {
-    void loadUsers(filter, false);
-  }, [filter, loadUsers]);
+    void loadUsers(false);
+  }, [loadUsers]);
 
   useEffect(() => {
     void loadPlans();
   }, [loadPlans]);
 
+  const counts = useMemo(() => {
+    let active = 0;
+    let pending = 0;
+    let suspended = 0;
+    for (const u of users) {
+      if (u.status === "active") active += 1;
+      else if (u.status === "pending") pending += 1;
+      else if (u.status === "suspended") suspended += 1;
+    }
+    return { total: users.length, active, pending, suspended };
+  }, [users]);
+
   const trimmedSearch = searchQuery.trim().toLowerCase();
 
   const filteredUsers = useMemo(() => {
-    if (!trimmedSearch) {
-      return users;
-    }
-    return users.filter(
-      (u) =>
+    return users.filter((u) => {
+      if (filter !== "all" && u.status !== filter) {
+        return false;
+      }
+      if (!trimmedSearch) {
+        return true;
+      }
+      return (
         u.name.toLowerCase().includes(trimmedSearch) ||
         u.username.toLowerCase().includes(trimmedSearch) ||
         u.email.toLowerCase().includes(trimmedSearch) ||
-        (u.plan?.name ?? "").toLowerCase().includes(trimmedSearch),
-    );
-  }, [users, trimmedSearch]);
+        (u.plan?.name ?? "").toLowerCase().includes(trimmedSearch)
+      );
+    });
+  }, [users, filter, trimmedSearch]);
 
   function handleSelectFilter(next: StatusFilter) {
     setFilter(next);
@@ -166,22 +213,22 @@ export function AdminUsersPage() {
     setError(null);
     try {
       const res = await api.adminApproveUser(target.id);
-      toast.success(`Approved account ${res.user.username}`);
-      await loadUsers(filter, true);
+      toast.success(`Akun ${res.user.username} disetujui`);
+      await loadUsers(true);
       if (res.sftp_password) {
         setOtpModal({
-          title: "User Approved & Provisioned",
-          description: `Account ${res.user.username} is now active.`,
+          title: "Akun Disetujui & Disiapkan",
+          description: `Akun ${res.user.username} kini berstatus aktif dan siap digunakan.`,
           username: res.user.username,
-          passwordLabel: "Initial SFTP Password",
+          passwordLabel: "Password Awal SFTP",
           password: res.sftp_password,
           note: res.sftp_enabled
-            ? "SFTP access is enabled on this server. Share this credential securely with the user."
-            : "SFTP is currently disabled (SFTP_ENABLED=false), but the OS account password was initialized.",
+            ? "Akses SFTP aktif di server ini. Kirim kredensial ini ke pengguna melalui saluran yang aman."
+            : "Akses SFTP saat ini nonaktif (SFTP_ENABLED=false), namun password akun OS telah dibuat.",
         });
       }
     } catch (err) {
-      const message = err instanceof ApiError ? err.message : "Failed to approve user.";
+      const message = err instanceof ApiError ? err.message : "Gagal menyetujui akun.";
       setError(message);
       toast.error(message);
     } finally {
@@ -189,24 +236,31 @@ export function AdminUsersPage() {
     }
   }
 
-  async function handleSuspendToggle(target: User) {
+  async function handleConfirmSuspend() {
+    if (!suspendTarget) {
+      return;
+    }
+    const target = suspendTarget;
     const nextSuspended = target.status !== "suspended";
+    setSuspending(true);
+    setSuspendError(null);
     setBusyState({ userId: target.id, action: "suspend" });
-    setError(null);
     try {
       if (nextSuspended) {
         await api.adminSuspendUser(target.id);
-        toast.success(`Suspended account ${target.username}`);
+        toast.success(`Akun ${target.username} ditangguhkan`);
       } else {
         await api.adminUnsuspendUser(target.id);
-        toast.success(`Reactivated account ${target.username}`);
+        toast.success(`Akun ${target.username} diaktifkan kembali`);
       }
-      await loadUsers(filter, true);
+      setSuspendTarget(null);
+      await loadUsers(true);
     } catch (err) {
-      const message = err instanceof ApiError ? err.message : "Failed to update user status.";
-      setError(message);
+      const message = err instanceof ApiError ? err.message : "Gagal memperbarui status pengguna.";
+      setSuspendError(message);
       toast.error(message);
     } finally {
+      setSuspending(false);
       setBusyState(null);
     }
   }
@@ -216,16 +270,16 @@ export function AdminUsersPage() {
     setError(null);
     try {
       const res = await api.adminResetUserPassword(target.id);
-      toast.success(`Panel password reset for ${res.username}`);
+      toast.success(`Password panel ${res.username} berhasil direset`);
       setOtpModal({
-        title: "Panel Password Reset",
-        description: `A temporary login password was generated for ${res.username}. All previous sessions have been revoked.`,
+        title: "Reset Password Panel",
+        description: `Password login sementara telah dibuat untuk ${res.username}. Seluruh sesi sebelumnya telah dicabut.`,
         username: res.username,
-        passwordLabel: "Temporary Panel Password",
+        passwordLabel: "Password Panel Sementara",
         password: res.temporary_password,
       });
     } catch (err) {
-      const message = err instanceof ApiError ? err.message : "Failed to reset password.";
+      const message = err instanceof ApiError ? err.message : "Gagal mereset password.";
       setError(message);
       toast.error(message);
     } finally {
@@ -233,7 +287,7 @@ export function AdminUsersPage() {
     }
   }
 
-  function openPlanModal(target: User) {
+  function openPlanDrawer(target: User) {
     setPlanError(null);
     setPlanModalUser(target);
     const fallbackPlanId = target.plan_id ?? plans[0]?.id ?? 0;
@@ -243,7 +297,7 @@ export function AdminUsersPage() {
   async function handlePlanSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!planModalUser || selectedPlanId <= 0) {
-      setPlanError("Please select an active plan.");
+      setPlanError("Pilih paket aktif terlebih dahulu.");
       return;
     }
     setSavingPlan(true);
@@ -251,10 +305,10 @@ export function AdminUsersPage() {
     try {
       const updated = await api.adminUpdateUserPlan(planModalUser.id, selectedPlanId);
       setPlanModalUser(null);
-      toast.success(`Updated hosting plan for ${updated.username}`);
-      await loadUsers(filter, true);
+      toast.success(`Paket hosting ${updated.username} diperbarui`);
+      await loadUsers(true);
     } catch (err) {
-      setPlanError(err instanceof ApiError ? err.message : "Failed to update user plan.");
+      setPlanError(err instanceof ApiError ? err.message : "Gagal mengubah paket pengguna.");
     } finally {
       setSavingPlan(false);
     }
@@ -270,91 +324,94 @@ export function AdminUsersPage() {
       const deletedUsername = deleteTarget.username;
       await api.adminDeleteUser(deleteTarget.id);
       setDeleteTarget(null);
-      toast.success(`Deleted user account ${deletedUsername}`);
-      await loadUsers(filter, true);
+      toast.success(`Akun ${deletedUsername} dihapus permanen`);
+      await loadUsers(true);
     } catch (err) {
-      setDeleteError(err instanceof ApiError ? err.message : "Failed to delete user.");
+      setDeleteError(err instanceof ApiError ? err.message : "Gagal menghapus pengguna.");
     } finally {
       setDeleting(false);
     }
   }
 
+  const suspendWillPause = suspendTarget !== null && suspendTarget.status !== "suspended";
+
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <div className="flex items-center gap-2.5">
-            <h2 className="text-lg font-semibold tracking-tight text-text-primary">Users</h2>
-            {!loading ? (
-              <span className="rounded-md border border-border-hairline bg-surface-inset px-2 py-0.5 font-mono text-xs text-text-secondary tabular-nums">
-                {filteredUsers.length}
-              </span>
-            ) : null}
-          </div>
-          <p className="text-sm text-text-secondary">
-            Approve registrations, manage plans, suspend accounts, or reset panel credentials.
+          <h2 className="text-[26px] sm:text-[28px] font-semibold leading-tight tracking-[-0.025em] text-text-primary">
+            Manajemen Pengguna
+          </h2>
+          <p className="mt-1 text-[14px] text-text-secondary">
+            Setujui pendaftaran baru, kelola paket hosting, tangguhkan akun, atau reset password panel.
           </p>
         </div>
         <Button
           type="button"
           variant="secondary"
           size="sm"
-          onClick={() => void loadUsers(filter, true)}
+          onClick={() => void loadUsers(true)}
           disabled={loading || refreshing}
         >
           <RefreshCw
             className={cn("h-3.5 w-3.5", (loading || refreshing) && "animate-spin")}
-            strokeWidth={1.75}
+            strokeWidth={1.5}
           />
-          <span>Refresh</span>
+          <span>{refreshing ? "Memuat..." : "Muat Ulang"}</span>
         </Button>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div
-          role="tablist"
-          aria-label="Filter users by status"
-          className="inline-flex flex-wrap items-center rounded-lg border border-border-hairline bg-surface-inset p-1"
-        >
-          {FILTER_TABS.map((tab) => {
-            const active = filter === tab.value;
-            return (
-              <button
-                key={tab.value}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => handleSelectFilter(tab.value)}
-                className={cn(
-                  "relative rounded-md px-3 py-1.5 text-xs font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
-                  active ? "text-text-primary" : "text-text-secondary hover:text-text-primary",
-                )}
-              >
-                {active ? (
-                  <m.span
-                    layoutId="admin-users-status-pill"
-                    transition={
-                      reduceMotion
-                        ? { duration: 0 }
-                        : { type: "spring", stiffness: 460, damping: 36 }
-                    }
-                    aria-hidden="true"
-                    className="surface-card absolute inset-0 rounded-md"
-                  />
-                ) : null}
-                <span className="relative z-10">{tab.label}</span>
-              </button>
-            );
-          })}
+      <section
+        aria-label="Ringkasan pengguna"
+        className="surface-card grid grid-cols-2 overflow-hidden rounded-[14px] lg:grid-cols-4 lg:divide-x lg:divide-border-hairline"
+      >
+        <div className="border-b border-r border-border-hairline px-5 py-4 lg:border-b-0 lg:border-r-0">
+          <p className="text-[12.5px] font-medium text-text-muted">Total Pengguna</p>
+          <p className="mt-1.5 font-mono text-[24px] font-semibold tracking-tight text-text-primary tabular-nums">
+            {counts.total}
+          </p>
         </div>
+        <div className="border-b border-border-hairline px-5 py-4 lg:border-b-0">
+          <p className="text-[12.5px] font-medium text-text-muted">Aktif</p>
+          <p className="mt-1.5 font-mono text-[24px] font-semibold tracking-tight text-text-primary tabular-nums">
+            {counts.active}
+          </p>
+        </div>
+        <div className="border-r border-border-hairline px-5 py-4 lg:border-r-0">
+          <p className="text-[12.5px] font-medium text-text-muted">Menunggu Persetujuan</p>
+          <p
+            className={cn(
+              "mt-1.5 font-mono text-[24px] font-semibold tracking-tight tabular-nums",
+              counts.pending > 0 ? "text-status-pending" : "text-text-primary",
+            )}
+          >
+            {counts.pending}
+          </p>
+        </div>
+        <div className="px-5 py-4">
+          <p className="text-[12.5px] font-medium text-text-muted">Ditangguhkan</p>
+          <p className="mt-1.5 font-mono text-[24px] font-semibold tracking-tight text-text-primary tabular-nums">
+            {counts.suspended}
+          </p>
+        </div>
+      </section>
 
-        <div className="relative w-full sm:w-72">
-          <label htmlFor={searchInputId} className="sr-only">
-            Search users
-          </label>
+      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+        <SegmentedControl
+          ariaLabel="Filter status pengguna"
+          size="sm"
+          value={filter}
+          onChange={handleSelectFilter}
+          options={FILTER_OPTIONS}
+        />
+
+        <div className="relative w-full sm:max-w-xs">
+          <Label htmlFor={searchInputId} className="sr-only">
+            Cari pengguna
+          </Label>
           <Search
-            className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-text-muted"
-            strokeWidth={1.75}
+            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted"
+            strokeWidth={1.5}
           />
           <Input
             ref={searchInputRef}
@@ -362,50 +419,58 @@ export function AdminUsersPage() {
             type="search"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search name, username, email..."
-            className="h-9 pl-9 pr-8 text-xs"
+            placeholder="Cari nama, username, email, atau paket..."
+            autoComplete="off"
+            className="bg-white pl-9 pr-9 dark:bg-surface-inset"
           />
           {searchQuery ? (
             <button
               type="button"
               onClick={() => setSearchQuery("")}
-              aria-label="Clear search"
-              className="absolute right-2 top-1/2 inline-flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded text-text-muted hover:bg-surface-hover hover:text-text-primary cursor-pointer"
+              aria-label="Bersihkan pencarian"
+              className="absolute right-2 top-1/2 inline-flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-[6px] text-text-muted hover:bg-surface-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent cursor-pointer"
             >
-              <X className="h-3 w-3" strokeWidth={1.75} />
+              <X className="h-3.5 w-3.5" strokeWidth={1.5} />
             </button>
-          ) : null}
+          ) : (
+            <kbd className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 rounded border border-border-hairline bg-surface-inset px-1.5 py-0.5 font-mono text-[10px] text-text-muted dark:bg-surface">
+              /
+            </kbd>
+          )}
         </div>
       </div>
 
       {error ? (
         <div
           role="alert"
-          className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-destructive/35 bg-destructive/10 px-4 py-3 text-sm text-text-primary"
         >
-          {error}
+          <span>{error}</span>
+          <Button type="button" variant="secondary" size="sm" onClick={() => void loadUsers(true)}>
+            Coba Lagi
+          </Button>
         </div>
       ) : null}
 
       {loading && users.length === 0 ? (
-        <div className="surface-card overflow-hidden rounded-lg">
+        <div className="surface-card overflow-hidden rounded-[14px]" aria-busy="true">
           <SkeletonTableRows rows={5} cols={5} />
         </div>
       ) : filteredUsers.length === 0 ? (
         <EmptyState
           icon="users"
-          title={trimmedSearch ? "No matching users" : "No user accounts found"}
+          title={trimmedSearch ? "Tidak ada pengguna yang cocok" : "Belum ada akun pengguna"}
           description={
             trimmedSearch
-              ? "Try a different name, username, email, or plan keyword."
+              ? "Coba kata kunci nama, username, email, atau paket lain."
               : filter === "all"
-                ? "Registered client accounts will appear here."
-                : `There are no ${filter} user accounts at the moment.`
+                ? "Akun klien yang mendaftar akan muncul di sini."
+                : "Tidak ada akun dengan status yang dipilih saat ini."
           }
           action={
             trimmedSearch ? (
               <Button type="button" variant="secondary" size="sm" onClick={() => setSearchQuery("")}>
-                Clear search
+                Bersihkan pencarian
               </Button>
             ) : undefined
           }
@@ -414,23 +479,23 @@ export function AdminUsersPage() {
         <div
           tabIndex={0}
           role="region"
-          aria-label="Users table"
+          aria-label="Tabel pengguna"
           className={cn(
-            "surface-card overflow-x-auto rounded-lg transition-opacity duration-150",
+            "surface-card overflow-hidden rounded-[14px] transition-opacity duration-150",
             refreshing && "opacity-70",
           )}
         >
-          <table className="w-full border-collapse text-left text-sm">
-            <thead>
-              <tr className="border-b border-border-hairline bg-surface-inset text-xs font-medium text-text-secondary">
-                <th className="px-4 py-3">User</th>
-                <th className="px-4 py-3">Status</th>
-                <th className="px-4 py-3">Plan & Quotas</th>
-                <th className="px-4 py-3">Created</th>
-                <th className="px-4 py-3 text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border-hairline">
+          <Table>
+            <TableHeader>
+              <TableRow className="hover:bg-transparent">
+                <TableHead>Pengguna</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead>Paket & Kuota</TableHead>
+                <TableHead>Terdaftar</TableHead>
+                <TableHead className="text-right">Aksi</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {filteredUsers.map((u) => {
                 const isSelf = currentUser?.id === u.id;
                 const isAdmin = u.role === "admin";
@@ -438,14 +503,14 @@ export function AdminUsersPage() {
                 const isApproving = isBusy && busyState.action === "approve";
 
                 return (
-                  <tr key={u.id} className="transition-colors duration-100 hover:bg-surface-hover/50">
-                    <td className="px-4 py-3 align-top">
+                  <TableRow key={u.id}>
+                    <TableCell className="align-top">
                       <div className="flex items-center gap-2">
                         <span className="font-medium text-text-primary">{u.name}</span>
                         {isAdmin ? (
-                          <span className="rounded bg-brand-accent-soft px-1.5 py-0.5 font-mono text-[10px] font-medium text-brand-accent">
+                          <Badge tone="active" dot={false} className="font-mono text-[11px]">
                             admin
-                          </span>
+                          </Badge>
                         ) : null}
                       </div>
                       <div className="mt-0.5 flex items-center gap-1">
@@ -455,35 +520,35 @@ export function AdminUsersPage() {
                           variant="ghost"
                           size="icon"
                           showLabel={false}
-                          label={`Copy ${u.username}`}
-                          copiedMessage="Username copied"
+                          label={`Salin ${u.username}`}
+                          copiedMessage="Username disalin"
                           className="h-6 w-6"
                         />
                       </div>
                       <p className="text-xs text-text-muted">{u.email}</p>
-                    </td>
-                    <td className="px-4 py-3 align-top">
+                    </TableCell>
+                    <TableCell className="align-top">
                       <UserStatusBadge status={u.status} />
-                    </td>
-                    <td className="px-4 py-3 align-top">
+                    </TableCell>
+                    <TableCell className="align-top">
                       {u.plan ? (
                         <div>
-                          <span className="inline-flex items-center rounded-md border border-border-hairline bg-surface-inset px-2 py-0.5 text-xs font-medium text-text-primary">
+                          <Badge tone="neutral" dot={false}>
                             {u.plan.name}
-                          </span>
-                          <p className="mt-1 font-mono text-xs text-text-muted tabular-nums">
-                            {u.plan.max_domains} dom · {u.plan.max_databases} db ·{" "}
+                          </Badge>
+                          <p className="mt-1.5 font-mono text-xs text-text-muted tabular-nums">
+                            {u.plan.max_domains} domain · {u.plan.max_databases} database ·{" "}
                             {u.plan.disk_quota_mb} MB
                           </p>
                         </div>
                       ) : (
                         <span className="font-mono text-xs text-text-muted">-</span>
                       )}
-                    </td>
-                    <td className="px-4 py-3 align-top font-mono text-xs text-text-muted tabular-nums whitespace-nowrap">
+                    </TableCell>
+                    <TableCell className="align-top font-mono text-xs text-text-muted tabular-nums whitespace-nowrap">
                       {formatTimestamp(u.created_at)}
-                    </td>
-                    <td className="px-4 py-3 align-top">
+                    </TableCell>
+                    <TableCell className="align-top">
                       <div className="flex items-center justify-end gap-1.5">
                         {!isAdmin && u.status === "pending" ? (
                           <Button
@@ -493,8 +558,8 @@ export function AdminUsersPage() {
                             disabled={isBusy}
                             onClick={() => void handleApprove(u)}
                           >
-                            {!isApproving ? <Check className="h-3.5 w-3.5" strokeWidth={1.75} /> : null}
-                            <span>Approve</span>
+                            {!isApproving ? <Check className="h-3.5 w-3.5" strokeWidth={1.5} /> : null}
+                            <span>Setujui</span>
                           </Button>
                         ) : null}
 
@@ -505,74 +570,116 @@ export function AdminUsersPage() {
                               variant="ghost"
                               size="icon"
                               disabled={isBusy}
-                              aria-label={`Actions for ${u.username}`}
-                              className="h-11 w-11 sm:h-8 sm:w-8"
+                              aria-label={`Aksi untuk ${u.username}`}
+                              onPointerDown={() => {
+                                closedByPointerRef.current = true;
+                              }}
+                              className="h-11 w-11 sm:h-8 sm:w-8 focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent"
                             >
-                              <MoreHorizontal className="h-4 w-4" strokeWidth={1.75} />
+                              <MoreHorizontal className="h-4 w-4" strokeWidth={1.5} />
                             </Button>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent
                             align="end"
-                            className="w-48"
+                            className="w-52"
+                            onPointerDownOutside={() => {
+                              closedByPointerRef.current = true;
+                            }}
                             onCloseAutoFocus={(event) => {
                               if (pendingModalRef.current) {
                                 event.preventDefault();
                                 pendingModalRef.current = false;
+                                closedByPointerRef.current = false;
+                                return;
+                              }
+                              if (closedByPointerRef.current) {
+                                event.preventDefault();
+                                closedByPointerRef.current = false;
                               }
                             }}
                           >
                             {!isAdmin && u.status === "pending" ? (
                               <DropdownMenuItem
+                                onPointerDown={() => {
+                                  closedByPointerRef.current = true;
+                                }}
                                 onSelect={() => {
                                   pendingModalRef.current = true;
                                   void handleApprove(u);
                                 }}
                               >
-                                <Check className="h-4 w-4 text-status-active" strokeWidth={1.75} />
-                                <span>Approve User</span>
+                                <Check className="h-4 w-4 text-status-active" strokeWidth={1.5} />
+                                <span>Setujui Akun</span>
                               </DropdownMenuItem>
                             ) : null}
 
                             {!isAdmin && u.status === "active" ? (
-                              <DropdownMenuItem onSelect={() => void handleSuspendToggle(u)}>
-                                <Pause className="h-4 w-4 text-status-pending" strokeWidth={1.75} />
-                                <span>Suspend User</span>
+                              <DropdownMenuItem
+                                onPointerDown={() => {
+                                  closedByPointerRef.current = true;
+                                }}
+                                onSelect={() => {
+                                  pendingModalRef.current = true;
+                                  setSuspendError(null);
+                                  setSuspendTarget(u);
+                                }}
+                              >
+                                <Pause className="h-4 w-4 text-status-pending" strokeWidth={1.5} />
+                                <span>Tangguhkan Akun</span>
                               </DropdownMenuItem>
                             ) : null}
 
                             {!isAdmin && u.status === "suspended" ? (
-                              <DropdownMenuItem onSelect={() => void handleSuspendToggle(u)}>
-                                <Play className="h-4 w-4 text-status-active" strokeWidth={1.75} />
-                                <span>Unsuspend User</span>
+                              <DropdownMenuItem
+                                onPointerDown={() => {
+                                  closedByPointerRef.current = true;
+                                }}
+                                onSelect={() => {
+                                  pendingModalRef.current = true;
+                                  setSuspendError(null);
+                                  setSuspendTarget(u);
+                                }}
+                              >
+                                <Play className="h-4 w-4 text-status-active" strokeWidth={1.5} />
+                                <span>Aktifkan Kembali</span>
                               </DropdownMenuItem>
                             ) : null}
 
                             {!isAdmin ? (
                               <DropdownMenuItem
+                                onPointerDown={() => {
+                                  closedByPointerRef.current = true;
+                                }}
                                 onSelect={() => {
                                   pendingModalRef.current = true;
-                                  openPlanModal(u);
+                                  openPlanDrawer(u);
                                 }}
                               >
-                                <Layers className="h-4 w-4 text-text-secondary" strokeWidth={1.75} />
-                                <span>Update Plan</span>
+                                <Layers className="h-4 w-4 text-text-secondary" strokeWidth={1.5} />
+                                <span>Ubah Paket</span>
                               </DropdownMenuItem>
                             ) : null}
 
                             <DropdownMenuItem
+                              onPointerDown={() => {
+                                closedByPointerRef.current = true;
+                              }}
                               onSelect={() => {
                                 pendingModalRef.current = true;
                                 void handleResetPassword(u);
                               }}
                             >
-                              <KeyRound className="h-4 w-4 text-text-secondary" strokeWidth={1.75} />
-                              <span>Reset Panel Password</span>
+                              <KeyRound className="h-4 w-4 text-text-secondary" strokeWidth={1.5} />
+                              <span>Reset Password Panel</span>
                             </DropdownMenuItem>
 
                             {!isAdmin && !isSelf ? (
                               <>
                                 <DropdownMenuSeparator />
                                 <DropdownMenuItem
+                                  onPointerDown={() => {
+                                    closedByPointerRef.current = true;
+                                  }}
                                   onSelect={() => {
                                     pendingModalRef.current = true;
                                     setDeleteError(null);
@@ -580,71 +687,137 @@ export function AdminUsersPage() {
                                   }}
                                   className="text-destructive data-[highlighted]:bg-destructive/10"
                                 >
-                                  <Trash2 className="h-4 w-4" strokeWidth={1.75} />
-                                  <span>Delete User</span>
+                                  <Trash2 className="h-4 w-4" strokeWidth={1.5} />
+                                  <span>Hapus Akun</span>
                                 </DropdownMenuItem>
                               </>
                             ) : null}
                           </DropdownMenuContent>
                         </DropdownMenu>
                       </div>
-                    </td>
-                  </tr>
+                    </TableCell>
+                  </TableRow>
                 );
               })}
-            </tbody>
-          </table>
+            </TableBody>
+          </Table>
         </div>
       )}
 
-      <Modal
+      <Drawer
         open={planModalUser !== null}
-        onClose={() => setPlanModalUser(null)}
-        title="Change User Plan"
-        description={
-          planModalUser ? `Assign an active hosting plan to ${planModalUser.username}.` : undefined
-        }
-        dismissible={!savingPlan}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen && !savingPlan) {
+            setPlanModalUser(null);
+          }
+        }}
       >
-        <form onSubmit={(e) => void handlePlanSubmit(e)} className="space-y-4">
-          <div>
-            <Label htmlFor={planSelectId}>Hosting Plan</Label>
-            <select
-              id={planSelectId}
-              value={selectedPlanId}
-              onChange={(e) => setSelectedPlanId(Number(e.target.value))}
-              disabled={savingPlan}
-              className="mt-1.5 flex min-h-10 w-full rounded-md border border-input bg-surface-inset px-3 py-2 text-sm text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              {plans.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name} · {formatIDR(p.price_idr)} ({p.max_domains} dom, {p.max_databases} db,{" "}
-                  {p.disk_quota_mb} MB)
-                </option>
-              ))}
-            </select>
-          </div>
+        <DrawerContent
+          onEscapeKeyDown={(event) => {
+            if (savingPlan) {
+              event.preventDefault();
+            }
+          }}
+          onPointerDownOutside={(event) => {
+            if (savingPlan) {
+              event.preventDefault();
+            }
+          }}
+        >
+          <DrawerHeader
+            title="Ubah Paket"
+            description={
+              planModalUser
+                ? `Tetapkan paket hosting aktif untuk akun ${planModalUser.username}.`
+                : undefined
+            }
+          />
+          <form onSubmit={(e) => void handlePlanSubmit(e)} className="flex min-h-0 flex-1 flex-col">
+            <DrawerBody className="space-y-4">
+              <div>
+                <Label htmlFor={planSelectId}>Paket Hosting</Label>
+                <select
+                  id={planSelectId}
+                  value={selectedPlanId}
+                  onChange={(e) => setSelectedPlanId(Number(e.target.value))}
+                  disabled={savingPlan}
+                  className="mt-1.5 flex min-h-10 w-full rounded-[10px] border border-input bg-surface-inset px-3 py-2 text-sm text-text-primary transition-[border-color,background-color,box-shadow] duration-150 ease-[var(--ease-out)] hover:border-border-strong focus-visible:border-brand-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/25"
+                >
+                  {plans.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name} · {formatPlanPrice(p.price_idr)} ({p.max_domains} domain,{" "}
+                      {p.max_databases} database, {p.disk_quota_mb} MB)
+                    </option>
+                  ))}
+                </select>
+              </div>
 
-          {planError ? (
+              {planError ? (
+                <p role="alert" className="text-xs text-destructive">
+                  {planError}
+                </p>
+              ) : null}
+            </DrawerBody>
+
+            <DrawerFooter>
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => setPlanModalUser(null)}
+                disabled={savingPlan}
+              >
+                Batal
+              </Button>
+              <Button type="submit" loading={savingPlan} disabled={plans.length === 0}>
+                Simpan Paket
+              </Button>
+            </DrawerFooter>
+          </form>
+        </DrawerContent>
+      </Drawer>
+
+      <Modal
+        open={suspendTarget !== null}
+        onClose={() => {
+          if (!suspending) {
+            setSuspendTarget(null);
+          }
+        }}
+        title={suspendWillPause ? "Tangguhkan Akun" : "Aktifkan Kembali Akun"}
+        description={
+          suspendTarget
+            ? suspendWillPause
+              ? `Akun ${suspendTarget.username} akan dihentikan sementara dari panel, situs web, dan akses SFTP.`
+              : `Akses panel, situs web, dan SFTP untuk akun ${suspendTarget.username} akan dipulihkan.`
+            : undefined
+        }
+        dismissible={!suspending}
+      >
+        <div className="space-y-4">
+          {suspendError ? (
             <p role="alert" className="text-xs text-destructive">
-              {planError}
+              {suspendError}
             </p>
           ) : null}
-
-          <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
+          <div className="flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:justify-end">
             <Button
               type="button"
               variant="secondary"
-              onClick={() => setPlanModalUser(null)}
-              disabled={savingPlan}
+              onClick={() => setSuspendTarget(null)}
+              disabled={suspending}
             >
-              Cancel
+              Batal
             </Button>
-            <Button type="submit" loading={savingPlan} disabled={plans.length === 0}>
-              Update Plan
+            <Button
+              type="button"
+              variant={suspendWillPause ? "destructive" : "primary"}
+              loading={suspending}
+              onClick={() => void handleConfirmSuspend()}
+            >
+              {suspendWillPause ? "Tangguhkan" : "Aktifkan Kembali"}
             </Button>
           </div>
-        </form>
+        </div>
       </Modal>
 
       <OneTimePasswordModal
@@ -661,11 +834,11 @@ export function AdminUsersPage() {
       <DestructiveConfirmModal
         open={deleteTarget !== null}
         onClose={() => setDeleteTarget(null)}
-        title="Delete User Account"
-        description="This permanently drops all client MariaDB databases, Apache VirtualHosts, Linux SFTP account, files, and SQLite records."
+        title="Hapus Akun Pengguna"
+        description="Tindakan ini akan menghapus permanen seluruh database MariaDB, Apache VirtualHost, akun SFTP Linux, file, dan data SQLite milik pengguna ini."
         targetLabel="username"
         targetValue={deleteTarget?.username ?? ""}
-        confirmLabel="Delete User"
+        confirmLabel="Hapus Akun"
         submitting={deleting}
         error={deleteError}
         onConfirm={handleConfirmDelete}
