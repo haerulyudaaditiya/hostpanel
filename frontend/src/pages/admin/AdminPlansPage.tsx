@@ -168,7 +168,7 @@ export function AdminPlansPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 className="text-[26px] sm:text-[28px] font-semibold leading-tight tracking-[-0.025em] text-text-primary">
             Paket Hosting
@@ -191,8 +191,8 @@ export function AdminPlansPage() {
             />
             <span>{refreshing ? "Memuat..." : "Muat Ulang"}</span>
           </Button>
-          <Button type="button" size="sm" onClick={openCreateDrawer}>
-            <Plus className="h-3.5 w-3.5" strokeWidth={1.5} />
+          <Button type="button" onClick={openCreateDrawer}>
+            <Plus className="h-4 w-4" strokeWidth={1.5} />
             <span>Tambah Paket</span>
           </Button>
         </div>

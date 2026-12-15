@@ -236,7 +236,7 @@ export function AdminResourcesPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 className="text-[26px] sm:text-[28px] font-semibold leading-tight tracking-[-0.025em] text-text-primary">
             Sumber Daya & Pengumuman
@@ -328,7 +328,7 @@ export function AdminResourcesPage() {
               type="button"
               onClick={() => setQuery("")}
               aria-label="Bersihkan pencarian"
-              className="absolute right-2 top-1/2 inline-flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded text-text-muted hover:bg-surface-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent cursor-pointer"
+              className="absolute right-2 top-1/2 inline-flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-[6px] text-text-muted hover:bg-surface-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent cursor-pointer"
             >
               <X className="h-3.5 w-3.5" strokeWidth={1.5} />
             </button>
@@ -485,7 +485,7 @@ export function AdminResourcesPage() {
                           target="_blank"
                           rel="noopener noreferrer"
                           aria-label={`Buka ${d.full_domain}`}
-                          className="inline-flex h-6 w-6 items-center justify-center rounded-md text-text-muted transition-colors hover:bg-surface-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent"
+                          className="inline-flex h-6 w-6 items-center justify-center rounded-[6px] text-text-muted transition-colors hover:bg-surface-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent"
                         >
                           <ExternalLink className="h-3 w-3" strokeWidth={1.5} />
                         </a>
@@ -609,7 +609,7 @@ export function AdminResourcesPage() {
               onChange={(e) => setAnnouncement(e.target.value)}
               placeholder="Jadwal pemeliharaan atau pemberitahuan layanan (kosongkan untuk menyembunyikan)..."
               disabled={bannerBusy}
-              className="mt-1.5 w-full rounded-[10px] border border-input bg-surface-inset px-3 py-2 text-sm text-text-primary placeholder:text-text-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+              className="mt-1.5 w-full rounded-[10px] border border-input bg-surface-inset px-3 py-2 text-sm text-text-primary placeholder:text-text-muted transition-[border-color,background-color,box-shadow] duration-150 ease-[var(--ease-out)] hover:border-border-strong focus-visible:border-brand-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/25 disabled:opacity-50"
             />
           </div>
 

@@ -337,7 +337,7 @@ export function AdminUsersPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 className="text-[26px] sm:text-[28px] font-semibold leading-tight tracking-[-0.025em] text-text-primary">
             Manajemen Pengguna
@@ -428,7 +428,7 @@ export function AdminUsersPage() {
               type="button"
               onClick={() => setSearchQuery("")}
               aria-label="Bersihkan pencarian"
-              className="absolute right-2 top-1/2 inline-flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded text-text-muted hover:bg-surface-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent cursor-pointer"
+              className="absolute right-2 top-1/2 inline-flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-[6px] text-text-muted hover:bg-surface-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent cursor-pointer"
             >
               <X className="h-3.5 w-3.5" strokeWidth={1.5} />
             </button>
@@ -537,7 +537,7 @@ export function AdminUsersPage() {
                             {u.plan.name}
                           </Badge>
                           <p className="mt-1.5 font-mono text-xs text-text-muted tabular-nums">
-                            {u.plan.max_domains} dom · {u.plan.max_databases} db ·{" "}
+                            {u.plan.max_domains} domain · {u.plan.max_databases} database ·{" "}
                             {u.plan.disk_quota_mb} MB
                           </p>
                         </div>
@@ -741,12 +741,12 @@ export function AdminUsersPage() {
                   value={selectedPlanId}
                   onChange={(e) => setSelectedPlanId(Number(e.target.value))}
                   disabled={savingPlan}
-                  className="mt-1.5 flex min-h-10 w-full rounded-[10px] border border-input bg-surface-inset px-3 py-2 text-sm text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className="mt-1.5 flex min-h-10 w-full rounded-[10px] border border-input bg-surface-inset px-3 py-2 text-sm text-text-primary transition-[border-color,background-color,box-shadow] duration-150 ease-[var(--ease-out)] hover:border-border-strong focus-visible:border-brand-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/25"
                 >
                   {plans.map((p) => (
                     <option key={p.id} value={p.id}>
-                      {p.name} · {formatPlanPrice(p.price_idr)} ({p.max_domains} dom,{" "}
-                      {p.max_databases} db, {p.disk_quota_mb} MB)
+                      {p.name} · {formatPlanPrice(p.price_idr)} ({p.max_domains} domain,{" "}
+                      {p.max_databases} database, {p.disk_quota_mb} MB)
                     </option>
                   ))}
                 </select>

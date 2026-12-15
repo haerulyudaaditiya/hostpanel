@@ -203,7 +203,7 @@ export function AdminOverviewPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 className="text-[26px] sm:text-[28px] font-semibold leading-tight tracking-[-0.025em] text-text-primary">
             Ringkasan Infrastruktur
@@ -246,7 +246,7 @@ export function AdminOverviewPage() {
           <div className="grid items-stretch gap-4 lg:grid-cols-12">
             <section className="hero-centerpiece-card relative flex h-full min-h-[248px] flex-col justify-between overflow-hidden rounded-[14px] p-6 lg:col-span-8">
               <img
-                src="/assets/hero-admin-light.webp"
+                src="/assets/hero-overview-light.webp"
                 alt=""
                 aria-hidden="true"
                 decoding="sync"
@@ -254,7 +254,7 @@ export function AdminOverviewPage() {
                 style={{ maskImage: HERO_ARTWORK_MASK, WebkitMaskImage: HERO_ARTWORK_MASK }}
               />
               <img
-                src="/assets/hero-admin-dark.webp"
+                src="/assets/hero-overview-dark.webp"
                 alt=""
                 aria-hidden="true"
                 decoding="sync"
