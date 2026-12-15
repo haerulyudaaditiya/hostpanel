@@ -1,6 +1,6 @@
 import { LogOut } from "lucide-react";
-import type { ReactNode } from "react";
-import { Navigate, createBrowserRouter, useLocation, useNavigate } from "react-router-dom";
+import { useEffect, type ReactNode } from "react";
+import { Navigate, Outlet, createBrowserRouter, useLocation, useNavigate } from "react-router-dom";
 import { HostpanelLogo } from "@/components/brand/hostpanel-logo";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -9,6 +9,7 @@ import { AuthCallbackPage } from "@/pages/AuthCallbackPage";
 import { DocsPage } from "@/pages/DocsPage";
 import { ForgotPasswordPage } from "@/pages/ForgotPasswordPage";
 import { LoginPage } from "@/pages/LoginPage";
+import { NotFoundPage } from "@/pages/NotFoundPage";
 import { OnboardingPage } from "@/pages/OnboardingPage";
 import { PendingPage } from "@/pages/PendingPage";
 import { RegisterPage } from "@/pages/RegisterPage";
@@ -224,96 +225,165 @@ function RoutePlaceholder({ title, section }: RoutePlaceholderProps) {
   );
 }
 
+function resolveDocumentTitle(pathname: string): string {
+  const normalized = pathname === "/" ? "/" : pathname.replace(/\/+$/, "");
+
+  const exactTitles: Record<string, string> = {
+    "/": "HostPanel · Panel Hosting Web Modern",
+    "/login": "Masuk · HostPanel",
+    "/register": "Daftar · HostPanel",
+    "/onboarding": "Siapkan Ruang Hosting · HostPanel",
+    "/verify-email": "Verifikasi Email · HostPanel",
+    "/forgot-password": "Lupa Password · HostPanel",
+    "/reset-password": "Atur Ulang Password · HostPanel",
+    "/auth/callback": "Memproses Autentikasi · HostPanel",
+    "/panel/pending": "Menunggu Persetujuan · HostPanel",
+    "/docs": "Dokumentasi · HostPanel",
+    "/docs/terms": "Ketentuan Layanan · HostPanel",
+    "/docs/privacy": "Kebijakan Privasi · HostPanel",
+    "/terms": "Ketentuan Layanan · HostPanel",
+    "/privacy": "Kebijakan Privasi · HostPanel",
+    "/panel": "Panel Klien · HostPanel",
+    "/panel/domains": "Domain · HostPanel",
+    "/panel/databases": "Database · HostPanel",
+    "/panel/files": "File Manager · HostPanel",
+    "/panel/logs": "Log Error · HostPanel",
+    "/panel/settings": "Pengaturan · HostPanel",
+    "/panel/support": "Bantuan · HostPanel",
+    "/admin": "Panel Admin · HostPanel",
+    "/admin/users": "Pengguna · Panel Admin · HostPanel",
+    "/admin/plans": "Paket · Panel Admin · HostPanel",
+    "/admin/resources": "Sumber Daya · Panel Admin · HostPanel",
+    "/admin/audit-logs": "Audit Logs · Panel Admin · HostPanel",
+  };
+
+  if (exactTitles[normalized]) {
+    return exactTitles[normalized];
+  }
+  if (normalized.startsWith("/docs/")) {
+    return "Dokumentasi · HostPanel";
+  }
+  if (normalized.startsWith("/panel/")) {
+    return "Panel Klien · HostPanel";
+  }
+  if (normalized.startsWith("/admin/")) {
+    return "Panel Admin · HostPanel";
+  }
+  return "Halaman Tidak Ditemukan · HostPanel";
+}
+
+function RouteTitleSync() {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    document.title = resolveDocumentTitle(pathname);
+  }, [pathname]);
+  return null;
+}
+
+function RootRouteLayout() {
+  return (
+    <>
+      <RouteTitleSync />
+      <Outlet />
+    </>
+  );
+}
+
 export const router = createBrowserRouter([
-  { path: "/", element: <RoutePlaceholder section="Public" title="Landing" /> },
-  { path: "/docs", element: <DocsPage /> },
-  { path: "/docs/:slug", element: <DocsPage /> },
-  { path: "/terms", element: <Navigate to="/docs/terms" replace /> },
-  { path: "/privacy", element: <Navigate to="/docs/privacy" replace /> },
   {
-    path: "/login",
-    element: (
-      <GuestOnlyRoute>
-        <LoginPage />
-      </GuestOnlyRoute>
-    ),
-  },
-  {
-    path: "/register",
-    element: (
-      <GuestOnlyRoute>
-        <RegisterPage />
-      </GuestOnlyRoute>
-    ),
-  },
-  {
-    path: "/onboarding",
-    element: (
-      <OnboardingRoute>
-        <OnboardingPage />
-      </OnboardingRoute>
-    ),
-  },
-  {
-    path: "/forgot-password",
-    element: (
-      <GuestOnlyRoute>
-        <ForgotPasswordPage />
-      </GuestOnlyRoute>
-    ),
-  },
-  {
-    path: "/reset-password",
-    element: (
-      <GuestOnlyRoute>
-        <ResetPasswordPage />
-      </GuestOnlyRoute>
-    ),
-  },
-  { path: "/verify-email", element: <VerifyEmailPage /> },
-  { path: "/auth/callback", element: <AuthCallbackPage /> },
-  {
-    path: "/panel/pending",
-    element: (
-      <PendingRoute>
-        <PendingPage />
-      </PendingRoute>
-    ),
-  },
-  {
-    path: "/panel",
-    element: (
-      <ActivePanelRoute>
-        <PanelLayout />
-      </ActivePanelRoute>
-    ),
+    element: <RootRouteLayout />,
     children: [
-      { index: true, element: <PanelOverviewPage /> },
-      { path: "domains", element: <PanelDomainsPage /> },
-      { path: "databases", element: <PanelDatabasesPage /> },
-      { path: "files", element: <PanelFilesPage /> },
-      { path: "logs", element: <PanelLogsPage /> },
-      { path: "usage", element: <Navigate to="/panel" replace /> },
-      { path: "plan", element: <Navigate to="/panel/settings" replace /> },
-      { path: "docs", element: <Navigate to="/docs" replace /> },
-      { path: "settings", element: <PanelSettingsPage /> },
-      { path: "support", element: <PanelSupportPage /> },
+      { path: "/", element: <RoutePlaceholder section="Public" title="Landing" /> },
+      { path: "/docs", element: <DocsPage /> },
+      { path: "/docs/:slug", element: <DocsPage /> },
+      { path: "/terms", element: <Navigate to="/docs/terms" replace /> },
+      { path: "/privacy", element: <Navigate to="/docs/privacy" replace /> },
+      {
+        path: "/login",
+        element: (
+          <GuestOnlyRoute>
+            <LoginPage />
+          </GuestOnlyRoute>
+        ),
+      },
+      {
+        path: "/register",
+        element: (
+          <GuestOnlyRoute>
+            <RegisterPage />
+          </GuestOnlyRoute>
+        ),
+      },
+      {
+        path: "/onboarding",
+        element: (
+          <OnboardingRoute>
+            <OnboardingPage />
+          </OnboardingRoute>
+        ),
+      },
+      {
+        path: "/forgot-password",
+        element: (
+          <GuestOnlyRoute>
+            <ForgotPasswordPage />
+          </GuestOnlyRoute>
+        ),
+      },
+      {
+        path: "/reset-password",
+        element: (
+          <GuestOnlyRoute>
+            <ResetPasswordPage />
+          </GuestOnlyRoute>
+        ),
+      },
+      { path: "/verify-email", element: <VerifyEmailPage /> },
+      { path: "/auth/callback", element: <AuthCallbackPage /> },
+      {
+        path: "/panel/pending",
+        element: (
+          <PendingRoute>
+            <PendingPage />
+          </PendingRoute>
+        ),
+      },
+      {
+        path: "/panel",
+        element: (
+          <ActivePanelRoute>
+            <PanelLayout />
+          </ActivePanelRoute>
+        ),
+        children: [
+          { index: true, element: <PanelOverviewPage /> },
+          { path: "domains", element: <PanelDomainsPage /> },
+          { path: "databases", element: <PanelDatabasesPage /> },
+          { path: "files", element: <PanelFilesPage /> },
+          { path: "logs", element: <PanelLogsPage /> },
+          { path: "usage", element: <Navigate to="/panel" replace /> },
+          { path: "plan", element: <Navigate to="/panel/settings" replace /> },
+          { path: "docs", element: <Navigate to="/docs" replace /> },
+          { path: "settings", element: <PanelSettingsPage /> },
+          { path: "support", element: <PanelSupportPage /> },
+        ],
+      },
+      {
+        path: "/admin",
+        element: (
+          <AdminRoute>
+            <AdminLayout />
+          </AdminRoute>
+        ),
+        children: [
+          { index: true, element: <AdminOverviewPage /> },
+          { path: "users", element: <AdminUsersPage /> },
+          { path: "plans", element: <AdminPlansPage /> },
+          { path: "resources", element: <AdminResourcesPage /> },
+          { path: "audit-logs", element: <AdminAuditLogsPage /> },
+        ],
+      },
+      { path: "*", element: <NotFoundPage /> },
     ],
   },
-  {
-    path: "/admin",
-    element: (
-      <AdminRoute>
-        <AdminLayout />
-      </AdminRoute>
-    ),
-    children: [
-      { index: true, element: <AdminOverviewPage /> },
-      { path: "users", element: <AdminUsersPage /> },
-      { path: "plans", element: <AdminPlansPage /> },
-      { path: "resources", element: <AdminResourcesPage /> },
-      { path: "audit-logs", element: <AdminAuditLogsPage /> },
-    ],
-  },
-  { path: "*", element: <Navigate to="/" replace /> },
 ]);

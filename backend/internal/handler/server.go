@@ -101,7 +101,7 @@ func NewServer(cfg config.Config, st *store.Store, exec executor.Executor, opts 
 		Turnstile: sc.Turnstile,
 		Google:    sc.GoogleOAuth,
 	})
-	adminSvc := service.NewAdminService(st, exec, cfg)
+	adminSvc := service.NewAdminService(st, exec, cfg, sc.Mailer)
 	panelSvc := service.NewPanelService(st, exec, cfg)
 	publicHandler := NewPublicHandler(st, cfg)
 	authHandler := NewAuthHandler(authSvc, cfg)
