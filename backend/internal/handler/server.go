@@ -6,9 +6,12 @@ import (
 
 	"hostpanel/internal/config"
 	"hostpanel/internal/executor"
+	"hostpanel/internal/mailer"
 	"hostpanel/internal/middleware"
+	"hostpanel/internal/oauth"
 	"hostpanel/internal/service"
 	"hostpanel/internal/store"
+	"hostpanel/internal/turnstile"
 
 	"github.com/labstack/echo/v4"
 	echomw "github.com/labstack/echo/v4/middleware"
@@ -24,6 +27,9 @@ type ServerConfig struct {
 	LoginRateLimit    int
 	RegisterRateLimit int
 	RateWindow        time.Duration
+	Mailer            mailer.Mailer
+	Turnstile         turnstile.Verifier
+	GoogleOAuth       oauth.GoogleProvider
 }
 
 type ServerOption func(*ServerConfig)
@@ -39,6 +45,24 @@ func WithRateLimits(loginLimit, registerLimit int, window time.Duration) ServerO
 		if window > 0 {
 			sc.RateWindow = window
 		}
+	}
+}
+
+func WithMailer(m mailer.Mailer) ServerOption {
+	return func(sc *ServerConfig) {
+		sc.Mailer = m
+	}
+}
+
+func WithTurnstile(v turnstile.Verifier) ServerOption {
+	return func(sc *ServerConfig) {
+		sc.Turnstile = v
+	}
+}
+
+func WithGoogleOAuth(g oauth.GoogleProvider) ServerOption {
+	return func(sc *ServerConfig) {
+		sc.GoogleOAuth = g
 	}
 }
 
@@ -61,7 +85,22 @@ func NewServer(cfg config.Config, st *store.Store, exec executor.Executor, opts 
 	e.Use(echomw.RequestLogger())
 	e.Use(securityHeaders())
 
-	authSvc := service.NewAuthService(st, cfg.JWTSecret)
+	if sc.Mailer == nil {
+		sc.Mailer = mailer.New(cfg)
+	}
+	if sc.Turnstile == nil {
+		sc.Turnstile = turnstile.New(cfg)
+	}
+	if sc.GoogleOAuth == nil {
+		sc.GoogleOAuth = oauth.NewGoogleClient(cfg)
+	}
+
+	authSvc := service.NewAuthService(st, cfg.JWTSecret, service.AuthDeps{
+		AppOrigin: cfg.AppOrigin,
+		Mailer:    sc.Mailer,
+		Turnstile: sc.Turnstile,
+		Google:    sc.GoogleOAuth,
+	})
 	adminSvc := service.NewAdminService(st, exec, cfg)
 	panelSvc := service.NewPanelService(st, exec, cfg)
 	publicHandler := NewPublicHandler(st, cfg)
@@ -71,6 +110,16 @@ func NewServer(cfg config.Config, st *store.Store, exec executor.Executor, opts 
 
 	loginLimiter := middleware.NewIPRateLimiter(sc.LoginRateLimit, sc.RateWindow)
 	registerLimiter := middleware.NewIPRateLimiter(sc.RegisterRateLimit, sc.RateWindow)
+	verifyLimiter := middleware.NewIPRateLimiter(10, sc.RateWindow)
+	resendLimiter := middleware.NewIPRateLimiter(5, sc.RateWindow)
+	forgotLimiter := middleware.NewIPRateLimiter(5, sc.RateWindow)
+	resetLimiter := middleware.NewIPRateLimiter(10, sc.RateWindow)
+	onboardingLimit := 10
+	if sc.RegisterRateLimit > onboardingLimit {
+		onboardingLimit = sc.RegisterRateLimit
+	}
+	onboardingLimiter := middleware.NewIPRateLimiter(onboardingLimit, sc.RateWindow)
+	oauthLimiter := middleware.NewIPRateLimiter(15, sc.RateWindow)
 	requireAuth := middleware.RequireAuth(authSvc, cfg.SessionCookieName())
 
 	api := e.Group("/api", middleware.StrictCSRF(cfg.AppOrigin))
@@ -80,11 +129,19 @@ func NewServer(cfg config.Config, st *store.Store, exec executor.Executor, opts 
 
 	api.POST("/auth/register", authHandler.Register, registerLimiter.Middleware())
 	api.POST("/auth/login", authHandler.Login, loginLimiter.Middleware())
+	api.POST("/auth/verify-email", authHandler.VerifyEmail, verifyLimiter.Middleware())
+	api.POST("/auth/forgot-password", authHandler.ForgotPassword, forgotLimiter.Middleware())
+	api.POST("/auth/reset-password", authHandler.ResetPassword, resetLimiter.Middleware())
+	api.GET("/auth/google/start", authHandler.GoogleStart, oauthLimiter.Middleware())
+	api.GET("/auth/google/callback", authHandler.GoogleCallback, oauthLimiter.Middleware())
 
 	authGroup := api.Group("/auth", requireAuth)
 	authGroup.POST("/logout", authHandler.Logout)
+	authGroup.POST("/logout-all", authHandler.LogoutAll)
 	authGroup.GET("/me", authHandler.Me)
 	authGroup.POST("/change-password", authHandler.ChangePassword)
+	authGroup.POST("/onboarding", authHandler.Onboarding, onboardingLimiter.Middleware())
+	authGroup.POST("/verify-email/resend", authHandler.ResendVerification, resendLimiter.Middleware())
 
 	panelGroup := api.Group("/panel", requireAuth, middleware.RequireActiveUser())
 	panelGroup.GET("/overview", panelHandler.Overview)

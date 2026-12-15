@@ -72,7 +72,7 @@ func TestMigrateAndIdempotency(t *testing.T) {
 		t.Fatalf("second Migrate() error = %v", err)
 	}
 
-	tables := []string{"plans", "users", "domains", "client_databases", "audit_logs", "settings"}
+	tables := []string{"plans", "users", "auth_tokens", "domains", "client_databases", "audit_logs", "settings"}
 	for _, table := range tables {
 		var name string
 		err := st.DB().QueryRowContext(ctx,
@@ -81,6 +81,92 @@ func TestMigrateAndIdempotency(t *testing.T) {
 		if err != nil {
 			t.Fatalf("table %q not found: %v", table, err)
 		}
+	}
+
+	var uv int
+	if err := st.DB().QueryRowContext(ctx, `PRAGMA user_version;`).Scan(&uv); err != nil {
+		t.Fatalf("read user_version: %v", err)
+	}
+	if uv != 2 {
+		t.Fatalf("user_version = %d, want 2", uv)
+	}
+}
+
+func TestMigrateV1ToV2PreservesDataAndConstraints(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	st := openTestStore(t)
+
+	// Bootstrap a v1 schema with existing admin, active, and pending users.
+	v1Schema := `
+		CREATE TABLE plans (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			name TEXT NOT NULL UNIQUE,
+			price_idr INTEGER NOT NULL DEFAULT 0,
+			max_domains INTEGER NOT NULL DEFAULT 2,
+			max_databases INTEGER NOT NULL DEFAULT 2,
+			disk_quota_mb INTEGER NOT NULL DEFAULT 150,
+			max_upload_mb INTEGER NOT NULL DEFAULT 30,
+			is_active INTEGER NOT NULL DEFAULT 1,
+			created_at TEXT NOT NULL DEFAULT (datetime('now')),
+			updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+		);
+		CREATE TABLE users (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			name TEXT NOT NULL,
+			username TEXT NOT NULL UNIQUE,
+			email TEXT NOT NULL UNIQUE,
+			password_hash TEXT NOT NULL,
+			role TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('admin', 'user')),
+			status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'active', 'suspended')),
+			plan_id INTEGER REFERENCES plans(id) ON DELETE RESTRICT,
+			token_version INTEGER NOT NULL DEFAULT 1,
+			created_at TEXT NOT NULL DEFAULT (datetime('now')),
+			updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+		);
+		INSERT INTO plans (name) VALUES ('Starter');
+		INSERT INTO users (name, username, email, password_hash, role, status, plan_id) VALUES
+			('Admin', 'admin', 'admin@example.test', 'hash-a', 'admin', 'active', NULL),
+			('Active User', 'active1', 'active@example.test', 'hash-b', 'user', 'active', 1),
+			('Pending User', 'pending1', 'pending@example.test', 'hash-c', 'user', 'pending', 1);
+		PRAGMA user_version = 1;
+	`
+	if _, err := st.DB().ExecContext(ctx, v1Schema); err != nil {
+		t.Fatalf("seed v1 schema: %v", err)
+	}
+
+	if err := st.Migrate(ctx); err != nil {
+		t.Fatalf("Migrate() v1->v2 error = %v", err)
+	}
+	if err := st.Migrate(ctx); err != nil {
+		t.Fatalf("second Migrate() error = %v", err)
+	}
+
+	adminUser, err := st.GetUserByEmail(ctx, "admin@example.test")
+	if err != nil || !adminUser.EmailVerified || !adminUser.HasPassword {
+		t.Fatalf("unexpected migrated admin: %+v err=%v", adminUser, err)
+	}
+	activeUser, err := st.GetUserByEmail(ctx, "active@example.test")
+	if err != nil || !activeUser.EmailVerified || activeUser.Username != "active1" {
+		t.Fatalf("unexpected migrated active user: %+v err=%v", activeUser, err)
+	}
+	pendingUser, err := st.GetUserByEmail(ctx, "pending@example.test")
+	if err != nil || pendingUser.EmailVerified || pendingUser.Status != UserStatusPending {
+		t.Fatalf("unexpected migrated pending user: %+v err=%v", pendingUser, err)
+	}
+
+	// Google-only onboarding user with NULL username and NULL password_hash is allowed.
+	gUser, err := st.CreateGoogleUser(ctx, "Google User", "google@example.test", "sub-123")
+	if err != nil {
+		t.Fatalf("CreateGoogleUser() error = %v", err)
+	}
+	if gUser.Status != UserStatusOnboarding || gUser.Username != "" || gUser.HasPassword || !gUser.GoogleLinked || !gUser.EmailVerified {
+		t.Fatalf("unexpected google user: %+v", gUser)
+	}
+
+	// Empty identifier must not match NULL username rows.
+	if _, err := st.GetUserByIdentifier(ctx, ""); err == nil {
+		t.Fatalf("expected ErrNotFound for empty identifier")
 	}
 }
 
@@ -135,23 +221,24 @@ func TestSeedAndIdempotency(t *testing.T) {
 	}
 
 	var (
-		adminID      int64
-		username     string
-		role         string
-		status       string
-		tokenVersion int
-		planID       sql.NullInt64
-		passwordHash string
+		adminID         int64
+		username        string
+		role            string
+		status          string
+		tokenVersion    int
+		planID          sql.NullInt64
+		passwordHash    string
+		emailVerifiedAt sql.NullString
 	)
 	err = st.DB().QueryRowContext(ctx,
-		`SELECT id, username, role, status, token_version, plan_id, password_hash FROM users WHERE role = 'admin'`,
-	).Scan(&adminID, &username, &role, &status, &tokenVersion, &planID, &passwordHash)
+		`SELECT id, username, role, status, token_version, plan_id, password_hash, email_verified_at FROM users WHERE role = 'admin'`,
+	).Scan(&adminID, &username, &role, &status, &tokenVersion, &planID, &passwordHash, &emailVerifiedAt)
 	if err != nil {
 		t.Fatalf("query admin error = %v", err)
 	}
-	if username != "admin" || role != "admin" || status != "active" || tokenVersion != 1 || planID.Valid {
-		t.Errorf("unexpected admin row: username=%q role=%q status=%q tokenVersion=%d planID=%v",
-			username, role, status, tokenVersion, planID)
+	if username != "admin" || role != "admin" || status != "active" || tokenVersion != 1 || planID.Valid || !emailVerifiedAt.Valid {
+		t.Errorf("unexpected admin row: username=%q role=%q status=%q tokenVersion=%d planID=%v emailVerifiedAt=%v",
+			username, role, status, tokenVersion, planID, emailVerifiedAt)
 	}
 	if err := bcrypt.CompareHashAndPassword([]byte(passwordHash), []byte(cfg.AdminPassword)); err != nil {
 		t.Errorf("bcrypt.CompareHashAndPassword() error = %v", err)

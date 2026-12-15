@@ -81,6 +81,8 @@ func RequireActiveUser() echo.MiddlewareFunc {
 			switch user.Status {
 			case store.UserStatusActive:
 				return next(c)
+			case store.UserStatusOnboarding:
+				return writeError(c, http.StatusForbidden, "ACCOUNT_ONBOARDING", "Account setup is incomplete")
 			case store.UserStatusPending:
 				return writeError(c, http.StatusForbidden, "ACCOUNT_PENDING", "Account is pending administrator approval")
 			case store.UserStatusSuspended:

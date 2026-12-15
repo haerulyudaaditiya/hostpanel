@@ -2,51 +2,44 @@ package service
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/mail"
-	"regexp"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
 
+	"hostpanel/internal/executor"
+	"hostpanel/internal/mailer"
+	"hostpanel/internal/oauth"
 	"hostpanel/internal/store"
+	"hostpanel/internal/turnstile"
 
 	"github.com/golang-jwt/jwt/v5"
 	"golang.org/x/crypto/bcrypt"
 )
 
 const (
-	SessionTTL = 24 * time.Hour
+	SessionTTL         = 24 * time.Hour
+	OAuthStateTTL      = 10 * time.Minute
+	verifyEmailTTL     = 24 * time.Hour
+	resetPasswordTTL   = 30 * time.Minute
+	emailResendCooldown = 60 * time.Second
 
 	bcryptCost        = 12
 	minPasswordLength = 8
 	maxPasswordLength = 72
 	jwtIssuer         = "hostpanel"
+	oauthJWTIssuer    = "hostpanel-oauth"
 )
 
-var (
-	usernameRe = regexp.MustCompile(`^[a-z][a-z0-9]{2,15}$`)
-
-	reservedUsernames = map[string]struct{}{
-		"root":      {},
-		"admin":     {},
-		"www-data":  {},
-		"ubuntu":    {},
-		"pma":       {},
-		"panel":     {},
-		"system":    {},
-		"mysql":     {},
-		"nobody":    {},
-		"sftponly":  {},
-		"hosting":   {},
-		"hostpanel": {},
-	}
-
-	// #nosec G101 -- dummy bcrypt hash used only for constant-time missing-user login checks
-	dummyBcryptHash = []byte("$2a$12$R9h/cIPz0gi.URNNX3kh2OPST9/PgBkqquzi.Ss7KIUgO2t0jWMUW")
-)
+// #nosec G101 -- dummy bcrypt hash used only for constant-time missing-user/no-password login checks
+var dummyBcryptHash = []byte("$2a$12$R9h/cIPz0gi.URNNX3kh2OPST9/PgBkqquzi.Ss7KIUgO2t0jWMUW")
 
 type AuthError = AppError
 
@@ -61,17 +54,43 @@ type SessionClaims struct {
 	jwt.RegisteredClaims
 }
 
+type OAuthStateClaims struct {
+	State    string `json:"state"`
+	Verifier string `json:"verifier"`
+	Plan     string `json:"plan,omitempty"`
+	jwt.RegisteredClaims
+}
+
 type RegisterInput struct {
-	Name     string `json:"name"`
+	Name           string `json:"name"`
+	Email          string `json:"email"`
+	Password       string `json:"password"`
+	TurnstileToken string `json:"turnstile_token"`
+}
+
+type OnboardingInput struct {
 	Username string `json:"username"`
-	Email    string `json:"email"`
-	Password string `json:"password"`
 	PlanID   int64  `json:"plan_id"`
 }
 
+type VerifyEmailInput struct {
+	Token string `json:"token"`
+}
+
+type ForgotPasswordInput struct {
+	Email          string `json:"email"`
+	TurnstileToken string `json:"turnstile_token"`
+}
+
+type ResetPasswordInput struct {
+	Token       string `json:"token"`
+	NewPassword string `json:"new_password"`
+}
+
 type LoginInput struct {
-	Identifier string `json:"identifier"`
-	Password   string `json:"password"`
+	Identifier     string `json:"identifier"`
+	Password       string `json:"password"`
+	TurnstileToken string `json:"turnstile_token"`
 }
 
 type ChangePasswordInput struct {
@@ -79,18 +98,51 @@ type ChangePasswordInput struct {
 	NewPassword     string `json:"new_password"`
 }
 
+type AuthDeps struct {
+	AppOrigin string
+	Mailer    mailer.Mailer
+	Turnstile turnstile.Verifier
+	Google    oauth.GoogleProvider
+}
+
 type AuthService struct {
 	store     *store.Store
 	jwtSecret []byte
+	appOrigin string
+	mailer    mailer.Mailer
+	turnstile turnstile.Verifier
+	google    oauth.GoogleProvider
 	now       func() time.Time
 }
 
-func NewAuthService(st *store.Store, jwtSecret string) *AuthService {
+func NewAuthService(st *store.Store, jwtSecret string, deps ...AuthDeps) *AuthService {
+	var d AuthDeps
+	if len(deps) > 0 {
+		d = deps[0]
+	}
+	if d.Mailer == nil {
+		d.Mailer = mailer.NewDevLogMailer("HostPanel")
+	}
+	if d.Turnstile == nil {
+		d.Turnstile = turnstile.NoopVerifier{}
+	}
 	return &AuthService{
 		store:     st,
 		jwtSecret: []byte(jwtSecret),
+		appOrigin: strings.TrimRight(strings.TrimSpace(d.AppOrigin), "/"),
+		mailer:    d.Mailer,
+		turnstile: d.Turnstile,
+		google:    d.Google,
 		now:       time.Now,
 	}
+}
+
+func (s *AuthService) GoogleOAuthEnabled() bool {
+	return s.google != nil && s.google.Enabled()
+}
+
+func (s *AuthService) GoogleAuthURL(state, codeChallenge string) string {
+	return s.google.AuthURL(state, codeChallenge)
 }
 
 func (s *AuthService) SignToken(user store.User) (string, error) {
@@ -132,6 +184,44 @@ func (s *AuthService) ParseToken(tokenStr string) (SessionClaims, error) {
 	return claims, nil
 }
 
+func (s *AuthService) SignOAuthState(state, verifier, plan string) (string, error) {
+	now := s.now().UTC()
+	claims := OAuthStateClaims{
+		State:    state,
+		Verifier: verifier,
+		Plan:     plan,
+		RegisteredClaims: jwt.RegisteredClaims{
+			Issuer:    oauthJWTIssuer,
+			IssuedAt:  jwt.NewNumericDate(now),
+			ExpiresAt: jwt.NewNumericDate(now.Add(OAuthStateTTL)),
+		},
+	}
+	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
+	signed, err := token.SignedString(s.jwtSecret)
+	if err != nil {
+		return "", fmt.Errorf("sign oauth state: %w", err)
+	}
+	return signed, nil
+}
+
+func (s *AuthService) ParseOAuthState(tokenStr string) (OAuthStateClaims, error) {
+	var claims OAuthStateClaims
+	token, err := jwt.ParseWithClaims(
+		tokenStr,
+		&claims,
+		func(_ *jwt.Token) (any, error) {
+			return s.jwtSecret, nil
+		},
+		jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}),
+		jwt.WithIssuer(oauthJWTIssuer),
+		jwt.WithTimeFunc(s.now),
+	)
+	if err != nil || !token.Valid || claims.State == "" || claims.Verifier == "" {
+		return OAuthStateClaims{}, newAuthError(http.StatusBadRequest, "OAUTH_FAILED", "Invalid or expired OAuth state")
+	}
+	return claims, nil
+}
+
 func (s *AuthService) AuthenticateClaims(ctx context.Context, claims SessionClaims) (store.User, error) {
 	user, err := s.store.GetUserByID(ctx, claims.UserID)
 	if err != nil {
@@ -149,53 +239,204 @@ func (s *AuthService) AuthenticateClaims(ctx context.Context, claims SessionClai
 	return user, nil
 }
 
-func (s *AuthService) Register(ctx context.Context, input RegisterInput) (store.User, error) {
+func (s *AuthService) Register(ctx context.Context, input RegisterInput, ip string) (store.User, string, error) {
+	if err := s.verifyTurnstile(ctx, input.TurnstileToken, ip); err != nil {
+		return store.User{}, "", err
+	}
+
 	name := strings.TrimSpace(input.Name)
 	if name == "" || len(name) > 100 {
-		return store.User{}, newAuthError(http.StatusBadRequest, "VALIDATION_ERROR", "Name must be between 1 and 100 characters")
+		return store.User{}, "", newAuthError(http.StatusBadRequest, "VALIDATION_ERROR", "Name must be between 1 and 100 characters")
 	}
 
-	if !usernameRe.MatchString(input.Username) {
-		return store.User{}, newAuthError(http.StatusBadRequest, "VALIDATION_ERROR", "Username must be 3 to 16 lowercase alphanumeric characters starting with a letter")
-	}
-	if _, reserved := reservedUsernames[input.Username]; reserved {
-		return store.User{}, newAuthError(http.StatusBadRequest, "VALIDATION_ERROR", "Username is reserved")
-	}
-
-	email := strings.ToLower(strings.TrimSpace(input.Email))
+	email := normalizeEmail(input.Email)
 	if !isValidEmail(email) {
-		return store.User{}, newAuthError(http.StatusBadRequest, "VALIDATION_ERROR", "Valid email address is required")
+		return store.User{}, "", newAuthError(http.StatusBadRequest, "VALIDATION_ERROR", "Valid email address is required")
 	}
 
 	if err := validatePassword(input.Password); err != nil {
-		return store.User{}, err
-	}
-	if input.PlanID <= 0 {
-		return store.User{}, newAuthError(http.StatusBadRequest, "VALIDATION_ERROR", "Valid plan_id is required")
+		return store.User{}, "", err
 	}
 
 	hash, err := bcrypt.GenerateFromPassword([]byte(input.Password), bcryptCost)
 	if err != nil {
-		return store.User{}, fmt.Errorf("hash password: %w", err)
+		return store.User{}, "", fmt.Errorf("hash password: %w", err)
 	}
 
-	user, err := s.store.CreateUser(ctx, name, input.Username, email, string(hash), input.PlanID)
+	user, err := s.store.CreateOnboardingUser(ctx, name, email, string(hash))
+	if err != nil {
+		if errors.Is(err, store.ErrEmailTaken) {
+			return store.User{}, "", newAuthError(http.StatusConflict, "CONFLICT", "Email is already registered")
+		}
+		return store.User{}, "", err
+	}
+
+	if err := s.issueAndSendVerifyEmail(ctx, user); err != nil {
+		slog.Warn("failed to send verification email after registration", "user_id", user.ID, "error", err)
+	}
+
+	if err := s.recordAuthAudit(ctx, user.ID, "auth.register", "method=email", ip); err != nil {
+		return store.User{}, "", err
+	}
+
+	token, err := s.SignToken(user)
+	if err != nil {
+		return store.User{}, "", err
+	}
+	return user, token, nil
+}
+
+func (s *AuthService) CompleteOnboarding(ctx context.Context, user store.User, input OnboardingInput, ip string) (store.User, error) {
+	if user.Status != store.UserStatusOnboarding {
+		return store.User{}, newAuthError(http.StatusConflict, "INVALID_STATE", "Onboarding has already been completed")
+	}
+
+	username := strings.TrimSpace(input.Username)
+	if err := executor.ValidateUsername(username); err != nil {
+		return store.User{}, newAuthError(http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
+	}
+	if input.PlanID <= 0 {
+		return store.User{}, newAuthError(http.StatusBadRequest, "INVALID_PLAN", "Valid plan_id is required")
+	}
+
+	updated, err := s.store.CompleteOnboarding(ctx, user.ID, username, input.PlanID)
 	if err != nil {
 		switch {
 		case errors.Is(err, store.ErrUsernameTaken):
-			return store.User{}, newAuthError(http.StatusConflict, "CONFLICT", "Username is already taken")
-		case errors.Is(err, store.ErrEmailTaken):
-			return store.User{}, newAuthError(http.StatusConflict, "CONFLICT", "Email is already registered")
+			return store.User{}, newAuthError(http.StatusConflict, "USERNAME_TAKEN", "Username is already taken")
 		case errors.Is(err, store.ErrPlanNotFound):
-			return store.User{}, newAuthError(http.StatusBadRequest, "VALIDATION_ERROR", "Selected plan is invalid or inactive")
+			return store.User{}, newAuthError(http.StatusBadRequest, "INVALID_PLAN", "Selected plan is invalid or inactive")
+		case errors.Is(err, store.ErrInvalidState):
+			return store.User{}, newAuthError(http.StatusConflict, "INVALID_STATE", "Onboarding has already been completed")
 		default:
 			return store.User{}, err
 		}
 	}
-	return user, nil
+
+	details := fmt.Sprintf("username=%s plan_id=%d", username, input.PlanID)
+	if err := s.recordAuthAudit(ctx, user.ID, "auth.onboarding_completed", details, ip); err != nil {
+		return store.User{}, err
+	}
+	return updated, nil
 }
 
-func (s *AuthService) Login(ctx context.Context, input LoginInput) (store.User, string, error) {
+func (s *AuthService) VerifyEmail(ctx context.Context, rawToken, ip string) (store.User, error) {
+	token := strings.TrimSpace(rawToken)
+	if token == "" {
+		return store.User{}, newAuthError(http.StatusBadRequest, "INVALID_TOKEN", "Verification token is required")
+	}
+
+	tokenHash := hashAuthToken(token)
+	userID, err := s.store.ConsumeAuthToken(ctx, store.TokenPurposeVerifyEmail, tokenHash, s.now().UTC())
+	if err != nil {
+		switch {
+		case errors.Is(err, store.ErrTokenExpired):
+			return store.User{}, newAuthError(http.StatusBadRequest, "TOKEN_EXPIRED", "Verification token has expired")
+		case errors.Is(err, store.ErrTokenNotFound), errors.Is(err, store.ErrTokenUsed):
+			return store.User{}, newAuthError(http.StatusBadRequest, "INVALID_TOKEN", "Verification token is invalid or already used")
+		default:
+			return store.User{}, err
+		}
+	}
+
+	updated, err := s.store.MarkEmailVerified(ctx, userID)
+	if err != nil {
+		return store.User{}, err
+	}
+	if err := s.recordAuthAudit(ctx, userID, "auth.email_verified", "", ip); err != nil {
+		return store.User{}, err
+	}
+	return updated, nil
+}
+
+func (s *AuthService) ResendVerification(ctx context.Context, user store.User) (bool, error) {
+	if user.EmailVerified {
+		return true, nil
+	}
+	if err := s.enforceTokenCooldown(ctx, user.ID, store.TokenPurposeVerifyEmail); err != nil {
+		return false, err
+	}
+	if err := s.issueAndSendVerifyEmail(ctx, user); err != nil {
+		return false, fmt.Errorf("send verification email: %w", err)
+	}
+	return false, nil
+}
+
+func (s *AuthService) ForgotPassword(ctx context.Context, input ForgotPasswordInput, ip string) error {
+	if err := s.verifyTurnstile(ctx, input.TurnstileToken, ip); err != nil {
+		return err
+	}
+	email := normalizeEmail(input.Email)
+	if !isValidEmail(email) {
+		return newAuthError(http.StatusBadRequest, "VALIDATION_ERROR", "Valid email address is required")
+	}
+
+	user, err := s.store.GetUserByEmail(ctx, email)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return nil
+		}
+		return err
+	}
+	if user.Status == store.UserStatusSuspended {
+		return nil
+	}
+	if err := s.enforceTokenCooldown(ctx, user.ID, store.TokenPurposeResetPassword); err != nil {
+		// Suppress cooldown errors to avoid leaking account existence.
+		return nil
+	}
+
+	rawToken, err := oauth.GenerateRandomToken(32)
+	if err != nil {
+		return err
+	}
+	exp := s.now().UTC().Add(resetPasswordTTL)
+	if err := s.store.ReplaceAuthToken(ctx, user.ID, store.TokenPurposeResetPassword, hashAuthToken(rawToken), exp); err != nil {
+		return err
+	}
+	resetURL := s.buildFrontendURL("/reset-password", rawToken)
+	if err := s.mailer.SendPasswordReset(ctx, user.Email, user.Name, resetURL); err != nil {
+		slog.Warn("failed to send password reset email", "user_id", user.ID, "error", err)
+	}
+	return nil
+}
+
+func (s *AuthService) ResetPassword(ctx context.Context, input ResetPasswordInput, ip string) error {
+	token := strings.TrimSpace(input.Token)
+	if token == "" {
+		return newAuthError(http.StatusBadRequest, "INVALID_TOKEN", "Reset token is required")
+	}
+	if err := validatePassword(input.NewPassword); err != nil {
+		return err
+	}
+
+	userID, err := s.store.ConsumeAuthToken(ctx, store.TokenPurposeResetPassword, hashAuthToken(token), s.now().UTC())
+	if err != nil {
+		switch {
+		case errors.Is(err, store.ErrTokenExpired):
+			return newAuthError(http.StatusBadRequest, "TOKEN_EXPIRED", "Reset token has expired")
+		case errors.Is(err, store.ErrTokenNotFound), errors.Is(err, store.ErrTokenUsed):
+			return newAuthError(http.StatusBadRequest, "INVALID_TOKEN", "Reset token is invalid or already used")
+		default:
+			return err
+		}
+	}
+
+	hash, err := bcrypt.GenerateFromPassword([]byte(input.NewPassword), bcryptCost)
+	if err != nil {
+		return fmt.Errorf("hash reset password: %w", err)
+	}
+	if _, err := s.store.UpdateUserPassword(ctx, userID, string(hash)); err != nil {
+		return err
+	}
+	return s.recordAuthAudit(ctx, userID, "auth.password_reset", "", ip)
+}
+
+func (s *AuthService) Login(ctx context.Context, input LoginInput, ip string) (store.User, string, error) {
+	if err := s.verifyTurnstile(ctx, input.TurnstileToken, ip); err != nil {
+		return store.User{}, "", err
+	}
+
 	identifier := strings.ToLower(strings.TrimSpace(input.Identifier))
 	if identifier == "" || input.Password == "" || len(input.Password) > maxPasswordLength {
 		return store.User{}, "", newAuthError(http.StatusUnauthorized, "INVALID_CREDENTIALS", "Invalid credentials")
@@ -210,6 +451,13 @@ func (s *AuthService) Login(ctx context.Context, input LoginInput) (store.User, 
 			return store.User{}, "", newAuthError(http.StatusUnauthorized, "INVALID_CREDENTIALS", "Invalid credentials")
 		}
 		return store.User{}, "", err
+	}
+
+	if !user.HasPassword {
+		if cmpErr := bcrypt.CompareHashAndPassword(dummyBcryptHash, []byte(input.Password)); cmpErr != nil {
+			return store.User{}, "", newAuthError(http.StatusUnauthorized, "INVALID_CREDENTIALS", "Invalid credentials")
+		}
+		return store.User{}, "", newAuthError(http.StatusUnauthorized, "INVALID_CREDENTIALS", "Invalid credentials")
 	}
 
 	if err := bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(input.Password)); err != nil {
@@ -228,18 +476,20 @@ func (s *AuthService) Login(ctx context.Context, input LoginInput) (store.User, 
 }
 
 func (s *AuthService) ChangePassword(ctx context.Context, user store.User, input ChangePasswordInput) (string, error) {
-	if input.CurrentPassword == "" || len(input.CurrentPassword) > maxPasswordLength {
-		return "", newAuthError(http.StatusBadRequest, "INVALID_CURRENT_PASSWORD", "Current password is incorrect")
-	}
 	if err := validatePassword(input.NewPassword); err != nil {
 		return "", err
 	}
-	if input.NewPassword == input.CurrentPassword {
-		return "", newAuthError(http.StatusBadRequest, "VALIDATION_ERROR", "New password must differ from current password")
-	}
 
-	if err := bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(input.CurrentPassword)); err != nil {
-		return "", newAuthError(http.StatusBadRequest, "INVALID_CURRENT_PASSWORD", "Current password is incorrect")
+	if user.HasPassword {
+		if input.CurrentPassword == "" || len(input.CurrentPassword) > maxPasswordLength {
+			return "", newAuthError(http.StatusBadRequest, "INVALID_CURRENT_PASSWORD", "Current password is incorrect")
+		}
+		if input.NewPassword == input.CurrentPassword {
+			return "", newAuthError(http.StatusBadRequest, "VALIDATION_ERROR", "New password must differ from current password")
+		}
+		if err := bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(input.CurrentPassword)); err != nil {
+			return "", newAuthError(http.StatusBadRequest, "INVALID_CURRENT_PASSWORD", "Current password is incorrect")
+		}
 	}
 
 	hash, err := bcrypt.GenerateFromPassword([]byte(input.NewPassword), bcryptCost)
@@ -261,6 +511,149 @@ func (s *AuthService) ChangePassword(ctx context.Context, user store.User, input
 		return "", err
 	}
 	return token, nil
+}
+
+func (s *AuthService) LogoutAll(ctx context.Context, user store.User, ip string) error {
+	if _, err := s.store.BumpTokenVersion(ctx, user.ID); err != nil {
+		return err
+	}
+	return s.recordAuthAudit(ctx, user.ID, "auth.logout_all", "", ip)
+}
+
+func (s *AuthService) HandleGoogleCallback(ctx context.Context, code, codeVerifier, ip string) (store.User, string, string, error) {
+	if !s.GoogleOAuthEnabled() {
+		return store.User{}, "", "oauth_disabled", errors.New("google oauth is disabled")
+	}
+
+	gUser, err := s.google.ExchangeAndFetchUser(ctx, code, codeVerifier)
+	if err != nil {
+		return store.User{}, "", "oauth_failed", err
+	}
+	if !gUser.EmailVerified {
+		return store.User{}, "", "email_not_verified", errors.New("google email is not verified")
+	}
+
+	email := normalizeEmail(gUser.Email)
+	user, err := s.store.GetUserByGoogleSub(ctx, gUser.Sub)
+	if errors.Is(err, store.ErrNotFound) {
+		existing, emailErr := s.store.GetUserByEmail(ctx, email)
+		switch {
+		case emailErr == nil:
+			if existing.Role == store.UserRoleAdmin {
+				return store.User{}, "", "admin_oauth_forbidden", errors.New("admin auto-link forbidden")
+			}
+			if existing.Status == store.UserStatusSuspended {
+				return store.User{}, "", "account_suspended", errors.New("account is suspended")
+			}
+			if existing.GoogleLinked && existing.GoogleSub != gUser.Sub {
+				return store.User{}, "", "oauth_conflict", errors.New("email linked to another google account")
+			}
+			user, err = s.store.LinkGoogleAccount(ctx, existing.ID, gUser.Sub)
+			if err != nil {
+				return store.User{}, "", "oauth_failed", err
+			}
+			if auditErr := s.recordAuthAudit(ctx, user.ID, "auth.google_linked", "", ip); auditErr != nil {
+				return store.User{}, "", "oauth_failed", auditErr
+			}
+		case errors.Is(emailErr, store.ErrNotFound):
+			name := strings.TrimSpace(gUser.Name)
+			if name == "" {
+				name, _, _ = strings.Cut(email, "@")
+			}
+			if len(name) > 100 {
+				name = name[:100]
+			}
+			user, err = s.store.CreateGoogleUser(ctx, name, email, gUser.Sub)
+			if err != nil {
+				return store.User{}, "", "oauth_failed", err
+			}
+			if auditErr := s.recordAuthAudit(ctx, user.ID, "auth.register", "method=google", ip); auditErr != nil {
+				return store.User{}, "", "oauth_failed", auditErr
+			}
+		default:
+			return store.User{}, "", "oauth_failed", emailErr
+		}
+	} else if err != nil {
+		return store.User{}, "", "oauth_failed", err
+	}
+
+	if user.Role == store.UserRoleAdmin {
+		return store.User{}, "", "admin_oauth_forbidden", errors.New("admin oauth forbidden")
+	}
+	if user.Status == store.UserStatusSuspended {
+		return store.User{}, "", "account_suspended", errors.New("account is suspended")
+	}
+
+	token, err := s.SignToken(user)
+	if err != nil {
+		return store.User{}, "", "oauth_failed", err
+	}
+	return user, token, "", nil
+}
+
+func (s *AuthService) issueAndSendVerifyEmail(ctx context.Context, user store.User) error {
+	rawToken, err := oauth.GenerateRandomToken(32)
+	if err != nil {
+		return err
+	}
+	exp := s.now().UTC().Add(verifyEmailTTL)
+	if err := s.store.ReplaceAuthToken(ctx, user.ID, store.TokenPurposeVerifyEmail, hashAuthToken(rawToken), exp); err != nil {
+		return err
+	}
+	verifyURL := s.buildFrontendURL("/verify-email", rawToken)
+	return s.mailer.SendVerifyEmail(ctx, user.Email, user.Name, verifyURL)
+}
+
+func (s *AuthService) enforceTokenCooldown(ctx context.Context, userID int64, purpose string) error {
+	createdAt, found, err := s.store.LatestAuthTokenCreatedAt(ctx, userID, purpose)
+	if err != nil {
+		return err
+	}
+	if found && s.now().UTC().Sub(createdAt) < emailResendCooldown {
+		return newAuthError(http.StatusTooManyRequests, "RATE_LIMITED", "Please wait 60 seconds before requesting another email")
+	}
+	return nil
+}
+
+func (s *AuthService) verifyTurnstile(ctx context.Context, token, remoteIP string) error {
+	if err := s.turnstile.Verify(ctx, token, remoteIP); err != nil {
+		if errors.Is(err, turnstile.ErrVerificationFailed) {
+			return newAuthError(http.StatusBadRequest, "TURNSTILE_FAILED", "Security verification failed. Please try again.")
+		}
+		return newAuthError(http.StatusBadRequest, "TURNSTILE_FAILED", "Security verification failed. Please try again.")
+	}
+	return nil
+}
+
+func (s *AuthService) recordAuthAudit(ctx context.Context, userID int64, action, details, ip string) error {
+	actorID := userID
+	return s.store.InsertAuditLog(ctx, store.AuditLogWrite{
+		ActorUserID: &actorID,
+		Action:      action,
+		TargetType:  "user",
+		TargetID:    strconv.FormatInt(userID, 10),
+		Details:     details,
+		IPAddress:   ip,
+	})
+}
+
+func (s *AuthService) buildFrontendURL(path, rawToken string) string {
+	origin := s.appOrigin
+	if origin == "" {
+		origin = "http://localhost:5173"
+	}
+	q := url.Values{}
+	q.Set("token", rawToken)
+	return origin + path + "?" + q.Encode()
+}
+
+func hashAuthToken(raw string) string {
+	sum := sha256.Sum256([]byte(raw))
+	return hex.EncodeToString(sum[:])
+}
+
+func normalizeEmail(email string) string {
+	return strings.ToLower(strings.TrimSpace(email))
 }
 
 func validatePassword(password string) error {

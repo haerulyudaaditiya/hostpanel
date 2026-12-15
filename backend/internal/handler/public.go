@@ -38,9 +38,11 @@ func (h *PublicHandler) Status(c echo.Context) error {
 	if err != nil {
 		return HandleServiceError(c, err)
 	}
-	return WriteData(c, http.StatusOK, map[string]string{
-		"brand_name":   h.cfg.AppBrandName,
-		"base_domain":  h.cfg.BaseDomain,
-		"announcement": announcement,
+	return WriteData(c, http.StatusOK, map[string]any{
+		"brand_name":           h.cfg.AppBrandName,
+		"base_domain":          h.cfg.BaseDomain,
+		"announcement":         announcement,
+		"google_oauth_enabled": h.cfg.GoogleOAuthEnabled(),
+		"turnstile_site_key":   h.cfg.TurnstileSiteKey,
 	})
 }

@@ -53,6 +53,13 @@ type Config struct {
 	AdminUsername        string
 	AdminEmail           string
 	AdminPassword        string
+	GoogleClientID       string
+	GoogleClientSecret   string
+	GoogleRedirectURL    string
+	TurnstileSiteKey     string
+	TurnstileSecretKey   string
+	ResendAPIKey         string
+	MailFrom             string
 	SQLitePath           string
 	DataDir              string
 	ScriptsDir           string
@@ -172,11 +179,17 @@ func Load(paths ...string) (Config, error) {
 		}
 	}
 
+	appOrigin := strOr("APP_ORIGIN", defaultOrigin)
+	defaultGoogleRedirect := ""
+	if appOrigin != "" {
+		defaultGoogleRedirect = appOrigin + "/api/auth/google/callback"
+	}
+
 	cfg := Config{
 		AppEnv:               appEnv,
 		AppPort:              appPort,
 		AppBrandName:         strOr("APP_BRAND_NAME", "HostPanel"),
-		AppOrigin:            strOr("APP_ORIGIN", defaultOrigin),
+		AppOrigin:            appOrigin,
 		BaseDomain:           baseDomain,
 		PMAURL:               strOr("PMA_URL", "https://pma."+baseDomain),
 		WebTerminalURL:       strOr("WEB_TERMINAL_URL", ""),
@@ -191,6 +204,13 @@ func Load(paths ...string) (Config, error) {
 		AdminUsername:        strOr("ADMIN_USERNAME", "admin"),
 		AdminEmail:           strOr("ADMIN_EMAIL", "admin@"+baseDomain),
 		AdminPassword:        strOr("ADMIN_PASSWORD", defaultAdminPass),
+		GoogleClientID:       strOr("GOOGLE_CLIENT_ID", ""),
+		GoogleClientSecret:   strOr("GOOGLE_CLIENT_SECRET", ""),
+		GoogleRedirectURL:    strOr("GOOGLE_REDIRECT_URL", defaultGoogleRedirect),
+		TurnstileSiteKey:     strOr("TURNSTILE_SITE_KEY", ""),
+		TurnstileSecretKey:   strOr("TURNSTILE_SECRET_KEY", ""),
+		ResendAPIKey:         strOr("RESEND_API_KEY", ""),
+		MailFrom:             strOr("MAIL_FROM", "HostPanel <no-reply@hostpanel.local>"),
 		SQLitePath:           strOr("SQLITE_PATH", "./data/hostpanel.db"),
 		DataDir:              strOr("DATA_DIR", ""),
 		ScriptsDir:           strOr("SCRIPTS_DIR", "/usr/local/sbin/panel-scripts"),
@@ -282,6 +302,18 @@ func (c Config) HasPHPVersion(version string) bool {
 	return slices.Contains(c.EnabledPHPVersions, version)
 }
 
+func (c Config) GoogleOAuthEnabled() bool {
+	return strings.TrimSpace(c.GoogleClientID) != "" && strings.TrimSpace(c.GoogleClientSecret) != ""
+}
+
+func (c Config) TurnstileEnabled() bool {
+	return strings.TrimSpace(c.TurnstileSiteKey) != "" && strings.TrimSpace(c.TurnstileSecretKey) != ""
+}
+
+func (c Config) ResendEnabled() bool {
+	return strings.TrimSpace(c.ResendAPIKey) != ""
+}
+
 func (c Config) Validate() error {
 	if c.AppEnv != EnvDev && c.AppEnv != EnvProd {
 		return fmt.Errorf("APP_ENV must be %q or %q, got %q", EnvDev, EnvProd, c.AppEnv)
@@ -355,6 +387,29 @@ func (c Config) Validate() error {
 	}
 	if c.IsProd() && c.AdminPassword == defaultDevAdminPassword {
 		return errors.New("ADMIN_PASSWORD must not use the default password in prod")
+	}
+
+	hasGoogleID := strings.TrimSpace(c.GoogleClientID) != ""
+	hasGoogleSecret := strings.TrimSpace(c.GoogleClientSecret) != ""
+	if hasGoogleID != hasGoogleSecret {
+		return errors.New("GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET must both be set when enabling Google OAuth")
+	}
+	if c.GoogleOAuthEnabled() {
+		if err := validateHTTPURL("GOOGLE_REDIRECT_URL", c.GoogleRedirectURL); err != nil {
+			return err
+		}
+	}
+
+	hasTurnstileSite := strings.TrimSpace(c.TurnstileSiteKey) != ""
+	hasTurnstileSecret := strings.TrimSpace(c.TurnstileSecretKey) != ""
+	if hasTurnstileSite != hasTurnstileSecret {
+		return errors.New("TURNSTILE_SITE_KEY and TURNSTILE_SECRET_KEY must both be set when enabling Turnstile")
+	}
+
+	if c.ResendEnabled() {
+		if _, err := mail.ParseAddress(strings.TrimSpace(c.MailFrom)); err != nil {
+			return fmt.Errorf("MAIL_FROM %q is not a valid email address", c.MailFrom)
+		}
 	}
 
 	if strings.TrimSpace(c.SQLitePath) == "" {

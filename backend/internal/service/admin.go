@@ -166,7 +166,7 @@ func (s *AdminService) collectHostMetrics(ctx context.Context) (HostMetrics, err
 func (s *AdminService) ListUsers(ctx context.Context, statusFilter string) ([]store.User, error) {
 	status := strings.TrimSpace(statusFilter)
 	switch status {
-	case "", store.UserStatusPending, store.UserStatusActive, store.UserStatusSuspended:
+	case "", store.UserStatusOnboarding, store.UserStatusPending, store.UserStatusActive, store.UserStatusSuspended:
 	default:
 		return nil, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "Invalid status filter")
 	}
@@ -183,6 +183,12 @@ func (s *AdminService) ApproveUser(ctx context.Context, actor store.User, target
 	}
 	if target.Status != store.UserStatusPending {
 		return ApproveUserResult{}, newAppError(http.StatusConflict, "INVALID_STATE", "Only pending users can be approved")
+	}
+	if target.EmailVerifiedAt == nil {
+		return ApproveUserResult{}, newAppError(http.StatusConflict, "EMAIL_NOT_VERIFIED", "User email must be verified before approval")
+	}
+	if target.Username == "" || target.PlanID == nil {
+		return ApproveUserResult{}, newAppError(http.StatusConflict, "INVALID_STATE", "User onboarding is incomplete")
 	}
 
 	sftpPass, err := generateRandomPassword(generatedPasswordLength)
@@ -302,6 +308,9 @@ func (s *AdminService) ResetUserPassword(ctx context.Context, actor store.User, 
 	if err != nil {
 		return ResetPasswordResult{}, err
 	}
+	if target.Status == store.UserStatusOnboarding || target.Username == "" {
+		return ResetPasswordResult{}, newAppError(http.StatusConflict, "INVALID_STATE", "Cannot reset password for an incomplete onboarding account")
+	}
 
 	tempPass, err := generateRandomPassword(generatedPasswordLength)
 	if err != nil {
@@ -353,8 +362,10 @@ func (s *AdminService) DeleteUser(ctx context.Context, actor store.User, targetI
 		}
 	}
 
-	if err := s.exec.DeleteUser(ctx, target.Username); err != nil {
-		return fmt.Errorf("delete OS user %s: %w", target.Username, err)
+	if target.Username != "" && target.Status != store.UserStatusOnboarding && target.Status != store.UserStatusPending {
+		if err := s.exec.DeleteUser(ctx, target.Username); err != nil {
+			return fmt.Errorf("delete OS user %s: %w", target.Username, err)
+		}
 	}
 
 	if err := s.store.DeleteUser(ctx, target.ID); err != nil {
