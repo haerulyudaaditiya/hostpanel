@@ -3,11 +3,11 @@ import { Outlet, useLocation } from "react-router-dom";
 import { DashboardShell, type DashboardNavItem } from "@/components/shared/dashboard-shell";
 
 const ADMIN_NAV_ITEMS: DashboardNavItem[] = [
-  { to: "/admin", label: "Overview", icon: Activity, end: true, group: "System" },
-  { to: "/admin/resources", label: "Resources", icon: Database, group: "System" },
-  { to: "/admin/users", label: "Users", icon: Users, group: "Management" },
-  { to: "/admin/plans", label: "Plans", icon: Layers, group: "Management" },
-  { to: "/admin/audit-logs", label: "Audit Logs", icon: ScrollText, group: "Security" },
+  { to: "/admin", label: "Overview", icon: Activity, end: true, group: "Sistem" },
+  { to: "/admin/resources", label: "Resources", icon: Database, group: "Sistem" },
+  { to: "/admin/users", label: "Users", icon: Users, group: "Manajemen" },
+  { to: "/admin/plans", label: "Plans", icon: Layers, group: "Manajemen" },
+  { to: "/admin/audit-logs", label: "Audit Logs", icon: ScrollText, group: "Keamanan" },
 ];
 
 const PAGE_TITLES: Record<string, string> = {

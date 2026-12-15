@@ -1,3 +1,4 @@
+import { Badge } from "@/components/ui/badge";
 import type { UserStatus } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
@@ -39,14 +40,14 @@ export function StatusBadge({ tone, label, pulse = false, className }: StatusBad
 }
 
 const USER_STATUS_MAP: Record<UserStatus, { tone: StatusTone; label: string }> = {
-  active: { tone: "active", label: "Active" },
+  active: { tone: "active", label: "Aktif" },
   pending: { tone: "pending", label: "Pending" },
-  suspended: { tone: "danger", label: "Suspended" },
+  suspended: { tone: "danger", label: "Ditangguhkan" },
 };
 
 export function UserStatusBadge({ status }: { status: UserStatus }) {
   const mapped = USER_STATUS_MAP[status];
-  return <StatusBadge tone={mapped.tone} label={mapped.label} pulse={status === "active"} />;
+  return <Badge tone={mapped.tone}>{mapped.label}</Badge>;
 }
 
 export function ServiceStatusIndicator({ label, status }: { label: string; status: string }) {

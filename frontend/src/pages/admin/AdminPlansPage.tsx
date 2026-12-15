@@ -2,12 +2,19 @@ import { Pencil, Plus, RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useId, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { EmptyState } from "@/components/shared/empty-state";
-import { Modal } from "@/components/shared/modal";
-import { StatusBadge } from "@/components/shared/status-indicator";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  Drawer,
+  DrawerBody,
+  DrawerContent,
+  DrawerFooter,
+  DrawerHeader,
+} from "@/components/ui/drawer";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { SkeletonCard } from "@/components/ui/skeleton";
+import { Switch } from "@/components/ui/switch";
 import { ApiError, api, formatIDR, type Plan, type PlanInput } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
@@ -21,13 +28,20 @@ const DEFAULT_PLAN_FORM: PlanInput = {
   is_active: true,
 };
 
+function formatPlanPrice(priceIDR: number): string {
+  if (priceIDR <= 0) {
+    return "Gratis";
+  }
+  return formatIDR(priceIDR).replace("/mo", "/bln");
+}
+
 export function AdminPlansPage() {
   const [plans, setPlans] = useState<Plan[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const [modalOpen, setModalOpen] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const [editingPlan, setEditingPlan] = useState<Plan | null>(null);
   const [form, setForm] = useState<PlanInput>(DEFAULT_PLAN_FORM);
   const [formError, setFormError] = useState<string | null>(null);
@@ -52,7 +66,7 @@ export function AdminPlansPage() {
       const data = await api.adminListPlans();
       setPlans(data);
     } catch (err) {
-      const message = err instanceof ApiError ? err.message : "Failed to load plans.";
+      const message = err instanceof ApiError ? err.message : "Gagal memuat daftar paket hosting.";
       setError(message);
       if (silent) {
         toast.error(message);
@@ -68,17 +82,18 @@ export function AdminPlansPage() {
   }, [loadPlans]);
 
   const activeCount = plans.filter((p) => p.is_active).length;
+  const inactiveCount = plans.length - activeCount;
   const uploadOutOfBounds =
     !Number.isInteger(form.max_upload_mb) || form.max_upload_mb < 1 || form.max_upload_mb > 95;
 
-  function openCreateModal() {
+  function openCreateDrawer() {
     setEditingPlan(null);
     setForm(DEFAULT_PLAN_FORM);
     setFormError(null);
-    setModalOpen(true);
+    setDrawerOpen(true);
   }
 
-  function openEditModal(plan: Plan) {
+  function openEditDrawer(plan: Plan) {
     setEditingPlan(plan);
     setForm({
       name: plan.name,
@@ -90,32 +105,32 @@ export function AdminPlansPage() {
       is_active: plan.is_active,
     });
     setFormError(null);
-    setModalOpen(true);
+    setDrawerOpen(true);
   }
 
   function validateForm(input: PlanInput): string | null {
     const trimmedName = input.name.trim();
     if (!trimmedName || trimmedName.length > 64) {
-      return "Plan name must be between 1 and 64 characters.";
+      return "Nama paket harus antara 1 sampai 64 karakter.";
     }
     if (!Number.isInteger(input.price_idr) || input.price_idr < 0) {
-      return "Price (IDR) must be 0 or greater.";
+      return "Harga (IDR) harus 0 atau lebih.";
     }
     if (!Number.isInteger(input.max_domains) || input.max_domains < 1) {
-      return "Max domains must be at least 1.";
+      return "Maks. domain minimal 1.";
     }
     if (!Number.isInteger(input.max_databases) || input.max_databases < 1) {
-      return "Max databases must be at least 1.";
+      return "Maks. database minimal 1.";
     }
     if (!Number.isInteger(input.disk_quota_mb) || input.disk_quota_mb < 10) {
-      return "Disk quota must be at least 10 MB.";
+      return "Kuota disk minimal 10 MB.";
     }
     if (
       !Number.isInteger(input.max_upload_mb) ||
       input.max_upload_mb < 1 ||
       input.max_upload_mb > 95
     ) {
-      return "Max upload size must be between 1 and 95 MB (Cloudflare Free 100 MB request ceiling).";
+      return "Batas upload harus bilangan bulat antara 1 dan 95 MB (batas aman Cloudflare Free 100 MB).";
     }
     return null;
   }
@@ -137,15 +152,15 @@ export function AdminPlansPage() {
       };
       if (editingPlan) {
         const updated = await api.adminUpdatePlan(editingPlan.id, payload);
-        toast.success(`Updated plan "${updated.name}"`);
+        toast.success(`Paket "${updated.name}" diperbarui`);
       } else {
         const created = await api.adminCreatePlan(payload);
-        toast.success(`Created plan "${created.name}"`);
+        toast.success(`Paket "${created.name}" berhasil dibuat`);
       }
-      setModalOpen(false);
+      setDrawerOpen(false);
       await loadPlans(true);
     } catch (err) {
-      setFormError(err instanceof ApiError ? err.message : "Failed to save plan.");
+      setFormError(err instanceof ApiError ? err.message : "Gagal menyimpan paket hosting.");
     } finally {
       setSaving(false);
     }
@@ -155,16 +170,11 @@ export function AdminPlansPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <div className="flex items-center gap-2.5">
-            <h2 className="text-lg font-semibold tracking-tight text-text-primary">Hosting Plans</h2>
-            {!loading ? (
-              <span className="rounded-md border border-border-hairline bg-surface-inset px-2 py-0.5 font-mono text-xs text-text-secondary tabular-nums">
-                {activeCount} active / {plans.length} total
-              </span>
-            ) : null}
-          </div>
-          <p className="text-sm text-text-secondary">
-            Configure resource quotas, monthly IDR pricing, and public signup availability.
+          <h2 className="text-[26px] sm:text-[28px] font-semibold leading-tight tracking-[-0.025em] text-text-primary">
+            Paket Hosting
+          </h2>
+          <p className="mt-1 text-[14px] text-text-secondary">
+            Atur kuota sumber daya, harga bulanan dalam IDR, dan ketersediaan paket saat pendaftaran.
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -177,41 +187,68 @@ export function AdminPlansPage() {
           >
             <RefreshCw
               className={cn("h-3.5 w-3.5", (loading || refreshing) && "animate-spin")}
-              strokeWidth={1.75}
+              strokeWidth={1.5}
             />
-            <span>Refresh</span>
+            <span>{refreshing ? "Memuat..." : "Muat Ulang"}</span>
           </Button>
-          <Button type="button" size="sm" onClick={openCreateModal}>
-            <Plus className="h-3.5 w-3.5" strokeWidth={1.75} />
-            <span>Create Plan</span>
+          <Button type="button" size="sm" onClick={openCreateDrawer}>
+            <Plus className="h-3.5 w-3.5" strokeWidth={1.5} />
+            <span>Tambah Paket</span>
           </Button>
         </div>
       </div>
 
+      <section
+        aria-label="Ringkasan paket"
+        className="surface-card grid grid-cols-3 divide-x divide-border-hairline overflow-hidden rounded-[14px]"
+      >
+        <div className="px-5 py-4">
+          <p className="text-[12.5px] font-medium text-text-muted">Total Paket</p>
+          <p className="mt-1.5 font-mono text-[24px] font-semibold tracking-tight text-text-primary tabular-nums">
+            {plans.length}
+          </p>
+        </div>
+        <div className="px-5 py-4">
+          <p className="text-[12.5px] font-medium text-text-muted">Paket Aktif</p>
+          <p className="mt-1.5 font-mono text-[24px] font-semibold tracking-tight text-text-primary tabular-nums">
+            {activeCount}
+          </p>
+        </div>
+        <div className="px-5 py-4">
+          <p className="text-[12.5px] font-medium text-text-muted">Paket Nonaktif</p>
+          <p className="mt-1.5 font-mono text-[24px] font-semibold tracking-tight text-text-primary tabular-nums">
+            {inactiveCount}
+          </p>
+        </div>
+      </section>
+
       {error ? (
         <div
           role="alert"
-          className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-destructive/35 bg-destructive/10 px-4 py-3 text-sm text-text-primary"
         >
-          {error}
+          <span>{error}</span>
+          <Button type="button" variant="secondary" size="sm" onClick={() => void loadPlans(true)}>
+            Coba Lagi
+          </Button>
         </div>
       ) : null}
 
       {loading && plans.length === 0 ? (
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3" aria-busy="true">
-          <SkeletonCard className="h-52" />
-          <SkeletonCard className="h-52" />
-          <SkeletonCard className="h-52" />
+          <SkeletonCard className="h-52 rounded-[14px]" />
+          <SkeletonCard className="h-52 rounded-[14px]" />
+          <SkeletonCard className="h-52 rounded-[14px]" />
         </div>
       ) : plans.length === 0 ? (
         <EmptyState
           icon="generic"
-          title="No hosting plans configured"
-          description="Create at least one active plan so new users can select a quota tier during registration."
+          title="Belum ada paket hosting"
+          description="Buat minimal satu paket aktif agar pengguna baru dapat memilih kuota saat mendaftar."
           action={
-            <Button type="button" size="sm" onClick={openCreateModal}>
-              <Plus className="h-3.5 w-3.5" strokeWidth={1.75} />
-              <span>Create Plan</span>
+            <Button type="button" size="sm" onClick={openCreateDrawer}>
+              <Plus className="h-3.5 w-3.5" strokeWidth={1.5} />
+              <span>Tambah Paket</span>
             </Button>
           }
         />
@@ -223,56 +260,59 @@ export function AdminPlansPage() {
           )}
         >
           {plans.map((p) => (
-            <article key={p.id} className="surface-card flex flex-col justify-between rounded-lg p-5">
+            <article
+              key={p.id}
+              className="surface-card flex flex-col justify-between rounded-[14px] p-5"
+            >
               <div>
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <h3 className="truncate text-base font-semibold text-text-primary">{p.name}</h3>
-                    <div className="mt-1.5">
-                      <StatusBadge
-                        tone={p.is_active ? "active" : "neutral"}
-                        label={p.is_active ? "Active" : "Inactive"}
-                        pulse={p.is_active}
-                      />
+                    <h3 className="truncate text-[15.5px] font-semibold tracking-[-0.015em] text-text-primary">
+                      {p.name}
+                    </h3>
+                    <div className="mt-2">
+                      <Badge tone={p.is_active ? "active" : "neutral"}>
+                        {p.is_active ? "Aktif" : "Nonaktif"}
+                      </Badge>
                     </div>
                   </div>
                   <Button
                     type="button"
                     variant="secondary"
                     size="sm"
-                    onClick={() => openEditModal(p)}
+                    onClick={() => openEditDrawer(p)}
                   >
-                    <Pencil className="h-3.5 w-3.5" strokeWidth={1.75} />
-                    <span>Edit</span>
+                    <Pencil className="h-3.5 w-3.5" strokeWidth={1.5} />
+                    <span>Ubah</span>
                   </Button>
                 </div>
 
-                <p className="mt-4 font-mono text-2xl font-semibold tracking-tight text-text-primary tabular-nums">
-                  {formatIDR(p.price_idr)}
+                <p className="mt-4 font-mono text-[24px] font-semibold tracking-tight text-text-primary tabular-nums">
+                  {formatPlanPrice(p.price_idr)}
                 </p>
               </div>
 
-              <dl className="mt-4 grid grid-cols-2 gap-3 rounded-md border border-border-hairline bg-surface-inset p-3.5 text-xs">
+              <dl className="mt-4 grid grid-cols-2 gap-3 rounded-[10px] border border-border-hairline bg-surface-inset p-3.5 text-xs">
                 <div>
-                  <dt className="text-text-muted">Disk Quota</dt>
+                  <dt className="text-text-muted">Kuota Disk</dt>
                   <dd className="mt-0.5 font-mono font-medium text-text-primary tabular-nums">
                     {p.disk_quota_mb} MB
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-text-muted">Max Upload</dt>
+                  <dt className="text-text-muted">Batas Upload</dt>
                   <dd className="mt-0.5 font-mono font-medium text-text-primary tabular-nums">
                     {p.max_upload_mb} MB
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-text-muted">Max Domains</dt>
+                  <dt className="text-text-muted">Maks. Domain</dt>
                   <dd className="mt-0.5 font-mono font-medium text-text-primary tabular-nums">
                     {p.max_domains}
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-text-muted">Max Databases</dt>
+                  <dt className="text-text-muted">Maks. Database</dt>
                   <dd className="mt-0.5 font-mono font-medium text-text-primary tabular-nums">
                     {p.max_databases}
                   </dd>
@@ -283,165 +323,188 @@ export function AdminPlansPage() {
         </div>
       )}
 
-      <Modal
-        open={modalOpen}
-        onClose={() => setModalOpen(false)}
-        title={editingPlan ? `Edit Plan: ${editingPlan.name}` : "Create Plan"}
-        description="Configure per-user quotas. Upload size must stay within the 1-95 MB Cloudflare-safe ceiling."
-        dismissible={!saving}
-        maxWidthClass="max-w-lg"
+      <Drawer
+        open={drawerOpen}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen && !saving) {
+            setDrawerOpen(false);
+          }
+        }}
       >
-        <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="sm:col-span-2">
-              <Label htmlFor={nameId}>Plan Name</Label>
-              <Input
-                id={nameId}
-                value={form.name}
-                onChange={(e) => setForm((prev) => ({ ...prev, name: e.target.value }))}
-                maxLength={64}
-                required
-                disabled={saving}
-                className="mt-1.5"
-                autoFocus
-              />
-            </div>
-
-            <div>
-              <Label htmlFor={priceId}>Price (IDR / month)</Label>
-              <Input
-                id={priceId}
-                type="number"
-                min={0}
-                step={1}
-                value={form.price_idr}
-                onChange={(e) => setForm((prev) => ({ ...prev, price_idr: Number(e.target.value) }))}
-                required
-                disabled={saving}
-                className="mt-1.5 font-mono tabular-nums"
-              />
-            </div>
-
-            <div>
-              <Label htmlFor={diskId}>Disk Quota (MB)</Label>
-              <Input
-                id={diskId}
-                type="number"
-                min={10}
-                step={1}
-                value={form.disk_quota_mb}
-                onChange={(e) =>
-                  setForm((prev) => ({ ...prev, disk_quota_mb: Number(e.target.value) }))
-                }
-                required
-                disabled={saving}
-                className="mt-1.5 font-mono tabular-nums"
-              />
-            </div>
-
-            <div>
-              <Label htmlFor={domainsId}>Max Domains</Label>
-              <Input
-                id={domainsId}
-                type="number"
-                min={1}
-                step={1}
-                value={form.max_domains}
-                onChange={(e) =>
-                  setForm((prev) => ({ ...prev, max_domains: Number(e.target.value) }))
-                }
-                required
-                disabled={saving}
-                className="mt-1.5 font-mono tabular-nums"
-              />
-            </div>
-
-            <div>
-              <Label htmlFor={dbsId}>Max Databases</Label>
-              <Input
-                id={dbsId}
-                type="number"
-                min={1}
-                step={1}
-                value={form.max_databases}
-                onChange={(e) =>
-                  setForm((prev) => ({ ...prev, max_databases: Number(e.target.value) }))
-                }
-                required
-                disabled={saving}
-                className="mt-1.5 font-mono tabular-nums"
-              />
-            </div>
-
-            <div className="sm:col-span-2">
-              <Label htmlFor={uploadId}>Max Upload Size (1-95 MB)</Label>
-              <Input
-                id={uploadId}
-                type="number"
-                min={1}
-                max={95}
-                step={1}
-                value={form.max_upload_mb}
-                onChange={(e) =>
-                  setForm((prev) => ({ ...prev, max_upload_mb: Number(e.target.value) }))
-                }
-                aria-invalid={uploadOutOfBounds || undefined}
-                required
-                disabled={saving}
-                className="mt-1.5 font-mono tabular-nums"
-              />
-              <p
-                className={cn(
-                  "mt-1 text-xs",
-                  uploadOutOfBounds ? "text-destructive" : "text-text-muted",
-                )}
-              >
-                {uploadOutOfBounds
-                  ? "Enter a whole number between 1 and 95 MB."
-                  : "Cloudflare-safe ceiling: capped at 1-95 MB to stay under Cloudflare Free's 100 MB request body limit."}
-              </p>
-            </div>
-          </div>
-
-          <label
-            htmlFor={activeId}
-            className="flex items-center justify-between gap-3 rounded-md border border-border-hairline bg-surface-inset px-3.5 py-2.5 cursor-pointer"
+        <DrawerContent
+          onEscapeKeyDown={(event) => {
+            if (saving) {
+              event.preventDefault();
+            }
+          }}
+          onPointerDownOutside={(event) => {
+            if (saving) {
+              event.preventDefault();
+            }
+          }}
+        >
+          <DrawerHeader
+            title={editingPlan ? `Ubah Paket: ${editingPlan.name}` : "Tambah Paket"}
+            description="Atur kuota per pengguna. Batas upload wajib berada pada rentang aman Cloudflare (1-95 MB)."
+          />
+          <form
+            onSubmit={(e) => void handleSubmit(e)}
+            className="flex min-h-0 flex-1 flex-col"
           >
-            <div>
-              <p className="text-sm font-medium text-text-primary">Active for registration</p>
-              <p className="text-xs text-text-muted">Inactive plans are hidden from public signup.</p>
-            </div>
-            <input
-              id={activeId}
-              type="checkbox"
-              checked={form.is_active}
-              onChange={(e) => setForm((prev) => ({ ...prev, is_active: e.target.checked }))}
-              disabled={saving}
-              className="h-4 w-4 accent-brand-accent cursor-pointer"
-            />
-          </label>
+            <DrawerBody className="space-y-4">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="sm:col-span-2">
+                  <Label htmlFor={nameId}>Nama Paket</Label>
+                  <Input
+                    id={nameId}
+                    value={form.name}
+                    onChange={(e) => setForm((prev) => ({ ...prev, name: e.target.value }))}
+                    placeholder="Contoh: Starter"
+                    maxLength={64}
+                    required
+                    disabled={saving}
+                    className="mt-1.5"
+                    autoFocus
+                  />
+                </div>
 
-          {formError ? (
-            <p role="alert" className="text-xs text-destructive">
-              {formError}
-            </p>
-          ) : null}
+                <div>
+                  <Label htmlFor={priceId}>Harga (IDR / bln)</Label>
+                  <Input
+                    id={priceId}
+                    type="number"
+                    min={0}
+                    step={1}
+                    value={form.price_idr}
+                    onChange={(e) =>
+                      setForm((prev) => ({ ...prev, price_idr: Number(e.target.value) }))
+                    }
+                    required
+                    disabled={saving}
+                    className="mt-1.5 font-mono tabular-nums"
+                  />
+                </div>
 
-          <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={() => setModalOpen(false)}
-              disabled={saving}
-            >
-              Cancel
-            </Button>
-            <Button type="submit" loading={saving}>
-              {editingPlan ? "Save Changes" : "Create Plan"}
-            </Button>
-          </div>
-        </form>
-      </Modal>
+                <div>
+                  <Label htmlFor={diskId}>Kuota Disk (MB)</Label>
+                  <Input
+                    id={diskId}
+                    type="number"
+                    min={10}
+                    step={1}
+                    value={form.disk_quota_mb}
+                    onChange={(e) =>
+                      setForm((prev) => ({ ...prev, disk_quota_mb: Number(e.target.value) }))
+                    }
+                    required
+                    disabled={saving}
+                    className="mt-1.5 font-mono tabular-nums"
+                  />
+                </div>
+
+                <div>
+                  <Label htmlFor={domainsId}>Maks. Domain</Label>
+                  <Input
+                    id={domainsId}
+                    type="number"
+                    min={1}
+                    step={1}
+                    value={form.max_domains}
+                    onChange={(e) =>
+                      setForm((prev) => ({ ...prev, max_domains: Number(e.target.value) }))
+                    }
+                    required
+                    disabled={saving}
+                    className="mt-1.5 font-mono tabular-nums"
+                  />
+                </div>
+
+                <div>
+                  <Label htmlFor={dbsId}>Maks. Database</Label>
+                  <Input
+                    id={dbsId}
+                    type="number"
+                    min={1}
+                    step={1}
+                    value={form.max_databases}
+                    onChange={(e) =>
+                      setForm((prev) => ({ ...prev, max_databases: Number(e.target.value) }))
+                    }
+                    required
+                    disabled={saving}
+                    className="mt-1.5 font-mono tabular-nums"
+                  />
+                </div>
+
+                <div className="sm:col-span-2">
+                  <Label htmlFor={uploadId}>Batas Upload (1-95 MB)</Label>
+                  <Input
+                    id={uploadId}
+                    type="number"
+                    min={1}
+                    max={95}
+                    step={1}
+                    value={form.max_upload_mb}
+                    onChange={(e) =>
+                      setForm((prev) => ({ ...prev, max_upload_mb: Number(e.target.value) }))
+                    }
+                    aria-invalid={uploadOutOfBounds || undefined}
+                    required
+                    disabled={saving}
+                    className="mt-1.5 font-mono tabular-nums"
+                  />
+                  <p
+                    className={cn(
+                      "mt-1 text-xs",
+                      uploadOutOfBounds ? "text-destructive" : "text-text-muted",
+                    )}
+                  >
+                    {uploadOutOfBounds
+                      ? "Masukkan bilangan bulat antara 1 dan 95 MB."
+                      : "Dibatasi 1-95 MB agar tetap berada di bawah batas body request Cloudflare Free sebesar 100 MB."}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between gap-3 rounded-[10px] border border-border-hairline bg-surface-inset px-3.5 py-3">
+                <label htmlFor={activeId} className="min-w-0 cursor-pointer">
+                  <p className="text-sm font-medium text-text-primary">Aktif di Pendaftaran</p>
+                  <p className="text-xs text-text-muted">
+                    Paket nonaktif disembunyikan dari halaman pendaftaran publik.
+                  </p>
+                </label>
+                <Switch
+                  id={activeId}
+                  checked={form.is_active}
+                  onCheckedChange={(checked) => setForm((prev) => ({ ...prev, is_active: checked }))}
+                  disabled={saving}
+                  ariaLabel="Aktif di pendaftaran"
+                />
+              </div>
+
+              {formError ? (
+                <p role="alert" className="text-xs text-destructive">
+                  {formError}
+                </p>
+              ) : null}
+            </DrawerBody>
+
+            <DrawerFooter>
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => setDrawerOpen(false)}
+                disabled={saving}
+              >
+                Batal
+              </Button>
+              <Button type="submit" loading={saving}>
+                {editingPlan ? "Simpan Perubahan" : "Buat Paket"}
+              </Button>
+            </DrawerFooter>
+          </form>
+        </DrawerContent>
+      </Drawer>
     </div>
   );
 }
