@@ -34,6 +34,7 @@ import { SkeletonTableRows } from "@/components/ui/skeleton";
 import { ApiError, api, formatIDR, type Plan, type User, type UserStatus } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { formatTimestamp } from "@/lib/format";
+import { useSlashFocus } from "@/lib/use-slash-focus";
 import { cn } from "@/lib/utils";
 
 type StatusFilter = "all" | UserStatus;
@@ -91,6 +92,8 @@ export function AdminUsersPage() {
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const pendingModalRef = useRef(false);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  useSlashFocus(searchInputRef);
   const { user: currentUser } = useAuth();
   const planSelectId = useId();
   const searchInputId = useId();
@@ -354,6 +357,7 @@ export function AdminUsersPage() {
             strokeWidth={1.75}
           />
           <Input
+            ref={searchInputRef}
             id={searchInputId}
             type="search"
             value={searchQuery}

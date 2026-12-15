@@ -1,6 +1,7 @@
 import { ExternalLink, Megaphone, RefreshCw, Search, X } from "lucide-react";
 import { m, useReducedMotion } from "motion/react";
-import { useCallback, useEffect, useId, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
+import { useSlashFocus } from "@/lib/use-slash-focus";
 import { toast } from "sonner";
 import { CopyButton } from "@/components/shared/copy-button";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -84,6 +85,8 @@ export function AdminResourcesPage() {
 
   const searchId = useId();
   const announcementId = useId();
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  useSlashFocus(searchInputRef);
 
   const loadData = useCallback(async (silent = false) => {
     if (silent) {
@@ -329,6 +332,7 @@ export function AdminResourcesPage() {
             strokeWidth={1.75}
           />
           <Input
+            ref={searchInputRef}
             id={searchId}
             type="search"
             value={query}

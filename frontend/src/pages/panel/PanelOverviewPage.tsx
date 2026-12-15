@@ -1,301 +1,532 @@
 import {
+  ArrowRight,
   ArrowUpRight,
-  Database,
-  FileText,
   FolderOpen,
-  Globe,
+  KeyRound,
   Megaphone,
-  RefreshCw,
+  Plus,
+  Server,
+  ShieldCheck,
   Terminal,
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { CopyButton } from "@/components/shared/copy-button";
-import { StatusBadge } from "@/components/shared/status-indicator";
-import { Button } from "@/components/ui/button";
-import { SkeletonCard } from "@/components/ui/skeleton";
-import { ApiError, api, formatIDR, type PanelOverview } from "@/lib/api";
+import { ChangePasswordModal } from "@/components/shared/change-password-modal";
+import { EmptyState } from "@/components/shared/empty-state";
+import { Badge } from "@/components/ui/badge";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { QuotaMeter, quotaPercent, quotaTone } from "@/components/ui/quota-meter";
+import { Skeleton, SkeletonCard } from "@/components/ui/skeleton";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { ApiError, api, formatIDR, type PanelDomain, type PanelOverview } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 
-function clampPercent(used: number, max: number): number {
-  if (max <= 0) {
-    return 0;
-  }
-  return Math.min(100, Math.max(0, (used / max) * 100));
-}
+const HERO_ARTWORK_MASK =
+  "linear-gradient(to right, transparent 0%, rgba(0,0,0,0.08) 34%, rgba(0,0,0,0.68) 64%, black 92%)";
 
-function quotaTone(percent: number): { bar: string; text: string } {
-  if (percent >= 90) {
-    return { bar: "bg-status-suspended", text: "text-status-suspended" };
-  }
-  if (percent >= 75) {
-    return { bar: "bg-status-pending", text: "text-status-pending" };
-  }
-  return { bar: "bg-status-active", text: "text-status-active" };
-}
-
-interface QuotaCardProps {
+function QuotaRow({
+  label,
+  used,
+  max,
+  valueLabel,
+  note,
+  manageTo,
+  showManageLink,
+}: {
   label: string;
-  usedLabel: string;
-  percent: number;
-  hint: string;
+  used: number;
+  max: number;
+  valueLabel: string;
+  note: string;
+  manageTo: string;
+  showManageLink: boolean;
+}) {
+  const percent = quotaPercent(used, max);
+  const tone = quotaTone(percent);
+
+  return (
+    <div className="space-y-2">
+      <div className="flex items-baseline justify-between gap-3">
+        <span className="text-sm font-medium text-text-primary">{label}</span>
+        <span className={cn("font-mono text-xs tabular-nums", tone.text)}>{valueLabel}</span>
+      </div>
+      <QuotaMeter used={used} max={max} label={label} />
+      <div className="flex items-center justify-between gap-2 text-xs">
+        <span className="text-text-muted">{note}</span>
+        {showManageLink ? (
+          <Link
+            to={manageTo}
+            className="inline-flex shrink-0 items-center gap-1 font-medium text-text-secondary transition-colors hover:text-text-primary focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent rounded-sm"
+          >
+            <span>Kelola</span>
+            <ArrowRight className="h-3 w-3" strokeWidth={1.5} />
+          </Link>
+        ) : null}
+      </div>
+    </div>
+  );
 }
 
-function QuotaCard({ label, usedLabel, percent, hint }: QuotaCardProps) {
-  const tone = quotaTone(percent);
+function OverviewSkeleton() {
   return (
-    <div className="surface-card rounded-lg p-5">
-      <div className="flex items-baseline justify-between gap-2">
-        <p className="text-xs font-medium text-text-secondary">{label}</p>
-        <span className={cn("font-mono text-xs font-medium tabular-nums", tone.text)}>
-          {percent.toFixed(0)}%
-        </span>
+    <div className="space-y-5" aria-busy="true">
+      <div className="grid gap-4 lg:grid-cols-12">
+        <SkeletonCard className="lg:col-span-8 min-h-[248px]" />
+        <SkeletonCard className="lg:col-span-4 min-h-[248px]" />
       </div>
-      <p className="mt-2 font-mono text-xl font-semibold tracking-tight text-text-primary tabular-nums">
-        {usedLabel}
-      </p>
-      <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-surface-inset">
-        <div
-          className={cn("h-full rounded-full transition-[width] duration-300 ease-[var(--ease-out)]", tone.bar)}
-          style={{ width: `${percent}%` }}
-        />
+      <div className="surface-card grid grid-cols-2 rounded-[14px] lg:grid-cols-4 lg:divide-x lg:divide-border-hairline">
+        <div className="border-b border-r border-border-hairline px-5 py-4 lg:border-b-0 lg:border-r-0 space-y-2">
+          <Skeleton className="h-3 w-20" />
+          <Skeleton className="h-7 w-24" />
+          <Skeleton className="h-3 w-28" />
+        </div>
+        <div className="border-b border-border-hairline px-5 py-4 lg:border-b-0 space-y-2">
+          <Skeleton className="h-3 w-16" />
+          <Skeleton className="h-7 w-16" />
+          <Skeleton className="h-3 w-20" />
+        </div>
+        <div className="border-r border-border-hairline px-5 py-4 lg:border-r-0 space-y-2">
+          <Skeleton className="h-3 w-20" />
+          <Skeleton className="h-7 w-16" />
+          <Skeleton className="h-3 w-24" />
+        </div>
+        <div className="px-5 py-4 space-y-2">
+          <Skeleton className="h-3 w-20" />
+          <Skeleton className="h-7 w-16" />
+          <Skeleton className="h-3 w-28" />
+        </div>
       </div>
-      <p className="mt-2 text-xs text-text-muted">{hint}</p>
+      <div className="grid gap-4 lg:grid-cols-12">
+        <SkeletonCard className="lg:col-span-7 min-h-[256px]" />
+        <SkeletonCard className="lg:col-span-5 min-h-[256px]" />
+      </div>
     </div>
   );
 }
 
 export function PanelOverviewPage() {
+  const { user } = useAuth();
   const [overview, setOverview] = useState<PanelOverview | null>(null);
+  const [domains, setDomains] = useState<PanelDomain[]>([]);
+  const [apiOnline, setApiOnline] = useState<boolean>(true);
   const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [passwordModalOpen, setPasswordModalOpen] = useState(false);
 
-  const loadOverview = useCallback(async (isRefresh = false) => {
-    if (isRefresh) {
-      setRefreshing(true);
-    } else {
-      setLoading(true);
-    }
+  const loadData = useCallback(async () => {
+    setLoading(true);
     setError(null);
     try {
-      const data = await api.panelOverview();
-      setOverview(data);
+      const [ov, domList, health] = await Promise.all([
+        api.panelOverview(),
+        api.panelListDomains(),
+        api.health().catch(() => null),
+      ]);
+      setOverview(ov);
+      setDomains(domList);
+      setApiOnline(health !== null && health.status === "ok");
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Failed to load panel overview.");
+      setError(err instanceof ApiError ? err.message : "Gagal memuat ringkasan akun.");
     } finally {
       setLoading(false);
-      setRefreshing(false);
     }
   }, []);
 
   useEffect(() => {
-    void loadOverview(false);
-  }, [loadOverview]);
+    void loadData();
+  }, [loadData]);
 
+  const diskRemainingMb = overview
+    ? Math.max(0, overview.plan.disk_quota_mb - overview.disk_used_mb)
+    : 0;
+  const diskPct = overview
+    ? quotaPercent(overview.disk_used_mb, overview.plan.disk_quota_mb)
+    : 0;
+  const domainPct = overview
+    ? quotaPercent(overview.domains_count, overview.plan.max_domains)
+    : 0;
+  const dbPct = overview
+    ? quotaPercent(overview.databases_count, overview.plan.max_databases)
+    : 0;
+  const domainRemaining = overview
+    ? Math.max(0, overview.plan.max_domains - overview.domains_count)
+    : 0;
+  const dbRemaining = overview
+    ? Math.max(0, overview.plan.max_databases - overview.databases_count)
+    : 0;
+  const activeDomainsCount = domains.filter((d) => d.has_index).length;
+  const recentDomains = domains.slice(0, 5);
   const webTerminalUrl = overview?.web_terminal_url.trim() ?? "";
 
+  const diskNote =
+    diskPct >= 100
+      ? "Kuota disk penuh"
+      : diskPct >= 90
+        ? `Hampir penuh, sisa ${diskRemainingMb.toFixed(1)} MB`
+        : `Sisa ${diskRemainingMb.toFixed(1)} MB tersedia`;
+  const domainNote =
+    domainPct >= 100 ? "Kuota domain penuh" : `Sisa ${domainRemaining} slot domain`;
+  const dbNote =
+    dbPct >= 100 ? "Kuota database penuh" : `Sisa ${dbRemaining} slot database`;
+
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-lg font-semibold tracking-tight text-text-primary">Account Overview</h2>
-          <p className="text-sm text-text-secondary">
-            Resource quotas, active plan details, and direct workspace links.
-          </p>
-        </div>
-        <Button
-          type="button"
-          variant="secondary"
-          size="sm"
-          onClick={() => void loadOverview(true)}
-          disabled={refreshing}
-        >
-          <RefreshCw
-            className={cn("h-3.5 w-3.5", refreshing && "animate-spin")}
-            strokeWidth={1.75}
-          />
-          <span>{refreshing ? "Refreshing..." : "Refresh"}</span>
-        </Button>
+    <div className="space-y-5">
+      <div>
+        <h2 className="text-[26px] sm:text-[28px] font-semibold leading-tight tracking-[-0.025em] text-text-primary">
+          Selamat datang, {user?.username ?? "pengguna"}
+        </h2>
+        <p className="mt-1 text-[14px] text-text-secondary">
+          Kelola subdomain, kuota disk, database, dan status layanan hosting Anda.
+        </p>
       </div>
 
       {error ? (
         <div
           role="alert"
-          className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-destructive/35 bg-destructive/10 px-4 py-3 text-sm text-text-primary"
         >
-          {error}
+          <span>{error}</span>
+          <Button type="button" variant="secondary" size="sm" onClick={() => void loadData()}>
+            Coba lagi
+          </Button>
         </div>
       ) : null}
 
       {loading && !overview ? (
-        <div className="space-y-6" aria-busy="true">
-          <div className="grid gap-4 md:grid-cols-3">
-            <SkeletonCard />
-            <SkeletonCard />
-            <SkeletonCard />
-          </div>
-          <div className="grid gap-4 lg:grid-cols-2">
-            <SkeletonCard className="h-44" />
-            <SkeletonCard className="h-44" />
-          </div>
-        </div>
+        <OverviewSkeleton />
       ) : overview ? (
         <>
           {overview.announcement ? (
-            <div className="flex items-start gap-3 rounded-lg border border-status-pending/30 bg-status-pending/10 px-4 py-3 text-sm text-text-primary">
-              <Megaphone className="mt-0.5 h-4 w-4 shrink-0 text-status-pending" strokeWidth={1.75} />
+            <div className="flex items-start gap-3 rounded-[14px] border border-status-pending/30 bg-status-pending/10 px-4 py-3 text-sm text-text-primary">
+              <Megaphone className="mt-0.5 h-4 w-4 shrink-0 text-status-pending" strokeWidth={1.5} />
               <p className="whitespace-pre-wrap">{overview.announcement}</p>
             </div>
           ) : null}
 
-          <section aria-label="Resource quotas" className="grid gap-4 md:grid-cols-3">
-            <QuotaCard
-              label="Disk Storage"
-              usedLabel={`${overview.disk_used_mb.toFixed(1)} / ${overview.plan.disk_quota_mb} MB`}
-              percent={clampPercent(overview.disk_used_mb, overview.plan.disk_quota_mb)}
-              hint={`${Math.max(0, overview.plan.disk_quota_mb - overview.disk_used_mb).toFixed(1)} MB remaining`}
-            />
-            <QuotaCard
-              label="Domains"
-              usedLabel={`${overview.domains_count} / ${overview.plan.max_domains}`}
-              percent={clampPercent(overview.domains_count, overview.plan.max_domains)}
-              hint={`${Math.max(0, overview.plan.max_domains - overview.domains_count)} slot(s) available`}
-            />
-            <QuotaCard
-              label="MariaDB Databases"
-              usedLabel={`${overview.databases_count} / ${overview.plan.max_databases}`}
-              percent={clampPercent(overview.databases_count, overview.plan.max_databases)}
-              hint={`${Math.max(0, overview.plan.max_databases - overview.databases_count)} slot(s) available`}
-            />
-          </section>
-
-          <div className="grid gap-4 lg:grid-cols-2">
-            <section className="surface-card rounded-lg p-5">
-              <div className="flex items-start justify-between gap-3">
+          {/* Row 1: Hero Plan (8) + Akses & Layanan (4) */}
+          <div className="grid items-stretch gap-4 lg:grid-cols-12">
+            <section className="hero-centerpiece-card relative flex h-full min-h-[248px] flex-col justify-between overflow-hidden rounded-[14px] p-6 lg:col-span-8">
+              <img
+                src="/assets/hero-overview-light.webp"
+                alt=""
+                aria-hidden="true"
+                decoding="sync"
+                className="pointer-events-none select-none absolute inset-0 h-full w-full object-cover object-right opacity-80 dark:hidden"
+                style={{ maskImage: HERO_ARTWORK_MASK, WebkitMaskImage: HERO_ARTWORK_MASK }}
+              />
+              <img
+                src="/assets/hero-overview-dark.webp"
+                alt=""
+                aria-hidden="true"
+                decoding="sync"
+                className="pointer-events-none select-none absolute inset-0 hidden h-full w-full object-cover object-right opacity-75 dark:block"
+                style={{ maskImage: HERO_ARTWORK_MASK, WebkitMaskImage: HERO_ARTWORK_MASK }}
+              />
+              <div className="relative z-10 flex h-full max-w-lg flex-1 flex-col justify-between gap-6">
                 <div>
-                  <div className="flex items-center gap-2">
-                    <h3 className="text-base font-semibold text-text-primary">{overview.plan.name}</h3>
-                    <StatusBadge tone="active" label="Active" pulse />
+                  <p className="text-[13px] font-medium text-text-muted">Paket aktif</p>
+                  <div className="mt-2 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                    <h3 className="text-[30px] sm:text-[34px] font-semibold leading-[1.08] tracking-[-0.03em] text-text-primary">
+                      {overview.plan.name}
+                    </h3>
+                    <span className="font-mono text-[14px] text-text-muted tabular-nums">
+                      {overview.plan.price_idr <= 0
+                        ? "Gratis"
+                        : formatIDR(overview.plan.price_idr)}
+                    </span>
                   </div>
-                  <p className="mt-1 font-mono text-xs text-text-secondary tabular-nums">
-                    {formatIDR(overview.plan.price_idr)}
+                  <p className="mt-2.5 font-mono text-[13px] text-text-secondary tabular-nums">
+                    <span>{overview.base_domain}</span>
+                    <span className="mx-2 text-text-muted">·</span>
+                    <span>
+                      {overview.domains_count}/{overview.plan.max_domains} domains
+                    </span>
+                    <span className="mx-2 text-text-muted">·</span>
+                    <span>
+                      {overview.databases_count}/{overview.plan.max_databases} databases
+                    </span>
                   </p>
+                  <div className="mt-3 flex flex-wrap items-center gap-2.5">
+                    <Badge
+                      tone={diskPct >= 100 ? "danger" : diskPct >= 90 ? "pending" : "active"}
+                    >
+                      {diskPct >= 100
+                        ? "Kuota penuh"
+                        : diskPct >= 90
+                          ? "Hampir penuh"
+                          : "Aktif"}
+                    </Badge>
+                    <span className="font-mono text-[12.5px] text-text-muted tabular-nums">
+                      {diskRemainingMb.toFixed(1)} MB tersisa dari {overview.plan.disk_quota_mb} MB
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <Link
+                    to="/panel/domains?create=1"
+                    className={cn(buttonVariants({ variant: "primary" }), "h-10 px-4")}
+                  >
+                    <Plus className="h-[15px] w-[15px]" strokeWidth={1.6} />
+                    <span>Buat Subdomain</span>
+                  </Link>
+                  <Link
+                    to="/panel/files"
+                    className={cn(buttonVariants({ variant: "secondary" }), "h-10 px-4")}
+                  >
+                    <FolderOpen className="h-[15px] w-[15px]" strokeWidth={1.6} />
+                    <span>Kelola Files</span>
+                  </Link>
                 </div>
               </div>
-
-              <dl className="mt-4 grid grid-cols-1 gap-3 border-t border-border-hairline pt-4 text-xs sm:grid-cols-2">
-                <div>
-                  <dt className="text-text-muted">Base Domain</dt>
-                  <dd className="mt-1 flex items-center gap-1.5">
-                    <span className="truncate font-mono text-text-primary">{overview.base_domain}</span>
-                    <CopyButton
-                      value={overview.base_domain}
-                      variant="ghost"
-                      size="icon"
-                      showLabel={false}
-                      label="Copy base domain"
-                      copiedMessage="Base domain copied"
-                      className="h-6 w-6"
-                    />
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-text-muted">Max Upload Size</dt>
-                  <dd className="mt-1 font-mono text-text-primary tabular-nums">
-                    {overview.plan.max_upload_mb} MB
-                  </dd>
-                </div>
-                <div className="sm:col-span-2">
-                  <dt className="text-text-muted">Enabled PHP Versions</dt>
-                  <dd className="mt-1.5 flex flex-wrap gap-1.5">
-                    {overview.enabled_php_versions.map((ver) => (
-                      <span
-                        key={ver}
-                        className="rounded-md border border-border-hairline bg-surface-inset px-2 py-0.5 font-mono text-xs text-text-primary tabular-nums"
-                      >
-                        PHP {ver}
-                      </span>
-                    ))}
-                  </dd>
-                </div>
-              </dl>
             </section>
 
-            <section className="surface-card flex flex-col justify-between gap-4 rounded-lg p-5">
-              <div>
-                <h3 className="text-base font-semibold text-text-primary">Quick Actions</h3>
-                <p className="mt-1 text-sm text-text-secondary">
-                  Jump directly to hosting tools and external consoles.
-                </p>
-              </div>
-
-              <div className="flex flex-wrap gap-2">
-                <Link to="/panel/domains">
-                  <Button type="button" size="sm">
-                    <Globe className="h-3.5 w-3.5" strokeWidth={1.75} />
-                    <span>Domains</span>
-                  </Button>
-                </Link>
-                <Link to="/panel/databases">
-                  <Button type="button" variant="secondary" size="sm">
-                    <Database className="h-3.5 w-3.5" strokeWidth={1.75} />
-                    <span>Databases</span>
-                  </Button>
-                </Link>
-                <Link to="/panel/files">
-                  <Button type="button" variant="secondary" size="sm">
-                    <FolderOpen className="h-3.5 w-3.5" strokeWidth={1.75} />
-                    <span>File Manager</span>
-                  </Button>
-                </Link>
-                <Link to="/panel/logs">
-                  <Button type="button" variant="secondary" size="sm">
-                    <FileText className="h-3.5 w-3.5" strokeWidth={1.75} />
-                    <span>Error Logs</span>
-                  </Button>
-                </Link>
-                {overview.pma_url ? (
-                  <a href={overview.pma_url} target="_blank" rel="noopener noreferrer">
-                    <Button type="button" variant="outline" size="sm">
-                      <span>phpMyAdmin</span>
-                      <ArrowUpRight className="h-3.5 w-3.5 text-text-muted" strokeWidth={1.75} />
-                    </Button>
-                  </a>
-                ) : null}
-                {webTerminalUrl ? (
-                  <a href={webTerminalUrl} target="_blank" rel="noopener noreferrer">
-                    <Button type="button" variant="outline" size="sm">
-                      <Terminal className="h-3.5 w-3.5 text-brand-accent" strokeWidth={1.75} />
-                      <span>Open Web Terminal</span>
-                      <ArrowUpRight className="h-3.5 w-3.5 text-text-muted" strokeWidth={1.75} />
-                    </Button>
-                  </a>
-                ) : null}
-              </div>
-
-              {overview.sftp_enabled ? (
-                <div className="flex items-center justify-between gap-3 rounded-md border border-border-hairline bg-surface-inset px-3 py-2.5 text-xs">
-                  <div className="min-w-0">
-                    <p className="font-medium text-text-primary">SFTP Endpoint</p>
-                    <p className="mt-0.5 truncate font-mono text-text-secondary tabular-nums">
-                      {overview.sftp_username}@{overview.sftp_host}:{overview.sftp_port}
-                    </p>
+            <section className="surface-card flex h-full flex-col justify-between rounded-[14px] p-5 lg:col-span-4">
+              <h3 className="text-[15.5px] font-semibold tracking-[-0.015em] text-text-primary">
+                Akses & Layanan
+              </h3>
+              <div className="mt-3.5 space-y-2.5">
+                <div className="flex items-center justify-between gap-3 rounded-[10px] border border-border-hairline bg-surface-inset p-3">
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <Server className="h-4 w-4 shrink-0 text-text-muted" strokeWidth={1.5} />
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium text-text-primary">
+                        Layanan Server
+                      </p>
+                      <p className="truncate font-mono text-[11px] text-text-muted">
+                        PHP {overview.enabled_php_versions.join(" · ")}
+                      </p>
+                    </div>
                   </div>
-                  <CopyButton
-                    value={`${overview.sftp_username}@${overview.sftp_host}:${overview.sftp_port}`}
-                    variant="ghost"
-                    size="icon"
-                    showLabel={false}
-                    label="Copy SFTP endpoint"
-                    copiedMessage="SFTP endpoint copied"
+                  <Badge tone={apiOnline ? "active" : "danger"} className="shrink-0">
+                    {apiOnline ? "Operasional" : "Gangguan"}
+                  </Badge>
+                </div>
+
+                <div className="flex items-center justify-between gap-3 rounded-[10px] border border-border-hairline bg-surface-inset p-3">
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <KeyRound className="h-4 w-4 shrink-0 text-text-muted" strokeWidth={1.5} />
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium text-text-primary">Akses SFTP</p>
+                      <p className="truncate text-[11px] text-text-muted">
+                        {overview.sftp_enabled ? "Aktif" : "Nonaktif"}
+                      </p>
+                    </div>
+                  </div>
+                  <Link
+                    to="/panel/settings"
+                    className={buttonVariants({ variant: "secondary", size: "sm" })}
+                  >
+                    Kelola
+                  </Link>
+                </div>
+
+                {webTerminalUrl ? (
+                  <div className="flex items-center justify-between gap-3 rounded-[10px] border border-border-hairline bg-surface-inset p-3">
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <Terminal className="h-4 w-4 shrink-0 text-text-muted" strokeWidth={1.5} />
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-medium text-text-primary">Web Terminal</p>
+                        <p className="truncate text-[11px] text-text-muted">Akses shell</p>
+                      </div>
+                    </div>
+                    <a
+                      href={webTerminalUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className={buttonVariants({ variant: "secondary", size: "sm" })}
+                    >
+                      <span>Buka</span>
+                      <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={1.5} />
+                    </a>
+                  </div>
+                ) : (
+                  <div className="flex items-center justify-between gap-3 rounded-[10px] border border-border-hairline bg-surface-inset p-3">
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <ShieldCheck className="h-4 w-4 shrink-0 text-text-muted" strokeWidth={1.5} />
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-medium text-text-primary">
+                          Keamanan Akun
+                        </p>
+                        <p className="truncate text-[11px] text-text-muted">Password panel</p>
+                      </div>
+                    </div>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => setPasswordModalOpen(true)}
+                    >
+                      Ubah Password
+                    </Button>
+                  </div>
+                )}
+              </div>
+            </section>
+          </div>
+
+          {/* Row 2: Single Container 4-Cell Stat Strip */}
+          <section
+            aria-label="Ringkasan kuota"
+            className="surface-card grid grid-cols-2 rounded-[14px] lg:grid-cols-4 lg:divide-x lg:divide-border-hairline"
+          >
+            <div className="border-b border-r border-border-hairline px-5 py-4 lg:border-b-0 lg:border-r-0">
+              <p className="text-[12.5px] font-medium text-text-muted">Disk Terpakai</p>
+              <p className="mt-1.5 font-mono text-[24px] font-semibold tracking-tight text-text-primary tabular-nums">
+                <span>{overview.disk_used_mb.toFixed(1)}</span>
+                <span className="ml-1 text-sm font-normal text-text-muted">MB</span>
+              </p>
+              <p className="mt-1 font-mono text-[12.5px] text-text-secondary tabular-nums">
+                {diskPct.toFixed(0)}% dari {overview.plan.disk_quota_mb} MB
+              </p>
+            </div>
+
+            <div className="border-b border-border-hairline px-5 py-4 lg:border-b-0">
+              <p className="text-[12.5px] font-medium text-text-muted">Domains</p>
+              <p className="mt-1.5 font-mono text-[24px] font-semibold tracking-tight text-text-primary tabular-nums">
+                <span>{overview.domains_count}</span>
+                <span className="ml-1 text-sm font-normal text-text-muted">
+                  / {overview.plan.max_domains}
+                </span>
+              </p>
+              <p className="mt-1 text-[12.5px] text-text-secondary tabular-nums">
+                {activeDomainsCount} aktif
+              </p>
+            </div>
+
+            <div className="border-r border-border-hairline px-5 py-4 lg:border-r-0">
+              <p className="text-[12.5px] font-medium text-text-muted">Databases</p>
+              <p className="mt-1.5 font-mono text-[24px] font-semibold tracking-tight text-text-primary tabular-nums">
+                <span>{overview.databases_count}</span>
+                <span className="ml-1 text-sm font-normal text-text-muted">
+                  / {overview.plan.max_databases}
+                </span>
+              </p>
+              <p className="mt-1 text-[12.5px] text-text-secondary">MariaDB aktif</p>
+            </div>
+
+            <div className="px-5 py-4">
+              <p className="text-[12.5px] font-medium text-text-muted">Batas Upload</p>
+              <p className="mt-1.5 font-mono text-[24px] font-semibold tracking-tight text-text-primary tabular-nums">
+                <span>{overview.plan.max_upload_mb}</span>
+                <span className="ml-1 text-sm font-normal text-text-muted">MB</span>
+              </p>
+              <p className="mt-1 text-[12.5px] text-text-secondary">Maksimum per unggahan</p>
+            </div>
+          </section>
+
+          {/* Row 3: Domains Summary (7) + Penggunaan Kuota (5) */}
+          <div className="grid gap-4 lg:grid-cols-12">
+            <section className="surface-card rounded-[14px] p-5 lg:col-span-7">
+              <div className="flex items-center justify-between gap-3">
+                <h3 className="text-[15.5px] font-semibold tracking-[-0.015em] text-text-primary">
+                  Domains aktif
+                </h3>
+                <Link
+                  to="/panel/domains"
+                  className="inline-flex items-center gap-1 text-xs font-medium text-text-secondary transition-colors hover:text-text-primary focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent rounded-sm"
+                >
+                  <span>Kelola semua</span>
+                  <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.5} />
+                </Link>
+              </div>
+
+              {recentDomains.length === 0 ? (
+                <div className="mt-4">
+                  <EmptyState
+                    title="Belum ada subdomain"
+                    description="Buat subdomain pertama Anda untuk mulai menjalankan aplikasi PHP."
+                    action={
+                      <Link
+                        to="/panel/domains?create=1"
+                        className={buttonVariants({ variant: "secondary", size: "sm" })}
+                      >
+                        <Plus className="h-3.5 w-3.5" strokeWidth={1.5} />
+                        <span>Buat Subdomain</span>
+                      </Link>
+                    }
+                    className="py-8"
                   />
                 </div>
-              ) : null}
+              ) : (
+                <div className="mt-3">
+                  <Table>
+                    <TableHeader>
+                      <TableRow className="hover:bg-transparent">
+                        <TableHead className="px-2">Hostname</TableHead>
+                        <TableHead className="w-24 px-2 text-right">PHP</TableHead>
+                        <TableHead className="w-28 px-2 text-right">Status</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {recentDomains.map((dom) => (
+                        <TableRow key={dom.id}>
+                          <TableCell className="px-2 font-mono text-xs font-medium text-text-primary">
+                            {dom.full_domain}
+                          </TableCell>
+                          <TableCell className="px-2 text-right font-mono text-xs text-text-secondary tabular-nums whitespace-nowrap">
+                            PHP {dom.php_version}
+                          </TableCell>
+                          <TableCell className="px-2 text-right whitespace-nowrap">
+                            <Badge tone={dom.has_index ? "active" : "pending"}>
+                              {dom.has_index ? "Aktif" : "Tanpa index"}
+                            </Badge>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+              )}
+            </section>
+
+            <section className="surface-card rounded-[14px] p-5 lg:col-span-5">
+              <h3 className="text-[15.5px] font-semibold tracking-[-0.015em] text-text-primary">
+                Penggunaan Kuota
+              </h3>
+              <div className="mt-4 space-y-5">
+                <QuotaRow
+                  label="Disk"
+                  used={overview.disk_used_mb}
+                  max={overview.plan.disk_quota_mb}
+                  valueLabel={`${overview.disk_used_mb.toFixed(1)} / ${overview.plan.disk_quota_mb} MB`}
+                  note={diskNote}
+                  manageTo="/panel/files"
+                  showManageLink={diskPct >= 90}
+                />
+                <QuotaRow
+                  label="Domains"
+                  used={overview.domains_count}
+                  max={overview.plan.max_domains}
+                  valueLabel={`${overview.domains_count} / ${overview.plan.max_domains}`}
+                  note={domainNote}
+                  manageTo="/panel/domains"
+                  showManageLink={domainPct >= 90}
+                />
+                <QuotaRow
+                  label="Databases"
+                  used={overview.databases_count}
+                  max={overview.plan.max_databases}
+                  valueLabel={`${overview.databases_count} / ${overview.plan.max_databases}`}
+                  note={dbNote}
+                  manageTo="/panel/databases"
+                  showManageLink={dbPct >= 90}
+                />
+              </div>
             </section>
           </div>
         </>
       ) : null}
+
+      <ChangePasswordModal open={passwordModalOpen} onClose={() => setPasswordModalOpen(false)} />
     </div>
   );
 }

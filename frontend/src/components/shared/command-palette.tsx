@@ -1,5 +1,19 @@
 import { Command } from "cmdk";
-import { Check, KeyRound, LogOut, Monitor, Moon, Search, Sun } from "lucide-react";
+import {
+  ArrowUpRight,
+  BookOpen,
+  Check,
+  Database,
+  KeyRound,
+  LifeBuoy,
+  LogOut,
+  Monitor,
+  Moon,
+  Plus,
+  Search,
+  Sun,
+  Terminal,
+} from "lucide-react";
 import { useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import type { DashboardNavItem } from "@/components/shared/dashboard-shell";
@@ -11,6 +25,7 @@ interface CommandPaletteProps {
   onOpenChange: (open: boolean) => void;
   navItems: DashboardNavItem[];
   sectionLabel: string;
+  webTerminalUrl?: string;
   onOpenPasswordModal: () => void;
   onSignOut: () => void;
 }
@@ -20,6 +35,7 @@ export function CommandPalette({
   onOpenChange,
   navItems,
   sectionLabel,
+  webTerminalUrl,
   onOpenPasswordModal,
   onSignOut,
 }: CommandPaletteProps) {
@@ -27,9 +43,9 @@ export function CommandPalette({
   const { theme, setTheme } = useTheme();
 
   const themeCommands: { value: Theme; label: string; icon: typeof Sun }[] = [
-    { value: "light", label: "Theme: Light", icon: Sun },
-    { value: "dark", label: "Theme: Dark", icon: Moon },
-    { value: "system", label: "Theme: System", icon: Monitor },
+    { value: "light", label: "Tema: Light", icon: Sun },
+    { value: "dark", label: "Tema: Dark", icon: Moon },
+    { value: "system", label: "Tema: System", icon: Monitor },
   ];
 
   useEffect(() => {
@@ -51,6 +67,12 @@ export function CommandPalette({
     action();
   }
 
+  function openExternal(url: string) {
+    window.open(url, "_blank", "noopener,noreferrer");
+  }
+
+  const trimmedTerminalUrl = webTerminalUrl?.trim() ?? "";
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
@@ -58,12 +80,16 @@ export function CommandPalette({
         aria-describedby={undefined}
         className="max-w-lg overflow-hidden p-0 top-[20%] translate-y-0"
       >
-        <DialogTitle className="sr-only">Command palette</DialogTitle>
-        <Command label={`${sectionLabel} commands`} className="bg-surface-raised text-text-primary">
+        <DialogTitle className="sr-only">Palet perintah</DialogTitle>
+        <Command
+          label={`${sectionLabel} commands`}
+          className="bg-white text-text-primary dark:bg-surface-raised"
+        >
           <div className="flex items-center gap-2.5 border-b border-border-hairline px-4">
-            <Search className="h-4 w-4 shrink-0 text-text-muted" strokeWidth={1.75} />
+            <Search className="h-4 w-4 shrink-0 text-text-muted" strokeWidth={1.5} />
             <Command.Input
-              placeholder={`Jump to ${sectionLabel.toLowerCase()} page or action...`}
+              aria-label="Cari halaman atau aksi"
+              placeholder={`Cari halaman atau aksi ${sectionLabel.toLowerCase()}...`}
               autoFocus
               className="h-12 w-full bg-transparent text-sm text-text-primary placeholder:text-text-muted outline-none"
             />
@@ -72,9 +98,9 @@ export function CommandPalette({
             </kbd>
           </div>
 
-          <Command.List className="max-h-72 overflow-y-auto p-2">
+          <Command.List className="max-h-80 overflow-y-auto p-2">
             <Command.Empty className="py-8 text-center text-sm text-text-muted">
-              No matching pages or actions.
+              Tidak ada halaman atau aksi yang cocok.
             </Command.Empty>
 
             <Command.Group
@@ -86,22 +112,89 @@ export function CommandPalette({
                 return (
                   <Command.Item
                     key={item.to}
-                    value={`${item.label} ${item.to}`}
-                    onSelect={() => runAndClose(() => navigate(item.to))}
-                    className="flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2.5 text-sm text-text-primary outline-none data-[selected=true]:bg-surface-hover"
+                    value={`${item.label} ${item.external ? "external" : item.to}`}
+                    onSelect={() =>
+                      runAndClose(() => {
+                        if (item.external) {
+                          openExternal(item.to);
+                        } else {
+                          navigate(item.to);
+                        }
+                      })
+                    }
+                    className="flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2.5 text-sm text-text-primary outline-none data-[selected=true]:bg-[#EEF2EE] dark:data-[selected=true]:bg-surface-hover"
                   >
-                    <Icon className="h-4 w-4 shrink-0 text-text-secondary" strokeWidth={1.75} />
+                    <Icon className="h-4 w-4 shrink-0 text-text-secondary" strokeWidth={1.5} />
                     <span>{item.label}</span>
-                    <span className="ml-auto font-mono text-[11px] text-text-muted">{item.to}</span>
+                    {item.external ? (
+                      <ArrowUpRight className="ml-auto h-3.5 w-3.5 text-text-muted" strokeWidth={1.5} />
+                    ) : (
+                      <span className="ml-auto font-mono text-[11px] text-text-muted">{item.to}</span>
+                    )}
                   </Command.Item>
                 );
               })}
             </Command.Group>
 
+            {sectionLabel === "Panel" ? (
+              <>
+                <Command.Separator className="my-1.5 h-px bg-border-hairline" />
+                <Command.Group
+                  heading="Aksi Cepat"
+                  className="[&_[cmdk-group-heading]]:px-2.5 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-[11px] [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-text-muted"
+                >
+                  <Command.Item
+                    value="buat subdomain baru create domain"
+                    onSelect={() => runAndClose(() => navigate("/panel/domains?create=1"))}
+                    className="flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2.5 text-sm text-text-primary outline-none data-[selected=true]:bg-[#EEF2EE] dark:data-[selected=true]:bg-surface-hover"
+                  >
+                    <Plus className="h-4 w-4 shrink-0 text-text-secondary" strokeWidth={1.5} />
+                    <span>Buat Subdomain Baru</span>
+                  </Command.Item>
+                  <Command.Item
+                    value="buat database baru create mariadb"
+                    onSelect={() => runAndClose(() => navigate("/panel/databases?create=1"))}
+                    className="flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2.5 text-sm text-text-primary outline-none data-[selected=true]:bg-[#EEF2EE] dark:data-[selected=true]:bg-surface-hover"
+                  >
+                    <Database className="h-4 w-4 shrink-0 text-text-secondary" strokeWidth={1.5} />
+                    <span>Buat Database Baru</span>
+                  </Command.Item>
+                  <Command.Item
+                    value="buka dokumentasi docs panduan"
+                    onSelect={() => runAndClose(() => openExternal("/docs"))}
+                    className="flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2.5 text-sm text-text-primary outline-none data-[selected=true]:bg-[#EEF2EE] dark:data-[selected=true]:bg-surface-hover"
+                  >
+                    <BookOpen className="h-4 w-4 shrink-0 text-text-secondary" strokeWidth={1.5} />
+                    <span>Buka Dokumentasi</span>
+                    <ArrowUpRight className="ml-auto h-3.5 w-3.5 text-text-muted" strokeWidth={1.5} />
+                  </Command.Item>
+                  <Command.Item
+                    value="buka support faq bantuan"
+                    onSelect={() => runAndClose(() => navigate("/panel/support"))}
+                    className="flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2.5 text-sm text-text-primary outline-none data-[selected=true]:bg-[#EEF2EE] dark:data-[selected=true]:bg-surface-hover"
+                  >
+                    <LifeBuoy className="h-4 w-4 shrink-0 text-text-secondary" strokeWidth={1.5} />
+                    <span>Buka Support & FAQ</span>
+                  </Command.Item>
+                  {trimmedTerminalUrl ? (
+                    <Command.Item
+                      value="buka web terminal shell console"
+                      onSelect={() => runAndClose(() => openExternal(trimmedTerminalUrl))}
+                      className="flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2.5 text-sm text-text-primary outline-none data-[selected=true]:bg-[#EEF2EE] dark:data-[selected=true]:bg-surface-hover"
+                    >
+                      <Terminal className="h-4 w-4 shrink-0 text-text-secondary" strokeWidth={1.5} />
+                      <span>Buka Web Terminal</span>
+                      <ArrowUpRight className="ml-auto h-3.5 w-3.5 text-text-muted" strokeWidth={1.5} />
+                    </Command.Item>
+                  ) : null}
+                </Command.Group>
+              </>
+            ) : null}
+
             <Command.Separator className="my-1.5 h-px bg-border-hairline" />
 
             <Command.Group
-              heading="Account & Preferences"
+              heading="Akun & Preferensi"
               className="[&_[cmdk-group-heading]]:px-2.5 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-[11px] [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-text-muted"
             >
               {themeCommands.map((cmd) => {
@@ -112,33 +205,33 @@ export function CommandPalette({
                     key={cmd.value}
                     value={`${cmd.label} appearance mode`}
                     onSelect={() => runAndClose(() => setTheme(cmd.value))}
-                    className="flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2.5 text-sm text-text-primary outline-none data-[selected=true]:bg-surface-hover"
+                    className="flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2.5 text-sm text-text-primary outline-none data-[selected=true]:bg-[#EEF2EE] dark:data-[selected=true]:bg-surface-hover"
                   >
-                    <Icon className="h-4 w-4 shrink-0 text-text-secondary" strokeWidth={1.75} />
+                    <Icon className="h-4 w-4 shrink-0 text-text-secondary" strokeWidth={1.5} />
                     <span>{cmd.label}</span>
                     {active ? (
-                      <Check className="ml-auto h-3.5 w-3.5 text-brand-accent" strokeWidth={2} />
+                      <Check className="ml-auto h-3.5 w-3.5 text-brand-accent" strokeWidth={1.75} />
                     ) : null}
                   </Command.Item>
                 );
               })}
 
               <Command.Item
-                value="change password security"
+                value="change password security ubah"
                 onSelect={() => runAndClose(onOpenPasswordModal)}
-                className="flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2.5 text-sm text-text-primary outline-none data-[selected=true]:bg-surface-hover"
+                className="flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2.5 text-sm text-text-primary outline-none data-[selected=true]:bg-[#EEF2EE] dark:data-[selected=true]:bg-surface-hover"
               >
-                <KeyRound className="h-4 w-4 shrink-0 text-text-secondary" strokeWidth={1.75} />
-                <span>Change Password</span>
+                <KeyRound className="h-4 w-4 shrink-0 text-text-secondary" strokeWidth={1.5} />
+                <span>Ubah Password</span>
               </Command.Item>
 
               <Command.Item
-                value="sign out logout"
+                value="sign out logout keluar"
                 onSelect={() => runAndClose(onSignOut)}
                 className="flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2.5 text-sm text-destructive outline-none data-[selected=true]:bg-destructive/10"
               >
-                <LogOut className="h-4 w-4 shrink-0" strokeWidth={1.75} />
-                <span>Sign out</span>
+                <LogOut className="h-4 w-4 shrink-0" strokeWidth={1.5} />
+                <span>Keluar</span>
               </Command.Item>
             </Command.Group>
           </Command.List>

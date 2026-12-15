@@ -14,6 +14,7 @@ interface ModalProps {
   title: string;
   description?: string;
   dismissible?: boolean;
+  preventCloseAutoFocus?: boolean;
   maxWidthClass?: string;
   children: ReactNode;
 }
@@ -24,6 +25,7 @@ export function Modal({
   title,
   description,
   dismissible = true,
+  preventCloseAutoFocus = false,
   maxWidthClass = "max-w-md",
   children,
 }: ModalProps) {
@@ -48,6 +50,11 @@ export function Modal({
             event.preventDefault();
           }
         }}
+        onCloseAutoFocus={(event) => {
+          if (preventCloseAutoFocus) {
+            event.preventDefault();
+          }
+        }}
         className={cn("max-h-[calc(100vh-2rem)] overflow-y-auto p-0", maxWidthClass)}
       >
         <div className="p-5 sm:p-6">
@@ -60,10 +67,10 @@ export function Modal({
               <button
                 type="button"
                 onClick={onClose}
-                aria-label="Close dialog"
-                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-text-muted transition-colors duration-150 hover:bg-surface-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+                aria-label="Tutup dialog"
+                className="inline-flex h-11 w-11 sm:h-8 sm:w-8 shrink-0 items-center justify-center rounded-md text-text-muted transition-colors duration-150 hover:bg-surface-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
               >
-                <X className="h-4 w-4" strokeWidth={1.75} />
+                <X className="h-4 w-4" strokeWidth={1.5} />
               </button>
             ) : null}
           </div>

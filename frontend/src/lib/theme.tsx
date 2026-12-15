@@ -49,13 +49,15 @@ function applyThemeToDOM(theme: Theme, resolved: ResolvedTheme): void {
   const root = document.documentElement;
   root.classList.remove("dark", "light");
   root.classList.add(resolved);
+  const bg = resolved === "dark" ? "#0E1110" : "#F2F4F2";
+  root.style.backgroundColor = bg;
   const schemeMeta = document.querySelector('meta[name="color-scheme"]');
   if (schemeMeta) {
     schemeMeta.setAttribute("content", theme === "system" ? "light dark" : resolved);
   }
   const themeColorMeta = document.querySelector('meta[name="theme-color"]');
   if (themeColorMeta) {
-    themeColorMeta.setAttribute("content", resolved === "dark" ? "#090B10" : "#F7F8FA");
+    themeColorMeta.setAttribute("content", bg);
   }
 }
 
@@ -83,6 +85,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   );
   const themeRef = useRef<Theme>(theme);
   const resolvedThemeRef = useRef<ResolvedTheme>(resolvedTheme);
+  const vtSeqRef = useRef(0);
 
   useEffect(() => {
     themeRef.current = theme;
@@ -161,13 +164,27 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       Math.max(y, window.innerHeight - y),
     );
 
-    const transition = document.startViewTransition(() => {
-      flushSync(() => {
-        setThemeState(next);
-        setResolvedThemeState(nextResolved);
+    const vtId = ++vtSeqRef.current;
+    document.documentElement.classList.add("theme-vt-active");
+
+    let transition: ViewTransition;
+    try {
+      transition = document.startViewTransition(() => {
+        flushSync(() => {
+          setThemeState(next);
+          setResolvedThemeState(nextResolved);
+        });
+        applyThemeToDOM(next, nextResolved);
       });
+    } catch {
+      setThemeState(next);
+      setResolvedThemeState(nextResolved);
       applyThemeToDOM(next, nextResolved);
-    });
+      if (vtSeqRef.current === vtId) {
+        document.documentElement.classList.remove("theme-vt-active");
+      }
+      return;
+    }
 
     transition.ready
       .then(() => {
@@ -179,8 +196,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
             ],
           },
           {
-            duration: 520,
-            easing: "cubic-bezier(0.4, 0, 0.2, 1)",
+            duration: 750,
+            easing: "cubic-bezier(0.37, 0, 0.63, 1)",
             pseudoElement: "::view-transition-new(root)",
           },
         );
@@ -188,6 +205,13 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       .catch(() => {
         // Ignore aborted transitions when switched rapidly.
       });
+
+    const cleanup = () => {
+      if (vtSeqRef.current === vtId) {
+        document.documentElement.classList.remove("theme-vt-active");
+      }
+    };
+    transition.finished.then(cleanup, cleanup);
   }, []);
 
   const toggleTheme = useCallback(

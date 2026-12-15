@@ -5,7 +5,7 @@ export function Skeleton({ className, ...props }: HTMLAttributes<HTMLDivElement>
   return (
     <div
       aria-hidden="true"
-      className={cn("skeleton-shimmer rounded-md", className)}
+      className={cn("skeleton-shimmer rounded-[10px]", className)}
       {...props}
     />
   );
@@ -13,7 +13,7 @@ export function Skeleton({ className, ...props }: HTMLAttributes<HTMLDivElement>
 
 export function SkeletonCard({ className }: { className?: string }) {
   return (
-    <div className={cn("surface-card rounded-lg p-5 space-y-3", className)} aria-hidden="true">
+    <div className={cn("surface-card rounded-xl p-5 space-y-3", className)} aria-hidden="true">
       <Skeleton className="h-3.5 w-24" />
       <Skeleton className="h-7 w-32" />
       <Skeleton className="h-3 w-40" />

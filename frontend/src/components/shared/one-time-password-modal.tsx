@@ -38,9 +38,9 @@ export function OneTimePasswordModal({
     <Modal open={open} onClose={onAcknowledge} title={title} description={description} dismissible={false}>
       <div className="space-y-4">
         <div className="flex items-start gap-2.5 rounded-md border border-status-pending/35 bg-status-pending/10 px-3.5 py-3 text-xs text-text-primary">
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-status-pending" strokeWidth={1.75} />
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-status-pending" strokeWidth={1.5} />
           <p>
-            This credential is shown once and is never stored in plain text. Save it before closing this dialog.
+            Kredensial ini hanya ditampilkan sekali dan tidak disimpan dalam teks biasa. Simpan sekarang sebelum menutup dialog ini.
           </p>
         </div>
 
@@ -51,7 +51,7 @@ export function OneTimePasswordModal({
               <div className="min-w-0 flex-1 rounded-md border border-border-hairline bg-surface-inset px-3 py-2 font-mono text-sm text-text-primary select-all break-all">
                 {username}
               </div>
-              <CopyButton value={username} copiedMessage={`${usernameLabel} copied`} />
+              <CopyButton value={username} copiedMessage={`${usernameLabel} disalin`} />
             </div>
           </div>
         ) : null}
@@ -64,7 +64,7 @@ export function OneTimePasswordModal({
                 {field.value}
               </div>
               {field.copyable ? (
-                <CopyButton value={field.value} copiedMessage={`${field.label} copied`} />
+                <CopyButton value={field.value} copiedMessage={`${field.label} disalin`} />
               ) : null}
             </div>
           </div>
@@ -76,7 +76,7 @@ export function OneTimePasswordModal({
             <div className="min-w-0 flex-1 rounded-md border border-border-hairline bg-surface-inset px-3 py-2 font-mono text-sm text-text-primary select-all break-all">
               {password}
             </div>
-            <CopyButton value={password} copiedMessage="Password copied" />
+            <CopyButton value={password} copiedMessage="Password disalin" />
           </div>
         </div>
 
@@ -84,7 +84,7 @@ export function OneTimePasswordModal({
 
         <div className="flex justify-end pt-2">
           <Button type="button" onClick={onAcknowledge}>
-            I have saved this password
+            Saya sudah menyimpan password ini
           </Button>
         </div>
       </div>

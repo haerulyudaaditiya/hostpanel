@@ -12,7 +12,8 @@ backend/internal/webui/dist/*
 !backend/internal/webui/dist/.gitkeep
 
 # Local runtime data & SQLite
-data/
+/data/
+/backend/data/
 *.db
 *.db-shm
 *.db-wal
@@ -20,6 +21,7 @@ data/
 # Node / Frontend
 frontend/node_modules/
 frontend/dist/
+/frontend/artwork-raw/
 .pnpm-store/
 
 # OS & Editor
@@ -28,3 +30,6 @@ Thumbs.db
 .idea/
 .vscode/
 *.swp
+
+/backend/data/
+/frontend/artwork-raw/

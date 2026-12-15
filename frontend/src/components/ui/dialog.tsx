@@ -36,7 +36,7 @@ export function DialogContent({
       <DialogPrimitive.Content
         className={cn(
           instant ? "cmdk-content" : "dialog-content",
-          "surface-raised fixed left-1/2 top-1/2 z-50 w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 rounded-lg text-text-primary focus-visible:outline-none",
+          "surface-raised fixed left-1/2 top-1/2 z-50 w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 rounded-2xl text-text-primary focus-visible:outline-none",
           className,
         )}
         {...props}

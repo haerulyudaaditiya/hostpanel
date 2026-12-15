@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="light dark" />
-    <meta name="theme-color" content="#F7F8FA" />
+    <meta name="theme-color" content="#F2F4F2" />
     <script>
       (function () {
         var pref = "light";
@@ -25,13 +25,16 @@
         var root = document.documentElement;
         root.classList.remove("dark", "light");
         root.classList.add(resolved);
+        var bg = resolved === "dark" ? "#0E1110" : "#F2F4F2";
+        root.style.backgroundColor = bg;
         var scheme = document.querySelector('meta[name="color-scheme"]');
         if (scheme) scheme.setAttribute("content", pref === "system" ? "light dark" : resolved);
         var tc = document.querySelector('meta[name="theme-color"]');
-        if (tc) tc.setAttribute("content", resolved === "dark" ? "#090B10" : "#F7F8FA");
+        if (tc) tc.setAttribute("content", bg);
       })();
     </script>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta property="og:image" content="/og-image.jpg" />
     <title>HostPanel</title>
   </head>
   <body>
