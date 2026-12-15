@@ -75,10 +75,10 @@ export function PanelSettingsPage() {
   return (
     <div className="w-full pb-16">
       <div className="border-b border-border-hairline pb-5">
-        <h2 className="text-[26px] font-semibold leading-tight tracking-[-0.02em] text-text-primary">
+        <h2 className="text-[26px] sm:text-[28px] font-semibold leading-tight tracking-[-0.025em] text-text-primary">
           Settings
         </h2>
-        <p className="mt-1 text-sm text-text-secondary">
+        <p className="mt-1 text-[14px] text-text-secondary">
           Profil akun, keamanan login, akses SFTP, dan preferensi tampilan panel.
         </p>
       </div>
@@ -107,7 +107,7 @@ export function PanelSettingsPage() {
           <div className="flex flex-col gap-2 py-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <p className="text-sm font-medium text-text-primary">Username</p>
-              <p className="text-xs text-text-muted">Digunakan untuk login dan direktori hosting.</p>
+              <p className="text-[13px] text-text-muted">Digunakan untuk login dan direktori hosting.</p>
             </div>
             <div className="flex items-center gap-2">
               <span className="font-mono text-sm text-text-primary">{user?.username ?? "-"}</span>
@@ -128,7 +128,7 @@ export function PanelSettingsPage() {
           <div className="flex flex-col gap-1 py-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <p className="text-sm font-medium text-text-primary">Email</p>
-              <p className="text-xs text-text-muted">Alamat email terdaftar untuk akun ini.</p>
+              <p className="text-[13px] text-text-muted">Alamat email terdaftar untuk akun ini.</p>
             </div>
             <span className="text-sm text-text-primary">{user?.email ?? "-"}</span>
           </div>
@@ -136,7 +136,7 @@ export function PanelSettingsPage() {
           <div className="flex flex-col gap-2 py-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <p className="text-sm font-medium text-text-primary">Paket Aktif</p>
-              <p className="text-xs text-text-muted">
+              <p className="text-[13px] text-text-muted">
                 Perubahan paket atau perpanjangan dilakukan melalui admin.
               </p>
             </div>
@@ -172,7 +172,7 @@ export function PanelSettingsPage() {
           <div className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <p className="text-sm font-medium text-text-primary">Password Panel</p>
-              <p className="text-xs text-text-muted">
+              <p className="text-[13px] text-text-muted">
                 Mengubah password akan mencabut sesi aktif di perangkat lain.
               </p>
             </div>
@@ -190,7 +190,7 @@ export function PanelSettingsPage() {
           <div className="flex flex-col gap-3 py-4 sm:flex-row sm:items-start sm:justify-between">
             <div>
               <p className="text-sm font-medium text-text-primary">Akses SFTP</p>
-              <p className="text-xs text-text-muted">
+              <p className="text-[13px] text-text-muted">
                 Unggah dan kelola file melalui klien SFTP seperti FileZilla.
               </p>
               {overview?.sftp_enabled ? (
@@ -263,7 +263,7 @@ export function PanelSettingsPage() {
         <div className="mt-3 flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <p className="text-sm font-medium text-text-primary">Tema Tampilan</p>
-            <p className="text-xs text-text-muted">
+            <p className="text-[13px] text-text-muted">
               Pilih tampilan terang, gelap, atau ikuti pengaturan perangkat.
             </p>
           </div>
@@ -288,7 +288,7 @@ export function PanelSettingsPage() {
         <div className="mt-3 flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <p className="text-sm font-medium text-text-primary">Keluar dari Panel</p>
-            <p className="text-xs text-text-muted">
+            <p className="text-[13px] text-text-muted">
               Akhiri sesi login Anda pada perangkat ini.
             </p>
           </div>

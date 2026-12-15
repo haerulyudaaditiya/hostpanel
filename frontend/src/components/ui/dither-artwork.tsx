@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 import { useTheme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 
@@ -36,8 +36,8 @@ const SUPPORT_BEACON_LIGHT = ["#1D5647", "#4C9984", "#B9EFE0"] as const;
 const DOCS_HERO_DARK = ["#0B1210", "#183830", "#38836E", "#74E3BE"] as const;
 const DOCS_HERO_LIGHT = ["#F2F4F2", "#C7E3DA", "#4C9984", "#236B58"] as const;
 
-const FOOTER_DARK = ["#11201C", "#1B372F", "#2E6152"] as const;
-const FOOTER_LIGHT = ["#DFEBE5", "#C0D9CE", "#89B9A8"] as const;
+const FOOTER_DARK = ["#14231F", "#1D3831", "#284E44", "#376B5D"] as const;
+const FOOTER_LIGHT = ["#DCE8E3", "#C1D7CD", "#93B8A9", "#659686"] as const;
 
 const PIXEL_CSS = 2;
 
@@ -344,26 +344,45 @@ function sampleSupportBeacon(u: number, v: number): number {
 }
 
 function sampleFooterTexture(u: number, v: number): number {
-  const waveA = Math.sin(u * 14 + Math.sin(v * 6) * 1.4) * 0.5 + 0.5;
-  const waveB = Math.sin(v * 18 - Math.cos(u * 9) * 1.6) * 0.5 + 0.5;
-  const contour = Math.abs(waveA - waveB);
+  // Domain-warped organic elevation field for layered topographic engraving.
+  const warpX =
+    u + Math.sin(v * 5.2 + u * 2.1) * 0.08 + Math.cos(v * 11.4 - u * 4.3) * 0.025;
+  const warpY =
+    v + Math.cos(u * 6.4 - v * 2.7) * 0.09 + Math.sin(u * 13.1 + v * 3.9) * 0.03;
 
-  let intensity = 0;
-  if (contour < 0.24) {
-    intensity = 0.22 + (1 - contour / 0.24) * 0.36;
+  const ridgeA = Math.sin(warpX * 12.6 + warpY * 7.8) * 0.5 + 0.5;
+  const ridgeB = Math.cos(warpX * 21.3 - warpY * 14.5 + 0.8) * 0.5 + 0.5;
+  const ridgeC = Math.sin(Math.hypot(warpX - 0.5, warpY - 0.86) * 19.0) * 0.5 + 0.5;
+
+  const elevation = ridgeA * 0.48 + ridgeB * 0.3 + ridgeC * 0.22;
+  const terraced = Math.floor(elevation * 5) / 5;
+  const contourFrac = (elevation * 7.5) % 1;
+  const contourLine = contourFrac < 0.14 || contourFrac > 0.9 ? 0.36 : 0;
+
+  let intensity = terraced * 0.42 + contourLine;
+
+  // Fine architectural engraving: staggered server column ticks & horizontal bus traces.
+  if (v > 0.34) {
+    const colPhase = ((u * 26) % 1 + 1) % 1;
+    const colIdx = Math.floor(u * 26);
+    const colHeight = 0.42 + ((Math.sin(colIdx * 3.7) * 0.5 + 0.5) * 0.34);
+    const inColumn = v > colHeight && (colPhase < 0.1 || (colPhase > 0.46 && colPhase < 0.51));
+    if (inColumn) {
+      const bayTick = ((v * 22 + (colIdx % 3) * 0.33) % 1 + 1) % 1;
+      const archBoost = bayTick < 0.2 ? 0.34 : 0.18;
+      intensity = Math.max(intensity, archBoost + terraced * 0.32);
+    }
+
+    const busFreq = Math.sin(v * 34 + Math.cos(u * 4.5) * 0.6) * 0.5 + 0.5;
+    if (busFreq > 0.94 && ((u * 18) % 1) > 0.15) {
+      intensity = Math.max(intensity, 0.46 * smoothstep(0.36, 0.86, v));
+    }
   }
 
-  // Subtle server lattice layered underneath contours.
-  const latX = ((u * 24) % 1 + 1) % 1;
-  const latY = ((v * 10) % 1 + 1) % 1;
-  if (latX < 0.06 || latY < 0.08) {
-    intensity = Math.max(intensity, 0.2);
-  }
-
-  // Gentle vertical fade-in from top edge with fuller density at the bottom.
-  const topRamp = smoothstep(0.04, 0.44, v);
-  const lowerWeight = 0.5 + smoothstep(0.28, 0.96, v) * 0.5;
-  return clamp01(intensity * topRamp * lowerWeight);
+  // Top 40% fades seamlessly from 0 to full density in the bottom 60%.
+  const topFade = smoothstep(0.02, 0.42, v);
+  const lowerDepth = 0.58 + smoothstep(0.42, 0.98, v) * 0.42;
+  return clamp01(intensity * topFade * lowerDepth);
 }
 
 function renderDithered(
@@ -482,20 +501,36 @@ function renderDithered(
     return;
   }
 
-  const isFooter = variant === "footer-texture";
-  const tones = isFooter
-    ? isDark
-      ? FOOTER_DARK
-      : FOOTER_LIGHT
-    : isDark
-      ? DARK_TONES
-      : LIGHT_TONES;
-  const sampler = isFooter
-    ? (u: number, v: number) => sampleFooterTexture(u, v)
-    : variant === "network-grid"
+  if (variant === "footer-texture") {
+    const palette = isDark ? FOOTER_DARK : FOOTER_LIGHT;
+    for (let row = 0; row < rows; row += 1) {
+      const bayerRow = BAYER_4X4[row & 3];
+      const v = (row + 0.5) / rows;
+      for (let col = 0; col < cols; col += 1) {
+        const u = (col + 0.5) / cols;
+        const raw = sampleFooterTexture(u, v);
+        if (raw <= 0.04) {
+          continue;
+        }
+        const dither = (bayerRow[col & 3] / 16 - 0.5) * 0.22;
+        const adjusted = clamp01(raw + dither);
+        const level = Math.floor(adjusted * 5);
+        if (level <= 0) {
+          continue;
+        }
+        ctx.fillStyle = palette[Math.min(3, level - 1)];
+        ctx.fillRect(col * PIXEL_CSS, row * PIXEL_CSS, PIXEL_CSS, PIXEL_CSS);
+      }
+    }
+    return;
+  }
+
+  const tones = isDark ? DARK_TONES : LIGHT_TONES;
+  const sampler =
+    variant === "network-grid"
       ? (u: number, v: number) => sampleNetworkGrid(u, v, edgeFade)
       : (u: number, v: number) => sampleServerRack(u, v, edgeFade);
-  const minThreshold = isFooter ? 0.08 : isDark ? 0.06 : 0.16;
+  const minThreshold = isDark ? 0.06 : 0.16;
 
   for (let row = 0; row < rows; row += 1) {
     const bayerRow = BAYER_4X4[row & 3];
@@ -539,7 +574,7 @@ export function DitherArtwork({
     : mask;
   const edgeFade = effectiveMask === "fade-left";
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) {
       return;
@@ -561,7 +596,7 @@ export function DitherArtwork({
       : effectiveMask === "fade-bottom"
         ? "linear-gradient(to top, rgba(0,0,0,0.38) 0%, rgba(0,0,0,0.94) 48%, rgba(0,0,0,0.94) 100%)"
         : effectiveMask === "fade-top"
-          ? "linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.06) 14%, rgba(0,0,0,0.28) 34%, rgba(0,0,0,0.72) 62%, rgba(0,0,0,1) 92%)"
+          ? "linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.03) 10%, rgba(0,0,0,0.18) 24%, rgba(0,0,0,0.52) 40%, rgba(0,0,0,0.88) 62%, rgba(0,0,0,1) 85%)"
           : undefined;
 
   return (

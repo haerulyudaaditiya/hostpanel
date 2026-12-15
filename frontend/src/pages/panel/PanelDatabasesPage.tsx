@@ -279,10 +279,10 @@ export function PanelDatabasesPage() {
       {/* Header */}
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 className="text-[26px] font-semibold leading-tight tracking-[-0.02em] text-text-primary">
+          <h2 className="text-[26px] sm:text-[28px] font-semibold leading-tight tracking-[-0.025em] text-text-primary">
             Databases
           </h2>
-          <p className="mt-1 text-sm text-text-secondary">
+          <p className="mt-1 text-[14px] text-text-secondary">
             Kelola database MariaDB, kredensial akses PHP, dan tautan phpMyAdmin.
           </p>
         </div>
@@ -352,9 +352,9 @@ export function PanelDatabasesPage() {
         aria-label="Ringkasan database"
         className="surface-card grid grid-cols-1 divide-y divide-border-hairline rounded-[14px] sm:grid-cols-3 sm:divide-x sm:divide-y-0"
       >
-        <div className="p-5">
-          <p className="text-xs font-medium text-text-muted">Kuota database</p>
-          <p className="mt-1.5 font-mono text-[22px] font-semibold tracking-tight text-text-primary tabular-nums">
+        <div className="px-5 py-4">
+          <p className="text-[12.5px] font-medium text-text-muted">Kuota database</p>
+          <p className="mt-1.5 font-mono text-[24px] font-semibold tracking-tight text-text-primary tabular-nums">
             <span>{overview ? databases.length : "-"}</span>
             {overview ? (
               <span className="ml-1 text-sm font-normal text-text-muted">/ {maxDatabases}</span>
@@ -368,13 +368,13 @@ export function PanelDatabasesPage() {
               className="mt-2.5"
             />
           ) : null}
-          <p className="mt-1.5 text-xs text-text-secondary">{quotaHint}</p>
+          <p className="mt-1.5 text-[12.5px] text-text-secondary">{quotaHint}</p>
         </div>
 
-        <div className="p-5">
-          <p className="text-xs font-medium text-text-muted">Host koneksi</p>
+        <div className="px-5 py-4">
+          <p className="text-[12.5px] font-medium text-text-muted">Host koneksi</p>
           <div className="mt-1.5 flex items-center gap-1.5">
-            <span className="font-mono text-[22px] font-semibold tracking-tight text-text-primary tabular-nums">
+            <span className="font-mono text-[24px] font-semibold tracking-tight text-text-primary tabular-nums">
               {displayHost}
             </span>
             <CopyButton
@@ -387,15 +387,15 @@ export function PanelDatabasesPage() {
               className="h-11 w-11 sm:h-7 sm:w-7 text-text-muted hover:text-text-primary"
             />
           </div>
-          <p className="mt-1 text-xs text-text-secondary">Port 3306 · MariaDB lokal</p>
+          <p className="mt-1 text-[12.5px] text-text-secondary">Port 3306 · MariaDB lokal</p>
         </div>
 
-        <div className="p-5">
-          <p className="text-xs font-medium text-text-muted">Prefix akun</p>
-          <p className="mt-1.5 truncate font-mono text-[22px] font-semibold tracking-tight text-text-primary">
+        <div className="px-5 py-4">
+          <p className="text-[12.5px] font-medium text-text-muted">Prefix akun</p>
+          <p className="mt-1.5 truncate font-mono text-[24px] font-semibold tracking-tight text-text-primary">
             {username ? `${username}_` : "-"}
           </p>
-          <p className="mt-1 text-xs text-text-secondary">
+          <p className="mt-1 text-[12.5px] text-text-secondary">
             Maksimal {MAX_DB_IDENTIFIER_LENGTH} karakter total
           </p>
         </div>

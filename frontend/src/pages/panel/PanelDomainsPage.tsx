@@ -313,10 +313,10 @@ export function PanelDomainsPage() {
       {/* Header */}
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 className="text-[26px] font-semibold leading-tight tracking-[-0.02em] text-text-primary">
+          <h2 className="text-[26px] sm:text-[28px] font-semibold leading-tight tracking-[-0.025em] text-text-primary">
             Domains
           </h2>
-          <p className="mt-1 text-sm text-text-secondary">
+          <p className="mt-1 text-[14px] text-text-secondary">
             Kelola subdomain, versi PHP per VirtualHost, dan status document root Anda.
           </p>
         </div>
@@ -373,9 +373,9 @@ export function PanelDomainsPage() {
         aria-label="Ringkasan domain"
         className="surface-card grid grid-cols-2 rounded-[14px] lg:grid-cols-4 lg:divide-x lg:divide-border-hairline"
       >
-        <div className="border-b border-r border-border-hairline p-5 lg:border-b-0 lg:border-r-0">
-          <p className="text-xs font-medium text-text-muted">Total Domain</p>
-          <p className="mt-1.5 font-mono text-[22px] font-semibold tracking-tight text-text-primary tabular-nums">
+        <div className="border-b border-r border-border-hairline px-5 py-4 lg:border-b-0 lg:border-r-0">
+          <p className="text-[12.5px] font-medium text-text-muted">Total Domain</p>
+          <p className="mt-1.5 font-mono text-[24px] font-semibold tracking-tight text-text-primary tabular-nums">
             <span>{overview ? domains.length : "-"}</span>
             {overview ? (
               <span className="ml-1 text-sm font-normal text-text-muted">/ {maxDomains}</span>
@@ -389,31 +389,31 @@ export function PanelDomainsPage() {
               className="mt-2.5"
             />
           ) : null}
-          <p className="mt-1.5 text-xs text-text-secondary">{quotaHint}</p>
+          <p className="mt-1.5 text-[12.5px] text-text-secondary">{quotaHint}</p>
         </div>
 
-        <div className="border-b border-border-hairline p-5 lg:border-b-0">
-          <p className="text-xs font-medium text-text-muted">Aktif</p>
-          <p className="mt-1.5 font-mono text-[22px] font-semibold tracking-tight text-text-primary tabular-nums">
+        <div className="border-b border-border-hairline px-5 py-4 lg:border-b-0">
+          <p className="text-[12.5px] font-medium text-text-muted">Aktif</p>
+          <p className="mt-1.5 font-mono text-[24px] font-semibold tracking-tight text-text-primary tabular-nums">
             {activeCount}
           </p>
-          <p className="mt-1 text-xs text-text-secondary">index.html atau index.php siap</p>
+          <p className="mt-1 text-[12.5px] text-text-secondary">index.html atau index.php siap</p>
         </div>
 
-        <div className="border-r border-border-hairline p-5 lg:border-r-0">
-          <p className="text-xs font-medium text-text-muted">Tanpa index</p>
-          <p className="mt-1.5 font-mono text-[22px] font-semibold tracking-tight text-text-primary tabular-nums">
+        <div className="border-r border-border-hairline px-5 py-4 lg:border-r-0">
+          <p className="text-[12.5px] font-medium text-text-muted">Tanpa index</p>
+          <p className="mt-1.5 font-mono text-[24px] font-semibold tracking-tight text-text-primary tabular-nums">
             {noIndexCount}
           </p>
-          <p className="mt-1 text-xs text-text-secondary">Perlu file di public_html</p>
+          <p className="mt-1 text-[12.5px] text-text-secondary">Perlu file di public_html</p>
         </div>
 
-        <div className="p-5">
-          <p className="text-xs font-medium text-text-muted">PHP dipakai</p>
-          <p className="mt-1.5 truncate font-mono text-[22px] font-semibold tracking-tight text-text-primary tabular-nums">
+        <div className="px-5 py-4">
+          <p className="text-[12.5px] font-medium text-text-muted">PHP dipakai</p>
+          <p className="mt-1.5 truncate font-mono text-[24px] font-semibold tracking-tight text-text-primary tabular-nums">
             {phpInUse.length ? phpInUse.join(" · ") : "-"}
           </p>
-          <p className="mt-1 font-mono text-xs text-text-secondary tabular-nums">
+          <p className="mt-1 font-mono text-[12.5px] text-text-secondary tabular-nums">
             {overview
               ? `Disk ${overview.disk_used_mb.toFixed(1)} / ${overview.plan.disk_quota_mb} MB`
               : "Memuat kuota..."}

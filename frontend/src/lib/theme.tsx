@@ -85,6 +85,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   );
   const themeRef = useRef<Theme>(theme);
   const resolvedThemeRef = useRef<ResolvedTheme>(resolvedTheme);
+  const vtSeqRef = useRef(0);
 
   useEffect(() => {
     themeRef.current = theme;
@@ -130,7 +131,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("storage", handleStorage);
   }, []);
 
-  const setTheme = useCallback((next: Theme, origin?: ThemeTransitionOrigin) => {
+  const setTheme = useCallback((next: Theme, _origin?: ThemeTransitionOrigin) => {
+    void _origin;
     const nextResolved = resolveTheme(next);
     themeRef.current = next;
     persistTheme(next);
@@ -156,40 +158,34 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       return;
     }
 
-    const x = origin ? origin.x : window.innerWidth / 2;
-    const y = origin ? origin.y : window.innerHeight / 2;
-    const endRadius = Math.hypot(
-      Math.max(x, window.innerWidth - x),
-      Math.max(y, window.innerHeight - y),
-    );
+    const vtId = ++vtSeqRef.current;
+    document.documentElement.classList.add("theme-vt-active");
 
-    const transition = document.startViewTransition(() => {
-      flushSync(() => {
-        setThemeState(next);
-        setResolvedThemeState(nextResolved);
+    let transition: ViewTransition;
+    try {
+      transition = document.startViewTransition(() => {
+        flushSync(() => {
+          setThemeState(next);
+          setResolvedThemeState(nextResolved);
+        });
+        applyThemeToDOM(next, nextResolved);
       });
+    } catch {
+      setThemeState(next);
+      setResolvedThemeState(nextResolved);
       applyThemeToDOM(next, nextResolved);
-    });
+      if (vtSeqRef.current === vtId) {
+        document.documentElement.classList.remove("theme-vt-active");
+      }
+      return;
+    }
 
-    transition.ready
-      .then(() => {
-        document.documentElement.animate(
-          {
-            clipPath: [
-              `circle(0px at ${x}px ${y}px)`,
-              `circle(${endRadius}px at ${x}px ${y}px)`,
-            ],
-          },
-          {
-            duration: 750,
-            easing: "cubic-bezier(0.22, 1, 0.36, 1)",
-            pseudoElement: "::view-transition-new(root)",
-          },
-        );
-      })
-      .catch(() => {
-        // Ignore aborted transitions when switched rapidly.
-      });
+    const cleanup = () => {
+      if (vtSeqRef.current === vtId) {
+        document.documentElement.classList.remove("theme-vt-active");
+      }
+    };
+    transition.finished.then(cleanup, cleanup);
   }, []);
 
   const toggleTheme = useCallback(

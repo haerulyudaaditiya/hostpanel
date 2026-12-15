@@ -66,7 +66,7 @@ function StackedConfigBox({ items }: { items: readonly DocConfigItem[] }) {
             <div className="flex min-w-0 flex-1 items-center gap-3">
               <span
                 className={cn(
-                  "inline-flex w-[84px] shrink-0 items-center justify-center rounded-[5px] py-0.5 font-mono text-[10.5px] uppercase tracking-[0.06em]",
+                  "inline-flex w-[84px] shrink-0 items-center justify-center rounded-[6px] py-0.5 font-mono text-[10.5px] uppercase tracking-[0.06em]",
                   isTeal
                     ? "bg-[#E3F5EE] text-[#18634E] dark:bg-[#152E28] dark:text-[#74E3BE]"
                     : "bg-black/[0.05] text-text-secondary dark:bg-white/[0.06]",
@@ -155,7 +155,7 @@ function CodeBlock({
     <div className="overflow-hidden rounded-[12px] border border-border-hairline bg-surface-inset">
       <div className="flex items-center justify-between gap-2 border-b border-border-hairline px-4 py-2">
         <div className="flex min-w-0 items-center gap-2">
-          <span className="shrink-0 rounded-[5px] bg-[#E3F5EE] px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-[0.06em] text-[#18634E] dark:bg-[#152E28] dark:text-[#74E3BE]">
+          <span className="shrink-0 rounded-[6px] bg-[#E3F5EE] px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-[0.06em] text-[#18634E] dark:bg-[#152E28] dark:text-[#74E3BE]">
             {lang}
           </span>
           <span className="truncate font-mono text-[12px] text-text-muted">{filename}</span>
@@ -238,7 +238,7 @@ function renderDocBlock(block: DocBlock, index: number): ReactNode {
               key={i}
               className="flex gap-3.5 rounded-[12px] border border-border-hairline bg-surface p-4"
             >
-              <span className="mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#E3F5EE] font-mono text-[11px] font-semibold text-[#18634E] dark:bg-[#152E28] dark:text-[#74E3BE]">
+              <span className="mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px] bg-[#E3F5EE] font-mono text-[11px] font-semibold text-[#18634E] dark:bg-[#152E28] dark:text-[#74E3BE]">
                 {i + 1}
               </span>
               <div className="min-w-0 flex-1 space-y-1">
@@ -497,7 +497,7 @@ export function DocsPage() {
       {/* Conditional Announcement Strip */}
       {showAnnouncement ? (
         <div className="relative flex h-9 items-center justify-center gap-3 border-b border-border-hairline bg-surface px-10 text-xs">
-          <span className="shrink-0 rounded bg-[#E3F5EE] px-1.5 py-0.5 font-mono text-[10px] font-medium uppercase tracking-[0.06em] text-[#18634E] dark:bg-[#152E28] dark:text-[#74E3BE]">
+          <span className="shrink-0 rounded-[6px] bg-[#E3F5EE] px-1.5 py-0.5 font-mono text-[10px] font-medium uppercase tracking-[0.06em] text-[#18634E] dark:bg-[#152E28] dark:text-[#74E3BE]">
             INFO
           </span>
           <span className="truncate text-text-secondary">{announcement}</span>
@@ -606,14 +606,14 @@ export function DocsPage() {
       ) : null}
 
       {/* 3-Column Editorial Layout */}
-      <div className="mx-auto flex w-full max-w-[1440px] flex-1 items-start">
+      <div className="mx-auto flex min-h-[calc(100vh-3.5rem)] w-full max-w-[1440px] flex-1 items-start">
         {/* Left Sticky Sidebar */}
         <aside className="sticky top-14 hidden h-[calc(100vh-3.5rem)] w-[256px] shrink-0 overflow-y-auto border-r border-border-hairline px-4 py-6 lg:block">
           {renderSidebarBody()}
         </aside>
 
         {/* Center Article Column */}
-        <main className="mx-auto min-w-0 max-w-[820px] flex-1 px-6 py-10 sm:px-10">
+        <main className="mx-auto min-w-0 max-w-[820px] flex-1 px-6 pt-10 pb-16 sm:px-10 sm:pb-20">
           <nav
             aria-label="Breadcrumb"
             className="flex items-center gap-2 font-mono text-[12px] text-text-muted"
@@ -777,10 +777,22 @@ export function DocsPage() {
       </div>
 
       {/* Full-Width Editorial Footer */}
-      <footer className="w-full border-t border-border-hairline bg-[#E8ECE8] dark:bg-[#0B0E0D]">
-        <div className="relative z-10 mx-auto grid max-w-[1280px] grid-cols-1 gap-10 px-6 pt-14 pb-10 sm:pb-12 md:grid-cols-12 lg:px-10">
+      <footer className="relative flex min-h-[76vh] w-full flex-col justify-between overflow-hidden border-t border-border-hairline bg-[#F2F4F2] sm:min-h-[82vh] dark:bg-[#0E1110]">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-[76%] w-full sm:h-[78%]"
+        >
+          <DitherArtwork
+            variant="footer-texture"
+            fadeMode="top"
+            className="h-full w-full opacity-90 dark:opacity-95"
+          />
+          <div className="absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-[#F2F4F2] via-[#F2F4F2]/70 to-transparent dark:from-[#0E1110] dark:via-[#0E1110]/70 dark:to-transparent" />
+        </div>
+
+        <div className="relative z-10 mx-auto grid w-full max-w-[1280px] grid-cols-1 gap-10 px-6 pt-16 pb-10 sm:pt-20 md:grid-cols-12 lg:px-10">
           <div className="space-y-3 md:col-span-4">
-            <HostpanelLogo size="sm" />
+            <HostpanelLogo size="md" />
             <p className="max-w-xs text-[13px] leading-relaxed text-text-secondary">
               Panel kontrol shared hosting untuk aplikasi PHP multi-versi, database MariaDB, dan
               manajemen berkas dalam container terisolasi.
@@ -898,34 +910,27 @@ export function DocsPage() {
         </div>
 
         {/* Giant Wordmark Band */}
-        <div className="relative -mt-8 flex min-h-[210px] w-full flex-col justify-end overflow-hidden sm:-mt-12 sm:min-h-[270px]">
-          <DitherArtwork
-            variant="footer-texture"
-            fadeMode="top"
-            className="absolute inset-0 h-full w-full opacity-60 dark:opacity-70"
-          />
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 top-0 z-[1] h-24 bg-gradient-to-b from-[#E8ECE8] via-[#E8ECE8]/55 to-transparent dark:from-[#0B0E0D] dark:via-[#0B0E0D]/55 dark:to-transparent"
-          />
+        <div className="relative z-10 flex flex-1 flex-col justify-end">
           <p
             aria-hidden="true"
-            className="pointer-events-none relative z-10 w-full translate-y-[4%] select-none px-4 text-center text-[clamp(3.4rem,15.2vw,14.2rem)] font-bold leading-[0.86] tracking-[-0.05em] text-[#101A17]/[0.11] dark:text-[#EFF3F1]/[0.13]"
+            className="pointer-events-none w-full select-none px-4 text-center text-[clamp(4.2rem,17.8vw,17.5rem)] font-bold leading-[0.82] tracking-[-0.055em] text-[#142620]/[0.14] mix-blend-multiply dark:text-[#E8F2EE]/[0.16] dark:mix-blend-normal"
           >
             hostpanel
           </p>
-          <div className="relative z-20 mx-auto flex w-full max-w-[1280px] flex-wrap items-center justify-between gap-4 border-t border-border-hairline/60 px-6 pt-4 pb-6 text-[12px] text-text-muted lg:px-10">
-            <span>© 2026 HostPanel</span>
-            <div className="flex items-center gap-5">
-              <Link to="/docs" className="hover:text-text-primary">
-                Dokumentasi
-              </Link>
-              <Link to="/panel/support" className="hover:text-text-primary">
-                Support & FAQ
-              </Link>
-              <Link to="/login" className="hover:text-text-primary">
-                Masuk Panel
-              </Link>
+          <div className="relative z-20 w-full bg-gradient-to-t from-[#F2F4F2]/92 via-[#F2F4F2]/75 to-transparent dark:from-[#0E1110]/92 dark:via-[#0E1110]/75 dark:to-transparent">
+            <div className="mx-auto flex w-full max-w-[1280px] flex-wrap items-center justify-between gap-4 border-t border-border-hairline/70 px-6 pt-6 pb-7 text-[12.5px] text-text-secondary lg:px-10">
+              <span>© 2026 HostPanel</span>
+              <div className="flex items-center gap-5">
+                <Link to="/docs" className="hover:text-text-primary">
+                  Dokumentasi
+                </Link>
+                <Link to="/panel/support" className="hover:text-text-primary">
+                  Support & FAQ
+                </Link>
+                <Link to="/login" className="hover:text-text-primary">
+                  Masuk Panel
+                </Link>
+              </div>
             </div>
           </div>
         </div>

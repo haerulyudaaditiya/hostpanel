@@ -685,10 +685,10 @@ export function PanelFilesPage() {
       {/* Header */}
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 className="text-[26px] font-semibold leading-tight tracking-[-0.02em] text-text-primary">
+          <h2 className="text-[26px] sm:text-[28px] font-semibold leading-tight tracking-[-0.025em] text-text-primary">
             Files
           </h2>
-          <p className="mt-1 text-sm text-text-secondary">
+          <p className="mt-1 text-[14px] text-text-secondary">
             Kelola berkas website, unggah arsip ZIP, dan sunting kode langsung di browser.
           </p>
         </div>
@@ -726,7 +726,7 @@ export function PanelFilesPage() {
       {overview ? (
         <div className="surface-card flex flex-col gap-2 rounded-[14px] px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex min-w-0 flex-1 items-center gap-3">
-            <span className="shrink-0 text-xs font-medium text-text-secondary">Kuota disk</span>
+            <span className="shrink-0 text-[13px] font-medium text-text-secondary">Kuota disk</span>
             <QuotaMeter
               used={overview.disk_used_mb}
               max={overview.plan.disk_quota_mb}
@@ -855,8 +855,10 @@ export function PanelFilesPage() {
             <div className="flex items-center gap-2.5">
               <Terminal className="h-4 w-4 text-text-muted" strokeWidth={1.5} />
               <div>
-                <h3 className="text-sm font-semibold text-text-primary">Akses SFTP (FileZilla)</h3>
-                <p className="text-xs text-text-secondary">
+                <h3 className="text-[15.5px] font-semibold tracking-[-0.015em] text-text-primary">
+                  Akses SFTP (FileZilla)
+                </h3>
+                <p className="text-[13px] text-text-secondary">
                   Gunakan protokol SFTP untuk mengelola direktori akun Anda dari klien desktop.
                 </p>
               </div>

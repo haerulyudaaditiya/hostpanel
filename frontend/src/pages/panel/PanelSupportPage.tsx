@@ -92,10 +92,10 @@ export function PanelSupportPage() {
           <p className="font-mono text-[11px] font-medium uppercase tracking-[0.14em] text-text-muted">
             Bantuan & Dukungan
           </p>
-          <h2 className="mt-2 text-[26px] font-semibold leading-tight tracking-[-0.02em] text-text-primary">
+          <h2 className="mt-2 text-[26px] sm:text-[28px] font-semibold leading-tight tracking-[-0.025em] text-text-primary">
             Butuh bantuan mengelola hosting Anda?
           </h2>
-          <p className="mt-1.5 text-sm text-text-secondary">
+          <p className="mt-1.5 text-[14px] text-text-secondary">
             Periksa panduan teknis dan FAQ di bawah terlebih dahulu. Untuk perubahan paket,
             approval akun, atau kendala server, hubungi administrator hosting Anda dengan
             menyertakan username akun.
@@ -139,8 +139,8 @@ export function PanelSupportPage() {
                     />
                   )}
                 </div>
-                <h3 className="mt-3.5 text-sm font-semibold text-text-primary">{card.title}</h3>
-                <p className="mt-1 text-xs leading-relaxed text-text-secondary">
+                <h3 className="mt-3.5 text-[15px] font-semibold text-text-primary">{card.title}</h3>
+                <p className="mt-1 text-[13px] leading-relaxed text-text-secondary">
                   {card.description}
                 </p>
               </div>
@@ -178,10 +178,10 @@ export function PanelSupportPage() {
       {/* FAQ Accordion */}
       <section aria-labelledby="support-faq" className="space-y-3">
         <div>
-          <h3 id="support-faq" className="text-[15px] font-semibold text-text-primary">
+          <h3 id="support-faq" className="text-[15.5px] font-semibold tracking-[-0.015em] text-text-primary">
             Pertanyaan yang Sering Diajukan
           </h3>
-          <p className="mt-0.5 text-xs text-text-muted">
+          <p className="mt-0.5 text-[13px] text-text-muted">
             Jawaban operasional untuk kendala umum di HostPanel.
           </p>
         </div>
@@ -197,7 +197,7 @@ export function PanelSupportPage() {
                   aria-expanded={expanded}
                   aria-controls={panelId}
                   onClick={() => toggleItem(item.id)}
-                  className="flex min-h-11 w-full items-center justify-between gap-4 px-5 py-4 text-left text-sm font-medium text-text-primary transition-colors hover:bg-surface-hover focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-brand-accent cursor-pointer"
+                  className="flex min-h-11 w-full items-center justify-between gap-4 px-5 py-4 text-left text-[14.5px] font-medium text-text-primary transition-colors hover:bg-surface-hover focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-brand-accent cursor-pointer"
                 >
                   <span>{item.question}</span>
                   <ChevronDown

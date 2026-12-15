@@ -30,7 +30,7 @@ export function HostpanelLogo({
         <span
           className={cn(
             "font-semibold tracking-[-0.025em] text-text-primary leading-none",
-            size === "sm" ? "text-sm" : "text-[15px]",
+            size === "sm" ? "text-sm" : "text-[15.5px]",
           )}
         >
           HostPanel

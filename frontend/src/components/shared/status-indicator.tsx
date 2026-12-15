@@ -21,14 +21,14 @@ export function StatusBadge({ tone, label, pulse = false, className }: StatusBad
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-full border border-border-hairline bg-surface-inset px-2.5 py-0.5 text-xs font-medium text-text-primary",
+        "inline-flex items-center gap-1.5 rounded-[6px] border border-border-hairline bg-surface-inset px-2.5 py-1 text-[12px] font-medium leading-none text-text-primary",
         className,
       )}
     >
       <span
         aria-hidden="true"
         className={cn(
-          "h-1.5 w-1.5 rounded-full",
+          "h-1.5 w-1.5 shrink-0 rounded-full",
           TONE_DOT[tone],
           pulse && tone === "active" && "animate-status-breathe",
         )}

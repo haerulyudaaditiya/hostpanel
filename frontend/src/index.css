@@ -39,8 +39,8 @@
 
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
-  --theme-transition-duration: 750ms;
-  --theme-transition-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --theme-transition-duration: 1000ms;
+  --theme-transition-ease: cubic-bezier(0.37, 0, 0.63, 1);
 
   --background: var(--canvas);
   --foreground: var(--text-primary);
@@ -209,7 +209,7 @@
   .surface-card,
   .surface-raised {
     transition-property: background-color, border-color, color, fill, stroke;
-    transition-duration: 500ms;
+    transition-duration: 850ms;
     transition-timing-function: var(--theme-transition-ease);
   }
 
@@ -265,20 +265,31 @@
   box-shadow: var(--shadow-surface);
 }
 
+html.theme-vt-active,
+html.theme-vt-active *,
+html.theme-vt-active *::before,
+html.theme-vt-active *::after {
+  transition-duration: 0ms !important;
+}
+
 .hero-centerpiece-card {
-  border: 1.5px solid transparent;
+  border: 2px solid transparent;
   background:
     linear-gradient(var(--surface), var(--surface)) padding-box,
-    linear-gradient(125deg, #3b66d9 0%, #2a789b 48%, #1e7d68 100%) border-box;
-  box-shadow: 0 8px 26px -12px rgba(35, 107, 88, 0.22), 0 1px 2px rgba(16, 24, 20, 0.04);
+    linear-gradient(125deg, #3360d6 0%, #287e9c 50%, #1c7c66 100%) border-box;
+  box-shadow:
+    0 1px 2px rgba(16, 24, 20, 0.05),
+    0 10px 28px -12px rgba(28, 124, 102, 0.24);
 }
 
 .dark .hero-centerpiece-card {
-  border: 1.5px solid transparent;
+  border: 2px solid transparent;
   background:
     linear-gradient(var(--surface), var(--surface)) padding-box,
-    linear-gradient(135deg, #74e3be 0%, #266859 48%, #5b76d6 100%) border-box;
-  box-shadow: 0 0 28px -10px rgba(116, 227, 190, 0.24);
+    linear-gradient(130deg, #74e3be 0%, #47b5c9 50%, #4b7fd4 100%) border-box;
+  box-shadow:
+    0 0 0 1px rgba(116, 227, 190, 0.08),
+    0 12px 32px -16px rgba(116, 227, 190, 0.25);
 }
 
 .surface-raised {
@@ -396,18 +407,42 @@
   }
 }
 
+@keyframes theme-vt-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes theme-vt-hold {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+::view-transition-group(root) {
+  animation-duration: var(--theme-transition-duration);
+  animation-timing-function: var(--theme-transition-ease);
+}
+
 ::view-transition-old(root),
 ::view-transition-new(root) {
-  animation: none;
   mix-blend-mode: normal;
 }
 
 ::view-transition-old(root) {
   z-index: 1;
+  animation: theme-vt-hold var(--theme-transition-duration) var(--theme-transition-ease) both;
 }
 
 ::view-transition-new(root) {
   z-index: 9999;
+  animation: theme-vt-fade-in var(--theme-transition-duration) var(--theme-transition-ease) both;
 }
 
 .dialog-overlay[data-state="open"] {

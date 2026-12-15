@@ -12,7 +12,7 @@ backend/internal/webui/dist/*
 !backend/internal/webui/dist/.gitkeep
 
 # Local runtime data & SQLite
-data/
+/data/
 *.db
 *.db-shm
 *.db-wal
@@ -28,3 +28,6 @@ Thumbs.db
 .idea/
 .vscode/
 *.swp
+
+/backend/data/
+/frontend/artwork-raw/

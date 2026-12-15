@@ -5,11 +5,11 @@ export type BadgeTone = "active" | "pending" | "danger" | "neutral";
 
 const PILL_TONE: Record<BadgeTone, string> = {
   active:
-    "border-[#1E8E6E]/20 bg-[#E3F5EE] text-[#18634E] dark:border-border-hairline dark:bg-surface-inset dark:text-text-primary",
+    "border-[#1E8E6E]/25 bg-[#E3F5EE] text-[#18634E] dark:border-[#74E3BE]/22 dark:bg-[#132620] dark:text-[#74E3BE]",
   pending:
-    "border-[#9A6214]/20 bg-[#FEF3DC] text-[#85520D] dark:border-border-hairline dark:bg-surface-inset dark:text-text-primary",
+    "border-[#9A6214]/25 bg-[#FEF3DC] text-[#85520D] dark:border-[#E8A33D]/24 dark:bg-[#261E11] dark:text-[#F0B45A]",
   danger:
-    "border-[#C62F36]/20 bg-[#FDECEC] text-[#A8242B] dark:border-border-hairline dark:bg-surface-inset dark:text-text-primary",
+    "border-[#C62F36]/25 bg-[#FDECEC] text-[#A8242B] dark:border-[#E55353]/26 dark:bg-[#2A1516] dark:text-[#F27D7D]",
   neutral: "border-border-hairline bg-surface-inset text-text-secondary",
 };
 
@@ -25,18 +25,20 @@ export interface BadgeProps extends HTMLAttributes<HTMLSpanElement> {
   dot?: boolean;
 }
 
-/** Status pill: dot plus text, never colour alone. */
+/** Status badge: button-corner radius, dot plus text, never colour alone. */
 export function Badge({ tone = "neutral", dot = true, className, children, ...props }: BadgeProps) {
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium",
+        "inline-flex items-center gap-1.5 rounded-[6px] border px-2.5 py-1 text-[12px] font-medium leading-none",
         PILL_TONE[tone],
         className,
       )}
       {...props}
     >
-      {dot ? <span aria-hidden="true" className={cn("h-1.5 w-1.5 rounded-full", DOT[tone])} /> : null}
+      {dot ? (
+        <span aria-hidden="true" className={cn("h-1.5 w-1.5 shrink-0 rounded-full", DOT[tone])} />
+      ) : null}
       {children}
     </span>
   );

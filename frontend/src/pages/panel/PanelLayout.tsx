@@ -6,6 +6,7 @@ import {
   Globe,
   LayoutDashboard,
   LifeBuoy,
+  Plus,
   Settings,
   Terminal,
 } from "lucide-react";
@@ -13,7 +14,8 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, Outlet, useLocation } from "react-router-dom";
 import { DashboardShell, type DashboardNavItem } from "@/components/shared/dashboard-shell";
 import { buttonVariants } from "@/components/ui/button";
-import { api, formatIDR, type PanelOverview } from "@/lib/api";
+import { QuotaMeter } from "@/components/ui/quota-meter";
+import { api, type PanelOverview } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 const PAGE_TITLES: Record<string, string> = {
@@ -31,23 +33,36 @@ function PlanFooterCard({ overview }: { overview: PanelOverview | null }) {
     return null;
   }
 
-  const remainingMb = Math.max(0, overview.plan.disk_quota_mb - overview.disk_used_mb);
-
   return (
-    <div className="surface-card rounded-[12px] p-3">
-      <p className="text-[11px] font-medium text-text-muted">Paket aktif</p>
-      <p className="mt-1 truncate font-mono text-xs font-medium text-text-primary tabular-nums">
-        {overview.plan.name} ·{" "}
-        {overview.plan.price_idr <= 0 ? "Gratis" : formatIDR(overview.plan.price_idr)}
-      </p>
-      <p className="mt-0.5 font-mono text-[11px] text-text-secondary tabular-nums">
-        Sisa {remainingMb.toFixed(0)} MB dari {overview.plan.disk_quota_mb} MB
-      </p>
+    <div className="surface-card space-y-3 rounded-[12px] p-4">
+      <div>
+        <p className="text-[12px] font-medium text-text-muted">Paket Aktif</p>
+        <p className="mt-1 truncate text-[18px] font-semibold leading-tight tracking-[-0.02em] text-text-primary">
+          {overview.plan.name}
+        </p>
+      </div>
+
+      <div className="space-y-1.5">
+        <p className="font-mono text-[12px] text-text-secondary tabular-nums">
+          {overview.disk_used_mb.toFixed(0)}/{overview.plan.disk_quota_mb} MB ·{" "}
+          {overview.domains_count}/{overview.plan.max_domains} domain
+        </p>
+        <QuotaMeter
+          used={overview.disk_used_mb}
+          max={overview.plan.disk_quota_mb}
+          label="Kuota disk paket aktif"
+        />
+      </div>
+
       <Link
-        to="/panel/domains"
-        className={cn(buttonVariants({ variant: "secondary", size: "sm" }), "mt-2.5 w-full")}
+        to="/panel/domains?create=1"
+        className={cn(
+          buttonVariants({ variant: "primary" }),
+          "min-h-9 h-9 w-full rounded-[8px] px-3 text-[13px]",
+        )}
       >
-        Kelola Domain
+        <Plus className="h-4 w-4" strokeWidth={1.6} />
+        <span>Buat Subdomain</span>
       </Link>
     </div>
   );

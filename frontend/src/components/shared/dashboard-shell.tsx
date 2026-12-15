@@ -163,13 +163,15 @@ export function DashboardShell({
         to={navItems[0]?.to ?? "/"}
         className="inline-flex min-w-0 items-center gap-2.5 rounded-md focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent"
       >
-        <HostpanelLogo size="sm" showWordmark={false} />
+        <HostpanelLogo size="md" showWordmark={false} />
         {showText ? (
-          <div className="min-w-0 leading-tight">
-            <p className="truncate text-[14px] font-semibold tracking-tight text-text-primary">
+          <div className="min-w-0">
+            <p className="truncate text-[15.5px] font-semibold leading-tight tracking-[-0.025em] text-text-primary">
               HostPanel
             </p>
-            <p className="truncate text-[11px] text-text-muted">{panelSubtitle}</p>
+            <p className="mt-0.5 truncate text-[12px] leading-tight text-text-muted">
+              {panelSubtitle}
+            </p>
           </div>
         ) : null}
       </Link>
@@ -183,7 +185,7 @@ export function DashboardShell({
         aria-label={`Navigasi ${sectionLabel}`}
         className={cn(
           "flex-1 overflow-y-auto px-3 space-y-5",
-          mode === "desktop" ? "pt-2 pb-4" : "py-4",
+          mode === "desktop" ? (rail ? "pt-2 pb-4" : "pt-3 pb-4") : "py-4",
         )}
       >
         {navGroups.map((group, groupIdx) => (
@@ -203,13 +205,13 @@ export function DashboardShell({
                     title={rail ? item.label : undefined}
                     aria-label={rail ? item.label : undefined}
                     className={cn(
-                      "relative flex items-center gap-2.5 rounded-[10px] px-3 text-sm font-medium text-text-secondary transition-colors duration-150 hover:bg-surface-hover hover:text-text-primary focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent",
+                      "relative flex items-center gap-2.5 rounded-[10px] px-3 text-[13.5px] font-medium text-text-secondary transition-colors duration-150 hover:bg-surface-hover hover:text-text-primary focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent",
                       mode === "mobile" ? "min-h-11" : "min-h-9",
                       rail && "justify-center px-0",
                     )}
                   >
                     <Icon
-                      className="relative z-10 h-4 w-4 shrink-0 text-text-muted"
+                      className="relative z-10 h-[17px] w-[17px] shrink-0 text-text-muted"
                       strokeWidth={1.5}
                     />
                     {rail ? (
@@ -235,7 +237,7 @@ export function DashboardShell({
                   aria-label={rail ? item.label : undefined}
                   className={({ isActive }) =>
                     cn(
-                      "relative flex items-center gap-2.5 rounded-[10px] px-3 text-sm font-medium transition-colors duration-150 focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent",
+                      "relative flex items-center gap-2.5 rounded-[10px] px-3 text-[13.5px] font-medium transition-colors duration-150 focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent",
                       mode === "mobile" ? "min-h-11" : "min-h-9",
                       rail && "justify-center px-0",
                       isActive
@@ -265,7 +267,7 @@ export function DashboardShell({
                       ) : null}
                       <Icon
                         className={cn(
-                          "relative z-10 h-4 w-4 shrink-0 transition-colors duration-150",
+                          "relative z-10 h-[17px] w-[17px] shrink-0 transition-colors duration-150",
                           isActive ? "text-text-primary" : "text-text-muted",
                         )}
                         strokeWidth={1.5}
@@ -288,8 +290,8 @@ export function DashboardShell({
 
   function renderUserFooter(rail = false) {
     return (
-      <div className={cn("border-t border-border-hairline", rail ? "flex justify-center p-2" : "px-3 py-2.5")}>
-        <div className={cn("flex items-center", rail ? "justify-center" : "gap-2.5 w-full")}>
+      <div className={cn("border-t border-border-hairline", rail ? "flex justify-center p-2.5" : "px-2.5 py-2.5")}>
+        <div className={cn("flex items-center", rail ? "justify-center" : "w-full gap-2.5 px-2 py-2")}>
           {rail ? (
             <DropdownMenu modal={false}>
               <DropdownMenuTrigger asChild>
@@ -297,7 +299,7 @@ export function DashboardShell({
                   type="button"
                   aria-label="Menu akun"
                   title={user?.username ?? "Akun"}
-                  className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-surface-active font-mono text-xs font-medium text-text-primary uppercase transition-[background-color,transform] duration-150 hover:bg-surface-hover active:scale-[0.96] focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent cursor-pointer"
+                  className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-surface-active font-mono text-[13px] font-semibold text-text-primary uppercase transition-[background-color,transform] duration-150 hover:bg-surface-hover active:scale-[0.96] focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent cursor-pointer"
                 >
                   {(user?.username ?? "u").slice(0, 1)}
                 </button>
@@ -369,15 +371,15 @@ export function DashboardShell({
             <>
               <span
                 aria-hidden="true"
-                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-surface-active font-mono text-xs font-medium text-text-primary uppercase"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-surface-active font-mono text-[13px] font-semibold text-text-primary uppercase"
               >
                 {(user?.username ?? "u").slice(0, 1)}
               </span>
               <div className="min-w-0 flex-1 leading-tight">
-                <p className="truncate text-xs font-medium text-text-primary">
+                <p className="truncate text-[13.5px] font-medium text-text-primary">
                   {user?.username ?? "account"}
                 </p>
-                <p className="truncate text-[11px] text-text-muted">{user?.email ?? ""}</p>
+                <p className="mt-0.5 truncate text-[12px] text-text-muted">{user?.email ?? ""}</p>
               </div>
               <DropdownMenu modal={false}>
                 <DropdownMenuTrigger asChild>
@@ -470,11 +472,23 @@ export function DashboardShell({
       >
         <div
           className={cn(
-            "flex h-14 items-center border-b border-border-hairline px-4",
-            collapsed ? "justify-center px-2" : "justify-start",
+            "flex h-14 items-center border-b border-border-hairline",
+            collapsed ? "justify-center px-2" : "justify-between gap-2 px-4",
           )}
         >
           {renderBrand(!collapsed)}
+          {!collapsed ? (
+            <button
+              type="button"
+              onClick={toggleCollapsed}
+              title="Ciutkan sidebar"
+              aria-label="Ciutkan sidebar"
+              aria-expanded={true}
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] text-text-muted transition-[color,background-color,transform] duration-150 hover:bg-surface-hover hover:text-text-primary active:scale-[0.96] focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent cursor-pointer"
+            >
+              <PanelLeftClose className="h-4 w-4" strokeWidth={1.5} />
+            </button>
+          ) : null}
         </div>
         {collapsed ? (
           <div className="flex justify-center px-2 pt-2.5 pb-1">
@@ -484,25 +498,12 @@ export function DashboardShell({
               title="Lebarkan sidebar"
               aria-label="Lebarkan sidebar"
               aria-expanded={false}
-              className="inline-flex h-9 w-9 items-center justify-center rounded-[10px] border border-border-hairline bg-surface/70 text-text-secondary transition-[color,background-color,border-color,transform] duration-150 hover:border-border-strong hover:bg-surface-hover hover:text-text-primary active:scale-[0.96] focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent cursor-pointer"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-[8px] border border-border-hairline bg-surface/70 text-text-secondary transition-[color,background-color,border-color,transform] duration-150 hover:border-border-strong hover:bg-surface-hover hover:text-text-primary active:scale-[0.96] focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent cursor-pointer"
             >
               <PanelLeftOpen className="h-4 w-4" strokeWidth={1.5} />
             </button>
           </div>
-        ) : (
-          <div className="px-3 pt-2.5 pb-1">
-            <button
-              type="button"
-              onClick={toggleCollapsed}
-              aria-label="Ciutkan sidebar"
-              aria-expanded={true}
-              className="flex h-8 w-full items-center justify-between rounded-[8px] px-2.5 text-xs font-medium text-text-muted transition-[color,background-color,transform] duration-150 hover:bg-surface-hover hover:text-text-primary active:scale-[0.985] focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent cursor-pointer"
-            >
-              <span>Ciutkan sidebar</span>
-              <PanelLeftClose className="h-3.5 w-3.5 shrink-0" strokeWidth={1.5} />
-            </button>
-          </div>
-        )}
+        ) : null}
         {renderNavList("desktop")}
         {collapsed ? (
           renderUserFooter(true)

@@ -146,10 +146,10 @@ export function PanelLogsPage() {
       {/* Header */}
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 className="text-[26px] font-semibold leading-tight tracking-[-0.02em] text-text-primary">
+          <h2 className="text-[26px] sm:text-[28px] font-semibold leading-tight tracking-[-0.025em] text-text-primary">
             Logs
           </h2>
-          <p className="mt-1 text-sm text-text-secondary">
+          <p className="mt-1 text-[14px] text-text-secondary">
             Pantau catatan error Apache dan PHP untuk mendiagnosa masalah aplikasi Anda.
           </p>
         </div>
