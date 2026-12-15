@@ -196,7 +196,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
             ],
           },
           {
-            duration: 1050,
+            duration: 750,
             easing: "cubic-bezier(0.37, 0, 0.63, 1)",
             pseudoElement: "::view-transition-new(root)",
           },

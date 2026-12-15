@@ -959,17 +959,17 @@ export function DocsPage() {
         </div>
 
         {/* Zone 2: Giant Wordmark */}
-        <div className="relative z-20 flex flex-1 items-end justify-center px-4 pt-12 pb-8 sm:px-6 sm:pb-12">
+        <div className="relative z-20 flex w-full flex-1 items-end justify-center px-2 pt-12 pb-5 sm:px-4 sm:pb-7">
           <p
             aria-hidden="true"
-            className="pointer-events-none w-full select-none text-center text-[clamp(4.2rem,15.8vw,15.5rem)] font-bold leading-[1.06] tracking-[-0.055em] text-[#111F1B]/88 dark:text-[#EDF4F1]/90"
+            className="pointer-events-none w-full select-none whitespace-nowrap text-center text-[clamp(4.5rem,20.2vw,20.5rem)] font-bold leading-[1.02] tracking-[-0.055em] text-[#142923]/[0.14] dark:text-[#E6F1ED]/[0.18]"
           >
             hostpanel
           </p>
         </div>
 
         {/* Zone 3: Bottom Copyright Strip */}
-        <div className="relative z-20 w-full border-t border-border-hairline/45 bg-gradient-to-t from-[#F2F4F2]/88 via-[#F2F4F2]/65 to-transparent dark:from-[#0E1110]/88 dark:via-[#0E1110]/65 dark:to-transparent">
+        <div className="relative z-20 w-full bg-gradient-to-t from-[#F2F4F2]/88 via-[#F2F4F2]/65 to-transparent dark:from-[#0E1110]/88 dark:via-[#0E1110]/65 dark:to-transparent">
           <div className="mx-auto flex w-full max-w-[1260px] flex-col items-center justify-between gap-3 px-6 py-5 text-[13px] text-text-secondary sm:flex-row sm:py-6 lg:px-8">
             <span>© 2026 HostPanel</span>
             <div className="flex items-center gap-5">
