@@ -117,7 +117,7 @@ export function PanelSettingsPage() {
                   variant="ghost"
                   size="icon"
                   showLabel={false}
-                  label="Copy username"
+                  label="Salin username"
                   copiedMessage="Username disalin"
                   className="h-10 w-10 sm:h-8 sm:w-8"
                 />
@@ -183,7 +183,7 @@ export function PanelSettingsPage() {
               onClick={() => setPasswordModalOpen(true)}
             >
               <KeyRound className="h-3.5 w-3.5" strokeWidth={1.5} />
-              <span>Ubah password</span>
+              <span>Ubah Password</span>
             </Button>
           </div>
 
@@ -203,7 +203,7 @@ export function PanelSettingsPage() {
                         variant="ghost"
                         size="icon"
                         showLabel={false}
-                        label="Copy SFTP host"
+                        label="Salin host SFTP"
                         copiedMessage="Host SFTP disalin"
                         className="h-9 w-9 sm:h-6 sm:w-6"
                       />
@@ -223,7 +223,7 @@ export function PanelSettingsPage() {
                         variant="ghost"
                         size="icon"
                         showLabel={false}
-                        label="Copy SFTP username"
+                        label="Salin username SFTP"
                         copiedMessage="Username SFTP disalin"
                         className="h-9 w-9 sm:h-6 sm:w-6"
                       />
@@ -277,13 +277,13 @@ export function PanelSettingsPage() {
         </div>
       </section>
 
-      {/* Section: Zona Berbahaya */}
-      <section aria-labelledby="settings-danger" className="py-6">
+      {/* Section: Sesi */}
+      <section aria-labelledby="settings-session" className="py-6">
         <h3
-          id="settings-danger"
-          className="text-xs font-medium uppercase tracking-[0.08em] text-destructive"
+          id="settings-session"
+          className="text-xs font-medium uppercase tracking-[0.08em] text-text-muted"
         >
-          Zona Berbahaya
+          Sesi
         </h3>
         <div className="mt-3 flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
@@ -294,7 +294,7 @@ export function PanelSettingsPage() {
           </div>
           <Button
             type="button"
-            variant="destructive-outline"
+            variant="secondary"
             size="sm"
             loading={signingOut}
             onClick={() => void handleSignOut()}

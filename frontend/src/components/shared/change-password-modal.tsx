@@ -39,15 +39,15 @@ export function ChangePasswordModal({ open, onClose }: ChangePasswordModalProps)
     setSaved(false);
 
     if (newPassword.length < 8) {
-      setError("New password must be at least 8 characters.");
+      setError("Password baru minimal 8 karakter.");
       return;
     }
     if (new TextEncoder().encode(newPassword).length > 72) {
-      setError("New password must be at most 72 bytes.");
+      setError("Password baru maksimal 72 byte.");
       return;
     }
     if (newPassword !== confirmPassword) {
-      setError("New password confirmation does not match.");
+      setError("Konfirmasi password baru tidak cocok.");
       return;
     }
 
@@ -58,7 +58,7 @@ export function ChangePasswordModal({ open, onClose }: ChangePasswordModalProps)
         new_password: newPassword,
       });
       setSaved(true);
-      toast.success("Password updated");
+      toast.success("Password berhasil diperbarui");
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
@@ -66,7 +66,7 @@ export function ChangePasswordModal({ open, onClose }: ChangePasswordModalProps)
       if (err instanceof ApiError) {
         setError(err.message);
       } else {
-        setError("Failed to update password.");
+        setError("Gagal memperbarui password.");
       }
     } finally {
       setSubmitting(false);
@@ -77,13 +77,13 @@ export function ChangePasswordModal({ open, onClose }: ChangePasswordModalProps)
     <Modal
       open={open}
       onClose={onClose}
-      title="Change Password"
-      description="Update your panel login password. Existing sessions on other devices will be revoked."
+      title="Ubah Password"
+      description="Perbarui password login panel Anda. Sesi aktif pada perangkat lain akan dicabut."
       dismissible={!submitting}
     >
       <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
         <div>
-          <Label htmlFor={currentId}>Current Password</Label>
+          <Label htmlFor={currentId}>Password Saat Ini</Label>
           <Input
             id={currentId}
             type="password"
@@ -98,7 +98,7 @@ export function ChangePasswordModal({ open, onClose }: ChangePasswordModalProps)
         </div>
 
         <div>
-          <Label htmlFor={newId}>New Password</Label>
+          <Label htmlFor={newId}>Password Baru</Label>
           <Input
             id={newId}
             type="password"
@@ -112,7 +112,7 @@ export function ChangePasswordModal({ open, onClose }: ChangePasswordModalProps)
         </div>
 
         <div>
-          <Label htmlFor={confirmId}>Confirm New Password</Label>
+          <Label htmlFor={confirmId}>Konfirmasi Password Baru</Label>
           <Input
             id={confirmId}
             type="password"
@@ -132,15 +132,15 @@ export function ChangePasswordModal({ open, onClose }: ChangePasswordModalProps)
         ) : null}
 
         {saved ? (
-          <p className="text-xs text-status-active">Password updated and current session refreshed.</p>
+          <p className="text-xs text-status-active">Password berhasil diperbarui dan sesi saat ini disegarkan.</p>
         ) : null}
 
         <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
           <Button type="button" variant="secondary" onClick={onClose} disabled={submitting}>
-            {saved ? "Close" : "Cancel"}
+            {saved ? "Tutup" : "Batal"}
           </Button>
-          <Button type="submit" disabled={submitting}>
-            {submitting ? "Updating..." : "Update Password"}
+          <Button type="submit" loading={submitting}>
+            {submitting ? "Menyimpan..." : "Simpan Password"}
           </Button>
         </div>
       </form>

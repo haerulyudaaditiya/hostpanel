@@ -79,7 +79,7 @@ export function SegmentedControl<T extends string>({
                 transition={
                   reduceMotion
                     ? { duration: 0 }
-                    : { type: "spring", stiffness: 460, damping: 36 }
+                    : { type: "spring", stiffness: 440, damping: 35 }
                 }
                 aria-hidden="true"
                 className="absolute inset-0 rounded-[8px] bg-white shadow-[0_1px_2px_rgba(16,24,20,0.08)] dark:bg-surface-active dark:shadow-none"

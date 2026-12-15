@@ -43,9 +43,9 @@ export function CommandPalette({
   const { theme, setTheme } = useTheme();
 
   const themeCommands: { value: Theme; label: string; icon: typeof Sun }[] = [
-    { value: "light", label: "Theme: Light", icon: Sun },
-    { value: "dark", label: "Theme: Dark", icon: Moon },
-    { value: "system", label: "Theme: System", icon: Monitor },
+    { value: "light", label: "Tema: Light", icon: Sun },
+    { value: "dark", label: "Tema: Dark", icon: Moon },
+    { value: "system", label: "Tema: System", icon: Monitor },
   ];
 
   useEffect(() => {
@@ -80,7 +80,7 @@ export function CommandPalette({
         aria-describedby={undefined}
         className="max-w-lg overflow-hidden p-0 top-[20%] translate-y-0"
       >
-        <DialogTitle className="sr-only">Command palette</DialogTitle>
+        <DialogTitle className="sr-only">Palet perintah</DialogTitle>
         <Command
           label={`${sectionLabel} commands`}
           className="bg-white text-text-primary dark:bg-surface-raised"
@@ -89,7 +89,7 @@ export function CommandPalette({
             <Search className="h-4 w-4 shrink-0 text-text-muted" strokeWidth={1.5} />
             <Command.Input
               aria-label="Cari halaman atau aksi"
-              placeholder={`Search or jump to ${sectionLabel.toLowerCase()} page or action...`}
+              placeholder={`Cari halaman atau aksi ${sectionLabel.toLowerCase()}...`}
               autoFocus
               className="h-12 w-full bg-transparent text-sm text-text-primary placeholder:text-text-muted outline-none"
             />
@@ -100,7 +100,7 @@ export function CommandPalette({
 
           <Command.List className="max-h-80 overflow-y-auto p-2">
             <Command.Empty className="py-8 text-center text-sm text-text-muted">
-              No matching pages or actions.
+              Tidak ada halaman atau aksi yang cocok.
             </Command.Empty>
 
             <Command.Group
@@ -194,7 +194,7 @@ export function CommandPalette({
             <Command.Separator className="my-1.5 h-px bg-border-hairline" />
 
             <Command.Group
-              heading="Account & Preferences"
+              heading="Akun & Preferensi"
               className="[&_[cmdk-group-heading]]:px-2.5 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-[11px] [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-text-muted"
             >
               {themeCommands.map((cmd) => {

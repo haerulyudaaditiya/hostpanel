@@ -222,6 +222,9 @@ export function NotificationMenu({ role, panelOverview }: NotificationMenuProps)
       <DropdownMenuContent
         align="end"
         className="w-[380px] max-w-[calc(100vw-1.5rem)] rounded-[14px] border border-border-hairline bg-white p-0 shadow-[0_14px_36px_-6px_rgba(16,24,20,0.12),0_2px_6px_-2px_rgba(16,24,20,0.05)] dark:bg-surface dark:shadow-[0_16px_40px_rgba(0,0,0,0.45)]"
+        onPointerDownOutside={() => {
+          closedByPointerRef.current = true;
+        }}
         onCloseAutoFocus={(event) => {
           if (closedByPointerRef.current) {
             event.preventDefault();

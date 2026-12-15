@@ -89,7 +89,7 @@ function StackedConfigBox({ items }: { items: readonly DocConfigItem[] }) {
                 label="Salin"
                 showLabel={false}
                 copiedMessage={`${item.badge} disalin`}
-                className="h-7 w-7 p-0 text-text-muted hover:text-text-primary"
+                className="h-10 w-10 sm:h-7 sm:w-7 p-0 text-text-muted hover:text-text-primary"
               />
             ) : null}
           </div>
@@ -155,7 +155,7 @@ function CodeBlock({
     <div className="overflow-hidden rounded-[12px] border border-border-hairline bg-surface-inset">
       <div className="flex items-center justify-between gap-2 border-b border-border-hairline px-4 py-2">
         <div className="flex min-w-0 items-center gap-2">
-          <span className="shrink-0 rounded-[5px] bg-[#E6F4F0] px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-[0.06em] text-[#0F766E] dark:bg-[#152E28] dark:text-[#74E3BE]">
+          <span className="shrink-0 rounded-[5px] bg-[#E3F5EE] px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-[0.06em] text-[#18634E] dark:bg-[#152E28] dark:text-[#74E3BE]">
             {lang}
           </span>
           <span className="truncate font-mono text-[12px] text-text-muted">{filename}</span>
@@ -166,7 +166,7 @@ function CodeBlock({
           size="sm"
           label="Salin"
           copiedMessage="Snippet disalin"
-          className="h-7 px-2 text-[11px]"
+          className="min-h-9 sm:min-h-7 px-2.5 text-[11px]"
         />
       </div>
       <pre className="overflow-x-auto p-4 font-mono text-[13px] leading-relaxed text-text-primary">
@@ -261,7 +261,7 @@ function renderDocBlock(block: DocBlock, index: number): ReactNode {
             "flex gap-3 rounded-[12px] border p-4",
             isWarning
               ? "border-warning/30 bg-warning/8"
-              : "border-brand-accent/25 bg-[#E6F4F0]/60 dark:bg-[#152E28]/60",
+              : "border-brand-accent/25 bg-[#E3F5EE]/70 dark:bg-[#152E28]/60",
           )}
         >
           <Icon
@@ -624,14 +624,7 @@ export function DocsPage() {
           </nav>
 
           {/* Dense Dither Hero Banner */}
-          <div
-            className={cn(
-              "relative mt-4 overflow-hidden border border-border-hairline bg-[#F2F4F2] dark:bg-[#0B1210]",
-              activeArticle.showFullHero
-                ? "mb-8 h-[200px] rounded-[16px] sm:h-[220px]"
-                : "mb-7 h-[112px] rounded-[14px] sm:h-[128px]",
-            )}
-          >
+          <div className="relative mt-4 mb-8 h-[180px] sm:h-[196px] overflow-hidden rounded-[14px] border border-border-hairline bg-[#F2F4F2] dark:bg-[#0B1210]">
             <DitherArtwork
               variant="docs-hero"
               fadeMode="none"
@@ -645,45 +638,55 @@ export function DocsPage() {
               <span className="inline-flex items-center gap-1.5 rounded-[6px] border border-white/12 bg-[#0B1110]/88 px-2.5 py-1 font-mono text-[10.5px] uppercase tracking-[0.12em] text-[#EFF3F1] backdrop-blur-sm">
                 <BookOpen className="h-3 w-3" strokeWidth={1.5} />
                 {activeArticle.showFullHero
-                  ? "DOKUMENTASI HOSTPANEL · V1"
+                  ? "DOKUMENTASI HOSTPANEL"
                   : `${activeArticle.group} · HOSTPANEL`}
               </span>
             </div>
           </div>
 
-          <header>
-            <h1 className="text-[34px] font-semibold leading-[1.12] tracking-[-0.03em] text-text-primary sm:text-[40px]">
-              {activeArticle.showFullHero ? "Dokumentasi HostPanel" : activeArticle.title}
-            </h1>
-            <p className="mt-4 text-[15.5px] leading-[1.7] text-text-secondary">
-              {activeArticle.description}
-            </p>
-          </header>
+          <m.div
+            key={activeArticle.slug}
+            initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 4 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+          >
+            <header>
+              <h1 className="text-[34px] font-semibold leading-[1.12] tracking-[-0.03em] text-text-primary sm:text-[40px]">
+                {activeArticle.showFullHero ? "Dokumentasi HostPanel" : activeArticle.title}
+              </h1>
+              <p className="mt-4 text-[15.5px] leading-[1.7] text-text-secondary">
+                {activeArticle.description}
+              </p>
+            </header>
 
-          <div className="mt-10 space-y-10">
-            {activeArticle.sections.map((section) => (
-              <section
-                key={section.id}
-                id={section.id}
-                className="scroll-mt-20 space-y-4 border-b border-border-hairline pb-9 last:border-b-0 last:pb-0"
-              >
-                <h2 className="text-[20px] font-semibold tracking-[-0.02em] text-text-primary">
-                  {section.heading}
-                </h2>
-                {section.blocks.map((block, idx) => renderDocBlock(block, idx))}
-              </section>
-            ))}
-          </div>
+            <div className="mt-10 space-y-10">
+              {activeArticle.sections.map((section) => (
+                <section
+                  key={section.id}
+                  id={section.id}
+                  className="scroll-mt-20 space-y-4 border-b border-border-hairline pb-9 last:border-b-0 last:pb-0"
+                >
+                  <h2 className="text-[20px] font-semibold tracking-[-0.02em] text-text-primary">
+                    {section.heading}
+                  </h2>
+                  {section.blocks.map((block, idx) => renderDocBlock(block, idx))}
+                </section>
+              ))}
+            </div>
+          </m.div>
 
           {/* Prev / Next Navigation Cards */}
           <div className="mt-14 grid gap-3 border-t border-border-hairline pt-8 sm:grid-cols-2">
             {prevArticle ? (
               <Link
                 to={getArticlePath(prevArticle.slug)}
-                className="flex flex-col items-start rounded-[12px] border border-border-hairline bg-surface p-4 text-left transition-colors hover:border-border-strong hover:bg-surface-hover focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent"
+                className="group flex flex-col items-start rounded-[12px] border border-border-hairline bg-surface p-4 text-left transition-colors hover:border-border-strong hover:bg-surface-hover focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent"
               >
                 <span className="inline-flex items-center gap-1 font-mono text-[11px] text-text-muted">
-                  <ArrowLeft className="h-3 w-3" strokeWidth={1.5} />
+                  <ArrowLeft
+                    className="h-3 w-3 transition-transform duration-150 group-hover:-translate-x-0.5"
+                    strokeWidth={1.5}
+                  />
                   Sebelumnya
                 </span>
                 <span className="mt-1 text-[14px] font-medium text-text-primary">
@@ -696,11 +699,14 @@ export function DocsPage() {
             {nextArticle ? (
               <Link
                 to={getArticlePath(nextArticle.slug)}
-                className="flex flex-col items-end rounded-[12px] border border-border-hairline bg-surface p-4 text-right transition-colors hover:border-border-strong hover:bg-surface-hover focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent"
+                className="group flex flex-col items-end rounded-[12px] border border-border-hairline bg-surface p-4 text-right transition-colors hover:border-border-strong hover:bg-surface-hover focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent"
               >
                 <span className="inline-flex items-center gap-1 font-mono text-[11px] text-text-muted">
                   Berikutnya
-                  <ArrowRight className="h-3 w-3" strokeWidth={1.5} />
+                  <ArrowRight
+                    className="h-3 w-3 transition-transform duration-150 group-hover:translate-x-0.5"
+                    strokeWidth={1.5}
+                  />
                 </span>
                 <span className="mt-1 text-[14px] font-medium text-text-primary">
                   {nextArticle.title}
@@ -772,12 +778,12 @@ export function DocsPage() {
 
       {/* Full-Width Editorial Footer */}
       <footer className="w-full border-t border-border-hairline bg-[#E8ECE8] dark:bg-[#0B0E0D]">
-        <div className="mx-auto grid max-w-[1280px] grid-cols-1 gap-10 px-6 pt-14 pb-16 md:grid-cols-12 lg:px-10">
+        <div className="relative z-10 mx-auto grid max-w-[1280px] grid-cols-1 gap-10 px-6 pt-14 pb-10 sm:pb-12 md:grid-cols-12 lg:px-10">
           <div className="space-y-3 md:col-span-4">
             <HostpanelLogo size="sm" />
             <p className="max-w-xs text-[13px] leading-relaxed text-text-secondary">
-              Panel kontrol shared hosting PHP multi-versi dan MariaDB yang tenang, cepat, dan
-              terisolasi dalam container LXD.
+              Panel kontrol shared hosting untuk aplikasi PHP multi-versi, database MariaDB, dan
+              manajemen berkas dalam container terisolasi.
             </p>
           </div>
 
@@ -878,7 +884,7 @@ export function DocsPage() {
                 </li>
                 <li>
                   <Link to="/docs/error-logs" className="hover:text-text-primary">
-                    Status Layanan
+                    Membaca Error Logs
                   </Link>
                 </li>
                 <li>
@@ -892,20 +898,24 @@ export function DocsPage() {
         </div>
 
         {/* Giant Wordmark Band */}
-        <div className="relative flex min-h-[220px] w-full flex-col justify-end overflow-hidden sm:min-h-[290px]">
+        <div className="relative -mt-8 flex min-h-[210px] w-full flex-col justify-end overflow-hidden sm:-mt-12 sm:min-h-[270px]">
           <DitherArtwork
             variant="footer-texture"
             fadeMode="top"
-            className="absolute inset-0 h-full w-full opacity-55 dark:opacity-65"
+            className="absolute inset-0 h-full w-full opacity-60 dark:opacity-70"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 top-0 z-[1] h-24 bg-gradient-to-b from-[#E8ECE8] via-[#E8ECE8]/55 to-transparent dark:from-[#0B0E0D] dark:via-[#0B0E0D]/55 dark:to-transparent"
           />
           <p
             aria-hidden="true"
-            className="pointer-events-none relative z-10 w-full translate-y-[6%] select-none text-center text-[clamp(4.2rem,17.2vw,16.5rem)] font-bold leading-[0.82] tracking-[-0.055em] text-[#101A17]/[0.09] dark:text-[#EFF3F1]/[0.15]"
+            className="pointer-events-none relative z-10 w-full translate-y-[4%] select-none px-4 text-center text-[clamp(3.4rem,15.2vw,14.2rem)] font-bold leading-[0.86] tracking-[-0.05em] text-[#101A17]/[0.11] dark:text-[#EFF3F1]/[0.13]"
           >
             hostpanel
           </p>
-          <div className="relative z-20 mx-auto flex w-full max-w-[1280px] flex-wrap items-center justify-between gap-4 px-6 pt-4 pb-6 text-[12px] text-text-muted lg:px-10">
-            <span>© 2026 HostPanel. Semua hak dilindungi.</span>
+          <div className="relative z-20 mx-auto flex w-full max-w-[1280px] flex-wrap items-center justify-between gap-4 border-t border-border-hairline/60 px-6 pt-4 pb-6 text-[12px] text-text-muted lg:px-10">
+            <span>© 2026 HostPanel</span>
             <div className="flex items-center gap-5">
               <Link to="/docs" className="hover:text-text-primary">
                 Dokumentasi

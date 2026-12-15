@@ -681,7 +681,7 @@ export function PanelFilesPage() {
     : [];
 
   return (
-    <div className={cn("space-y-4", selectedPaths.length > 0 && !editorTarget && "pb-32 sm:pb-24")}>
+    <div className={cn("space-y-5", selectedPaths.length > 0 && !editorTarget && "pb-32 sm:pb-24")}>
       {/* Header */}
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>

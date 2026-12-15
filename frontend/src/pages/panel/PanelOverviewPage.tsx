@@ -290,7 +290,7 @@ export function PanelOverviewPage() {
                   <div className="flex min-w-0 items-center gap-2.5">
                     <KeyRound className="h-4 w-4 shrink-0 text-text-muted" strokeWidth={1.5} />
                     <div className="min-w-0">
-                      <p className="truncate text-sm font-medium text-text-primary">SFTP Access</p>
+                      <p className="truncate text-sm font-medium text-text-primary">Akses SFTP</p>
                       <p className="truncate text-[11px] text-text-muted">
                         {overview.sftp_enabled ? "Aktif" : "Nonaktif"}
                       </p>

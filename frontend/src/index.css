@@ -39,6 +39,8 @@
 
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --theme-transition-duration: 750ms;
+  --theme-transition-ease: cubic-bezier(0.22, 1, 0.36, 1);
 
   --background: var(--canvas);
   --foreground: var(--text-primary);
@@ -197,6 +199,18 @@
   h2,
   h3 {
     text-wrap: balance;
+  }
+
+  html,
+  body,
+  main,
+  header,
+  footer,
+  .surface-card,
+  .surface-raised {
+    transition-property: background-color, border-color, color, fill, stroke;
+    transition-duration: 500ms;
+    transition-timing-function: var(--theme-transition-ease);
   }
 
   :focus-visible {

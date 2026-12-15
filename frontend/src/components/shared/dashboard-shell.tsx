@@ -4,7 +4,8 @@ import {
   LogOut,
   Menu,
   MoreHorizontal,
-  PanelLeft,
+  PanelLeftClose,
+  PanelLeftOpen,
   Search,
   Settings,
   X,
@@ -180,7 +181,10 @@ export function DashboardShell({
     return (
       <nav
         aria-label={`Navigasi ${sectionLabel}`}
-        className="flex-1 overflow-y-auto px-3 py-4 space-y-5"
+        className={cn(
+          "flex-1 overflow-y-auto px-3 space-y-5",
+          mode === "desktop" ? "pt-2 pb-4" : "py-4",
+        )}
       >
         {navGroups.map((group, groupIdx) => (
           <div key={group.label ?? `group-${groupIdx}`} className="space-y-1">
@@ -282,92 +286,174 @@ export function DashboardShell({
     );
   }
 
-  function renderUserFooter() {
+  function renderUserFooter(rail = false) {
     return (
-      <div className="border-t border-border-hairline px-3 py-2.5">
-        <div className="flex items-center gap-2.5">
-          <span
-            aria-hidden="true"
-            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-surface-active font-mono text-xs font-medium text-text-primary uppercase"
-          >
-            {(user?.username ?? "u").slice(0, 1)}
-          </span>
-          <div className="min-w-0 flex-1 leading-tight">
-            <p className="truncate text-xs font-medium text-text-primary">
-              {user?.username ?? "account"}
-            </p>
-            <p className="truncate text-[11px] text-text-muted">{user?.email ?? ""}</p>
-          </div>
-          <DropdownMenu modal={false}>
-            <DropdownMenuTrigger asChild>
-              <button
-                type="button"
-                aria-label="Menu akun"
-                className="inline-flex h-11 w-11 sm:h-8 sm:w-8 shrink-0 items-center justify-center rounded-[8px] text-text-muted transition-colors hover:bg-surface-hover hover:text-text-primary focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent cursor-pointer"
+      <div className={cn("border-t border-border-hairline", rail ? "flex justify-center p-2" : "px-3 py-2.5")}>
+        <div className={cn("flex items-center", rail ? "justify-center" : "gap-2.5 w-full")}>
+          {rail ? (
+            <DropdownMenu modal={false}>
+              <DropdownMenuTrigger asChild>
+                <button
+                  type="button"
+                  aria-label="Menu akun"
+                  title={user?.username ?? "Akun"}
+                  className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-surface-active font-mono text-xs font-medium text-text-primary uppercase transition-[background-color,transform] duration-150 hover:bg-surface-hover active:scale-[0.96] focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent cursor-pointer"
+                >
+                  {(user?.username ?? "u").slice(0, 1)}
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent
+                side="right"
+                align="end"
+                className="w-48"
+                onPointerDownOutside={() => {
+                  closedUserMenuByPointerRef.current = true;
+                }}
+                onCloseAutoFocus={(event) => {
+                  if (pendingPasswordModalRef.current) {
+                    event.preventDefault();
+                    pendingPasswordModalRef.current = false;
+                    closedUserMenuByPointerRef.current = false;
+                    return;
+                  }
+                  if (closedUserMenuByPointerRef.current) {
+                    event.preventDefault();
+                    closedUserMenuByPointerRef.current = false;
+                  }
+                }}
               >
-                <MoreHorizontal className="h-4 w-4" strokeWidth={1.5} />
-              </button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent
-              side="top"
-              align="end"
-              className="w-48"
-              onCloseAutoFocus={(event) => {
-                if (pendingPasswordModalRef.current) {
-                  event.preventDefault();
-                  pendingPasswordModalRef.current = false;
-                  closedUserMenuByPointerRef.current = false;
-                  return;
-                }
-                if (closedUserMenuByPointerRef.current) {
-                  event.preventDefault();
-                  closedUserMenuByPointerRef.current = false;
-                }
-              }}
-            >
-              {user?.role !== "admin" ? (
+                {user?.role !== "admin" ? (
+                  <DropdownMenuItem
+                    onPointerDown={() => {
+                      closedUserMenuByPointerRef.current = true;
+                    }}
+                    onSelect={() => {
+                      setDrawerOpen(false);
+                      navigate("/panel/settings");
+                    }}
+                  >
+                    <Settings className="h-4 w-4 text-text-secondary" strokeWidth={1.5} />
+                    <span>Settings</span>
+                  </DropdownMenuItem>
+                ) : null}
                 <DropdownMenuItem
                   onPointerDown={() => {
                     closedUserMenuByPointerRef.current = true;
                   }}
                   onSelect={() => {
                     setDrawerOpen(false);
-                    navigate("/panel/settings");
+                    pendingPasswordModalRef.current = true;
+                    setPasswordModalOpen(true);
                   }}
                 >
-                  <Settings className="h-4 w-4 text-text-secondary" strokeWidth={1.5} />
-                  <span>Settings</span>
+                  <KeyRound className="h-4 w-4 text-text-secondary" strokeWidth={1.5} />
+                  <span>Ubah Password</span>
                 </DropdownMenuItem>
-              ) : null}
-              <DropdownMenuItem
-                onPointerDown={() => {
-                  closedUserMenuByPointerRef.current = true;
-                }}
-                onSelect={() => {
-                  setDrawerOpen(false);
-                  pendingPasswordModalRef.current = true;
-                  setPasswordModalOpen(true);
-                }}
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  onPointerDown={() => {
+                    closedUserMenuByPointerRef.current = true;
+                  }}
+                  onSelect={() => {
+                    setDrawerOpen(false);
+                    void handleSignOut();
+                  }}
+                  className="text-destructive data-[highlighted]:bg-destructive/10"
+                >
+                  <LogOut className="h-4 w-4" strokeWidth={1.5} />
+                  <span>Keluar</span>
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          ) : (
+            <>
+              <span
+                aria-hidden="true"
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-surface-active font-mono text-xs font-medium text-text-primary uppercase"
               >
-                <KeyRound className="h-4 w-4 text-text-secondary" strokeWidth={1.5} />
-                <span>Ubah Password</span>
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem
-                onPointerDown={() => {
-                  closedUserMenuByPointerRef.current = true;
-                }}
-                onSelect={() => {
-                  setDrawerOpen(false);
-                  void handleSignOut();
-                }}
-                className="text-destructive data-[highlighted]:bg-destructive/10"
-              >
-                <LogOut className="h-4 w-4" strokeWidth={1.5} />
-                <span>Keluar</span>
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+                {(user?.username ?? "u").slice(0, 1)}
+              </span>
+              <div className="min-w-0 flex-1 leading-tight">
+                <p className="truncate text-xs font-medium text-text-primary">
+                  {user?.username ?? "account"}
+                </p>
+                <p className="truncate text-[11px] text-text-muted">{user?.email ?? ""}</p>
+              </div>
+              <DropdownMenu modal={false}>
+                <DropdownMenuTrigger asChild>
+                  <button
+                    type="button"
+                    aria-label="Menu akun"
+                    className="inline-flex h-11 w-11 sm:h-8 sm:w-8 shrink-0 items-center justify-center rounded-[8px] text-text-muted transition-colors hover:bg-surface-hover hover:text-text-primary focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent cursor-pointer"
+                  >
+                    <MoreHorizontal className="h-4 w-4" strokeWidth={1.5} />
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent
+                  side="top"
+                  align="end"
+                  className="w-48"
+                  onPointerDownOutside={() => {
+                    closedUserMenuByPointerRef.current = true;
+                  }}
+                  onCloseAutoFocus={(event) => {
+                    if (pendingPasswordModalRef.current) {
+                      event.preventDefault();
+                      pendingPasswordModalRef.current = false;
+                      closedUserMenuByPointerRef.current = false;
+                      return;
+                    }
+                    if (closedUserMenuByPointerRef.current) {
+                      event.preventDefault();
+                      closedUserMenuByPointerRef.current = false;
+                    }
+                  }}
+                >
+                  {user?.role !== "admin" ? (
+                    <DropdownMenuItem
+                      onPointerDown={() => {
+                        closedUserMenuByPointerRef.current = true;
+                      }}
+                      onSelect={() => {
+                        setDrawerOpen(false);
+                        navigate("/panel/settings");
+                      }}
+                    >
+                      <Settings className="h-4 w-4 text-text-secondary" strokeWidth={1.5} />
+                      <span>Settings</span>
+                    </DropdownMenuItem>
+                  ) : null}
+                  <DropdownMenuItem
+                    onPointerDown={() => {
+                      closedUserMenuByPointerRef.current = true;
+                    }}
+                    onSelect={() => {
+                      setDrawerOpen(false);
+                      pendingPasswordModalRef.current = true;
+                      setPasswordModalOpen(true);
+                    }}
+                  >
+                    <KeyRound className="h-4 w-4 text-text-secondary" strokeWidth={1.5} />
+                    <span>Ubah Password</span>
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    onPointerDown={() => {
+                      closedUserMenuByPointerRef.current = true;
+                    }}
+                    onSelect={() => {
+                      setDrawerOpen(false);
+                      void handleSignOut();
+                    }}
+                    className="text-destructive data-[highlighted]:bg-destructive/10"
+                  >
+                    <LogOut className="h-4 w-4" strokeWidth={1.5} />
+                    <span>Keluar</span>
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </>
+          )}
         </div>
       </div>
     );
@@ -378,44 +464,52 @@ export function DashboardShell({
       {/* Desktop fixed sidebar: 244px, collapsible to a 56px icon rail */}
       <aside
         className={cn(
-          "hidden lg:flex lg:shrink-0 lg:flex-col lg:fixed lg:inset-y-0 lg:left-0 border-r border-[var(--border-sidebar)] bg-sidebar transition-[width] duration-200 ease-[var(--ease-out)]",
+          "hidden lg:flex lg:shrink-0 lg:flex-col lg:fixed lg:inset-y-0 lg:left-0 border-r border-[var(--border-sidebar)] bg-sidebar transition-[width,background-color,border-color] duration-200 ease-[var(--ease-out)]",
           collapsed ? "lg:w-14" : "lg:w-[244px]",
         )}
       >
         <div
           className={cn(
             "flex h-14 items-center border-b border-border-hairline px-4",
-            collapsed ? "justify-center px-2" : "justify-between gap-2",
+            collapsed ? "justify-center px-2" : "justify-start",
           )}
         >
           {renderBrand(!collapsed)}
-          {collapsed ? null : (
+        </div>
+        {collapsed ? (
+          <div className="flex justify-center px-2 pt-2.5 pb-1">
+            <button
+              type="button"
+              onClick={toggleCollapsed}
+              title="Lebarkan sidebar"
+              aria-label="Lebarkan sidebar"
+              aria-expanded={false}
+              className="inline-flex h-9 w-9 items-center justify-center rounded-[10px] border border-border-hairline bg-surface/70 text-text-secondary transition-[color,background-color,border-color,transform] duration-150 hover:border-border-strong hover:bg-surface-hover hover:text-text-primary active:scale-[0.96] focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent cursor-pointer"
+            >
+              <PanelLeftOpen className="h-4 w-4" strokeWidth={1.5} />
+            </button>
+          </div>
+        ) : (
+          <div className="px-3 pt-2.5 pb-1">
             <button
               type="button"
               onClick={toggleCollapsed}
               aria-label="Ciutkan sidebar"
-              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] text-text-muted transition-colors hover:bg-surface-hover hover:text-text-primary focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent cursor-pointer"
+              aria-expanded={true}
+              className="flex h-8 w-full items-center justify-between rounded-[8px] px-2.5 text-xs font-medium text-text-muted transition-[color,background-color,transform] duration-150 hover:bg-surface-hover hover:text-text-primary active:scale-[0.985] focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent cursor-pointer"
             >
-              <PanelLeft className="h-4 w-4" strokeWidth={1.5} />
-            </button>
-          )}
-        </div>
-        {renderNavList("desktop")}
-        {collapsed ? (
-          <div className="flex justify-center border-t border-border-hairline p-2">
-            <button
-              type="button"
-              onClick={toggleCollapsed}
-              aria-label="Lebarkan sidebar"
-              className="inline-flex h-10 w-10 items-center justify-center rounded-[8px] text-text-muted transition-colors hover:bg-surface-hover hover:text-text-primary focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent cursor-pointer"
-            >
-              <PanelLeft className="h-4 w-4" strokeWidth={1.5} />
+              <span>Ciutkan sidebar</span>
+              <PanelLeftClose className="h-3.5 w-3.5 shrink-0" strokeWidth={1.5} />
             </button>
           </div>
+        )}
+        {renderNavList("desktop")}
+        {collapsed ? (
+          renderUserFooter(true)
         ) : (
           <>
             {sidebarFooter ? <div className="px-3 pb-3">{sidebarFooter}</div> : null}
-            {renderUserFooter()}
+            {renderUserFooter(false)}
           </>
         )}
       </aside>
@@ -473,11 +567,11 @@ export function DashboardShell({
             <button
               type="button"
               onClick={() => setCommandOpen(true)}
-              aria-label="Search or jump to"
+              aria-label="Cari halaman atau aksi"
               className="inline-flex h-11 w-11 justify-center sm:h-9 sm:w-auto sm:justify-start items-center gap-2 rounded-[10px] border border-border-hairline bg-white px-3 text-xs text-text-muted shadow-[0_1px_2px_rgba(16,24,20,0.03)] transition-[color,background-color,border-color] duration-150 hover:border-border-strong hover:text-text-primary focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent sm:min-w-52 dark:bg-surface-inset dark:shadow-none cursor-pointer"
             >
               <Search className="h-3.5 w-3.5 shrink-0" strokeWidth={1.5} />
-              <span className="hidden sm:inline">Search or jump to...</span>
+              <span className="hidden sm:inline">Cari halaman atau aksi...</span>
               <kbd className="ml-auto hidden rounded border border-border-hairline bg-surface px-1.5 py-0.5 font-mono text-[10px] font-medium text-text-muted sm:inline-block">
                 {shortcutLabel}
               </kbd>

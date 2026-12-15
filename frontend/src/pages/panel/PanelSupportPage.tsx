@@ -17,7 +17,7 @@ const FAQ_ITEMS: readonly FaqItem[] = [
     id: "upgrade-plan",
     question: "Bagaimana cara upgrade paket atau menambah kuota disk/domain?",
     answer:
-      "Perubahan paket hosting dikelola oleh administrator server. Hubungi admin dan sertakan username akun Anda beserta paket tujuan. Setelah paket diperbarui, batas disk, domain, database, dan upload langsung berubah tanpa downtime.",
+      "Perubahan paket hosting dikelola oleh administrator server. Hubungi admin dan sertakan username akun Anda beserta paket tujuan. Setelah paket diperbarui, batas disk, domain, database, dan upload langsung berlaku tanpa menghapus file atau database Anda.",
   },
   {
     id: "upload-limit",
@@ -41,13 +41,13 @@ const FAQ_ITEMS: readonly FaqItem[] = [
     id: "error-500",
     question: "Bagaimana cara melihat penyebab halaman error 500 di aplikasi PHP saya?",
     answer:
-      "Buka menu Logs untuk membaca baris terbaru dari .logs/error.log (Apache dan PHP-FPM). Di sana Anda dapat memilih jumlah baris (50 sampai 500), mengaktifkan pembungkusan teks, dan menyalin pesan error untuk debugging.",
+      "Buka menu Logs untuk membaca baris terbaru dari .logs/error.log (Apache dan PHP-FPM). Di sana Anda dapat memilih jumlah baris (50 sampai 500), mengaktifkan mode wrap, memfilter baris Error atau Warn, dan menyalin pesan log untuk debugging.",
   },
   {
     id: "pending-account",
     question: "Mengapa akun baru berstatus pending setelah mendaftar?",
     answer:
-      "Setiap pendaftaran baru ditinjau terlebih dahulu oleh administrator sebelum direktori hosting dan kuota diaktifkan. Setelah disetujui, status akun berubah menjadi active dan seluruh menu panel dapat langsung digunakan.",
+      "Setiap pendaftaran baru ditinjau terlebih dahulu oleh administrator sebelum direktori hosting dan kuota diaktifkan. Setelah disetujui, status akun berubah menjadi aktif dan seluruh menu panel dapat langsung digunakan.",
   },
 ];
 
@@ -55,7 +55,7 @@ const SHORTCUTS = [
   {
     title: "Panduan Teknis",
     description: "Langkah deploy ZIP, snippet koneksi PDO/mysqli, dan info SFTP.",
-    to: "/panel/docs",
+    to: "/docs",
     icon: BookOpen,
   },
   {
@@ -81,7 +81,7 @@ export function PanelSupportPage() {
   }
 
   return (
-    <div className="w-full space-y-6 pb-16">
+    <div className="w-full space-y-5 pb-16">
       {/* Banner */}
       <section className="surface-card relative overflow-hidden rounded-[14px] p-6 sm:p-8">
         <DitherArtwork
@@ -119,7 +119,7 @@ export function PanelSupportPage() {
       <section aria-label="Pintasan bantuan" className="grid gap-4 md:grid-cols-3">
         {SHORTCUTS.map((card) => {
           const Icon = card.icon;
-          const isDocs = card.to === "/panel/docs";
+          const isDocs = card.to === "/docs";
           const content = (
             <>
               <div>

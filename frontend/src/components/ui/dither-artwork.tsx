@@ -36,8 +36,8 @@ const SUPPORT_BEACON_LIGHT = ["#1D5647", "#4C9984", "#B9EFE0"] as const;
 const DOCS_HERO_DARK = ["#0B1210", "#183830", "#38836E", "#74E3BE"] as const;
 const DOCS_HERO_LIGHT = ["#F2F4F2", "#C7E3DA", "#4C9984", "#236B58"] as const;
 
-const FOOTER_DARK = ["#12231E", "#1C3B32", "#2C5E50"] as const;
-const FOOTER_LIGHT = ["#DCEAE4", "#B8D6CA", "#84B8A8"] as const;
+const FOOTER_DARK = ["#11201C", "#1B372F", "#2E6152"] as const;
+const FOOTER_LIGHT = ["#DFEBE5", "#C0D9CE", "#89B9A8"] as const;
 
 const PIXEL_CSS = 2;
 
@@ -360,9 +360,10 @@ function sampleFooterTexture(u: number, v: number): number {
     intensity = Math.max(intensity, 0.2);
   }
 
-  // Gentle vertical crescendo toward lower footer edge.
-  const verticalWeight = smoothstep(0.0, 0.78, v);
-  return clamp01(intensity * (0.38 + verticalWeight * 0.62));
+  // Gentle vertical fade-in from top edge with fuller density at the bottom.
+  const topRamp = smoothstep(0.04, 0.44, v);
+  const lowerWeight = 0.5 + smoothstep(0.28, 0.96, v) * 0.5;
+  return clamp01(intensity * topRamp * lowerWeight);
 }
 
 function renderDithered(
@@ -560,7 +561,7 @@ export function DitherArtwork({
       : effectiveMask === "fade-bottom"
         ? "linear-gradient(to top, rgba(0,0,0,0.38) 0%, rgba(0,0,0,0.94) 48%, rgba(0,0,0,0.94) 100%)"
         : effectiveMask === "fade-top"
-          ? "linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.48) 36%, rgba(0,0,0,1) 82%)"
+          ? "linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.06) 14%, rgba(0,0,0,0.28) 34%, rgba(0,0,0,0.72) 62%, rgba(0,0,0,1) 92%)"
           : undefined;
 
   return (

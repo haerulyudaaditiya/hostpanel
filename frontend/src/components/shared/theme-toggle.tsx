@@ -43,7 +43,7 @@ export function ThemeToggle({ className }: ThemeToggleProps) {
         <button
           ref={triggerRef}
           type="button"
-          aria-label={`Theme: ${theme}`}
+          aria-label={`Tema: ${theme}`}
           className={cn(
             "relative inline-flex h-11 w-11 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-[10px] border border-transparent text-text-secondary transition-[color,background-color,border-color,transform] duration-150 ease-[var(--ease-out)] hover:bg-surface-hover hover:text-text-primary active:scale-[0.95] focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent cursor-pointer",
             className,
@@ -61,6 +61,9 @@ export function ThemeToggle({ className }: ThemeToggleProps) {
       <DropdownMenuContent
         align="end"
         className="w-40"
+        onPointerDownOutside={() => {
+          closedByPointerRef.current = true;
+        }}
         onCloseAutoFocus={(event) => {
           if (closedByPointerRef.current) {
             event.preventDefault();
