@@ -39,7 +39,7 @@
 
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
-  --theme-transition-duration: 1000ms;
+  --theme-transition-duration: 1050ms;
   --theme-transition-ease: cubic-bezier(0.37, 0, 0.63, 1);
 
   --background: var(--canvas);
@@ -407,42 +407,18 @@ html.theme-vt-active *::after {
   }
 }
 
-@keyframes theme-vt-fade-in {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
-@keyframes theme-vt-hold {
-  from {
-    opacity: 1;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
-::view-transition-group(root) {
-  animation-duration: var(--theme-transition-duration);
-  animation-timing-function: var(--theme-transition-ease);
-}
-
 ::view-transition-old(root),
 ::view-transition-new(root) {
+  animation: none;
   mix-blend-mode: normal;
 }
 
 ::view-transition-old(root) {
   z-index: 1;
-  animation: theme-vt-hold var(--theme-transition-duration) var(--theme-transition-ease) both;
 }
 
 ::view-transition-new(root) {
   z-index: 9999;
-  animation: theme-vt-fade-in var(--theme-transition-duration) var(--theme-transition-ease) both;
 }
 
 .dialog-overlay[data-state="open"] {

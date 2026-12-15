@@ -17,7 +17,6 @@ import { HostpanelLogo } from "@/components/brand/hostpanel-logo";
 import { CopyButton } from "@/components/shared/copy-button";
 import { ThemeToggle } from "@/components/shared/theme-toggle";
 import { buttonVariants } from "@/components/ui/button";
-import { DitherArtwork } from "@/components/ui/dither-artwork";
 import {
   DOCS_GROUP_ORDER,
   buildDocsArticles,
@@ -283,6 +282,14 @@ function renderDocBlock(block: DocBlock, index: number): ReactNode {
   }
 }
 
+const FOOTER_CLOUD_MASK =
+  "linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.20) 22%, rgba(0,0,0,0.72) 52%, black 82%)";
+
+function formatBreadcrumbGroup(group: string): string {
+  const lower = group.toLowerCase();
+  return lower.charAt(0).toUpperCase() + lower.slice(1);
+}
+
 function getArticlePath(slug: string): string {
   return slug === "ringkasan" ? "/docs" : `/docs/${slug}`;
 }
@@ -384,25 +391,43 @@ export function DocsPage() {
   }, [drawerOpen]);
 
   useEffect(() => {
-    const elements = activeArticle.sections
-      .map((section) => document.getElementById(section.id))
-      .filter((el): el is HTMLElement => el !== null);
-    if (elements.length === 0) return;
+    const sectionIds = activeArticle.sections.map((section) => section.id);
+    if (sectionIds.length === 0) return;
 
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const visible = entries.find((entry) => entry.isIntersecting);
-        if (visible?.target.id) {
-          setActiveAnchor(visible.target.id);
+    let rafId = 0;
+
+    function updateActiveHeading() {
+      rafId = 0;
+      if (window.scrollY < 80) {
+        setActiveAnchor(sectionIds[0]);
+        return;
+      }
+      let current = sectionIds[0];
+      for (const id of sectionIds) {
+        const el = document.getElementById(id);
+        if (!el) continue;
+        if (el.getBoundingClientRect().top <= 130) {
+          current = id;
         }
-      },
-      { rootMargin: "-16% 0px -68% 0px", threshold: 0.08 },
-    );
-
-    for (const el of elements) {
-      observer.observe(el);
+      }
+      setActiveAnchor(current);
     }
-    return () => observer.disconnect();
+
+    function scheduleUpdate() {
+      if (rafId !== 0) return;
+      rafId = window.requestAnimationFrame(updateActiveHeading);
+    }
+
+    updateActiveHeading();
+    window.addEventListener("scroll", scheduleUpdate, { passive: true });
+    window.addEventListener("resize", scheduleUpdate);
+    return () => {
+      if (rafId !== 0) {
+        window.cancelAnimationFrame(rafId);
+      }
+      window.removeEventListener("scroll", scheduleUpdate);
+      window.removeEventListener("resize", scheduleUpdate);
+    };
   }, [activeArticle]);
 
   const trimmedQuery = query.trim().toLowerCase();
@@ -521,13 +546,13 @@ export function DocsPage() {
 
       {/* Sticky Public Header */}
       <header className="sticky top-0 z-40 border-b border-border-hairline bg-canvas/90 backdrop-blur-md">
-        <div className="mx-auto flex h-14 max-w-[1440px] items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+        <div className="mx-auto flex h-16 max-w-[1260px] items-center justify-between gap-4 px-6 lg:px-8">
           <div className="flex items-center gap-2.5">
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}
               aria-label="Buka menu dokumentasi"
-              className="inline-flex h-11 w-11 sm:h-9 sm:w-9 items-center justify-center rounded-[8px] border border-border-hairline bg-surface text-text-secondary hover:bg-surface-hover lg:hidden cursor-pointer"
+              className="inline-flex h-11 w-11 sm:h-9 sm:w-9 items-center justify-center rounded-[10px] border border-border-hairline bg-surface text-text-secondary hover:bg-surface-hover lg:hidden cursor-pointer"
             >
               <Menu className="h-4 w-4" strokeWidth={1.5} />
             </button>
@@ -535,11 +560,18 @@ export function DocsPage() {
               to={user ? getDefaultRouteForUser(user) : "/"}
               className="inline-flex items-center rounded-md focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent"
             >
-              <HostpanelLogo size="sm" />
+              <HostpanelLogo
+                size="md"
+                iconClassName="h-[26px] w-[26px]"
+                wordmarkClassName="text-[16px]"
+              />
             </Link>
           </div>
 
-          <nav aria-label="Navigasi utama" className="hidden items-center gap-7 text-[13px] md:flex">
+          <nav
+            aria-label="Navigasi utama"
+            className="hidden items-center gap-7 text-[13.5px] font-medium md:flex"
+          >
             <Link
               to="/panel"
               className="text-text-secondary transition-colors hover:text-text-primary"
@@ -552,7 +584,7 @@ export function DocsPage() {
             >
               Domains
             </Link>
-            <Link to="/docs" className="font-medium text-text-primary">
+            <Link to="/docs" className="text-text-primary">
               Docs
             </Link>
             <Link
@@ -564,12 +596,12 @@ export function DocsPage() {
           </nav>
 
           <div className="flex items-center gap-2">
-            <ThemeToggle className="h-9 w-9 rounded-[8px] border border-border-hairline bg-surface" />
+            <ThemeToggle className="h-9 w-9 rounded-[10px] border border-border-hairline bg-surface" />
             <Link
               to={ctaTarget}
               className={cn(
                 buttonVariants({ variant: "primary", size: "sm" }),
-                "h-9 rounded-[8px] px-4 text-[13px] font-medium",
+                "h-9 rounded-[10px] px-4 text-[13.5px] font-medium",
               )}
             >
               {ctaLabel}
@@ -606,36 +638,41 @@ export function DocsPage() {
       ) : null}
 
       {/* 3-Column Editorial Layout */}
-      <div className="mx-auto flex min-h-[calc(100vh-3.5rem)] w-full max-w-[1440px] flex-1 items-start">
+      <div className="mx-auto flex min-h-[calc(100vh-4rem)] w-full max-w-[1260px] flex-1 items-start px-6 lg:px-8">
         {/* Left Sticky Sidebar */}
-        <aside className="sticky top-14 hidden h-[calc(100vh-3.5rem)] w-[256px] shrink-0 overflow-y-auto border-r border-border-hairline px-4 py-6 lg:block">
+        <aside className="sticky top-16 hidden h-[calc(100vh-4rem)] w-[252px] shrink-0 overflow-y-auto border-r border-border-hairline py-7 pr-6 lg:block">
           {renderSidebarBody()}
         </aside>
 
         {/* Center Article Column */}
-        <main className="mx-auto min-w-0 max-w-[820px] flex-1 px-6 pt-10 pb-16 sm:px-10 sm:pb-20">
+        <main className="mx-auto min-w-0 max-w-[668px] flex-1 px-0 py-8 pb-16 sm:pb-20 lg:px-10">
           <nav
             aria-label="Breadcrumb"
-            className="flex items-center gap-2 font-mono text-[12px] text-text-muted"
+            className="flex items-center gap-2 font-mono text-[12.5px]"
           >
-            <span>{activeArticle.group}</span>
-            <ChevronRight className="h-3.5 w-3.5 shrink-0" strokeWidth={1.5} />
-            <span className="text-text-secondary">{activeArticle.title}</span>
+            <span className="text-text-muted">{formatBreadcrumbGroup(activeArticle.group)}</span>
+            <ChevronRight className="h-3.5 w-3.5 shrink-0 text-text-muted" strokeWidth={1.5} />
+            <span className="text-text-primary">{activeArticle.title}</span>
           </nav>
 
-          {/* Dense Dither Hero Banner */}
-          <div className="relative mt-4 mb-8 h-[180px] sm:h-[196px] overflow-hidden rounded-[14px] border border-border-hairline bg-[#F2F4F2] dark:bg-[#0B1210]">
-            <DitherArtwork
-              variant="docs-hero"
-              fadeMode="none"
-              className="absolute inset-0 h-full w-full"
-            />
-            <div
+          {/* Editorial Dither Hero Banner */}
+          <div className="relative mt-3.5 mb-8 h-[196px] w-full overflow-hidden rounded-[14px] border border-border-hairline bg-[#F2F7F5] sm:h-[214px] dark:bg-[#0E1513]">
+            <img
+              src="/assets/docs-banner-light.webp"
+              alt=""
               aria-hidden="true"
-              className="absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-[#0B1210]/55 to-transparent dark:from-[#0B1210]/70"
+              decoding="sync"
+              className="pointer-events-none select-none absolute inset-0 h-full w-full object-cover dark:hidden"
+            />
+            <img
+              src="/assets/docs-banner-dark.webp"
+              alt=""
+              aria-hidden="true"
+              decoding="sync"
+              className="pointer-events-none select-none absolute inset-0 hidden h-full w-full object-cover dark:block"
             />
             <div className="absolute bottom-3.5 left-3.5">
-              <span className="inline-flex items-center gap-1.5 rounded-[6px] border border-white/12 bg-[#0B1110]/88 px-2.5 py-1 font-mono text-[10.5px] uppercase tracking-[0.12em] text-[#EFF3F1] backdrop-blur-sm">
+              <span className="inline-flex items-center gap-1.5 rounded-[6px] border border-black/10 bg-white/95 px-2.5 py-1 font-mono text-[10.5px] font-medium uppercase tracking-[0.12em] text-[#111F1B] shadow-sm dark:border-white/12 dark:bg-[#0E1110]/88 dark:text-[#E8F2EE] dark:shadow-none dark:backdrop-blur-sm">
                 <BookOpen className="h-3 w-3" strokeWidth={1.5} />
                 {activeArticle.showFullHero
                   ? "DOKUMENTASI HOSTPANEL"
@@ -651,25 +688,27 @@ export function DocsPage() {
             transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
           >
             <header>
-              <h1 className="text-[34px] font-semibold leading-[1.12] tracking-[-0.03em] text-text-primary sm:text-[40px]">
+              <h1 className="text-[32px] font-medium leading-[1.15] tracking-[-0.03em] text-text-primary sm:text-[36px]">
                 {activeArticle.showFullHero ? "Dokumentasi HostPanel" : activeArticle.title}
               </h1>
-              <p className="mt-4 text-[15.5px] leading-[1.7] text-text-secondary">
+              <p className="mt-3.5 text-[15.5px] leading-[1.68] text-text-secondary">
                 {activeArticle.description}
               </p>
             </header>
 
-            <div className="mt-10 space-y-10">
+            <div className="mt-2">
               {activeArticle.sections.map((section) => (
                 <section
                   key={section.id}
                   id={section.id}
-                  className="scroll-mt-20 space-y-4 border-b border-border-hairline pb-9 last:border-b-0 last:pb-0"
+                  className="scroll-mt-24 border-b border-border-hairline pb-9 last:border-b-0 last:pb-0"
                 >
-                  <h2 className="text-[20px] font-semibold tracking-[-0.02em] text-text-primary">
+                  <h2 className="mt-11 mb-3.5 text-[21px] font-medium tracking-[-0.02em] text-text-primary sm:text-[22px]">
                     {section.heading}
                   </h2>
-                  {section.blocks.map((block, idx) => renderDocBlock(block, idx))}
+                  <div className="space-y-4">
+                    {section.blocks.map((block, idx) => renderDocBlock(block, idx))}
+                  </div>
                 </section>
               ))}
             </div>
@@ -717,7 +756,7 @@ export function DocsPage() {
         </main>
 
         {/* Right Sticky TOC Rail */}
-        <aside className="sticky top-14 hidden h-[calc(100vh-3.5rem)] w-[230px] shrink-0 overflow-y-auto px-5 py-10 xl:block">
+        <aside className="sticky top-16 hidden h-[calc(100vh-4rem)] w-[228px] shrink-0 overflow-y-auto py-8 pl-2 xl:block">
           <p className="mb-3 font-mono text-[10.5px] uppercase tracking-[0.12em] text-text-muted">
             DI HALAMAN INI
           </p>
@@ -760,7 +799,7 @@ export function DocsPage() {
             })}
           </ul>
 
-          <div className="mt-7 rounded-[12px] border border-border-hairline bg-surface p-4">
+          <div className="mt-7 w-full rounded-[12px] border border-border-hairline bg-surface p-4">
             <p className="text-[13.5px] font-semibold text-text-primary">Butuh bantuan?</p>
             <p className="mt-1.5 text-[12.5px] leading-relaxed text-text-secondary">
               Kendala kuota, subdomain, atau akun? Cek panduan bantuan atau hubungi admin.
@@ -776,21 +815,31 @@ export function DocsPage() {
         </aside>
       </div>
 
-      {/* Full-Width Editorial Footer */}
-      <footer className="relative flex min-h-[76vh] w-full flex-col justify-between overflow-hidden border-t border-border-hairline bg-[#F2F4F2] sm:min-h-[82vh] dark:bg-[#0E1110]">
+      {/* Full-Width 3-Zone Editorial Footer */}
+      <footer className="relative flex min-h-[78vh] w-full flex-col justify-between overflow-hidden border-t border-border-hairline bg-[#F2F4F2] sm:min-h-[84vh] dark:bg-[#0E1110]">
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 bottom-0 h-[76%] w-full sm:h-[78%]"
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-[76%] w-full select-none"
+          style={{ maskImage: FOOTER_CLOUD_MASK, WebkitMaskImage: FOOTER_CLOUD_MASK }}
         >
-          <DitherArtwork
-            variant="footer-texture"
-            fadeMode="top"
-            className="h-full w-full opacity-90 dark:opacity-95"
+          <img
+            src="/assets/footer-dither-light.webp"
+            alt=""
+            aria-hidden="true"
+            decoding="sync"
+            className="pointer-events-none select-none h-full w-full object-cover object-bottom dark:hidden"
           />
-          <div className="absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-[#F2F4F2] via-[#F2F4F2]/70 to-transparent dark:from-[#0E1110] dark:via-[#0E1110]/70 dark:to-transparent" />
+          <img
+            src="/assets/footer-dither-dark.webp"
+            alt=""
+            aria-hidden="true"
+            decoding="sync"
+            className="pointer-events-none select-none hidden h-full w-full object-cover object-bottom dark:block"
+          />
         </div>
 
-        <div className="relative z-10 mx-auto grid w-full max-w-[1280px] grid-cols-1 gap-10 px-6 pt-16 pb-10 sm:pt-20 md:grid-cols-12 lg:px-10">
+        {/* Zone 1: Top Links Grid */}
+        <div className="relative z-20 mx-auto grid w-full max-w-[1260px] grid-cols-1 gap-10 px-6 pt-16 pb-12 sm:pt-20 md:grid-cols-12 lg:px-8">
           <div className="space-y-3 md:col-span-4">
             <HostpanelLogo size="md" />
             <p className="max-w-xs text-[13px] leading-relaxed text-text-secondary">
@@ -909,28 +958,30 @@ export function DocsPage() {
           </div>
         </div>
 
-        {/* Giant Wordmark Band */}
-        <div className="relative z-10 flex flex-1 flex-col justify-end">
+        {/* Zone 2: Giant Wordmark */}
+        <div className="relative z-20 flex flex-1 items-end justify-center px-4 pt-12 pb-8 sm:px-6 sm:pb-12">
           <p
             aria-hidden="true"
-            className="pointer-events-none w-full select-none px-4 text-center text-[clamp(4.2rem,17.8vw,17.5rem)] font-bold leading-[0.82] tracking-[-0.055em] text-[#142620]/[0.14] mix-blend-multiply dark:text-[#E8F2EE]/[0.16] dark:mix-blend-normal"
+            className="pointer-events-none w-full select-none text-center text-[clamp(4.2rem,15.8vw,15.5rem)] font-bold leading-[1.06] tracking-[-0.055em] text-[#111F1B]/88 dark:text-[#EDF4F1]/90"
           >
             hostpanel
           </p>
-          <div className="relative z-20 w-full bg-gradient-to-t from-[#F2F4F2]/92 via-[#F2F4F2]/75 to-transparent dark:from-[#0E1110]/92 dark:via-[#0E1110]/75 dark:to-transparent">
-            <div className="mx-auto flex w-full max-w-[1280px] flex-wrap items-center justify-between gap-4 border-t border-border-hairline/70 px-6 pt-6 pb-7 text-[12.5px] text-text-secondary lg:px-10">
-              <span>© 2026 HostPanel</span>
-              <div className="flex items-center gap-5">
-                <Link to="/docs" className="hover:text-text-primary">
-                  Dokumentasi
-                </Link>
-                <Link to="/panel/support" className="hover:text-text-primary">
-                  Support & FAQ
-                </Link>
-                <Link to="/login" className="hover:text-text-primary">
-                  Masuk Panel
-                </Link>
-              </div>
+        </div>
+
+        {/* Zone 3: Bottom Copyright Strip */}
+        <div className="relative z-20 w-full border-t border-border-hairline/45 bg-gradient-to-t from-[#F2F4F2]/88 via-[#F2F4F2]/65 to-transparent dark:from-[#0E1110]/88 dark:via-[#0E1110]/65 dark:to-transparent">
+          <div className="mx-auto flex w-full max-w-[1260px] flex-col items-center justify-between gap-3 px-6 py-5 text-[13px] text-text-secondary sm:flex-row sm:py-6 lg:px-8">
+            <span>© 2026 HostPanel</span>
+            <div className="flex items-center gap-5">
+              <Link to="/docs" className="hover:text-text-primary">
+                Dokumentasi
+              </Link>
+              <Link to="/panel/support" className="hover:text-text-primary">
+                Support & FAQ
+              </Link>
+              <Link to="/login" className="hover:text-text-primary">
+                Masuk Panel
+              </Link>
             </div>
           </div>
         </div>

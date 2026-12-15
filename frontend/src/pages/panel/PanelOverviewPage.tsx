@@ -15,7 +15,6 @@ import { ChangePasswordModal } from "@/components/shared/change-password-modal";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { DitherArtwork } from "@/components/ui/dither-artwork";
 import { QuotaMeter, quotaPercent, quotaTone } from "@/components/ui/quota-meter";
 import { Skeleton, SkeletonCard } from "@/components/ui/skeleton";
 import {
@@ -29,6 +28,9 @@ import {
 import { ApiError, api, formatIDR, type PanelDomain, type PanelOverview } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
+
+const HERO_ARTWORK_MASK =
+  "linear-gradient(to right, transparent 0%, rgba(0,0,0,0.08) 34%, rgba(0,0,0,0.68) 64%, black 92%)";
 
 function QuotaRow({
   label,
@@ -212,9 +214,21 @@ export function PanelOverviewPage() {
           {/* Row 1: Hero Plan (8) + Akses & Layanan (4) */}
           <div className="grid items-stretch gap-4 lg:grid-cols-12">
             <section className="hero-centerpiece-card relative flex h-full min-h-[248px] flex-col justify-between overflow-hidden rounded-[14px] p-6 lg:col-span-8">
-              <DitherArtwork
-                variant="server-rack"
-                className="absolute inset-y-0 right-0 hidden w-[56%] sm:block"
+              <img
+                src="/assets/hero-overview-light.webp"
+                alt=""
+                aria-hidden="true"
+                decoding="sync"
+                className="pointer-events-none select-none absolute inset-0 h-full w-full object-cover object-right opacity-80 dark:hidden"
+                style={{ maskImage: HERO_ARTWORK_MASK, WebkitMaskImage: HERO_ARTWORK_MASK }}
+              />
+              <img
+                src="/assets/hero-overview-dark.webp"
+                alt=""
+                aria-hidden="true"
+                decoding="sync"
+                className="pointer-events-none select-none absolute inset-0 hidden h-full w-full object-cover object-right opacity-75 dark:block"
+                style={{ maskImage: HERO_ARTWORK_MASK, WebkitMaskImage: HERO_ARTWORK_MASK }}
               />
               <div className="relative z-10 flex h-full max-w-lg flex-1 flex-col justify-between gap-6">
                 <div>

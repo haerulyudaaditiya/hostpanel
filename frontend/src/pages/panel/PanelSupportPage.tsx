@@ -3,8 +3,10 @@ import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { buttonVariants } from "@/components/ui/button";
-import { DitherArtwork } from "@/components/ui/dither-artwork";
 import { cn } from "@/lib/utils";
+
+const HERO_ARTWORK_MASK =
+  "linear-gradient(to right, transparent 0%, rgba(0,0,0,0.08) 34%, rgba(0,0,0,0.68) 64%, black 92%)";
 
 interface FaqItem {
   id: string;
@@ -84,9 +86,21 @@ export function PanelSupportPage() {
     <div className="w-full space-y-5 pb-16">
       {/* Banner */}
       <section className="surface-card relative overflow-hidden rounded-[14px] p-6 sm:p-8">
-        <DitherArtwork
-          variant="support-beacon"
-          className="absolute inset-y-0 right-0 hidden w-[48%] sm:block"
+        <img
+          src="/assets/hero-support-light.webp"
+          alt=""
+          aria-hidden="true"
+          decoding="sync"
+          className="pointer-events-none select-none absolute inset-0 h-full w-full object-cover object-right opacity-80 dark:hidden"
+          style={{ maskImage: HERO_ARTWORK_MASK, WebkitMaskImage: HERO_ARTWORK_MASK }}
+        />
+        <img
+          src="/assets/hero-support-dark.webp"
+          alt=""
+          aria-hidden="true"
+          decoding="sync"
+          className="pointer-events-none select-none absolute inset-0 hidden h-full w-full object-cover object-right opacity-75 dark:block"
+          style={{ maskImage: HERO_ARTWORK_MASK, WebkitMaskImage: HERO_ARTWORK_MASK }}
         />
         <div className="relative z-10 max-w-xl">
           <p className="font-mono text-[11px] font-medium uppercase tracking-[0.14em] text-text-muted">
