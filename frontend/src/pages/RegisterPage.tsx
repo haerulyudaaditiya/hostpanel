@@ -1,4 +1,4 @@
-import { Eye, EyeOff, RefreshCw } from "lucide-react";
+import { Check, Eye, EyeOff, RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { AuthAlert, AuthShell } from "@/components/auth/auth-shell";
@@ -67,7 +67,7 @@ export function RegisterPage() {
       if (err instanceof ApiError) {
         setPlansError(err.message);
       } else {
-        setPlansError("Unable to load hosting plans.");
+        setPlansError("Gagal memuat daftar paket hosting.");
       }
     } finally {
       setPlansLoading(false);
@@ -81,29 +81,29 @@ export function RegisterPage() {
   function validateForm(): string | null {
     const trimmedName = name.trim();
     if (!trimmedName || trimmedName.length > 100) {
-      return "Full name must be between 1 and 100 characters.";
+      return "Nama lengkap harus antara 1 sampai 100 karakter.";
     }
     if (!USERNAME_PATTERN.test(username)) {
-      return "Username must be 3 to 16 lowercase alphanumeric characters starting with a letter.";
+      return "Username harus terdiri dari 3 sampai 16 huruf kecil atau angka, diawali huruf.";
     }
     if (RESERVED_USERNAMES.has(username)) {
-      return "This username is reserved.";
+      return "Username ini dicadangkan oleh sistem.";
     }
     const trimmedEmail = email.trim();
     if (!trimmedEmail || !trimmedEmail.includes("@") || !trimmedEmail.split("@")[1]?.includes(".")) {
-      return "Enter a valid email address.";
+      return "Masukkan alamat email yang valid.";
     }
     if (password.length < 8) {
-      return "Password must be at least 8 characters.";
+      return "Password minimal 8 karakter.";
     }
     if (new TextEncoder().encode(password).length > 72) {
-      return "Password must be at most 72 bytes.";
+      return "Password maksimal 72 byte.";
     }
     if (password !== confirmPassword) {
-      return "Passwords do not match.";
+      return "Konfirmasi password tidak cocok.";
     }
     if (!selectedPlanId) {
-      return "Select a hosting plan.";
+      return "Pilih paket hosting terlebih dahulu.";
     }
     return null;
   }
@@ -134,7 +134,7 @@ export function RegisterPage() {
       if (err instanceof ApiError) {
         triggerError(err.message);
       } else {
-        triggerError("Registration failed. Please try again.");
+        triggerError("Pendaftaran gagal. Silakan coba lagi.");
       }
     } finally {
       setSubmitting(false);
@@ -143,15 +143,16 @@ export function RegisterPage() {
 
   return (
     <AuthShell
-      title="Create account"
-      description="New accounts require administrator approval before provisioning."
-      maxWidthClass="max-w-xl"
+      wide
+      title="Buat akun baru"
+      description="Pilih paket hosting dan daftarkan akun Anda untuk mulai membangun."
+      artworkTitle={["Ruang hosting siap pakai.", "Terisolasi per akun."]}
       topAction={
         <Link
           to="/login"
-          className="text-sm font-medium text-text-secondary hover:text-text-primary transition-colors"
+          className="rounded-[6px] px-1.5 py-1 text-[13px] font-medium text-text-secondary transition-colors hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent/40 focus-visible:ring-offset-2"
         >
-          Sign in
+          Masuk
         </Link>
       }
     >
@@ -159,18 +160,18 @@ export function RegisterPage() {
 
       <form onSubmit={handleSubmit} className="space-y-5" noValidate>
         <fieldset className="space-y-2">
-          <legend className="text-xs font-medium text-text-secondary">Select plan</legend>
+          <legend className="text-xs font-medium text-text-secondary">Pilih Paket Hosting</legend>
 
           {plansLoading ? (
             <div className="grid gap-2.5 sm:grid-cols-3" aria-busy="true">
               {[0, 1, 2].map((idx) => (
                 <div
                   key={idx}
-                  className="rounded-md border border-border-hairline bg-surface-inset p-3 space-y-2.5"
+                  className="space-y-2.5 rounded-[14px] border border-border-hairline bg-surface-inset p-3.5"
                 >
                   <Skeleton className="h-4 w-16" />
                   <Skeleton className="h-3.5 w-20" />
-                  <div className="space-y-1.5 border-t border-border-hairline pt-2">
+                  <div className="space-y-1.5 border-t border-border-hairline pt-2.5">
                     <Skeleton className="h-3 w-full" />
                     <Skeleton className="h-3 w-4/5" />
                   </div>
@@ -178,16 +179,16 @@ export function RegisterPage() {
               ))}
             </div>
           ) : plansError ? (
-            <div className="flex items-center justify-between gap-3 rounded-md border border-destructive/40 bg-surface-inset px-4 py-3 text-xs text-text-primary">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-destructive/35 bg-destructive/10 px-4 py-3 text-xs text-text-primary">
               <span>{plansError}</span>
               <Button type="button" variant="secondary" size="sm" onClick={() => void loadPlans()}>
-                <RefreshCw className="h-3.5 w-3.5" strokeWidth={1.75} />
-                <span>Retry</span>
+                <RefreshCw className="h-3.5 w-3.5" strokeWidth={1.5} />
+                <span>Coba lagi</span>
               </Button>
             </div>
           ) : plans.length === 0 ? (
-            <div className="rounded-md border border-border-hairline bg-surface-inset px-4 py-3 text-xs text-text-muted">
-              No active plans are currently available for registration.
+            <div className="rounded-[10px] border border-border-hairline bg-surface-inset px-4 py-3 text-xs text-text-muted">
+              Belum ada paket aktif yang tersedia untuk pendaftaran saat ini.
             </div>
           ) : (
             <div className="grid gap-2.5 sm:grid-cols-3">
@@ -197,10 +198,10 @@ export function RegisterPage() {
                   <label
                     key={plan.id}
                     className={cn(
-                      "flex cursor-pointer flex-col justify-between rounded-md border p-3 transition-[border-color,background-color,box-shadow] duration-150 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring has-[:focus-visible]:ring-offset-2 has-[:focus-visible]:ring-offset-surface",
+                      "flex cursor-pointer flex-col justify-between rounded-[14px] border p-3.5 transition-[border-color,background-color,box-shadow] duration-150 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-brand-accent/40 has-[:focus-visible]:ring-offset-2 has-[:focus-visible]:ring-offset-canvas",
                       selected
-                        ? "border-brand-accent bg-brand-accent-soft"
-                        : "border-border-hairline bg-surface-inset hover:border-border-strong",
+                        ? "border-brand-accent bg-brand-accent/8 dark:bg-brand-accent/10"
+                        : "border-border-hairline bg-white hover:border-border-strong dark:bg-surface",
                     )}
                   >
                     <input
@@ -212,20 +213,29 @@ export function RegisterPage() {
                       className="sr-only"
                     />
                     <div>
-                      <div className="flex items-baseline justify-between gap-2">
-                        <span className="text-sm font-semibold text-text-primary">{plan.name}</span>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="truncate text-sm font-semibold text-text-primary">
+                          {plan.name}
+                        </span>
+                        {selected ? (
+                          <Check
+                            className="h-4 w-4 shrink-0 text-brand-accent"
+                            strokeWidth={1.5}
+                            aria-hidden="true"
+                          />
+                        ) : null}
                       </div>
                       <p className="mt-1 font-mono text-xs text-text-secondary tabular-nums">
                         {formatIDR(plan.price_idr)}
                       </p>
                     </div>
-                    <dl className="mt-3 space-y-1 border-t border-border-hairline pt-2 font-mono text-[11px] text-text-muted tabular-nums">
+                    <dl className="mt-3 space-y-1 border-t border-border-hairline pt-2.5 font-mono text-[11px] text-text-muted tabular-nums">
                       <div className="flex justify-between">
-                        <dt>Domains</dt>
+                        <dt>Domain</dt>
                         <dd className="text-text-secondary">{plan.max_domains}</dd>
                       </div>
                       <div className="flex justify-between">
-                        <dt>Databases</dt>
+                        <dt>Database</dt>
                         <dd className="text-text-secondary">{plan.max_databases}</dd>
                       </div>
                       <div className="flex justify-between">
@@ -246,17 +256,18 @@ export function RegisterPage() {
 
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
-            <Label htmlFor="reg-name">Full name</Label>
+            <Label htmlFor="reg-name">Nama Lengkap</Label>
             <Input
               id="reg-name"
               name="name"
               type="text"
               autoComplete="name"
               autoFocus
-              placeholder="Your Name"
+              placeholder="Nama Anda"
               value={name}
               onChange={(e) => setName(e.target.value)}
               disabled={submitting}
+              className="h-11 sm:h-10 bg-white dark:bg-surface-inset"
               required
             />
           </div>
@@ -272,15 +283,15 @@ export function RegisterPage() {
               autoCorrect="off"
               spellCheck={false}
               enterKeyHint="next"
-              placeholder="yourhandle"
-              className="font-mono"
+              placeholder="namapengguna"
+              className="h-11 sm:h-10 bg-white font-mono dark:bg-surface-inset"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
               disabled={submitting}
               required
             />
             <p className="font-mono text-[11px] text-text-muted">
-              3 to 16 chars: lowercase a-z, 0-9, starts with letter
+              3-16 karakter: huruf kecil a-z, angka 0-9, diawali huruf
             </p>
           </div>
         </div>
@@ -294,10 +305,11 @@ export function RegisterPage() {
             autoComplete="email"
             spellCheck={false}
             enterKeyHint="next"
-            placeholder="email@example.com"
+            placeholder="email@contoh.com"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             disabled={submitting}
+            className="h-11 sm:h-10 bg-white dark:bg-surface-inset"
             required
           />
         </div>
@@ -311,29 +323,29 @@ export function RegisterPage() {
                 name="password"
                 type={showPassword ? "text" : "password"}
                 autoComplete="new-password"
-                placeholder="Min 8 characters"
+                placeholder="Min. 8 karakter"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 disabled={submitting}
-                className="pr-10"
+                className="h-11 sm:h-10 bg-white pr-12 sm:pr-11 dark:bg-surface-inset"
                 required
               />
               <button
                 type="button"
                 onClick={() => setShowPassword((prev) => !prev)}
-                aria-label={showPassword ? "Hide password" : "Show password"}
+                aria-label={showPassword ? "Sembunyikan password" : "Tampilkan password"}
                 aria-pressed={showPassword}
-                className="absolute inset-y-0 right-0 flex w-10 items-center justify-center text-text-muted transition-colors duration-150 hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-r-md cursor-pointer"
+                className="absolute inset-y-0 right-0 flex min-h-11 min-w-11 sm:min-h-9 sm:min-w-9 items-center justify-center rounded-[8px] text-text-muted transition-colors duration-150 hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent/40 cursor-pointer"
               >
                 <Eye
-                  strokeWidth={1.75}
+                  strokeWidth={1.5}
                   className={cn(
                     "h-4 w-4 transition-[transform,opacity] duration-150 ease-[var(--ease-out)]",
                     showPassword ? "scale-75 opacity-0" : "scale-100 opacity-100",
                   )}
                 />
                 <EyeOff
-                  strokeWidth={1.75}
+                  strokeWidth={1.5}
                   className={cn(
                     "absolute h-4 w-4 transition-[transform,opacity] duration-150 ease-[var(--ease-out)]",
                     showPassword ? "scale-100 opacity-100" : "scale-75 opacity-0",
@@ -344,38 +356,43 @@ export function RegisterPage() {
           </div>
 
           <div className="space-y-1.5">
-            <Label htmlFor="reg-confirm-password">Confirm password</Label>
+            <Label htmlFor="reg-confirm-password">Konfirmasi Password</Label>
             <Input
               id="reg-confirm-password"
               name="confirm_password"
               type={showPassword ? "text" : "password"}
               autoComplete="new-password"
-              placeholder="Repeat password"
+              placeholder="Ulangi password"
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
               disabled={submitting}
+              className="h-11 sm:h-10 bg-white dark:bg-surface-inset"
               required
             />
           </div>
         </div>
 
+        <p className="text-xs leading-relaxed text-text-muted">
+          Akun baru memerlukan persetujuan admin sebelum lingkungan hosting disiapkan.
+        </p>
+
         <Button
           type="submit"
-          className="w-full"
+          className="h-10 w-full rounded-[10px]"
           loading={submitting}
           disabled={plansLoading || plans.length === 0}
         >
-          {submitting ? "Creating account..." : "Create account"}
+          {submitting ? "Membuat akun..." : "Buat Akun"}
         </Button>
       </form>
 
-      <p className="mt-6 text-center text-xs text-text-secondary">
-        Already have an account?{" "}
+      <p className="mt-6 text-left text-[13px] text-text-secondary">
+        Sudah punya akun?{" "}
         <Link
           to="/login"
-          className="font-medium text-text-primary underline underline-offset-4 hover:opacity-80"
+          className="rounded-[4px] font-medium text-text-primary underline underline-offset-4 transition-opacity hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent/40 focus-visible:ring-offset-2"
         >
-          Sign in
+          Masuk
         </Link>
       </p>
     </AuthShell>

@@ -55,7 +55,7 @@ export function LoginPage() {
 
     const trimmedIdentifier = identifier.trim();
     if (!trimmedIdentifier || !password) {
-      triggerError("Enter your username or email and password.");
+      triggerError("Masukkan username atau email serta password Anda.");
       return;
     }
 
@@ -73,7 +73,7 @@ export function LoginPage() {
       if (err instanceof ApiError) {
         triggerError(err.message);
       } else {
-        triggerError("Unable to sign in. Please try again.");
+        triggerError("Tidak dapat masuk ke akun. Silakan coba lagi.");
       }
     } finally {
       setSubmitting(false);
@@ -82,14 +82,14 @@ export function LoginPage() {
 
   return (
     <AuthShell
-      title="Sign in"
-      description="Access your HostPanel account."
+      title="Masuk ke konsol"
+      description="Kelola domain, database, dan berkas hosting Anda."
       topAction={
         <Link
           to="/register"
-          className="text-sm font-medium text-text-secondary hover:text-text-primary transition-colors"
+          className="rounded-[6px] px-1.5 py-1 text-[13px] font-medium text-text-secondary transition-colors hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent/40 focus-visible:ring-offset-2"
         >
-          Create account
+          Daftar
         </Link>
       }
     >
@@ -97,14 +97,16 @@ export function LoginPage() {
         tone={visibleError ? "error" : "success"}
         message={
           visibleError ??
-          (registeredSuccess ? "Account created. Sign in to check your approval status." : null)
+          (registeredSuccess
+            ? "Akun berhasil dibuat. Silakan masuk untuk memeriksa status persetujuan."
+            : null)
         }
         shakeKey={errorShakeKey}
       />
 
       <form onSubmit={handleSubmit} className="space-y-4" noValidate>
         <div className="space-y-1.5">
-          <Label htmlFor="login-identifier">Username or email</Label>
+          <Label htmlFor="login-identifier">Username atau Email</Label>
           <Input
             id="login-identifier"
             name="identifier"
@@ -116,10 +118,11 @@ export function LoginPage() {
             enterKeyHint="next"
             aria-invalid={Boolean(visibleError)}
             autoFocus
-            placeholder="username or you@example.com"
+            placeholder="username atau anda@contoh.com"
             value={identifier}
             onChange={(e) => setIdentifier(e.target.value)}
             disabled={submitting}
+            className="h-11 sm:h-10 bg-white dark:bg-surface-inset"
             required
           />
         </div>
@@ -134,29 +137,29 @@ export function LoginPage() {
               autoComplete="current-password"
               enterKeyHint="done"
               aria-invalid={Boolean(visibleError)}
-              placeholder="Enter password"
+              placeholder="Masukkan password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               disabled={submitting}
-              className="pr-10"
+              className="h-11 sm:h-10 bg-white pr-12 sm:pr-11 dark:bg-surface-inset"
               required
             />
             <button
               type="button"
               onClick={() => setShowPassword((prev) => !prev)}
-              aria-label={showPassword ? "Hide password" : "Show password"}
+              aria-label={showPassword ? "Sembunyikan password" : "Tampilkan password"}
               aria-pressed={showPassword}
-              className="absolute inset-y-0 right-0 flex w-10 items-center justify-center text-text-muted transition-colors duration-150 hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-r-md cursor-pointer"
+              className="absolute inset-y-0 right-0 flex min-h-11 min-w-11 sm:min-h-9 sm:min-w-9 items-center justify-center rounded-[8px] text-text-muted transition-colors duration-150 hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent/40 cursor-pointer"
             >
               <Eye
-                strokeWidth={1.75}
+                strokeWidth={1.5}
                 className={cn(
                   "h-4 w-4 transition-[transform,opacity] duration-150 ease-[var(--ease-out)]",
                   showPassword ? "scale-75 opacity-0" : "scale-100 opacity-100",
                 )}
               />
               <EyeOff
-                strokeWidth={1.75}
+                strokeWidth={1.5}
                 className={cn(
                   "absolute h-4 w-4 transition-[transform,opacity] duration-150 ease-[var(--ease-out)]",
                   showPassword ? "scale-100 opacity-100" : "scale-75 opacity-0",
@@ -166,18 +169,18 @@ export function LoginPage() {
           </div>
         </div>
 
-        <Button type="submit" className="w-full" loading={submitting}>
-          {submitting ? "Signing in..." : "Sign in"}
+        <Button type="submit" className="h-10 w-full rounded-[10px]" loading={submitting}>
+          {submitting ? "Memproses..." : "Masuk"}
         </Button>
       </form>
 
-      <p className="mt-6 text-center text-xs text-text-secondary">
-        Need a hosting account?{" "}
+      <p className="mt-6 text-left text-[13px] text-text-secondary">
+        Belum punya akun?{" "}
         <Link
           to="/register"
-          className="font-medium text-text-primary underline underline-offset-4 hover:opacity-80"
+          className="rounded-[4px] font-medium text-text-primary underline underline-offset-4 transition-opacity hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent/40 focus-visible:ring-offset-2"
         >
-          Register
+          Buat akun baru
         </Link>
       </p>
     </AuthShell>

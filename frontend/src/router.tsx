@@ -31,7 +31,7 @@ function AuthLoadingScreen({ variant = "shell" }: { variant?: "shell" | "auth" }
         <div className="fixed inset-x-0 top-0 h-0.5 bg-brand-accent/70 animate-pulse" />
         <div className="flex flex-col items-center gap-3">
           <HostpanelLogo size="md" showWordmark={false} />
-          <span className="font-mono text-xs text-text-muted">Loading session...</span>
+          <span className="font-mono text-xs text-text-muted">Memuat sesi...</span>
         </div>
       </main>
     );
