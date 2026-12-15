@@ -1,17 +1,27 @@
 import { ExternalLink, Megaphone, RefreshCw, Search, X } from "lucide-react";
-import { m, useReducedMotion } from "motion/react";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
-import { useSlashFocus } from "@/lib/use-slash-focus";
 import { toast } from "sonner";
 import { CopyButton } from "@/components/shared/copy-button";
 import { EmptyState } from "@/components/shared/empty-state";
-import { StatusBadge, UserStatusBadge } from "@/components/shared/status-indicator";
+import { UserStatusBadge } from "@/components/shared/status-indicator";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { QuotaMeter, quotaPercent, quotaTone } from "@/components/ui/quota-meter";
+import { SegmentedControl, type SegmentedOption } from "@/components/ui/segmented-control";
 import { SkeletonTableRows } from "@/components/ui/skeleton";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { ApiError, api, type AdminResources, type User } from "@/lib/api";
 import { formatTimestamp } from "@/lib/format";
+import { useSlashFocus } from "@/lib/use-slash-focus";
 import { cn } from "@/lib/utils";
 
 type ResourceTab = "quotas" | "domains" | "databases";
@@ -28,47 +38,30 @@ interface UserQuotaRow {
   peakPercent: number;
 }
 
-function clampPercent(used: number, max: number): number {
-  if (max <= 0) {
-    return 0;
-  }
-  return Math.min(100, Math.max(0, (used / max) * 100));
-}
+const TAB_OPTIONS: SegmentedOption<ResourceTab>[] = [
+  { value: "quotas", label: "Kuota Pengguna" },
+  { value: "domains", label: "Domain" },
+  { value: "databases", label: "Database" },
+];
 
-function quotaBarColor(percent: number): string {
-  if (percent >= 90) {
-    return "bg-status-suspended";
-  }
-  if (percent >= 75) {
-    return "bg-status-pending";
-  }
-  return "bg-status-active";
-}
+function QuotaUsageCell({ used, max, label }: { used: number; max: number; label: string }) {
+  const percent = quotaPercent(used, max);
+  const tone = quotaTone(percent);
 
-function QuotaMeter({ used, max, percent }: { used: number; max: number; percent: number }) {
   return (
     <div className="min-w-32 space-y-1.5">
       <div className="flex items-baseline justify-between gap-2 font-mono text-xs tabular-nums">
         <span className="text-text-primary">
           {used} / {max > 0 ? max : "-"}
         </span>
-        {max > 0 ? <span className="text-text-muted">{percent.toFixed(0)}%</span> : null}
+        {max > 0 ? <span className={tone.text}>{percent.toFixed(0)}%</span> : null}
       </div>
-      <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-inset">
-        <div
-          className={cn(
-            "h-full rounded-full transition-[width] duration-300 ease-[var(--ease-out)]",
-            quotaBarColor(percent),
-          )}
-          style={{ width: `${max > 0 ? percent : 0}%` }}
-        />
-      </div>
+      <QuotaMeter used={used} max={max} label={label} />
     </div>
   );
 }
 
 export function AdminResourcesPage() {
-  const reduceMotion = useReducedMotion();
   const [activeTab, setActiveTab] = useState<ResourceTab>("quotas");
   const [resources, setResources] = useState<AdminResources>({ domains: [], databases: [] });
   const [users, setUsers] = useState<User[]>([]);
@@ -106,7 +99,7 @@ export function AdminResourcesPage() {
       setAnnouncement(status.announcement);
       setSavedAnnouncement(status.announcement);
     } catch (err) {
-      const message = err instanceof ApiError ? err.message : "Failed to load global resources.";
+      const message = err instanceof ApiError ? err.message : "Gagal memuat inventaris sumber daya.";
       setError(message);
       if (silent) {
         toast.error(message);
@@ -139,8 +132,8 @@ export function AdminResourcesPage() {
         const databasesCount = dbCounts.get(u.id) ?? 0;
         const maxDomains = u.plan?.max_domains ?? 0;
         const maxDatabases = u.plan?.max_databases ?? 0;
-        const domainPercent = clampPercent(domainsCount, maxDomains);
-        const dbPercent = clampPercent(databasesCount, maxDatabases);
+        const domainPercent = quotaPercent(domainsCount, maxDomains);
+        const dbPercent = quotaPercent(databasesCount, maxDatabases);
         const peakPercent = Math.max(domainPercent, dbPercent);
 
         return {
@@ -206,16 +199,10 @@ export function AdminResourcesPage() {
     );
   }, [resources.databases, trimmedQuery]);
 
-  const tabs: { value: ResourceTab; label: string; count: number }[] = [
-    { value: "quotas", label: "User Quotas", count: filteredQuotas.length },
-    { value: "domains", label: "Domains", count: filteredDomains.length },
-    { value: "databases", label: "Databases", count: filteredDatabases.length },
-  ];
-
   async function saveAnnouncement(nextMessage: string, isClear: boolean) {
     setBannerError(null);
     if (nextMessage.trim().length > 500) {
-      setBannerError("Announcement must be 500 characters or fewer.");
+      setBannerError("Pengumuman maksimal 500 karakter.");
       return;
     }
 
@@ -228,9 +215,9 @@ export function AdminResourcesPage() {
       const res = await api.adminUpdateAnnouncement(nextMessage);
       setAnnouncement(res.message);
       setSavedAnnouncement(res.message);
-      toast.success(res.message ? "Announcement banner updated" : "Announcement banner cleared");
+      toast.success(res.message ? "Pengumuman global diperbarui" : "Pengumuman global dihapus");
     } catch (err) {
-      const message = err instanceof ApiError ? err.message : "Failed to update announcement.";
+      const message = err instanceof ApiError ? err.message : "Gagal memperbarui pengumuman.";
       setBannerError(message);
       toast.error(message);
     } finally {
@@ -248,14 +235,14 @@ export function AdminResourcesPage() {
   const bannerBusy = savingBanner || clearingBanner;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-lg font-semibold tracking-tight text-text-primary">
-            Resources & Announcement
+          <h2 className="text-[26px] sm:text-[28px] font-semibold leading-tight tracking-[-0.025em] text-text-primary">
+            Sumber Daya & Pengumuman
           </h2>
-          <p className="text-sm text-text-secondary">
-            Per-user quota consumption, global domain and database inventory, and system notices.
+          <p className="mt-1 text-[14px] text-text-secondary">
+            Pantau penggunaan kuota klien, inventaris domain dan database global, serta pengumuman server.
           </p>
         </div>
         <Button
@@ -267,69 +254,64 @@ export function AdminResourcesPage() {
         >
           <RefreshCw
             className={cn("h-3.5 w-3.5", (loading || refreshing) && "animate-spin")}
-            strokeWidth={1.75}
+            strokeWidth={1.5}
           />
-          <span>Refresh</span>
+          <span>{refreshing ? "Memuat..." : "Muat Ulang"}</span>
         </Button>
       </div>
+
+      <section
+        aria-label="Ringkasan sumber daya"
+        className="surface-card grid grid-cols-3 divide-x divide-border-hairline overflow-hidden rounded-[14px]"
+      >
+        <div className="px-5 py-4">
+          <p className="text-[12.5px] font-medium text-text-muted">Kuota Pengguna</p>
+          <p className="mt-1.5 font-mono text-[24px] font-semibold tracking-tight text-text-primary tabular-nums">
+            {userQuotaRows.length}
+          </p>
+        </div>
+        <div className="px-5 py-4">
+          <p className="text-[12.5px] font-medium text-text-muted">Domain Klien</p>
+          <p className="mt-1.5 font-mono text-[24px] font-semibold tracking-tight text-text-primary tabular-nums">
+            {resources.domains.length}
+          </p>
+        </div>
+        <div className="px-5 py-4">
+          <p className="text-[12.5px] font-medium text-text-muted">Database MariaDB</p>
+          <p className="mt-1.5 font-mono text-[24px] font-semibold tracking-tight text-text-primary tabular-nums">
+            {resources.databases.length}
+          </p>
+        </div>
+      </section>
 
       {error ? (
         <div
           role="alert"
-          className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-destructive/35 bg-destructive/10 px-4 py-3 text-sm text-text-primary"
         >
-          {error}
+          <span>{error}</span>
+          <Button type="button" variant="secondary" size="sm" onClick={() => void loadData(true)}>
+            Coba Lagi
+          </Button>
         </div>
       ) : null}
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div
-          role="tablist"
-          aria-label="Resource view"
-          className="inline-flex flex-wrap items-center rounded-lg border border-border-hairline bg-surface-inset p-1"
-        >
-          {tabs.map((tab) => {
-            const active = activeTab === tab.value;
-            return (
-              <button
-                key={tab.value}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => setActiveTab(tab.value)}
-                className={cn(
-                  "relative inline-flex items-center gap-2 rounded-md px-3 py-1.5 text-xs font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
-                  active ? "text-text-primary" : "text-text-secondary hover:text-text-primary",
-                )}
-              >
-                {active ? (
-                  <m.span
-                    layoutId="admin-resources-tab"
-                    transition={
-                      reduceMotion
-                        ? { duration: 0 }
-                        : { type: "spring", stiffness: 460, damping: 36 }
-                    }
-                    aria-hidden="true"
-                    className="surface-card absolute inset-0 rounded-md"
-                  />
-                ) : null}
-                <span className="relative z-10">{tab.label}</span>
-                <span className="relative z-10 rounded bg-canvas/80 px-1.5 py-0.5 font-mono text-[10px] text-text-muted tabular-nums">
-                  {tab.count}
-                </span>
-              </button>
-            );
-          })}
-        </div>
+      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+        <SegmentedControl
+          ariaLabel="Tampilan sumber daya"
+          size="sm"
+          value={activeTab}
+          onChange={setActiveTab}
+          options={TAB_OPTIONS}
+        />
 
-        <div className="relative w-full sm:w-72">
-          <label htmlFor={searchId} className="sr-only">
-            Filter resources
-          </label>
+        <div className="relative w-full sm:max-w-xs">
+          <Label htmlFor={searchId} className="sr-only">
+            Cari sumber daya
+          </Label>
           <Search
-            className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-text-muted"
-            strokeWidth={1.75}
+            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted"
+            strokeWidth={1.5}
           />
           <Input
             ref={searchInputRef}
@@ -337,40 +319,45 @@ export function AdminResourcesPage() {
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Filter by user, domain, or DB..."
-            className="h-9 pl-9 pr-8 text-xs"
+            placeholder="Cari pengguna, domain, atau database..."
+            autoComplete="off"
+            className="bg-white pl-9 pr-9 dark:bg-surface-inset"
           />
           {query ? (
             <button
               type="button"
               onClick={() => setQuery("")}
-              aria-label="Clear filter"
-              className="absolute right-2 top-1/2 inline-flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded text-text-muted hover:bg-surface-hover hover:text-text-primary cursor-pointer"
+              aria-label="Bersihkan pencarian"
+              className="absolute right-2 top-1/2 inline-flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded text-text-muted hover:bg-surface-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent cursor-pointer"
             >
-              <X className="h-3 w-3" strokeWidth={1.75} />
+              <X className="h-3.5 w-3.5" strokeWidth={1.5} />
             </button>
-          ) : null}
+          ) : (
+            <kbd className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 rounded border border-border-hairline bg-surface-inset px-1.5 py-0.5 font-mono text-[10px] text-text-muted dark:bg-surface">
+              /
+            </kbd>
+          )}
         </div>
       </div>
 
       {loading && users.length === 0 && resources.domains.length === 0 && resources.databases.length === 0 ? (
-        <div className="surface-card overflow-hidden rounded-lg">
+        <div className="surface-card overflow-hidden rounded-[14px]" aria-busy="true">
           <SkeletonTableRows rows={5} cols={4} />
         </div>
       ) : activeTab === "quotas" ? (
         filteredQuotas.length === 0 ? (
           <EmptyState
             icon="users"
-            title={trimmedQuery ? "No matching user quotas" : "No client accounts yet"}
+            title={trimmedQuery ? "Tidak ada kuota yang cocok" : "Belum ada akun klien"}
             description={
               trimmedQuery
-                ? "Try a different username, email, or plan name."
-                : "Client resource usage bars will appear here once accounts register."
+                ? "Coba kata kunci username, email, atau nama paket lain."
+                : "Penggunaan kuota klien akan muncul di sini setelah ada akun yang terdaftar."
             }
             action={
               trimmedQuery ? (
                 <Button type="button" variant="secondary" size="sm" onClick={() => setQuery("")}>
-                  Clear search
+                  Bersihkan pencarian
                 </Button>
               ) : undefined
             }
@@ -379,29 +366,26 @@ export function AdminResourcesPage() {
           <div
             tabIndex={0}
             role="region"
-            aria-label="User quotas table"
+            aria-label="Tabel kuota pengguna"
             className={cn(
-              "surface-card overflow-x-auto rounded-lg transition-opacity duration-150",
+              "surface-card overflow-hidden rounded-[14px] transition-opacity duration-150",
               refreshing && "opacity-70",
             )}
           >
-            <table className="w-full border-collapse text-left text-sm">
-              <thead>
-                <tr className="border-b border-border-hairline bg-surface-inset text-xs font-medium text-text-secondary">
-                  <th className="px-4 py-3">User</th>
-                  <th className="px-4 py-3">Plan</th>
-                  <th className="px-4 py-3">Domains Usage</th>
-                  <th className="px-4 py-3">Databases Usage</th>
-                  <th className="px-4 py-3 text-right">Disk Cap</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border-hairline">
+            <Table>
+              <TableHeader>
+                <TableRow className="hover:bg-transparent">
+                  <TableHead>Pengguna</TableHead>
+                  <TableHead>Paket</TableHead>
+                  <TableHead>Kuota Domain</TableHead>
+                  <TableHead>Kuota Database</TableHead>
+                  <TableHead data-numeric="">Batas Disk</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
                 {filteredQuotas.map((row) => (
-                  <tr
-                    key={row.user.id}
-                    className="transition-colors duration-100 hover:bg-surface-hover/50"
-                  >
-                    <td className="px-4 py-3 align-middle">
+                  <TableRow key={row.user.id}>
+                    <TableCell>
                       <div className="flex items-center gap-2">
                         <span className="font-mono text-xs font-medium text-text-primary">
                           {row.user.username}
@@ -409,53 +393,53 @@ export function AdminResourcesPage() {
                         <UserStatusBadge status={row.user.status} />
                       </div>
                       <p className="mt-0.5 text-xs text-text-muted">{row.user.email}</p>
-                    </td>
-                    <td className="px-4 py-3 align-middle">
+                    </TableCell>
+                    <TableCell>
                       {row.user.plan ? (
-                        <span className="inline-flex items-center rounded-md border border-border-hairline bg-surface-inset px-2 py-0.5 text-xs font-medium text-text-primary">
+                        <Badge tone="neutral" dot={false}>
                           {row.user.plan.name}
-                        </span>
+                        </Badge>
                       ) : (
                         <span className="font-mono text-xs text-text-muted">-</span>
                       )}
-                    </td>
-                    <td className="px-4 py-3 align-middle">
-                      <QuotaMeter
+                    </TableCell>
+                    <TableCell>
+                      <QuotaUsageCell
                         used={row.domainsCount}
                         max={row.maxDomains}
-                        percent={row.domainPercent}
+                        label={`Kuota domain ${row.user.username}`}
                       />
-                    </td>
-                    <td className="px-4 py-3 align-middle">
-                      <QuotaMeter
+                    </TableCell>
+                    <TableCell>
+                      <QuotaUsageCell
                         used={row.databasesCount}
                         max={row.maxDatabases}
-                        percent={row.dbPercent}
+                        label={`Kuota database ${row.user.username}`}
                       />
-                    </td>
-                    <td className="px-4 py-3 align-middle text-right font-mono text-xs text-text-primary tabular-nums whitespace-nowrap">
+                    </TableCell>
+                    <TableCell data-numeric="" className="text-xs whitespace-nowrap">
                       {row.diskQuotaMb !== null ? `${row.diskQuotaMb} MB` : "-"}
-                    </td>
-                  </tr>
+                    </TableCell>
+                  </TableRow>
                 ))}
-              </tbody>
-            </table>
+              </TableBody>
+            </Table>
           </div>
         )
       ) : activeTab === "domains" ? (
         filteredDomains.length === 0 ? (
           <EmptyState
             icon="domains"
-            title={trimmedQuery ? "No matching domains" : "No client domains yet"}
+            title={trimmedQuery ? "Tidak ada domain yang cocok" : "Belum ada domain klien"}
             description={
               trimmedQuery
-                ? "No domains match the current filter."
-                : "Provisioned Apache VirtualHosts across all users will appear here."
+                ? "Tidak ada domain yang sesuai dengan kata kunci pencarian."
+                : "Seluruh Apache VirtualHost yang dibuat klien akan tampil di sini."
             }
             action={
               trimmedQuery ? (
                 <Button type="button" variant="secondary" size="sm" onClick={() => setQuery("")}>
-                  Clear search
+                  Bersihkan pencarian
                 </Button>
               ) : undefined
             }
@@ -464,28 +448,25 @@ export function AdminResourcesPage() {
           <div
             tabIndex={0}
             role="region"
-            aria-label="Global domains table"
+            aria-label="Tabel domain global"
             className={cn(
-              "surface-card overflow-x-auto rounded-lg transition-opacity duration-150",
+              "surface-card overflow-hidden rounded-[14px] transition-opacity duration-150",
               refreshing && "opacity-70",
             )}
           >
-            <table className="w-full border-collapse text-left text-sm">
-              <thead>
-                <tr className="border-b border-border-hairline bg-surface-inset text-xs font-medium text-text-secondary">
-                  <th className="px-4 py-3">Domain</th>
-                  <th className="px-4 py-3">Owner</th>
-                  <th className="px-4 py-3">PHP Version</th>
-                  <th className="px-4 py-3">Created</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border-hairline">
+            <Table>
+              <TableHeader>
+                <TableRow className="hover:bg-transparent">
+                  <TableHead>Domain</TableHead>
+                  <TableHead>Pemilik</TableHead>
+                  <TableHead>Versi PHP</TableHead>
+                  <TableHead>Dibuat</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
                 {filteredDomains.map((d) => (
-                  <tr
-                    key={d.id}
-                    className="transition-colors duration-100 hover:bg-surface-hover/50"
-                  >
-                    <td className="px-4 py-3">
+                  <TableRow key={d.id}>
+                    <TableCell>
                       <div className="flex items-center gap-1.5">
                         <span className="font-mono text-xs font-medium text-text-primary">
                           {d.full_domain}
@@ -495,49 +476,51 @@ export function AdminResourcesPage() {
                           variant="ghost"
                           size="icon"
                           showLabel={false}
-                          label={`Copy ${d.full_domain}`}
-                          copiedMessage="Domain copied"
+                          label={`Salin ${d.full_domain}`}
+                          copiedMessage="Domain disalin"
                           className="h-6 w-6"
                         />
                         <a
                           href={`https://${d.full_domain}`}
                           target="_blank"
                           rel="noopener noreferrer"
-                          aria-label={`Open ${d.full_domain}`}
-                          className="inline-flex h-6 w-6 items-center justify-center rounded-md text-text-muted transition-colors hover:bg-surface-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          aria-label={`Buka ${d.full_domain}`}
+                          className="inline-flex h-6 w-6 items-center justify-center rounded-md text-text-muted transition-colors hover:bg-surface-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent"
                         >
-                          <ExternalLink className="h-3 w-3" strokeWidth={1.75} />
+                          <ExternalLink className="h-3 w-3" strokeWidth={1.5} />
                         </a>
                       </div>
-                    </td>
-                    <td className="px-4 py-3 font-mono text-xs text-text-secondary">{d.username}</td>
-                    <td className="px-4 py-3">
-                      <span className="inline-flex rounded-md border border-border-hairline bg-surface-inset px-2 py-0.5 font-mono text-xs text-text-primary tabular-nums">
+                    </TableCell>
+                    <TableCell className="font-mono text-xs text-text-secondary">
+                      {d.username}
+                    </TableCell>
+                    <TableCell>
+                      <Badge tone="neutral" dot={false} className="font-mono tabular-nums">
                         PHP {d.php_version}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 font-mono text-xs text-text-muted tabular-nums whitespace-nowrap">
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="font-mono text-xs text-text-muted tabular-nums whitespace-nowrap">
                       {formatTimestamp(d.created_at)}
-                    </td>
-                  </tr>
+                    </TableCell>
+                  </TableRow>
                 ))}
-              </tbody>
-            </table>
+              </TableBody>
+            </Table>
           </div>
         )
       ) : filteredDatabases.length === 0 ? (
         <EmptyState
           icon="databases"
-          title={trimmedQuery ? "No matching databases" : "No client databases yet"}
+          title={trimmedQuery ? "Tidak ada database yang cocok" : "Belum ada database klien"}
           description={
             trimmedQuery
-              ? "No databases match the current filter."
-              : "Provisioned MariaDB databases across all users will appear here."
+              ? "Tidak ada database yang sesuai dengan kata kunci pencarian."
+              : "Seluruh database MariaDB milik klien akan tampil di sini."
           }
           action={
             trimmedQuery ? (
               <Button type="button" variant="secondary" size="sm" onClick={() => setQuery("")}>
-                Clear search
+                Bersihkan pencarian
               </Button>
             ) : undefined
           }
@@ -546,28 +529,25 @@ export function AdminResourcesPage() {
         <div
           tabIndex={0}
           role="region"
-          aria-label="Global databases table"
+          aria-label="Tabel database global"
           className={cn(
-            "surface-card overflow-x-auto rounded-lg transition-opacity duration-150",
+            "surface-card overflow-hidden rounded-[14px] transition-opacity duration-150",
             refreshing && "opacity-70",
           )}
         >
-          <table className="w-full border-collapse text-left text-sm">
-            <thead>
-              <tr className="border-b border-border-hairline bg-surface-inset text-xs font-medium text-text-secondary">
-                <th className="px-4 py-3">Database Name</th>
-                <th className="px-4 py-3">DB User</th>
-                <th className="px-4 py-3">Owner</th>
-                <th className="px-4 py-3">Created</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border-hairline">
+          <Table>
+            <TableHeader>
+              <TableRow className="hover:bg-transparent">
+                <TableHead>Nama Database</TableHead>
+                <TableHead>User Database</TableHead>
+                <TableHead>Pemilik</TableHead>
+                <TableHead>Dibuat</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {filteredDatabases.map((db) => (
-                <tr
-                  key={db.id}
-                  className="transition-colors duration-100 hover:bg-surface-hover/50"
-                >
-                  <td className="px-4 py-3">
+                <TableRow key={db.id}>
+                  <TableCell>
                     <div className="flex items-center gap-1.5">
                       <span className="font-mono text-xs font-medium text-text-primary">
                         {db.db_name}
@@ -577,70 +557,73 @@ export function AdminResourcesPage() {
                         variant="ghost"
                         size="icon"
                         showLabel={false}
-                        label={`Copy ${db.db_name}`}
-                        copiedMessage="Database name copied"
+                        label={`Salin ${db.db_name}`}
+                        copiedMessage="Nama database disalin"
                         className="h-6 w-6"
                       />
                     </div>
-                  </td>
-                  <td className="px-4 py-3 font-mono text-xs text-text-secondary">{db.db_user}</td>
-                  <td className="px-4 py-3 font-mono text-xs text-text-secondary">
+                  </TableCell>
+                  <TableCell className="font-mono text-xs text-text-secondary">
+                    {db.db_user}
+                  </TableCell>
+                  <TableCell className="font-mono text-xs text-text-secondary">
                     {db.username ?? "-"}
-                  </td>
-                  <td className="px-4 py-3 font-mono text-xs text-text-muted tabular-nums whitespace-nowrap">
+                  </TableCell>
+                  <TableCell className="font-mono text-xs text-text-muted tabular-nums whitespace-nowrap">
                     {formatTimestamp(db.created_at)}
-                  </td>
-                </tr>
+                  </TableCell>
+                </TableRow>
               ))}
-            </tbody>
-          </table>
+            </TableBody>
+          </Table>
         </div>
       )}
 
-      <section id="announcement" className="surface-card rounded-lg p-5 scroll-mt-20">
+      <section id="announcement" className="surface-card rounded-[14px] p-5 scroll-mt-20">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2.5">
-            <Megaphone className="h-4 w-4 text-text-secondary" strokeWidth={1.75} />
-            <h3 className="text-sm font-semibold text-text-primary">Global Announcement</h3>
-            <StatusBadge
-              tone={savedAnnouncement ? "pending" : "neutral"}
-              label={savedAnnouncement ? "Active" : "Inactive"}
-            />
+            <Megaphone className="h-4 w-4 text-text-secondary" strokeWidth={1.5} />
+            <h3 className="text-[15.5px] font-semibold tracking-[-0.015em] text-text-primary">
+              Pengumuman Global
+            </h3>
+            <Badge tone={savedAnnouncement ? "pending" : "neutral"}>
+              {savedAnnouncement ? "Aktif" : "Nonaktif"}
+            </Badge>
           </div>
           <span className="font-mono text-xs text-text-muted tabular-nums">
-            {announcement.length}/500
+            {announcement.length}/500 karakter
           </span>
         </div>
         <p className="mt-1 text-xs text-text-secondary">
-          Displayed on the public landing page and client panel when non-empty.
+          Ditampilkan pada halaman publik dan panel klien ketika pesan tidak kosong.
         </p>
 
         <form onSubmit={handleBannerSubmit} className="mt-4 space-y-3">
           <div>
-            <Label htmlFor={announcementId}>Banner Message</Label>
+            <Label htmlFor={announcementId}>Pesan Pengumuman</Label>
             <textarea
               id={announcementId}
               rows={3}
               maxLength={500}
               value={announcement}
               onChange={(e) => setAnnouncement(e.target.value)}
-              placeholder="Scheduled maintenance window or service notice (leave empty to hide)..."
+              placeholder="Jadwal pemeliharaan atau pemberitahuan layanan (kosongkan untuk menyembunyikan)..."
               disabled={bannerBusy}
-              className="mt-1.5 w-full rounded-md border border-input bg-surface-inset px-3 py-2 text-sm text-text-primary placeholder:text-text-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+              className="mt-1.5 w-full rounded-[10px] border border-input bg-surface-inset px-3 py-2 text-sm text-text-primary placeholder:text-text-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
             />
           </div>
 
           {announcement.trim() !== "" ? (
             <div className="space-y-1.5">
               <p className="text-[11px] font-medium uppercase tracking-wider text-text-muted">
-                Live Preview
+                Pratinjau Langsung
               </p>
-              <div className="flex items-start gap-3 rounded-lg border border-status-pending/30 bg-status-pending/10 px-4 py-3 text-sm text-text-primary">
+              <div className="flex items-start gap-3 rounded-[14px] border border-status-pending/30 bg-status-pending/10 px-4 py-3 text-sm text-text-primary">
                 <Megaphone
                   className="mt-0.5 h-4 w-4 shrink-0 text-status-pending"
-                  strokeWidth={1.75}
+                  strokeWidth={1.5}
                 />
-                <p className="whitespace-pre-wrap">{announcement}</p>
+                <p className="whitespace-pre-wrap leading-relaxed">{announcement}</p>
               </div>
             </div>
           ) : null}
@@ -661,7 +644,7 @@ export function AdminResourcesPage() {
                 disabled={bannerBusy}
                 onClick={() => void saveAnnouncement("", true)}
               >
-                Clear Banner
+                Hapus Pengumuman
               </Button>
             ) : null}
             <Button
@@ -670,7 +653,7 @@ export function AdminResourcesPage() {
               loading={savingBanner}
               disabled={bannerBusy || bannerUnchanged}
             >
-              Save Announcement
+              Simpan Pengumuman
             </Button>
           </div>
         </form>
