@@ -211,6 +211,8 @@ export const router = createBrowserRouter([
   { path: "/", element: <RoutePlaceholder section="Public" title="Landing" /> },
   { path: "/docs", element: <DocsPage /> },
   { path: "/docs/:slug", element: <DocsPage /> },
+  { path: "/terms", element: <Navigate to="/docs/terms" replace /> },
+  { path: "/privacy", element: <Navigate to="/docs/privacy" replace /> },
   {
     path: "/login",
     element: (

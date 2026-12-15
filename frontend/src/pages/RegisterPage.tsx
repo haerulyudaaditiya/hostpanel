@@ -205,14 +205,14 @@ export function RegisterPage() {
         <p className="text-[12px] leading-relaxed text-text-muted">
           Dengan melanjutkan, Anda menyetujui{" "}
           <Link
-            to="/docs"
+            to="/docs/terms"
             className="rounded-[3px] underline underline-offset-2 transition-colors hover:text-text-secondary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent"
           >
             Ketentuan Layanan
           </Link>{" "}
           dan{" "}
           <Link
-            to="/docs"
+            to="/docs/privacy"
             className="rounded-[3px] underline underline-offset-2 transition-colors hover:text-text-secondary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent"
           >
             Kebijakan Privasi

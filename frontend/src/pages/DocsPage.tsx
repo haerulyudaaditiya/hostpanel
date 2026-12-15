@@ -705,6 +705,11 @@ export function DocsPage() {
               <p className="mt-3.5 text-[15.5px] leading-[1.68] text-text-secondary">
                 {activeArticle.description}
               </p>
+              {activeArticle.updatedAt ? (
+                <p className="mt-3 font-mono text-[12px] text-text-muted">
+                  Terakhir diperbarui {activeArticle.updatedAt}
+                </p>
+              ) : null}
             </header>
 
             <div className="mt-2">
@@ -983,9 +988,15 @@ export function DocsPage() {
         <div className="relative z-20 w-full bg-gradient-to-t from-[#F2F4F2]/88 via-[#F2F4F2]/65 to-transparent dark:from-[#0E1110]/88 dark:via-[#0E1110]/65 dark:to-transparent">
           <div className="mx-auto flex w-full max-w-[1260px] flex-col items-center justify-between gap-3 px-6 py-5 text-[13px] text-text-secondary sm:flex-row sm:py-6 lg:px-8">
             <span>© 2026 HostPanel</span>
-            <div className="flex items-center gap-5">
+            <div className="flex flex-wrap items-center justify-center gap-5">
               <Link to="/docs" className="hover:text-text-primary">
                 Dokumentasi
+              </Link>
+              <Link to="/docs/terms" className="hover:text-text-primary">
+                Ketentuan Layanan
+              </Link>
+              <Link to="/docs/privacy" className="hover:text-text-primary">
+                Kebijakan Privasi
               </Link>
               <Link to="/panel/support" className="hover:text-text-primary">
                 Support & FAQ
