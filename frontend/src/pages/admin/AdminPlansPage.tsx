@@ -28,13 +28,6 @@ const DEFAULT_PLAN_FORM: PlanInput = {
   is_active: true,
 };
 
-function formatPlanPrice(priceIDR: number): string {
-  if (priceIDR <= 0) {
-    return "Gratis";
-  }
-  return formatIDR(priceIDR).replace("/mo", "/bln");
-}
-
 export function AdminPlansPage() {
   const [plans, setPlans] = useState<Plan[]>([]);
   const [loading, setLoading] = useState(true);
@@ -189,7 +182,7 @@ export function AdminPlansPage() {
               className={cn("h-3.5 w-3.5", (loading || refreshing) && "animate-spin")}
               strokeWidth={1.5}
             />
-            <span>{refreshing ? "Memuat..." : "Muat Ulang"}</span>
+            <span>{refreshing ? "Memuat..." : "Muat ulang"}</span>
           </Button>
           <Button type="button" onClick={openCreateDrawer}>
             <Plus className="h-4 w-4" strokeWidth={1.5} />
@@ -200,7 +193,7 @@ export function AdminPlansPage() {
 
       <section
         aria-label="Ringkasan paket"
-        className="surface-card grid grid-cols-3 divide-x divide-border-hairline overflow-hidden rounded-[14px]"
+        className="surface-card grid grid-cols-1 divide-y divide-border-hairline overflow-hidden rounded-[14px] sm:grid-cols-3 sm:divide-y-0 sm:divide-x"
       >
         <div className="px-5 py-4">
           <p className="text-[12.5px] font-medium text-text-muted">Total Paket</p>
@@ -229,7 +222,7 @@ export function AdminPlansPage() {
         >
           <span>{error}</span>
           <Button type="button" variant="secondary" size="sm" onClick={() => void loadPlans(true)}>
-            Coba Lagi
+            Coba lagi
           </Button>
         </div>
       ) : null}
@@ -288,7 +281,7 @@ export function AdminPlansPage() {
                 </div>
 
                 <p className="mt-4 font-mono text-[24px] font-semibold tracking-tight text-text-primary tabular-nums">
-                  {formatPlanPrice(p.price_idr)}
+                  {formatIDR(p.price_idr)}
                 </p>
               </div>
 

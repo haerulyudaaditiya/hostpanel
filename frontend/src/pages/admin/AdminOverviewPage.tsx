@@ -223,7 +223,7 @@ export function AdminOverviewPage() {
             className={cn("h-3.5 w-3.5", refreshing && "animate-spin")}
             strokeWidth={1.5}
           />
-          <span>{refreshing ? "Memuat..." : "Muat Ulang"}</span>
+          <span>{refreshing ? "Memuat..." : "Muat ulang"}</span>
         </Button>
       </div>
 
@@ -234,7 +234,7 @@ export function AdminOverviewPage() {
         >
           <span>{loadError}</span>
           <Button type="button" variant="secondary" size="sm" onClick={() => void loadData(true)}>
-            Coba Lagi
+            Coba lagi
           </Button>
         </div>
       ) : null}

@@ -256,13 +256,13 @@ export function AdminResourcesPage() {
             className={cn("h-3.5 w-3.5", (loading || refreshing) && "animate-spin")}
             strokeWidth={1.5}
           />
-          <span>{refreshing ? "Memuat..." : "Muat Ulang"}</span>
+          <span>{refreshing ? "Memuat..." : "Muat ulang"}</span>
         </Button>
       </div>
 
       <section
         aria-label="Ringkasan sumber daya"
-        className="surface-card grid grid-cols-3 divide-x divide-border-hairline overflow-hidden rounded-[14px]"
+        className="surface-card grid grid-cols-1 divide-y divide-border-hairline overflow-hidden rounded-[14px] sm:grid-cols-3 sm:divide-y-0 sm:divide-x"
       >
         <div className="px-5 py-4">
           <p className="text-[12.5px] font-medium text-text-muted">Kuota Pengguna</p>
@@ -291,7 +291,7 @@ export function AdminResourcesPage() {
         >
           <span>{error}</span>
           <Button type="button" variant="secondary" size="sm" onClick={() => void loadData(true)}>
-            Coba Lagi
+            Coba lagi
           </Button>
         </div>
       ) : null}
@@ -316,7 +316,7 @@ export function AdminResourcesPage() {
           <Input
             ref={searchInputRef}
             id={searchId}
-            type="search"
+            type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Cari pengguna, domain, atau database..."
