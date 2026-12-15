@@ -44,6 +44,15 @@ func TestLoadDevDefaults(t *testing.T) {
 	if cfg.HostingDataDir() != filepath.Clean("./data/mock-hosting") {
 		t.Errorf("HostingDataDir() = %q, want %q", cfg.HostingDataDir(), filepath.Clean("./data/mock-hosting"))
 	}
+	if cfg.GoogleOAuthEnabled() || cfg.TurnstileEnabled() || cfg.ResendEnabled() {
+		t.Errorf("expected optional auth integrations disabled by default")
+	}
+	if cfg.GoogleRedirectURL != "http://localhost:5173/api/auth/google/callback" {
+		t.Errorf("GoogleRedirectURL = %q, want http://localhost:5173/api/auth/google/callback", cfg.GoogleRedirectURL)
+	}
+	if cfg.MailFrom != "HostPanel <no-reply@hostpanel.local>" {
+		t.Errorf("MailFrom = %q, want HostPanel <no-reply@hostpanel.local>", cfg.MailFrom)
+	}
 }
 
 func TestLoadFromEnvFileAndOSOverride(t *testing.T) {
@@ -201,6 +210,43 @@ func TestValidateRejections(t *testing.T) {
 			name:    "invalid WEB_TERMINAL_URL bare text",
 			mutate:  func(c *Config) { c.WebTerminalURL = "not-a-url" },
 			wantErr: "WEB_TERMINAL_URL",
+		},
+		{
+			name:    "google client id without secret",
+			mutate:  func(c *Config) { c.GoogleClientID = "gid" },
+			wantErr: "GOOGLE_CLIENT_ID",
+		},
+		{
+			name:    "google secret without client id",
+			mutate:  func(c *Config) { c.GoogleClientSecret = "gsecret" },
+			wantErr: "GOOGLE_CLIENT_ID",
+		},
+		{
+			name: "google oauth with invalid redirect url",
+			mutate: func(c *Config) {
+				c.GoogleClientID = "gid"
+				c.GoogleClientSecret = "gsecret"
+				c.GoogleRedirectURL = "ftp://bad.example/cb"
+			},
+			wantErr: "GOOGLE_REDIRECT_URL",
+		},
+		{
+			name:    "turnstile site key without secret",
+			mutate:  func(c *Config) { c.TurnstileSiteKey = "site-key" },
+			wantErr: "TURNSTILE_SITE_KEY",
+		},
+		{
+			name:    "turnstile secret without site key",
+			mutate:  func(c *Config) { c.TurnstileSecretKey = "secret-key" },
+			wantErr: "TURNSTILE_SITE_KEY",
+		},
+		{
+			name: "resend api key with invalid mail from",
+			mutate: func(c *Config) {
+				c.ResendAPIKey = "re_test_123"
+				c.MailFrom = "not-an-email"
+			},
+			wantErr: "MAIL_FROM",
 		},
 	}
 

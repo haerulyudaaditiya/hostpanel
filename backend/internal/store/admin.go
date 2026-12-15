@@ -9,13 +9,14 @@ import (
 )
 
 type AdminCounts struct {
-	UsersTotal     int `json:"users_total"`
-	UsersPending   int `json:"users_pending"`
-	UsersActive    int `json:"users_active"`
-	UsersSuspended int `json:"users_suspended"`
-	DomainsTotal   int `json:"domains_total"`
-	DatabasesTotal int `json:"databases_total"`
-	PlansTotal     int `json:"plans_total"`
+	UsersTotal      int `json:"users_total"`
+	UsersOnboarding int `json:"users_onboarding"`
+	UsersPending    int `json:"users_pending"`
+	UsersActive     int `json:"users_active"`
+	UsersSuspended  int `json:"users_suspended"`
+	DomainsTotal    int `json:"domains_total"`
+	DatabasesTotal  int `json:"databases_total"`
+	PlansTotal      int `json:"plans_total"`
 }
 
 type AdminDomain struct {
@@ -73,6 +74,7 @@ func (s *Store) GetAdminCounts(ctx context.Context) (AdminCounts, error) {
 	const query = `
 		SELECT
 			(SELECT COUNT(*) FROM users),
+			(SELECT COUNT(*) FROM users WHERE status = 'onboarding'),
 			(SELECT COUNT(*) FROM users WHERE status = 'pending'),
 			(SELECT COUNT(*) FROM users WHERE status = 'active'),
 			(SELECT COUNT(*) FROM users WHERE status = 'suspended'),
@@ -83,6 +85,7 @@ func (s *Store) GetAdminCounts(ctx context.Context) (AdminCounts, error) {
 	var c AdminCounts
 	if err := s.db.QueryRowContext(ctx, query).Scan(
 		&c.UsersTotal,
+		&c.UsersOnboarding,
 		&c.UsersPending,
 		&c.UsersActive,
 		&c.UsersSuspended,
@@ -96,20 +99,14 @@ func (s *Store) GetAdminCounts(ctx context.Context) (AdminCounts, error) {
 }
 
 func (s *Store) ListUsers(ctx context.Context, status string) (users []User, retErr error) {
-	const baseSelect = `
-		SELECT u.id, u.name, u.username, u.email, u.password_hash, u.role, u.status, u.plan_id, u.token_version, u.created_at, u.updated_at,
-		       p.id, p.name, p.price_idr, p.max_domains, p.max_databases, p.disk_quota_mb, p.max_upload_mb, p.is_active, p.created_at, p.updated_at
-		FROM users u
-		LEFT JOIN plans p ON p.id = u.plan_id`
-
 	var (
 		rows *sql.Rows
 		err  error
 	)
 	if status != "" {
-		rows, err = s.db.QueryContext(ctx, baseSelect+` WHERE u.status = ? ORDER BY u.created_at DESC, u.id DESC`, status)
+		rows, err = s.db.QueryContext(ctx, userSelectColumns+` WHERE u.status = ? ORDER BY u.created_at DESC, u.id DESC`, status)
 	} else {
-		rows, err = s.db.QueryContext(ctx, baseSelect+` ORDER BY u.created_at DESC, u.id DESC`)
+		rows, err = s.db.QueryContext(ctx, userSelectColumns+` ORDER BY u.created_at DESC, u.id DESC`)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("query users: %w", err)

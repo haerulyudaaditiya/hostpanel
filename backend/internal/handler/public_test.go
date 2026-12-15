@@ -116,8 +116,8 @@ func TestPublicStatusEndpoint(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &envelope); err != nil {
 		t.Fatalf("unmarshal public status: %v", err)
 	}
-	if len(envelope.Data) != 3 {
-		t.Fatalf("expected exactly 3 keys in /api/public/status, got %d: %+v", len(envelope.Data), envelope.Data)
+	if len(envelope.Data) != 5 {
+		t.Fatalf("expected exactly 5 keys in /api/public/status, got %d: %+v", len(envelope.Data), envelope.Data)
 	}
 	if envelope.Data["brand_name"] != env.cfg.AppBrandName {
 		t.Fatalf("brand_name = %v, want %q", envelope.Data["brand_name"], env.cfg.AppBrandName)
@@ -127,6 +127,12 @@ func TestPublicStatusEndpoint(t *testing.T) {
 	}
 	if envelope.Data["announcement"] != "" {
 		t.Fatalf("announcement = %v, want empty string", envelope.Data["announcement"])
+	}
+	if envelope.Data["google_oauth_enabled"] != false {
+		t.Fatalf("google_oauth_enabled = %v, want false", envelope.Data["google_oauth_enabled"])
+	}
+	if envelope.Data["turnstile_site_key"] != "" {
+		t.Fatalf("turnstile_site_key = %v, want empty string", envelope.Data["turnstile_site_key"])
 	}
 
 	if err := env.store.SetSetting(ctx, store.SettingAnnouncement, "Maintenance tonight"); err != nil {

@@ -156,7 +156,7 @@ export function AdminResourcesPage() {
         if (totalDiff !== 0) {
           return totalDiff;
         }
-        return a.user.username.localeCompare(b.user.username);
+        return (a.user.username ?? a.user.email).localeCompare(b.user.username ?? b.user.email);
       });
   }, [users, resources.domains, resources.databases]);
 
@@ -168,7 +168,7 @@ export function AdminResourcesPage() {
     }
     return userQuotaRows.filter(
       (row) =>
-        row.user.username.toLowerCase().includes(trimmedQuery) ||
+        (row.user.username ?? "").toLowerCase().includes(trimmedQuery) ||
         row.user.name.toLowerCase().includes(trimmedQuery) ||
         row.user.email.toLowerCase().includes(trimmedQuery) ||
         (row.user.plan?.name ?? "").toLowerCase().includes(trimmedQuery),
@@ -388,7 +388,7 @@ export function AdminResourcesPage() {
                     <TableCell>
                       <div className="flex items-center gap-2">
                         <span className="font-mono text-xs font-medium text-text-primary">
-                          {row.user.username}
+                          {row.user.username ?? "Belum diatur"}
                         </span>
                         <UserStatusBadge status={row.user.status} />
                       </div>
@@ -407,14 +407,14 @@ export function AdminResourcesPage() {
                       <QuotaUsageCell
                         used={row.domainsCount}
                         max={row.maxDomains}
-                        label={`Kuota domain ${row.user.username}`}
+                        label={`Kuota domain ${row.user.username ?? row.user.email}`}
                       />
                     </TableCell>
                     <TableCell>
                       <QuotaUsageCell
                         used={row.databasesCount}
                         max={row.maxDatabases}
-                        label={`Kuota database ${row.user.username}`}
+                        label={`Kuota database ${row.user.username ?? row.user.email}`}
                       />
                     </TableCell>
                     <TableCell data-numeric="" className="text-xs whitespace-nowrap">

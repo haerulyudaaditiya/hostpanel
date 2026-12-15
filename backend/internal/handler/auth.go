@@ -1,14 +1,22 @@
 package handler
 
 import (
+	"crypto/subtle"
+	"log/slog"
 	"net/http"
+	"net/url"
+	"regexp"
+	"strings"
 
 	"hostpanel/internal/config"
 	"hostpanel/internal/middleware"
+	"hostpanel/internal/oauth"
 	"hostpanel/internal/service"
 
 	"github.com/labstack/echo/v4"
 )
+
+var safePlanQueryRe = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,32}$`)
 
 type AuthHandler struct {
 	auth *service.AuthService
@@ -28,12 +36,90 @@ func (h *AuthHandler) Register(c echo.Context) error {
 		return err
 	}
 
-	user, err := h.auth.Register(c.Request().Context(), input)
+	user, token, err := h.auth.Register(c.Request().Context(), input, middleware.ClientIP(c.Request()))
 	if err != nil {
 		return HandleServiceError(c, err)
 	}
 
+	h.setSessionCookie(c, token)
 	return WriteData(c, http.StatusCreated, map[string]any{"user": user})
+}
+
+func (h *AuthHandler) Onboarding(c echo.Context) error {
+	user, ok := middleware.CurrentUser(c)
+	if !ok {
+		return WriteError(c, http.StatusUnauthorized, "UNAUTHORIZED", "Authentication required")
+	}
+
+	var input service.OnboardingInput
+	if err := decodeJSON(c, &input); err != nil {
+		return err
+	}
+
+	updated, err := h.auth.CompleteOnboarding(c.Request().Context(), user, input, middleware.ClientIP(c.Request()))
+	if err != nil {
+		return HandleServiceError(c, err)
+	}
+
+	return WriteData(c, http.StatusOK, map[string]any{"user": updated})
+}
+
+func (h *AuthHandler) VerifyEmail(c echo.Context) error {
+	var input service.VerifyEmailInput
+	if err := decodeJSON(c, &input); err != nil {
+		return err
+	}
+
+	user, err := h.auth.VerifyEmail(c.Request().Context(), input.Token, middleware.ClientIP(c.Request()))
+	if err != nil {
+		return HandleServiceError(c, err)
+	}
+
+	return WriteData(c, http.StatusOK, map[string]any{"user": user})
+}
+
+func (h *AuthHandler) ResendVerification(c echo.Context) error {
+	user, ok := middleware.CurrentUser(c)
+	if !ok {
+		return WriteError(c, http.StatusUnauthorized, "UNAUTHORIZED", "Authentication required")
+	}
+
+	alreadyVerified, err := h.auth.ResendVerification(c.Request().Context(), user)
+	if err != nil {
+		return HandleServiceError(c, err)
+	}
+	if alreadyVerified {
+		return WriteData(c, http.StatusOK, map[string]any{"already_verified": true, "status": "ok"})
+	}
+	return WriteData(c, http.StatusOK, map[string]any{"already_verified": false, "status": "sent"})
+}
+
+func (h *AuthHandler) ForgotPassword(c echo.Context) error {
+	var input service.ForgotPasswordInput
+	if err := decodeJSON(c, &input); err != nil {
+		return err
+	}
+
+	if err := h.auth.ForgotPassword(c.Request().Context(), input, middleware.ClientIP(c.Request())); err != nil {
+		return HandleServiceError(c, err)
+	}
+
+	return WriteData(c, http.StatusOK, map[string]string{
+		"message": "Jika email terdaftar, tautan atur ulang password telah dikirim.",
+	})
+}
+
+func (h *AuthHandler) ResetPassword(c echo.Context) error {
+	var input service.ResetPasswordInput
+	if err := decodeJSON(c, &input); err != nil {
+		return err
+	}
+
+	if err := h.auth.ResetPassword(c.Request().Context(), input, middleware.ClientIP(c.Request())); err != nil {
+		return HandleServiceError(c, err)
+	}
+
+	return WriteData(c, http.StatusOK, map[string]string{"status": "ok"})
 }
 
 func (h *AuthHandler) Login(c echo.Context) error {
@@ -42,7 +128,7 @@ func (h *AuthHandler) Login(c echo.Context) error {
 		return err
 	}
 
-	user, token, err := h.auth.Login(c.Request().Context(), input)
+	user, token, err := h.auth.Login(c.Request().Context(), input, middleware.ClientIP(c.Request()))
 	if err != nil {
 		return HandleServiceError(c, err)
 	}
@@ -52,6 +138,20 @@ func (h *AuthHandler) Login(c echo.Context) error {
 }
 
 func (h *AuthHandler) Logout(c echo.Context) error {
+	h.clearSessionCookie(c)
+	return WriteData(c, http.StatusOK, map[string]string{"status": "ok"})
+}
+
+func (h *AuthHandler) LogoutAll(c echo.Context) error {
+	user, ok := middleware.CurrentUser(c)
+	if !ok {
+		return WriteError(c, http.StatusUnauthorized, "UNAUTHORIZED", "Authentication required")
+	}
+
+	if err := h.auth.LogoutAll(c.Request().Context(), user, middleware.ClientIP(c.Request())); err != nil {
+		return HandleServiceError(c, err)
+	}
+
 	h.clearSessionCookie(c)
 	return WriteData(c, http.StatusOK, map[string]string{"status": "ok"})
 }
@@ -82,6 +182,107 @@ func (h *AuthHandler) ChangePassword(c echo.Context) error {
 
 	h.setSessionCookie(c, newToken)
 	return WriteData(c, http.StatusOK, map[string]string{"status": "ok"})
+}
+
+func (h *AuthHandler) GoogleStart(c echo.Context) error {
+	if !h.auth.GoogleOAuthEnabled() {
+		return c.Redirect(http.StatusFound, h.cfg.AppOrigin+"/login?oauth_error=disabled")
+	}
+
+	state, err := oauth.GenerateRandomToken(32)
+	if err != nil {
+		return c.Redirect(http.StatusFound, h.cfg.AppOrigin+"/login?oauth_error=oauth_failed")
+	}
+	verifier, err := oauth.GenerateRandomToken(32)
+	if err != nil {
+		return c.Redirect(http.StatusFound, h.cfg.AppOrigin+"/login?oauth_error=oauth_failed")
+	}
+	plan := strings.TrimSpace(c.QueryParam("plan"))
+	if !safePlanQueryRe.MatchString(plan) {
+		plan = ""
+	}
+
+	cookieVal, err := h.auth.SignOAuthState(state, verifier, plan)
+	if err != nil {
+		return c.Redirect(http.StatusFound, h.cfg.AppOrigin+"/login?oauth_error=oauth_failed")
+	}
+
+	h.writeOAuthCookie(c, cookieVal, int(service.OAuthStateTTL.Seconds()))
+	challenge := oauth.PKCEChallengeS256(verifier)
+	return c.Redirect(http.StatusFound, h.auth.GoogleAuthURL(state, challenge))
+}
+
+func (h *AuthHandler) GoogleCallback(c echo.Context) error {
+	cookie, cookieErr := c.Cookie(h.oauthCookieName())
+	h.writeOAuthCookie(c, "", -1)
+
+	if oauthErr := strings.TrimSpace(c.QueryParam("error")); oauthErr != "" {
+		code := "oauth_failed"
+		if oauthErr == "access_denied" {
+			code = "access_denied"
+		}
+		return c.Redirect(http.StatusFound, h.callbackRedirectURL("error", code))
+	}
+
+	if cookieErr != nil || cookie.Value == "" {
+		return c.Redirect(http.StatusFound, h.callbackRedirectURL("error", "oauth_failed"))
+	}
+
+	claims, err := h.auth.ParseOAuthState(cookie.Value)
+	if err != nil {
+		return c.Redirect(http.StatusFound, h.callbackRedirectURL("error", "oauth_failed"))
+	}
+
+	stateParam := c.QueryParam("state")
+	if subtle.ConstantTimeCompare([]byte(stateParam), []byte(claims.State)) != 1 {
+		return c.Redirect(http.StatusFound, h.callbackRedirectURL("error", "oauth_failed"))
+	}
+
+	code := strings.TrimSpace(c.QueryParam("code"))
+	if code == "" {
+		return c.Redirect(http.StatusFound, h.callbackRedirectURL("error", "oauth_failed"))
+	}
+
+	_, token, errCode, err := h.auth.HandleGoogleCallback(c.Request().Context(), code, claims.Verifier, middleware.ClientIP(c.Request()))
+	if err != nil {
+		slog.Warn("google oauth callback failed", "code", errCode, "error", err)
+		if errCode == "" {
+			errCode = "oauth_failed"
+		}
+		return c.Redirect(http.StatusFound, h.callbackRedirectURL("error", errCode))
+	}
+
+	h.setSessionCookie(c, token)
+	if claims.Plan != "" && safePlanQueryRe.MatchString(claims.Plan) {
+		return c.Redirect(http.StatusFound, h.callbackRedirectURL("plan", claims.Plan))
+	}
+	return c.Redirect(http.StatusFound, h.cfg.AppOrigin+"/auth/callback")
+}
+
+func (h *AuthHandler) callbackRedirectURL(key, val string) string {
+	q := url.Values{}
+	q.Set(key, val)
+	return h.cfg.AppOrigin + "/auth/callback?" + q.Encode()
+}
+
+func (h *AuthHandler) oauthCookieName() string {
+	if h.cfg.CookieSecure {
+		return "__Host-hp_oauth"
+	}
+	return "hp_oauth"
+}
+
+func (h *AuthHandler) writeOAuthCookie(c echo.Context, value string, maxAge int) {
+	// #nosec G124 -- Secure follows COOKIE_SECURE (true in prod for __Host-hp_oauth, false only in local HTTP dev)
+	c.SetCookie(&http.Cookie{
+		Name:     h.oauthCookieName(),
+		Value:    value,
+		Path:     "/",
+		MaxAge:   maxAge,
+		Secure:   h.cfg.CookieSecure,
+		HttpOnly: true,
+		SameSite: http.SameSiteLaxMode,
+	})
 }
 
 func (h *AuthHandler) setSessionCookie(c echo.Context, token string) {

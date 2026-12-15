@@ -10,13 +10,25 @@ function resolveCallbackError(raw: string | null): string | null {
   if (!raw) {
     return null;
   }
-  if (raw === "cancelled") {
-    return "Proses masuk dengan Google dibatalkan.";
+  switch (raw) {
+    case "admin_oauth_forbidden":
+      return "Akun administrator tidak dapat masuk dengan Google. Gunakan kredensial username dan password standar.";
+    case "account_suspended":
+      return "Akun Anda sedang ditangguhkan oleh admin. Hubungi pengelola untuk mengaktifkan kembali.";
+    case "disabled":
+    case "oauth_disabled":
+      return "Login Google belum diaktifkan di server ini.";
+    case "email_not_verified":
+      return "Email pada akun Google Anda belum terverifikasi.";
+    case "oauth_conflict":
+      return "Email ini sudah terhubung dengan akun Google lain.";
+    case "cancelled":
+    case "access_denied":
+      return "Proses masuk dengan Google dibatalkan.";
+    case "oauth_failed":
+    default:
+      return "Autentikasi Google gagal. Silakan coba masuk kembali.";
   }
-  if (raw === "access_denied") {
-    return "Akses akun Google ditolak. Silakan coba lagi.";
-  }
-  return "Autentikasi Google gagal. Silakan coba masuk kembali.";
 }
 
 export function AuthCallbackPage() {
@@ -24,6 +36,7 @@ export function AuthCallbackPage() {
   const [searchParams] = useSearchParams();
   const { refresh } = useAuth();
   const errorMessage = resolveCallbackError(searchParams.get("error"));
+  const planParam = searchParams.get("plan");
 
   useEffect(() => {
     if (errorMessage) {
@@ -36,7 +49,11 @@ export function AuthCallbackPage() {
         return;
       }
       if (user) {
-        navigate(getDefaultRouteForUser(user), { replace: true });
+        if (user.status === "onboarding" && planParam) {
+          navigate(`/onboarding?plan=${encodeURIComponent(planParam)}`, { replace: true });
+        } else {
+          navigate(getDefaultRouteForUser(user), { replace: true });
+        }
       } else {
         navigate("/login?oauth_error=session", { replace: true });
       }
@@ -44,7 +61,7 @@ export function AuthCallbackPage() {
     return () => {
       active = false;
     };
-  }, [errorMessage, refresh, navigate]);
+  }, [errorMessage, planParam, refresh, navigate]);
 
   return (
     <AuthShell

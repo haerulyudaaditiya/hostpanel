@@ -6,6 +6,7 @@ import { PasswordStrength } from "@/components/auth/password-strength";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { ApiError, api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 export function ResetPasswordPage() {
@@ -16,6 +17,8 @@ export function ResetPasswordPage() {
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [tokenInvalid, setTokenInvalid] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [errorShakeKey, setErrorShakeKey] = useState(0);
 
@@ -24,7 +27,7 @@ export function ResetPasswordPage() {
     setErrorShakeKey((k) => k + 1);
   }
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (password.length < 8) {
       triggerError("Password baru minimal 8 karakter.");
@@ -39,11 +42,32 @@ export function ResetPasswordPage() {
       return;
     }
 
+    setSubmitting(true);
     setErrorMessage(null);
-    navigate("/login?reset=1", { replace: true });
+    try {
+      await api.resetPassword({ token, new_password: password });
+      navigate("/login?reset=1", { replace: true });
+    } catch (err) {
+      if (err instanceof ApiError) {
+        if (err.code === "INVALID_TOKEN" || err.code === "TOKEN_EXPIRED") {
+          setTokenInvalid(true);
+          triggerError(
+            err.code === "TOKEN_EXPIRED"
+              ? "Tautan atur ulang password sudah kedaluwarsa."
+              : "Tautan atur ulang password tidak valid atau sudah digunakan.",
+          );
+        } else {
+          triggerError(err.message);
+        }
+      } else {
+        triggerError("Gagal menyimpan password baru. Silakan coba lagi.");
+      }
+    } finally {
+      setSubmitting(false);
+    }
   }
 
-  if (!token) {
+  if (!token || tokenInvalid) {
     return (
       <AuthShell
         title="Tautan tidak valid atau kedaluwarsa"
@@ -88,7 +112,7 @@ export function ResetPasswordPage() {
     >
       <AuthAlert tone="error" message={errorMessage} shakeKey={errorShakeKey} />
 
-      <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+      <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4" noValidate>
         <div className="space-y-1.5">
           <Label htmlFor="reset-password">Password Baru</Label>
           <div className="relative">
@@ -145,8 +169,8 @@ export function ResetPasswordPage() {
           />
         </div>
 
-        <Button type="submit" className="h-10 w-full rounded-[10px]">
-          Simpan password baru
+        <Button type="submit" className="h-10 w-full rounded-[10px]" loading={submitting}>
+          {submitting ? "Menyimpan..." : "Simpan password baru"}
         </Button>
       </form>
 

@@ -4,7 +4,9 @@ import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { ChangePasswordModal } from "@/components/shared/change-password-modal";
 import { CopyButton } from "@/components/shared/copy-button";
+import { Modal } from "@/components/shared/modal";
 import { OneTimePasswordModal } from "@/components/shared/one-time-password-modal";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -19,7 +21,7 @@ const THEME_OPTIONS: { value: Theme; label: string }[] = [
 ];
 
 export function PanelSettingsPage() {
-  const { user, logout } = useAuth();
+  const { user, setUser, logout } = useAuth();
   const { theme, setTheme } = useTheme();
   const navigate = useNavigate();
 
@@ -31,6 +33,8 @@ export function PanelSettingsPage() {
   const [resettingSftp, setResettingSftp] = useState(false);
   const [sftpResult, setSftpResult] = useState<SFTPResetResult | null>(null);
   const [signingOut, setSigningOut] = useState(false);
+  const [logoutAllOpen, setLogoutAllOpen] = useState(false);
+  const [loggingOutAll, setLoggingOutAll] = useState(false);
 
   const loadOverview = useCallback(async () => {
     setLoading(true);
@@ -69,6 +73,21 @@ export function PanelSettingsPage() {
       navigate("/login", { replace: true });
     } finally {
       setSigningOut(false);
+    }
+  }
+
+  async function handleLogoutAll() {
+    setLoggingOutAll(true);
+    try {
+      await api.logoutAll();
+      setLogoutAllOpen(false);
+      setUser(null);
+      toast.success("Seluruh sesi aktif telah dicabut.");
+      navigate("/login", { replace: true });
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Gagal keluar dari semua perangkat.");
+    } finally {
+      setLoggingOutAll(false);
     }
   }
 
@@ -125,12 +144,40 @@ export function PanelSettingsPage() {
             </div>
           </div>
 
-          <div className="flex flex-col gap-1 py-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-col gap-2 py-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <p className="text-sm font-medium text-text-primary">Email</p>
               <p className="text-[13px] text-text-muted">Alamat email terdaftar untuk akun ini.</p>
             </div>
-            <span className="text-sm text-text-primary">{user?.email ?? "-"}</span>
+            <div className="flex flex-wrap items-center gap-2 sm:justify-end">
+              <span className="text-sm text-text-primary">{user?.email ?? "-"}</span>
+              {user ? (
+                <Badge tone={user.email_verified ? "active" : "pending"}>
+                  {user.email_verified ? "Terverifikasi" : "Belum terverifikasi"}
+                </Badge>
+              ) : null}
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-2 py-4 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p className="text-sm font-medium text-text-primary">Metode Masuk</p>
+              <p className="text-[13px] text-text-muted">
+                Penyedia identitas yang aktif pada akun Anda.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 sm:justify-end">
+              {user?.google_linked ? (
+                <Badge tone="info" dot={false}>
+                  Google Terhubung
+                </Badge>
+              ) : null}
+              {user?.has_password ? (
+                <Badge tone="neutral" dot={false}>
+                  Password Lokal
+                </Badge>
+              ) : null}
+            </div>
           </div>
 
           <div className="flex flex-col gap-2 py-4 sm:flex-row sm:items-center sm:justify-between">
@@ -173,7 +220,9 @@ export function PanelSettingsPage() {
             <div>
               <p className="text-sm font-medium text-text-primary">Password Panel</p>
               <p className="text-[13px] text-text-muted">
-                Mengubah password akan mencabut sesi aktif di perangkat lain.
+                {user?.has_password
+                  ? "Mengubah password akan mencabut sesi aktif di perangkat lain."
+                  : "Atur password lokal agar Anda juga dapat masuk dengan email dan password."}
               </p>
             </div>
             <Button
@@ -183,7 +232,7 @@ export function PanelSettingsPage() {
               onClick={() => setPasswordModalOpen(true)}
             >
               <KeyRound className="h-3.5 w-3.5" strokeWidth={1.5} />
-              <span>Ubah Password</span>
+              <span>{user?.has_password ? "Ubah Password" : "Atur Password"}</span>
             </Button>
           </div>
 
@@ -285,27 +334,79 @@ export function PanelSettingsPage() {
         >
           Sesi
         </h3>
-        <div className="mt-3 flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <p className="text-sm font-medium text-text-primary">Keluar dari Panel</p>
-            <p className="text-[13px] text-text-muted">
-              Akhiri sesi login Anda pada perangkat ini.
-            </p>
+        <div className="mt-3 divide-y divide-border-hairline/70">
+          <div className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p className="text-sm font-medium text-text-primary">Keluar dari Panel</p>
+              <p className="text-[13px] text-text-muted">
+                Akhiri sesi login Anda pada perangkat ini.
+              </p>
+            </div>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              loading={signingOut}
+              onClick={() => void handleSignOut()}
+            >
+              {!signingOut ? <LogOut className="h-3.5 w-3.5" strokeWidth={1.5} /> : null}
+              <span>Keluar dari Panel</span>
+            </Button>
           </div>
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            loading={signingOut}
-            onClick={() => void handleSignOut()}
-          >
-            {!signingOut ? <LogOut className="h-3.5 w-3.5" strokeWidth={1.5} /> : null}
-            <span>Keluar dari Panel</span>
-          </Button>
+
+          <div className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p className="text-sm font-medium text-text-primary">Keluar dari semua perangkat</p>
+              <p className="text-[13px] text-text-muted">
+                Cabut seluruh sesi login aktif termasuk browser dan perangkat lain.
+              </p>
+            </div>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => setLogoutAllOpen(true)}
+              className="text-destructive hover:border-destructive/40 hover:bg-destructive/10"
+            >
+              <LogOut className="h-3.5 w-3.5" strokeWidth={1.5} />
+              <span>Keluar Semua Perangkat</span>
+            </Button>
+          </div>
         </div>
       </section>
 
       <ChangePasswordModal open={passwordModalOpen} onClose={() => setPasswordModalOpen(false)} />
+
+      <Modal
+        open={logoutAllOpen}
+        onClose={() => {
+          if (!loggingOutAll) {
+            setLogoutAllOpen(false);
+          }
+        }}
+        title="Keluar dari Semua Perangkat?"
+        description="Seluruh sesi login aktif Anda akan segera dicabut. Anda perlu masuk kembali untuk mengakses panel."
+        dismissible={!loggingOutAll}
+      >
+        <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={loggingOutAll}
+            onClick={() => setLogoutAllOpen(false)}
+          >
+            Batal
+          </Button>
+          <Button
+            type="button"
+            variant="destructive"
+            loading={loggingOutAll}
+            onClick={() => void handleLogoutAll()}
+          >
+            {loggingOutAll ? "Memproses..." : "Keluar Semua"}
+          </Button>
+        </div>
+      </Modal>
 
       <OneTimePasswordModal
         open={sftpResult !== null}

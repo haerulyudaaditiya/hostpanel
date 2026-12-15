@@ -6,14 +6,19 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"path/filepath"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"hostpanel/internal/config"
 	"hostpanel/internal/executor"
 	"hostpanel/internal/middleware"
+	"hostpanel/internal/oauth"
 	"hostpanel/internal/store"
+	"hostpanel/internal/turnstile"
 
 	"github.com/labstack/echo/v4"
 	"golang.org/x/crypto/bcrypt"
@@ -191,95 +196,116 @@ func TestRegisterValidationAndConflicts(t *testing.T) {
 	env := newTestEnv(t, false, WithRateLimits(50, 50, time.Minute))
 	planID := firstPlanID(t, env.store)
 
-	reserved := []string{
-		"root", "admin", "www-data", "ubuntu", "pma", "panel",
-		"system", "mysql", "nobody", "sftponly", "hosting", "hostpanel",
-	}
-	for _, uname := range reserved {
-		rec := doAPIRequest(t, env.server, http.MethodPost, "/api/auth/register", map[string]any{
-			"name":     "Test User",
-			"username": uname,
-			"email":    uname + "@example.test",
-			"password": "Password123!",
-			"plan_id":  planID,
-		})
-		if rec.Code != http.StatusBadRequest {
-			t.Fatalf("reserved username %q status = %d, want 400", uname, rec.Code)
-		}
-	}
-
-	invalidUsernames := []string{"Alice", "ab", "a1234567890123456", "1alice", "al_ice", "al.ice", " al"}
-	for _, uname := range invalidUsernames {
-		rec := doAPIRequest(t, env.server, http.MethodPost, "/api/auth/register", map[string]any{
-			"name":     "Test User",
-			"username": uname,
-			"email":    "baduser@example.test",
-			"password": "Password123!",
-			"plan_id":  planID,
-		})
-		if rec.Code != http.StatusBadRequest {
-			t.Fatalf("invalid username %q status = %d, want 400", uname, rec.Code)
-		}
-	}
-
 	// Password > 72 bytes rejected.
 	longPass := string(bytes.Repeat([]byte("a"), 73))
 	rec := doAPIRequest(t, env.server, http.MethodPost, "/api/auth/register", map[string]any{
 		"name":     "Alice",
-		"username": "alice01",
 		"email":    "alice01@example.test",
 		"password": longPass,
-		"plan_id":  planID,
 	})
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("long password status = %d, want 400", rec.Code)
 	}
 
-	// Valid registration.
+	// Valid registration creates onboarding user and sets session cookie immediately.
 	rec = doAPIRequest(t, env.server, http.MethodPost, "/api/auth/register", map[string]any{
 		"name":     "Alice",
-		"username": "alice01",
 		"email":    "Alice01@Example.Test",
 		"password": "Password123!",
-		"plan_id":  planID,
 	})
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("valid register status = %d, want 201 (body=%s)", rec.Code, rec.Body.String())
 	}
-
-	created, err := env.store.GetUserByIdentifier(context.Background(), "alice01")
-	if err != nil {
-		t.Fatalf("GetUserByIdentifier() error = %v", err)
+	aliceCookie := findCookie(rec, "hp_session")
+	if aliceCookie == nil {
+		t.Fatal("expected session cookie after registration")
 	}
-	if created.Status != store.UserStatusPending || created.Role != store.UserRoleUser || created.TokenVersion != 1 {
+
+	created, err := env.store.GetUserByEmail(context.Background(), "alice01@example.test")
+	if err != nil {
+		t.Fatalf("GetUserByEmail() error = %v", err)
+	}
+	if created.Status != store.UserStatusOnboarding || created.Role != store.UserRoleUser || created.TokenVersion != 1 || created.Username != "" || created.EmailVerified || !created.HasPassword {
 		t.Fatalf("unexpected created user state: %+v", created)
 	}
 	if err := bcrypt.CompareHashAndPassword([]byte(created.PasswordHash), []byte("Password123!")); err != nil {
 		t.Fatalf("stored bcrypt hash mismatch: %v", err)
 	}
 
-	// Duplicate username -> 409.
-	rec = doAPIRequest(t, env.server, http.MethodPost, "/api/auth/register", map[string]any{
-		"name":     "Alice Two",
-		"username": "alice01",
-		"email":    "other@example.test",
-		"password": "Password123!",
-		"plan_id":  planID,
-	})
-	if rec.Code != http.StatusConflict {
-		t.Fatalf("duplicate username status = %d, want 409", rec.Code)
+	// Onboarding user blocked from /api/panel/* with 403 ACCOUNT_ONBOARDING.
+	panelRec := doAPIRequest(t, env.server, http.MethodGet, "/api/panel/ping", nil, aliceCookie)
+	if panelRec.Code != http.StatusForbidden || decodeErrorCode(t, panelRec) != "ACCOUNT_ONBOARDING" {
+		t.Fatalf("onboarding user /api/panel/ping = %d (%s), want 403 ACCOUNT_ONBOARDING", panelRec.Code, panelRec.Body.String())
 	}
 
 	// Duplicate email (case-insensitive) -> 409.
 	rec = doAPIRequest(t, env.server, http.MethodPost, "/api/auth/register", map[string]any{
 		"name":     "Alice Three",
-		"username": "alice02",
 		"email":    "alice01@example.test",
 		"password": "Password123!",
-		"plan_id":  planID,
 	})
 	if rec.Code != http.StatusConflict {
 		t.Fatalf("duplicate email status = %d, want 409", rec.Code)
+	}
+
+	// Reserved & invalid usernames rejected on onboarding.
+	reserved := []string{
+		"root", "admin", "www-data", "ubuntu", "pma", "panel",
+		"system", "mysql", "nobody", "sftponly", "hosting", "hostpanel",
+	}
+	for _, uname := range reserved {
+		onb := doAPIRequest(t, env.server, http.MethodPost, "/api/auth/onboarding", map[string]any{
+			"username": uname,
+			"plan_id":  planID,
+		}, aliceCookie)
+		if onb.Code != http.StatusBadRequest {
+			t.Fatalf("reserved username %q status = %d, want 400", uname, onb.Code)
+		}
+	}
+	invalidUsernames := []string{"Alice", "ab", "a1234567890123456", "1alice", "al_ice", "al.ice", " al"}
+	for _, uname := range invalidUsernames {
+		onb := doAPIRequest(t, env.server, http.MethodPost, "/api/auth/onboarding", map[string]any{
+			"username": uname,
+			"plan_id":  planID,
+		}, aliceCookie)
+		if onb.Code != http.StatusBadRequest {
+			t.Fatalf("invalid username %q status = %d, want 400", uname, onb.Code)
+		}
+	}
+
+	// Valid onboarding transitions user to pending.
+	onbOK := doAPIRequest(t, env.server, http.MethodPost, "/api/auth/onboarding", map[string]any{
+		"username": "alice01",
+		"plan_id":  planID,
+	}, aliceCookie)
+	if onbOK.Code != http.StatusOK {
+		t.Fatalf("valid onboarding status = %d (%s), want 200", onbOK.Code, onbOK.Body.String())
+	}
+	// Repeating onboarding -> 409 INVALID_STATE.
+	onbDup := doAPIRequest(t, env.server, http.MethodPost, "/api/auth/onboarding", map[string]any{
+		"username": "alice02",
+		"plan_id":  planID,
+	}, aliceCookie)
+	if onbDup.Code != http.StatusConflict {
+		t.Fatalf("repeat onboarding status = %d, want 409", onbDup.Code)
+	}
+
+	// Duplicate username on a second onboarding user -> 409 USERNAME_TAKEN.
+	rec2 := doAPIRequest(t, env.server, http.MethodPost, "/api/auth/register", map[string]any{
+		"name":     "Alice Two",
+		"email":    "other@example.test",
+		"password": "Password123!",
+	})
+	ck2 := findCookie(rec2, "hp_session")
+	if ck2 == nil {
+		t.Fatal("missing session cookie for second user")
+	}
+	dupUser := doAPIRequest(t, env.server, http.MethodPost, "/api/auth/onboarding", map[string]any{
+		"username": "alice01",
+		"plan_id":  planID,
+	}, ck2)
+	if dupUser.Code != http.StatusConflict || decodeErrorCode(t, dupUser) != "USERNAME_TAKEN" {
+		t.Fatalf("duplicate username status = %d (%s), want 409 USERNAME_TAKEN", dupUser.Code, dupUser.Body.String())
 	}
 }
 
@@ -330,20 +356,11 @@ func TestRBACAndRealTimeRevocation(t *testing.T) {
 	env := newTestEnv(t, false, WithRateLimits(50, 50, time.Minute))
 	planID := firstPlanID(t, env.store)
 
-	// Register pending user.
-	rec := doAPIRequest(t, env.server, http.MethodPost, "/api/auth/register", map[string]any{
-		"name":     "Bob",
-		"username": "bobuser",
-		"email":    "bob@example.test",
-		"password": "Password123!",
-		"plan_id":  planID,
-	})
-	if rec.Code != http.StatusCreated {
-		t.Fatalf("register bob = %d, want 201", rec.Code)
-	}
+	// Register and complete onboarding to create pending user.
+	_ = registerUser(t, env.server, "Bob", "bobuser", "bob@example.test", planID)
 
 	// Wrong password rejected.
-	rec = doAPIRequest(t, env.server, http.MethodPost, "/api/auth/login", map[string]string{
+	rec := doAPIRequest(t, env.server, http.MethodPost, "/api/auth/login", map[string]string{
 		"identifier": "bobuser",
 		"password":   "WrongPassword!",
 	})
@@ -480,5 +497,281 @@ func TestLoginRateLimitEndpoint(t *testing.T) {
 	})
 	if rec.Code != http.StatusTooManyRequests || decodeErrorCode(t, rec) != "RATE_LIMITED" {
 		t.Fatalf("3rd attempt status = %d (%s), want 429 RATE_LIMITED", rec.Code, rec.Body.String())
+	}
+}
+
+type captureMailer struct {
+	mu          sync.Mutex
+	verifyURL   string
+	resetURL    string
+	verifyCount int
+	resetCount  int
+}
+
+func (m *captureMailer) SendVerifyEmail(_ context.Context, _, _, verifyURL string) error {
+	m.mu.Lock()
+	m.verifyURL = verifyURL
+	m.verifyCount++
+	m.mu.Unlock()
+	return nil
+}
+
+func (m *captureMailer) SendPasswordReset(_ context.Context, _, _, resetURL string) error {
+	m.mu.Lock()
+	m.resetURL = resetURL
+	m.resetCount++
+	m.mu.Unlock()
+	return nil
+}
+
+func extractTokenFromURL(t *testing.T, rawURL string) string {
+	t.Helper()
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		t.Fatalf("parse email URL %q: %v", rawURL, err)
+	}
+	tok := u.Query().Get("token")
+	if tok == "" {
+		t.Fatalf("missing token query param in %q", rawURL)
+	}
+	return tok
+}
+
+func TestVerifyEmailForgotAndResetPasswordFlow(t *testing.T) {
+	t.Parallel()
+	mailSpy := &captureMailer{}
+	env := newTestEnv(t, false, WithRateLimits(50, 50, time.Minute), WithMailer(mailSpy))
+	planID := firstPlanID(t, env.store)
+
+	reg := doAPIRequest(t, env.server, http.MethodPost, "/api/auth/register", map[string]any{
+		"name":     "Verify Me",
+		"email":    "verify@example.test",
+		"password": "Password123!",
+	})
+	if reg.Code != http.StatusCreated {
+		t.Fatalf("register = %d (%s)", reg.Code, reg.Body.String())
+	}
+	ck := findCookie(reg, "hp_session")
+	if ck == nil {
+		t.Fatal("missing session cookie")
+	}
+
+	// Resend immediately -> 429 cooldown.
+	if resend := doAPIRequest(t, env.server, http.MethodPost, "/api/auth/verify-email/resend", map[string]any{}, ck); resend.Code != http.StatusTooManyRequests {
+		t.Fatalf("immediate resend = %d (%s), want 429", resend.Code, resend.Body.String())
+	}
+
+	verifyTok := extractTokenFromURL(t, mailSpy.verifyURL)
+	vRec := doAPIRequest(t, env.server, http.MethodPost, "/api/auth/verify-email", map[string]string{"token": verifyTok})
+	if vRec.Code != http.StatusOK {
+		t.Fatalf("verify-email = %d (%s)", vRec.Code, vRec.Body.String())
+	}
+	// Token is single-use.
+	if reuse := doAPIRequest(t, env.server, http.MethodPost, "/api/auth/verify-email", map[string]string{"token": verifyTok}); reuse.Code != http.StatusBadRequest {
+		t.Fatalf("reuse verify token = %d, want 400", reuse.Code)
+	}
+
+	// Onboarding then admin approve succeeds because email is verified.
+	onb := doAPIRequest(t, env.server, http.MethodPost, "/api/auth/onboarding", map[string]any{
+		"username": "verifyuser",
+		"plan_id":  planID,
+	}, ck)
+	if onb.Code != http.StatusOK {
+		t.Fatalf("onboarding = %d (%s)", onb.Code, onb.Body.String())
+	}
+
+	// Forgot password: unknown email still returns 200 (anti-enumeration) without sending mail.
+	if unknownForgot := doAPIRequest(t, env.server, http.MethodPost, "/api/auth/forgot-password", map[string]string{"email": "ghost@example.test"}); unknownForgot.Code != http.StatusOK {
+		t.Fatalf("forgot unknown email = %d, want 200", unknownForgot.Code)
+	}
+	if mailSpy.resetCount != 0 {
+		t.Fatalf("expected 0 reset emails for unknown user, got %d", mailSpy.resetCount)
+	}
+
+	if forgot := doAPIRequest(t, env.server, http.MethodPost, "/api/auth/forgot-password", map[string]string{"email": "verify@example.test"}); forgot.Code != http.StatusOK {
+		t.Fatalf("forgot known email = %d (%s)", forgot.Code, forgot.Body.String())
+	}
+	if mailSpy.resetCount != 1 {
+		t.Fatalf("expected 1 reset email, got %d", mailSpy.resetCount)
+	}
+	resetTok := extractTokenFromURL(t, mailSpy.resetURL)
+	resetRec := doAPIRequest(t, env.server, http.MethodPost, "/api/auth/reset-password", map[string]string{
+		"token":        resetTok,
+		"new_password": "NewPassword456!",
+	})
+	if resetRec.Code != http.StatusOK {
+		t.Fatalf("reset-password = %d (%s)", resetRec.Code, resetRec.Body.String())
+	}
+	// Old session cookie invalidated via token_version bump.
+	if me := doAPIRequest(t, env.server, http.MethodGet, "/api/auth/me", nil, ck); me.Code != http.StatusUnauthorized {
+		t.Fatalf("old cookie after reset-password = %d, want 401", me.Code)
+	}
+	// Token cannot be reused.
+	if reuse := doAPIRequest(t, env.server, http.MethodPost, "/api/auth/reset-password", map[string]string{
+		"token":        resetTok,
+		"new_password": "AnotherPassword789!",
+	}); reuse.Code != http.StatusBadRequest {
+		t.Fatalf("reuse reset token = %d, want 400", reuse.Code)
+	}
+	// New password logs in cleanly.
+	_ = loginCookie(t, env.server, "verifyuser", "NewPassword456!")
+}
+
+func TestGoogleOAuthCallbackFlowsAndLogoutAll(t *testing.T) {
+	t.Parallel()
+
+	var currentUserJSON string
+	tokenSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if _, err := w.Write([]byte(`{"access_token":"tok-1","token_type":"Bearer"}`)); err != nil {
+			t.Errorf("write token response: %v", err)
+		}
+	}))
+	defer tokenSrv.Close()
+
+	userInfoSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if _, err := w.Write([]byte(currentUserJSON)); err != nil {
+			t.Errorf("write userinfo response: %v", err)
+		}
+	}))
+	defer userInfoSrv.Close()
+
+	cfg := config.Config{
+		AppOrigin:          testOrigin,
+		GoogleClientID:     "gid",
+		GoogleClientSecret: "gsecret",
+		GoogleRedirectURL:  testOrigin + "/api/auth/google/callback",
+	}
+	googleClient := oauth.NewGoogleClientWithEndpoints(cfg, oauth.Endpoints{
+		AuthURL:     "https://accounts.example.test/auth",
+		TokenURL:    tokenSrv.URL,
+		UserInfoURL: userInfoSrv.URL,
+	})
+	env := newTestEnv(t, false, WithRateLimits(50, 50, time.Minute), WithGoogleOAuth(googleClient))
+
+	startAndCallback := func(plan, code string) *httptest.ResponseRecorder {
+		startPath := "/api/auth/google/start"
+		if plan != "" {
+			startPath += "?plan=" + plan
+		}
+		startRec := doAPIRequest(t, env.server, http.MethodGet, startPath, nil)
+		if startRec.Code != http.StatusFound {
+			t.Fatalf("google start = %d, want 302", startRec.Code)
+		}
+		oauthCk := findCookie(startRec, "hp_oauth")
+		if oauthCk == nil {
+			t.Fatal("missing hp_oauth cookie")
+		}
+		loc, err := url.Parse(startRec.Header().Get("Location"))
+		if err != nil {
+			t.Fatalf("parse redirect Location: %v", err)
+		}
+		state := loc.Query().Get("state")
+		return doAPIRequest(t, env.server, http.MethodGet, "/api/auth/google/callback?code="+code+"&state="+state, nil, oauthCk)
+	}
+
+	// 1. New Google user -> onboarding + session cookie + verified email.
+	currentUserJSON = `{"sub":"sub-new","email":"gnew@example.test","email_verified":true,"name":"Google New"}`
+	cb1 := startAndCallback("pro", "code-1")
+	if cb1.Code != http.StatusFound || !strings.Contains(cb1.Header().Get("Location"), "/auth/callback?plan=pro") {
+		t.Fatalf("new google user redirect = %d loc=%q", cb1.Code, cb1.Header().Get("Location"))
+	}
+	gCookie := findCookie(cb1, "hp_session")
+	if gCookie == nil {
+		t.Fatal("expected hp_session cookie for new Google user")
+	}
+	// Password login on Google-only account rejected with 401.
+	if badLogin := doAPIRequest(t, env.server, http.MethodPost, "/api/auth/login", map[string]string{
+		"identifier": "gnew@example.test",
+		"password":   "Anything123!",
+	}); badLogin.Code != http.StatusUnauthorized {
+		t.Fatalf("google-only password login = %d, want 401", badLogin.Code)
+	}
+	// Google-only user can set initial password without current_password.
+	setPW := doAPIRequest(t, env.server, http.MethodPost, "/api/auth/change-password", map[string]string{
+		"new_password": "SetPassword123!",
+	}, gCookie)
+	if setPW.Code != http.StatusOK {
+		t.Fatalf("google-only change-password = %d (%s)", setPW.Code, setPW.Body.String())
+	}
+	newGCookie := findCookie(setPW, "hp_session")
+	if newGCookie == nil {
+		t.Fatal("missing refreshed session cookie")
+	}
+	// logout-all revokes the session token immediately.
+	logoutAll := doAPIRequest(t, env.server, http.MethodPost, "/api/auth/logout-all", map[string]any{}, newGCookie)
+	if logoutAll.Code != http.StatusOK {
+		t.Fatalf("logout-all = %d (%s)", logoutAll.Code, logoutAll.Body.String())
+	}
+	if me := doAPIRequest(t, env.server, http.MethodGet, "/api/auth/me", nil, newGCookie); me.Code != http.StatusUnauthorized {
+		t.Fatalf("me after logout-all = %d, want 401", me.Code)
+	}
+
+	// 2. Admin email auto-link is blocked.
+	currentUserJSON = `{"sub":"sub-admin","email":"admin@example.my.id","email_verified":true,"name":"Evil Admin"}`
+	cbAdmin := startAndCallback("", "code-2")
+	if cbAdmin.Code != http.StatusFound || !strings.Contains(cbAdmin.Header().Get("Location"), "error=admin_oauth_forbidden") {
+		t.Fatalf("admin oauth redirect = %d loc=%q, want error=admin_oauth_forbidden", cbAdmin.Code, cbAdmin.Header().Get("Location"))
+	}
+
+	// 3. Existing regular user without google_sub gets linked.
+	reg := doAPIRequest(t, env.server, http.MethodPost, "/api/auth/register", map[string]any{
+		"name":     "Existing User",
+		"email":    "existing@example.test",
+		"password": "Password123!",
+	})
+	if reg.Code != http.StatusCreated {
+		t.Fatalf("register existing = %d", reg.Code)
+	}
+	currentUserJSON = `{"sub":"sub-existing","email":"existing@example.test","email_verified":true,"name":"Existing User"}`
+	cbLink := startAndCallback("", "code-3")
+	if cbLink.Code != http.StatusFound || !strings.HasSuffix(cbLink.Header().Get("Location"), "/auth/callback") {
+		t.Fatalf("existing user link redirect = %d loc=%q", cbLink.Code, cbLink.Header().Get("Location"))
+	}
+	linked, err := env.store.GetUserByEmail(context.Background(), "existing@example.test")
+	if err != nil || !linked.GoogleLinked || !linked.EmailVerified {
+		t.Fatalf("expected linked & verified user, got %+v err=%v", linked, err)
+	}
+}
+
+func TestTurnstileBlocksAuthEndpoints(t *testing.T) {
+	t.Parallel()
+
+	tsSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if err := r.ParseForm(); err != nil {
+			t.Errorf("parse form: %v", err)
+		}
+		if r.PostForm.Get("response") == "ok" {
+			if _, err := w.Write([]byte(`{"success":true}`)); err != nil {
+				t.Errorf("write turnstile ok: %v", err)
+			}
+			return
+		}
+		if _, err := w.Write([]byte(`{"success":false}`)); err != nil {
+			t.Errorf("write turnstile fail: %v", err)
+		}
+	}))
+	defer tsSrv.Close()
+
+	verifier := turnstile.NewCloudflareVerifier("sec", tsSrv.URL)
+	env := newTestEnv(t, false, WithRateLimits(50, 50, time.Minute), WithTurnstile(verifier))
+
+	badReg := doAPIRequest(t, env.server, http.MethodPost, "/api/auth/register", map[string]any{
+		"name":            "Bot",
+		"email":           "bot@example.test",
+		"password":        "Password123!",
+		"turnstile_token": "bad",
+	})
+	if badReg.Code != http.StatusBadRequest || decodeErrorCode(t, badReg) != "TURNSTILE_FAILED" {
+		t.Fatalf("turnstile fail on register = %d (%s), want 400 TURNSTILE_FAILED", badReg.Code, badReg.Body.String())
+	}
+
+	okReg := doAPIRequest(t, env.server, http.MethodPost, "/api/auth/register", map[string]any{
+		"name":            "Human",
+		"email":           "human@example.test",
+		"password":        "Password123!",
+		"turnstile_token": "ok",
+	})
+	if okReg.Code != http.StatusCreated {
+		t.Fatalf("turnstile pass on register = %d (%s), want 201", okReg.Code, okReg.Body.String())
 	}
 }

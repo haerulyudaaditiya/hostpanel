@@ -7,6 +7,7 @@ import { TurnstileWidget } from "@/components/auth/turnstile-widget";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useAuthPublicConfig } from "@/hooks/use-auth-public-config";
 import { ApiError, api } from "@/lib/api";
 import { getDefaultRouteForUser, useAuth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
@@ -32,13 +33,27 @@ function resolveOAuthErrorMessage(code: string | null): string | null {
   if (!code) {
     return null;
   }
-  if (code === "session") {
-    return "Sesi Google tidak dapat diverifikasi. Silakan coba masuk kembali.";
+  switch (code) {
+    case "disabled":
+    case "oauth_disabled":
+      return "Login Google belum diaktifkan di server ini.";
+    case "admin_oauth_forbidden":
+      return "Akun administrator tidak dapat masuk dengan Google. Gunakan username dan password.";
+    case "account_suspended":
+      return "Akun Anda sedang ditangguhkan oleh admin. Hubungi pengelola untuk mengaktifkan kembali.";
+    case "email_not_verified":
+      return "Email pada akun Google Anda belum terverifikasi.";
+    case "oauth_conflict":
+      return "Email ini sudah terhubung dengan akun Google lain.";
+    case "cancelled":
+    case "access_denied":
+      return "Proses masuk dengan Google dibatalkan.";
+    case "session":
+      return "Sesi Google tidak dapat diverifikasi. Silakan coba masuk kembali.";
+    case "oauth_failed":
+    default:
+      return "Gagal masuk dengan Google. Silakan coba lagi atau gunakan username dan password.";
   }
-  if (code === "cancelled") {
-    return "Proses masuk dengan Google dibatalkan.";
-  }
-  return "Gagal masuk dengan Google. Silakan coba lagi atau gunakan username dan password.";
 }
 
 export function LoginPage() {
@@ -46,6 +61,8 @@ export function LoginPage() {
   const location = useLocation();
   const [searchParams] = useSearchParams();
   const { setUser, suspendedMessage, clearSuspendedMessage } = useAuth();
+  const { turnstileSiteKey } = useAuthPublicConfig();
+  const requiresTurnstile = Boolean(turnstileSiteKey);
 
   const registeredSuccess = searchParams.get("registered") === "1";
   const resetSuccess = searchParams.get("reset") === "1";
@@ -94,7 +111,7 @@ export function LoginPage() {
       triggerError("Masukkan username atau email serta password Anda.");
       return;
     }
-    if (!turnstileToken) {
+    if (requiresTurnstile && !turnstileToken) {
       triggerError("Selesaikan verifikasi keamanan terlebih dahulu.");
       return;
     }
@@ -105,6 +122,7 @@ export function LoginPage() {
       const user = await api.login({
         identifier: trimmedIdentifier,
         password,
+        turnstile_token: turnstileToken ?? undefined,
       });
       setUser(user);
       const target = resolvePostLoginRoute(getDefaultRouteForUser(user), locationState?.from);

@@ -119,21 +119,30 @@ func registerUser(t *testing.T, srv *Server, name, username, email string, planI
 	t.Helper()
 	rec := doAPIRequest(t, srv, http.MethodPost, "/api/auth/register", map[string]any{
 		"name":     name,
-		"username": username,
 		"email":    email,
 		"password": "Password123!",
-		"plan_id":  planID,
 	})
 	if rec.Code != http.StatusCreated {
-		t.Fatalf("register %q failed: status=%d body=%s", username, rec.Code, rec.Body.String())
+		t.Fatalf("register %q failed: status=%d body=%s", email, rec.Code, rec.Body.String())
+	}
+	ck := findCookie(rec, "hp_session")
+	if ck == nil {
+		t.Fatalf("missing session cookie after register %q", email)
+	}
+	onb := doAPIRequest(t, srv, http.MethodPost, "/api/auth/onboarding", map[string]any{
+		"username": username,
+		"plan_id":  planID,
+	}, ck)
+	if onb.Code != http.StatusOK {
+		t.Fatalf("onboarding %q failed: status=%d body=%s", username, onb.Code, onb.Body.String())
 	}
 	var payload struct {
 		Data struct {
 			User store.User `json:"user"`
 		} `json:"data"`
 	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil {
-		t.Fatalf("unmarshal register response: %v", err)
+	if err := json.Unmarshal(onb.Body.Bytes(), &payload); err != nil {
+		t.Fatalf("unmarshal onboarding response: %v", err)
 	}
 	return payload.Data.User
 }
@@ -235,6 +244,15 @@ func TestAdminOverviewUsersAndAuditLogs(t *testing.T) {
 		t.Fatalf("unexpected pending users list: %+v", usersResp.Data)
 	}
 
+	// Approve user before email verification -> 409 EMAIL_NOT_VERIFIED.
+	unverifiedApp := doAPIRequest(t, env.server, http.MethodPost, "/api/admin/users/"+aliceIDStr+"/approve", map[string]any{}, adminCookie)
+	if unverifiedApp.Code != http.StatusConflict || decodeErrorCode(t, unverifiedApp) != "EMAIL_NOT_VERIFIED" {
+		t.Fatalf("approve unverified user = %d (%s), want 409 EMAIL_NOT_VERIFIED", unverifiedApp.Code, unverifiedApp.Body.String())
+	}
+	if _, err := env.store.MarkEmailVerified(context.Background(), alice.ID); err != nil {
+		t.Fatalf("mark alice email verified: %v", err)
+	}
+
 	// Approve user -> ProvisionUser called, returns one-time SFTP password, re-approve -> 409.
 	appRec := doAPIRequest(t, env.server, http.MethodPost, "/api/admin/users/"+aliceIDStr+"/approve", map[string]any{}, adminCookie)
 	if appRec.Code != http.StatusOK {
@@ -319,8 +337,8 @@ func TestAdminOverviewUsersAndAuditLogs(t *testing.T) {
 	if err := json.Unmarshal(logRec.Body.Bytes(), &logPayload); err != nil {
 		t.Fatalf("unmarshal audit logs: %v", err)
 	}
-	if logPayload.Data.Total != 5 || len(logPayload.Data.Items) != 5 {
-		t.Fatalf("expected 5 audit logs, got total=%d items=%d", logPayload.Data.Total, len(logPayload.Data.Items))
+	if logPayload.Data.Total != 7 || len(logPayload.Data.Items) != 7 {
+		t.Fatalf("expected 7 audit logs, got total=%d items=%d", logPayload.Data.Total, len(logPayload.Data.Items))
 	}
 	rawLogs := logRec.Body.String()
 	if strings.Contains(rawLogs, appPayload.Data.SFTPPassword) || strings.Contains(rawLogs, resetPayload.Data.TemporaryPassword) {
@@ -349,6 +367,9 @@ func TestAdminDeleteUserOrderAndSelfDeleteGuard(t *testing.T) {
 	bob := registerUser(t, env.server, "Bob", "bobuser", "bob@example.test", planID)
 	bobIDStr := strconv.FormatInt(bob.ID, 10)
 	ctx := context.Background()
+	if _, err := env.store.UpdateUserStatus(ctx, bob.ID, store.UserStatusActive); err != nil {
+		t.Fatalf("activate bob: %v", err)
+	}
 	if _, err := env.store.DB().ExecContext(ctx, `INSERT INTO domains (user_id, subdomain, php_version) VALUES (?, 'bobsite', '8.3')`, bob.ID); err != nil {
 		t.Fatalf("insert domain: %v", err)
 	}
@@ -571,5 +592,42 @@ func TestAdminPlansResourcesAndAnnouncement(t *testing.T) {
 	}
 	if statusPayload.Data.BrandName != "HostPanel" || statusPayload.Data.BaseDomain != "example.my.id" || statusPayload.Data.Announcement != "Maintenance at 02:00 WIB" {
 		t.Fatalf("unexpected public status: %+v", statusPayload.Data)
+	}
+}
+
+func TestAdminDeleteOnboardingUserSkipsExecutor(t *testing.T) {
+	t.Parallel()
+	spy := newSpyExecutor(t)
+	env := newTestEnvWithExecutor(t, false, spy, WithRateLimits(50, 50, time.Minute))
+	adminCookie := loginCookie(t, env.server, "admin", "AdminPassword123!")
+
+	reg := doAPIRequest(t, env.server, http.MethodPost, "/api/auth/register", map[string]any{
+		"name":     "Newbie",
+		"email":    "newbie@example.test",
+		"password": "Password123!",
+	})
+	if reg.Code != http.StatusCreated {
+		t.Fatalf("register newbie = %d (%s)", reg.Code, reg.Body.String())
+	}
+	u, err := env.store.GetUserByEmail(context.Background(), "newbie@example.test")
+	if err != nil {
+		t.Fatalf("get newbie: %v", err)
+	}
+	idStr := strconv.FormatInt(u.ID, 10)
+
+	// Reset password on onboarding account must be rejected.
+	if resetRec := doAPIRequest(t, env.server, http.MethodPost, "/api/admin/users/"+idStr+"/reset-password", map[string]any{}, adminCookie); resetRec.Code != http.StatusConflict {
+		t.Fatalf("reset password on onboarding = %d, want 409", resetRec.Code)
+	}
+
+	delRec := doAPIRequest(t, env.server, http.MethodDelete, "/api/admin/users/"+idStr, nil, adminCookie)
+	if delRec.Code != http.StatusOK {
+		t.Fatalf("delete onboarding user = %d (%s)", delRec.Code, delRec.Body.String())
+	}
+	if len(spy.calls) != 0 {
+		t.Fatalf("expected 0 executor calls for onboarding delete, got %v", spy.calls)
+	}
+	if _, err := env.store.GetUserByID(context.Background(), u.ID); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("expected newbie deleted from SQLite, err=%v", err)
 	}
 }

@@ -155,8 +155,8 @@ func (s *Store) seedAdmin(ctx context.Context, cfg config.Config) (retErr error)
 	}
 
 	const insertAdmin = `
-		INSERT INTO users (name, username, email, password_hash, role, status, plan_id)
-		VALUES (?, ?, ?, ?, 'admin', 'active', NULL)`
+		INSERT INTO users (name, username, email, password_hash, email_verified_at, role, status, plan_id)
+		VALUES (?, ?, ?, ?, datetime('now'), 'admin', 'active', NULL)`
 
 	if _, err := tx.ExecContext(ctx, insertAdmin,
 		cfg.AdminName, cfg.AdminUsername, cfg.AdminEmail, string(hash),

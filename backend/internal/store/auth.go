@@ -6,25 +6,42 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 )
 
 const (
 	UserRoleAdmin = "admin"
 	UserRoleUser  = "user"
 
-	UserStatusPending   = "pending"
-	UserStatusActive    = "active"
-	UserStatusSuspended = "suspended"
+	UserStatusOnboarding = "onboarding"
+	UserStatusPending    = "pending"
+	UserStatusActive     = "active"
+	UserStatusSuspended  = "suspended"
+
+	TokenPurposeVerifyEmail   = "verify_email"
+	TokenPurposeResetPassword = "reset_password"
 
 	SettingAnnouncement = "announcement"
+
+	userSelectColumns = `
+		SELECT u.id, u.name, u.username, u.email, u.password_hash, u.google_sub, u.email_verified_at,
+		       u.role, u.status, u.plan_id, u.token_version, u.created_at, u.updated_at,
+		       p.id, p.name, p.price_idr, p.max_domains, p.max_databases, p.disk_quota_mb, p.max_upload_mb, p.is_active, p.created_at, p.updated_at
+		FROM users u
+		LEFT JOIN plans p ON p.id = u.plan_id`
 )
 
 var (
-	ErrNotFound      = errors.New("record not found")
-	ErrUsernameTaken = errors.New("username already taken")
-	ErrEmailTaken    = errors.New("email already taken")
-	ErrPlanNotFound  = errors.New("plan not found")
-	ErrPlanNameTaken = errors.New("plan name already taken")
+	ErrNotFound       = errors.New("record not found")
+	ErrUsernameTaken  = errors.New("username already taken")
+	ErrEmailTaken     = errors.New("email already taken")
+	ErrGoogleSubTaken = errors.New("google account already linked")
+	ErrPlanNotFound   = errors.New("plan not found")
+	ErrPlanNameTaken  = errors.New("plan name already taken")
+	ErrInvalidState   = errors.New("invalid account state")
+	ErrTokenNotFound  = errors.New("auth token not found")
+	ErrTokenExpired   = errors.New("auth token expired")
+	ErrTokenUsed      = errors.New("auth token already used")
 )
 
 type Plan struct {
@@ -41,18 +58,23 @@ type Plan struct {
 }
 
 type User struct {
-	ID           int64  `json:"id"`
-	Name         string `json:"name"`
-	Username     string `json:"username"`
-	Email        string `json:"email"`
-	PasswordHash string `json:"-"`
-	Role         string `json:"role"`
-	Status       string `json:"status"`
-	PlanID       *int64 `json:"plan_id"`
-	TokenVersion int    `json:"-"`
-	CreatedAt    string `json:"created_at"`
-	UpdatedAt    string `json:"updated_at"`
-	Plan         *Plan  `json:"plan,omitempty"`
+	ID              int64   `json:"id"`
+	Name            string  `json:"name"`
+	Username        string  `json:"username"`
+	Email           string  `json:"email"`
+	PasswordHash    string  `json:"-"`
+	GoogleSub       string  `json:"-"`
+	HasPassword     bool    `json:"has_password"`
+	GoogleLinked    bool    `json:"google_linked"`
+	EmailVerified   bool    `json:"email_verified"`
+	EmailVerifiedAt *string `json:"email_verified_at"`
+	Role            string  `json:"role"`
+	Status          string  `json:"status"`
+	PlanID          *int64  `json:"plan_id"`
+	TokenVersion    int     `json:"-"`
+	CreatedAt       string  `json:"created_at"`
+	UpdatedAt       string  `json:"updated_at"`
+	Plan            *Plan   `json:"plan,omitempty"`
 }
 
 func (s *Store) ListActivePlans(ctx context.Context) (plans []Plan, retErr error) {
@@ -117,7 +139,39 @@ func (s *Store) GetActivePlanByID(ctx context.Context, id int64) (Plan, error) {
 	return p, nil
 }
 
-func (s *Store) CreateUser(ctx context.Context, name, username, email, passwordHash string, planID int64) (User, error) {
+func (s *Store) CreateOnboardingUser(ctx context.Context, name, email, passwordHash string) (User, error) {
+	const query = `
+		INSERT INTO users (name, username, email, password_hash, google_sub, email_verified_at, role, status, plan_id)
+		VALUES (?, NULL, ?, ?, NULL, NULL, 'user', 'onboarding', NULL)`
+
+	res, err := s.db.ExecContext(ctx, query, name, email, passwordHash)
+	if err != nil {
+		return User{}, mapUserWriteError(err)
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return User{}, fmt.Errorf("last insert id for onboarding user: %w", err)
+	}
+	return s.GetUserByID(ctx, id)
+}
+
+func (s *Store) CreateGoogleUser(ctx context.Context, name, email, googleSub string) (User, error) {
+	const query = `
+		INSERT INTO users (name, username, email, password_hash, google_sub, email_verified_at, role, status, plan_id)
+		VALUES (?, NULL, ?, NULL, ?, datetime('now'), 'user', 'onboarding', NULL)`
+
+	res, err := s.db.ExecContext(ctx, query, name, email, googleSub)
+	if err != nil {
+		return User{}, mapUserWriteError(err)
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return User{}, fmt.Errorf("last insert id for google user: %w", err)
+	}
+	return s.GetUserByID(ctx, id)
+}
+
+func (s *Store) CompleteOnboarding(ctx context.Context, userID int64, username string, planID int64) (User, error) {
 	if _, err := s.GetActivePlanByID(ctx, planID); err != nil {
 		if errors.Is(err, ErrNotFound) {
 			return User{}, ErrPlanNotFound
@@ -126,41 +180,91 @@ func (s *Store) CreateUser(ctx context.Context, name, username, email, passwordH
 	}
 
 	const query = `
-		INSERT INTO users (name, username, email, password_hash, role, status, plan_id)
-		VALUES (?, ?, ?, ?, 'user', 'pending', ?)`
+		UPDATE users
+		SET username = ?, plan_id = ?, status = 'pending', updated_at = datetime('now')
+		WHERE id = ? AND status = 'onboarding'`
 
-	res, err := s.db.ExecContext(ctx, query, name, username, email, passwordHash, planID)
+	res, err := s.db.ExecContext(ctx, query, username, planID, userID)
 	if err != nil {
 		return User{}, mapUserWriteError(err)
 	}
-
-	id, err := res.LastInsertId()
+	affected, err := res.RowsAffected()
 	if err != nil {
-		return User{}, fmt.Errorf("last insert id for user: %w", err)
+		return User{}, fmt.Errorf("rows affected completing onboarding for user %d: %w", userID, err)
 	}
-	return s.GetUserByID(ctx, id)
+	if affected == 0 {
+		return User{}, ErrInvalidState
+	}
+	return s.GetUserByID(ctx, userID)
 }
 
 func (s *Store) GetUserByID(ctx context.Context, id int64) (User, error) {
-	const query = `
-		SELECT u.id, u.name, u.username, u.email, u.password_hash, u.role, u.status, u.plan_id, u.token_version, u.created_at, u.updated_at,
-		       p.id, p.name, p.price_idr, p.max_domains, p.max_databases, p.disk_quota_mb, p.max_upload_mb, p.is_active, p.created_at, p.updated_at
-		FROM users u
-		LEFT JOIN plans p ON p.id = u.plan_id
-		WHERE u.id = ?`
-
-	return s.scanUserRow(s.db.QueryRowContext(ctx, query, id))
+	return s.scanUserRow(s.db.QueryRowContext(ctx, userSelectColumns+` WHERE u.id = ?`, id))
 }
 
 func (s *Store) GetUserByIdentifier(ctx context.Context, identifier string) (User, error) {
-	const query = `
-		SELECT u.id, u.name, u.username, u.email, u.password_hash, u.role, u.status, u.plan_id, u.token_version, u.created_at, u.updated_at,
-		       p.id, p.name, p.price_idr, p.max_domains, p.max_databases, p.disk_quota_mb, p.max_upload_mb, p.is_active, p.created_at, p.updated_at
-		FROM users u
-		LEFT JOIN plans p ON p.id = u.plan_id
-		WHERE LOWER(u.username) = LOWER(?) OR LOWER(u.email) = LOWER(?)`
+	trimmed := strings.TrimSpace(identifier)
+	if trimmed == "" {
+		return User{}, ErrNotFound
+	}
+	const where = ` WHERE (u.username IS NOT NULL AND u.username != '' AND LOWER(u.username) = LOWER(?)) OR LOWER(u.email) = LOWER(?)`
+	return s.scanUserRow(s.db.QueryRowContext(ctx, userSelectColumns+where, trimmed, trimmed))
+}
 
-	return s.scanUserRow(s.db.QueryRowContext(ctx, query, identifier, identifier))
+func (s *Store) GetUserByEmail(ctx context.Context, email string) (User, error) {
+	trimmed := strings.ToLower(strings.TrimSpace(email))
+	if trimmed == "" {
+		return User{}, ErrNotFound
+	}
+	return s.scanUserRow(s.db.QueryRowContext(ctx, userSelectColumns+` WHERE LOWER(u.email) = LOWER(?)`, trimmed))
+}
+
+func (s *Store) GetUserByGoogleSub(ctx context.Context, googleSub string) (User, error) {
+	trimmed := strings.TrimSpace(googleSub)
+	if trimmed == "" {
+		return User{}, ErrNotFound
+	}
+	return s.scanUserRow(s.db.QueryRowContext(ctx, userSelectColumns+` WHERE u.google_sub = ?`, trimmed))
+}
+
+func (s *Store) LinkGoogleAccount(ctx context.Context, userID int64, googleSub string) (User, error) {
+	const query = `
+		UPDATE users
+		SET google_sub = ?, email_verified_at = COALESCE(email_verified_at, datetime('now')), updated_at = datetime('now')
+		WHERE id = ?`
+
+	res, err := s.db.ExecContext(ctx, query, googleSub, userID)
+	if err != nil {
+		return User{}, mapUserWriteError(err)
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return User{}, fmt.Errorf("rows affected linking google account for user %d: %w", userID, err)
+	}
+	if affected == 0 {
+		return User{}, ErrNotFound
+	}
+	return s.GetUserByID(ctx, userID)
+}
+
+func (s *Store) MarkEmailVerified(ctx context.Context, userID int64) (User, error) {
+	const query = `
+		UPDATE users
+		SET email_verified_at = COALESCE(email_verified_at, datetime('now')), updated_at = datetime('now')
+		WHERE id = ?`
+
+	res, err := s.db.ExecContext(ctx, query, userID)
+	if err != nil {
+		return User{}, fmt.Errorf("mark email verified for user %d: %w", userID, err)
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return User{}, fmt.Errorf("rows affected marking email verified for user %d: %w", userID, err)
+	}
+	if affected == 0 {
+		return User{}, ErrNotFound
+	}
+	return s.GetUserByID(ctx, userID)
 }
 
 func (s *Store) UpdateUserPassword(ctx context.Context, userID int64, passwordHash string) (int, error) {
@@ -181,29 +285,164 @@ func (s *Store) UpdateUserPassword(ctx context.Context, userID int64, passwordHa
 	return tokenVersion, nil
 }
 
+func (s *Store) BumpTokenVersion(ctx context.Context, userID int64) (int, error) {
+	const query = `
+		UPDATE users
+		SET token_version = token_version + 1, updated_at = datetime('now')
+		WHERE id = ?
+		RETURNING token_version`
+
+	var tokenVersion int
+	err := s.db.QueryRowContext(ctx, query, userID).Scan(&tokenVersion)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, ErrNotFound
+	}
+	if err != nil {
+		return 0, fmt.Errorf("bump token_version for user %d: %w", userID, err)
+	}
+	return tokenVersion, nil
+}
+
+func (s *Store) LatestAuthTokenCreatedAt(ctx context.Context, userID int64, purpose string) (time.Time, bool, error) {
+	const query = `
+		SELECT created_at
+		FROM auth_tokens
+		WHERE user_id = ? AND purpose = ?
+		ORDER BY created_at DESC, id DESC
+		LIMIT 1`
+
+	var raw string
+	err := s.db.QueryRowContext(ctx, query, userID, purpose).Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return time.Time{}, false, nil
+	}
+	if err != nil {
+		return time.Time{}, false, fmt.Errorf("query latest auth token for user %d: %w", userID, err)
+	}
+	parsed, err := time.ParseInLocation(time.DateTime, raw, time.UTC)
+	if err != nil {
+		return time.Time{}, false, fmt.Errorf("parse auth token created_at %q: %w", raw, err)
+	}
+	return parsed, true, nil
+}
+
+func (s *Store) ReplaceAuthToken(ctx context.Context, userID int64, purpose, tokenHash string, expiresAt time.Time) (retErr error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin replace auth token tx: %w", err)
+	}
+	defer func() {
+		if rbErr := tx.Rollback(); rbErr != nil && !errors.Is(rbErr, sql.ErrTxDone) && retErr == nil {
+			retErr = fmt.Errorf("rollback replace auth token tx: %w", rbErr)
+		}
+	}()
+
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE auth_tokens SET used_at = datetime('now') WHERE user_id = ? AND purpose = ? AND used_at IS NULL`,
+		userID, purpose,
+	); err != nil {
+		return fmt.Errorf("invalidate old auth tokens: %w", err)
+	}
+
+	expStr := expiresAt.UTC().Format(time.DateTime)
+	if _, err := tx.ExecContext(ctx,
+		`INSERT INTO auth_tokens (user_id, purpose, token_hash, expires_at) VALUES (?, ?, ?, ?)`,
+		userID, purpose, tokenHash, expStr,
+	); err != nil {
+		return fmt.Errorf("insert auth token: %w", err)
+	}
+
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit replace auth token tx: %w", err)
+	}
+	return nil
+}
+
+func (s *Store) ConsumeAuthToken(ctx context.Context, purpose, tokenHash string, now time.Time) (userID int64, retErr error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, fmt.Errorf("begin consume auth token tx: %w", err)
+	}
+	defer func() {
+		if rbErr := tx.Rollback(); rbErr != nil && !errors.Is(rbErr, sql.ErrTxDone) && retErr == nil {
+			retErr = fmt.Errorf("rollback consume auth token tx: %w", rbErr)
+		}
+	}()
+
+	var (
+		tokenID   int64
+		expiresAt string
+		usedAt    sql.NullString
+	)
+	err = tx.QueryRowContext(ctx,
+		`SELECT id, user_id, expires_at, used_at FROM auth_tokens WHERE purpose = ? AND token_hash = ?`,
+		purpose, tokenHash,
+	).Scan(&tokenID, &userID, &expiresAt, &usedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, ErrTokenNotFound
+	}
+	if err != nil {
+		return 0, fmt.Errorf("query auth token: %w", err)
+	}
+	if usedAt.Valid {
+		return 0, ErrTokenUsed
+	}
+	expTime, err := time.ParseInLocation(time.DateTime, expiresAt, time.UTC)
+	if err != nil {
+		return 0, fmt.Errorf("parse auth token expires_at %q: %w", expiresAt, err)
+	}
+	if now.UTC().After(expTime) {
+		return 0, ErrTokenExpired
+	}
+
+	res, err := tx.ExecContext(ctx,
+		`UPDATE auth_tokens SET used_at = ? WHERE id = ? AND used_at IS NULL`,
+		now.UTC().Format(time.DateTime), tokenID,
+	)
+	if err != nil {
+		return 0, fmt.Errorf("mark auth token used: %w", err)
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return 0, fmt.Errorf("rows affected consuming auth token: %w", err)
+	}
+	if affected == 0 {
+		return 0, ErrTokenUsed
+	}
+
+	if err := tx.Commit(); err != nil {
+		return 0, fmt.Errorf("commit consume auth token tx: %w", err)
+	}
+	return userID, nil
+}
+
 type rowScanner interface {
 	Scan(dest ...any) error
 }
 
 func (s *Store) scanUserRow(row rowScanner) (User, error) {
 	var (
-		u            User
-		userPlanID   sql.NullInt64
-		pID          sql.NullInt64
-		pName        sql.NullString
-		pPriceIDR    sql.NullInt64
-		pMaxDomains  sql.NullInt64
-		pMaxDBs      sql.NullInt64
-		pDiskQuotaMB sql.NullInt64
-		pMaxUploadMB sql.NullInt64
-		pIsActive    sql.NullInt64
-		pCreatedAt   sql.NullString
-		pUpdatedAt   sql.NullString
+		u               User
+		username        sql.NullString
+		passwordHash    sql.NullString
+		googleSub       sql.NullString
+		emailVerifiedAt sql.NullString
+		userPlanID      sql.NullInt64
+		pID             sql.NullInt64
+		pName           sql.NullString
+		pPriceIDR       sql.NullInt64
+		pMaxDomains     sql.NullInt64
+		pMaxDBs         sql.NullInt64
+		pDiskQuotaMB    sql.NullInt64
+		pMaxUploadMB    sql.NullInt64
+		pIsActive       sql.NullInt64
+		pCreatedAt      sql.NullString
+		pUpdatedAt      sql.NullString
 	)
 
 	err := row.Scan(
-		&u.ID, &u.Name, &u.Username, &u.Email, &u.PasswordHash, &u.Role, &u.Status,
-		&userPlanID, &u.TokenVersion, &u.CreatedAt, &u.UpdatedAt,
+		&u.ID, &u.Name, &username, &u.Email, &passwordHash, &googleSub, &emailVerifiedAt,
+		&u.Role, &u.Status, &userPlanID, &u.TokenVersion, &u.CreatedAt, &u.UpdatedAt,
 		&pID, &pName, &pPriceIDR, &pMaxDomains, &pMaxDBs,
 		&pDiskQuotaMB, &pMaxUploadMB, &pIsActive, &pCreatedAt, &pUpdatedAt,
 	)
@@ -214,6 +453,22 @@ func (s *Store) scanUserRow(row rowScanner) (User, error) {
 		return User{}, fmt.Errorf("scan user row: %w", err)
 	}
 
+	if username.Valid {
+		u.Username = username.String
+	}
+	if passwordHash.Valid && passwordHash.String != "" {
+		u.PasswordHash = passwordHash.String
+		u.HasPassword = true
+	}
+	if googleSub.Valid && googleSub.String != "" {
+		u.GoogleSub = googleSub.String
+		u.GoogleLinked = true
+	}
+	if emailVerifiedAt.Valid && emailVerifiedAt.String != "" {
+		v := emailVerifiedAt.String
+		u.EmailVerifiedAt = &v
+		u.EmailVerified = true
+	}
 	if userPlanID.Valid {
 		v := userPlanID.Int64
 		u.PlanID = &v
@@ -242,9 +497,11 @@ func mapUserWriteError(err error) error {
 		return ErrUsernameTaken
 	case strings.Contains(msg, "UNIQUE constraint failed: users.email"):
 		return ErrEmailTaken
+	case strings.Contains(msg, "UNIQUE constraint failed: users.google_sub"):
+		return ErrGoogleSubTaken
 	case strings.Contains(msg, "FOREIGN KEY constraint failed"):
 		return ErrPlanNotFound
 	default:
-		return fmt.Errorf("insert user: %w", err)
+		return fmt.Errorf("write user: %w", err)
 	}
 }
