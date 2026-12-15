@@ -501,27 +501,62 @@ func TestLoginRateLimitEndpoint(t *testing.T) {
 }
 
 type captureMailer struct {
-	mu          sync.Mutex
-	verifyURL   string
-	resetURL    string
-	verifyCount int
-	resetCount  int
+	mu               sync.Mutex
+	verifyURL        string
+	resetURL         string
+	verifyCount      int
+	resetCount       int
+	approvedCount    int
+	suspendedCount   int
+	reactivatedCount int
+	lastApproved     string
+	lastLoginURL     string
+	returnErr        error
 }
 
 func (m *captureMailer) SendVerifyEmail(_ context.Context, _, _, verifyURL string) error {
 	m.mu.Lock()
 	m.verifyURL = verifyURL
 	m.verifyCount++
+	err := m.returnErr
 	m.mu.Unlock()
-	return nil
+	return err
 }
 
 func (m *captureMailer) SendPasswordReset(_ context.Context, _, _, resetURL string) error {
 	m.mu.Lock()
 	m.resetURL = resetURL
 	m.resetCount++
+	err := m.returnErr
 	m.mu.Unlock()
-	return nil
+	return err
+}
+
+func (m *captureMailer) SendAccountApproved(_ context.Context, toEmail, _, username, planName, loginURL string) error {
+	m.mu.Lock()
+	m.approvedCount++
+	m.lastApproved = toEmail + ":" + username + ":" + planName
+	m.lastLoginURL = loginURL
+	err := m.returnErr
+	m.mu.Unlock()
+	return err
+}
+
+func (m *captureMailer) SendAccountSuspended(_ context.Context, _, _ string) error {
+	m.mu.Lock()
+	m.suspendedCount++
+	err := m.returnErr
+	m.mu.Unlock()
+	return err
+}
+
+func (m *captureMailer) SendAccountReactivated(_ context.Context, _, _, loginURL string) error {
+	m.mu.Lock()
+	m.reactivatedCount++
+	m.lastLoginURL = loginURL
+	err := m.returnErr
+	m.mu.Unlock()
+	return err
 }
 
 func extractTokenFromURL(t *testing.T, rawURL string) string {

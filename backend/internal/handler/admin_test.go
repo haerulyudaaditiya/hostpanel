@@ -631,3 +631,42 @@ func TestAdminDeleteOnboardingUserSkipsExecutor(t *testing.T) {
 		t.Fatalf("expected newbie deleted from SQLite, err=%v", err)
 	}
 }
+
+func TestAdminStatusEmailNotificationsBestEffort(t *testing.T) {
+	t.Parallel()
+	spy := newSpyExecutor(t)
+	mailSpy := &captureMailer{}
+	env := newTestEnvWithExecutor(t, false, spy, WithRateLimits(50, 50, time.Minute), WithMailer(mailSpy))
+	planID := firstPlanID(t, env.store)
+	adminCookie := loginCookie(t, env.server, "admin", "AdminPassword123!")
+
+	user := registerUser(t, env.server, "Notify User", "notify01", "notify01@example.test", planID)
+	if _, err := env.store.MarkEmailVerified(context.Background(), user.ID); err != nil {
+		t.Fatalf("mark email verified: %v", err)
+	}
+	idStr := strconv.FormatInt(user.ID, 10)
+
+	// Force mailer failures; approve, suspend, and unsuspend must still succeed.
+	mailSpy.returnErr = errors.New("resend unavailable")
+
+	if rec := doAPIRequest(t, env.server, http.MethodPost, "/api/admin/users/"+idStr+"/approve", map[string]any{}, adminCookie); rec.Code != http.StatusOK {
+		t.Fatalf("approve with failing mailer = %d (%s), want 200", rec.Code, rec.Body.String())
+	}
+	if rec := doAPIRequest(t, env.server, http.MethodPost, "/api/admin/users/"+idStr+"/suspend", map[string]any{}, adminCookie); rec.Code != http.StatusOK {
+		t.Fatalf("suspend with failing mailer = %d (%s), want 200", rec.Code, rec.Body.String())
+	}
+	if rec := doAPIRequest(t, env.server, http.MethodPost, "/api/admin/users/"+idStr+"/unsuspend", map[string]any{}, adminCookie); rec.Code != http.StatusOK {
+		t.Fatalf("unsuspend with failing mailer = %d (%s), want 200", rec.Code, rec.Body.String())
+	}
+
+	if mailSpy.approvedCount != 1 || mailSpy.suspendedCount != 1 || mailSpy.reactivatedCount != 1 {
+		t.Fatalf("unexpected mailer counts: approved=%d suspended=%d reactivated=%d",
+			mailSpy.approvedCount, mailSpy.suspendedCount, mailSpy.reactivatedCount)
+	}
+	if mailSpy.lastApproved != "notify01@example.test:notify01:Starter" {
+		t.Fatalf("lastApproved = %q, want notify01@example.test:notify01:Starter", mailSpy.lastApproved)
+	}
+	if mailSpy.lastLoginURL != testOrigin+"/login" {
+		t.Fatalf("lastLoginURL = %q, want %s/login", mailSpy.lastLoginURL, testOrigin)
+	}
+}

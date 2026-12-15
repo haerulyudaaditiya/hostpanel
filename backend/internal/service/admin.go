@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"log/slog"
 	"math"
 	"math/big"
 	"net/http"
@@ -14,6 +15,7 @@ import (
 
 	"hostpanel/internal/config"
 	"hostpanel/internal/executor"
+	"hostpanel/internal/mailer"
 	"hostpanel/internal/store"
 
 	"github.com/shirou/gopsutil/v4/cpu"
@@ -89,16 +91,22 @@ type AuditLogPage struct {
 }
 
 type AdminService struct {
-	store *store.Store
-	exec  executor.Executor
-	cfg   config.Config
+	store  *store.Store
+	exec   executor.Executor
+	cfg    config.Config
+	mailer mailer.Mailer
 }
 
-func NewAdminService(st *store.Store, exec executor.Executor, cfg config.Config) *AdminService {
+func NewAdminService(st *store.Store, exec executor.Executor, cfg config.Config, mailers ...mailer.Mailer) *AdminService {
+	var m mailer.Mailer
+	if len(mailers) > 0 {
+		m = mailers[0]
+	}
 	return &AdminService{
-		store: st,
-		exec:  exec,
-		cfg:   cfg,
+		store:  st,
+		exec:   exec,
+		cfg:    cfg,
+		mailer: m,
 	}
 }
 
@@ -209,6 +217,16 @@ func (s *AdminService) ApproveUser(ctx context.Context, actor store.User, target
 		return ApproveUserResult{}, err
 	}
 
+	if s.mailer != nil {
+		planName := "Hosting"
+		if updated.Plan != nil && strings.TrimSpace(updated.Plan.Name) != "" {
+			planName = updated.Plan.Name
+		}
+		if err := s.mailer.SendAccountApproved(ctx, updated.Email, updated.Name, updated.Username, planName, s.loginURL()); err != nil {
+			slog.Warn("failed to send account approved email", "user_id", updated.ID, "error", err)
+		}
+	}
+
 	return ApproveUserResult{
 		User:         updated,
 		SFTPEnabled:  s.cfg.SFTPEnabled,
@@ -243,6 +261,11 @@ func (s *AdminService) SuspendUser(ctx context.Context, actor store.User, target
 	if err := s.recordAudit(ctx, actor, "user.suspend", "user", target.ID, "username="+target.Username, ip); err != nil {
 		return store.User{}, err
 	}
+	if s.mailer != nil {
+		if err := s.mailer.SendAccountSuspended(ctx, updated.Email, updated.Name); err != nil {
+			slog.Warn("failed to send account suspended email", "user_id", updated.ID, "error", err)
+		}
+	}
 	return updated, nil
 }
 
@@ -269,6 +292,11 @@ func (s *AdminService) UnsuspendUser(ctx context.Context, actor store.User, targ
 
 	if err := s.recordAudit(ctx, actor, "user.unsuspend", "user", target.ID, "username="+target.Username, ip); err != nil {
 		return store.User{}, err
+	}
+	if s.mailer != nil {
+		if err := s.mailer.SendAccountReactivated(ctx, updated.Email, updated.Name, s.loginURL()); err != nil {
+			slog.Warn("failed to send account reactivated email", "user_id", updated.ID, "error", err)
+		}
 	}
 	return updated, nil
 }
@@ -517,6 +545,14 @@ func (s *AdminService) getTargetUser(ctx context.Context, targetID int64) (store
 		return store.User{}, err
 	}
 	return user, nil
+}
+
+func (s *AdminService) loginURL() string {
+	origin := strings.TrimRight(strings.TrimSpace(s.cfg.AppOrigin), "/")
+	if origin == "" {
+		return "http://localhost:5173/login"
+	}
+	return origin + "/login"
 }
 
 func (s *AdminService) recordAudit(ctx context.Context, actor store.User, action, targetType string, targetID int64, details, ip string) error {

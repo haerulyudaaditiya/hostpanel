@@ -74,4 +74,58 @@ func TestDevLogMailerNoError(t *testing.T) {
 	if err := m.SendPasswordReset(context.Background(), "a@example.test", "Alice", "https://example.test/r"); err != nil {
 		t.Fatalf("SendPasswordReset() error = %v", err)
 	}
+	if err := m.SendAccountApproved(context.Background(), "a@example.test", "Alice", "alice01", "Starter", "https://example.test/login"); err != nil {
+		t.Fatalf("SendAccountApproved() error = %v", err)
+	}
+	if err := m.SendAccountSuspended(context.Background(), "a@example.test", "Alice"); err != nil {
+		t.Fatalf("SendAccountSuspended() error = %v", err)
+	}
+	if err := m.SendAccountReactivated(context.Background(), "a@example.test", "Alice", "https://example.test/login"); err != nil {
+		t.Fatalf("SendAccountReactivated() error = %v", err)
+	}
+}
+
+func TestResendMailerAdminStatusTemplatesEscape(t *testing.T) {
+	t.Parallel()
+
+	var payloads []resendPayload
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var p resendPayload
+		if err := json.NewDecoder(r.Body).Decode(&p); err != nil {
+			t.Errorf("decode payload: %v", err)
+		}
+		payloads = append(payloads, p)
+		w.WriteHeader(http.StatusOK)
+		if _, err := w.Write([]byte(`{"id":"ok"}`)); err != nil {
+			t.Errorf("write response: %v", err)
+		}
+	}))
+	defer srv.Close()
+
+	m := NewResendMailer("re_test", "HostPanel <no-reply@example.test>", "HostPanel", srv.URL)
+	ctx := context.Background()
+	if err := m.SendAccountApproved(ctx, "u@example.test", "<b>Bob</b>", "bob01", "Starter", "https://panel.example.test/login"); err != nil {
+		t.Fatalf("SendAccountApproved() error = %v", err)
+	}
+	if err := m.SendAccountSuspended(ctx, "u@example.test", "<b>Bob</b>"); err != nil {
+		t.Fatalf("SendAccountSuspended() error = %v", err)
+	}
+	if err := m.SendAccountReactivated(ctx, "u@example.test", "<b>Bob</b>", "https://panel.example.test/login"); err != nil {
+		t.Fatalf("SendAccountReactivated() error = %v", err)
+	}
+
+	if len(payloads) != 3 {
+		t.Fatalf("got %d payloads, want 3", len(payloads))
+	}
+	for i, p := range payloads {
+		if strings.Contains(p.HTML, "<b>Bob</b>") {
+			t.Fatalf("payload %d HTML did not escape name: %s", i, p.HTML)
+		}
+	}
+	if !strings.Contains(payloads[0].Text, "bob01") || !strings.Contains(payloads[0].Text, "Starter") {
+		t.Fatalf("approved text missing username or plan: %s", payloads[0].Text)
+	}
+	if !strings.Contains(payloads[2].Text, "https://panel.example.test/login") {
+		t.Fatalf("reactivated text missing login URL: %s", payloads[2].Text)
+	}
 }

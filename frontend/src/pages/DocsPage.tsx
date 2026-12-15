@@ -6,7 +6,7 @@ import {
   ChevronRight,
   Info,
   LifeBuoy,
-  Menu,
+  PanelLeft,
   Search,
   X,
 } from "lucide-react";
@@ -14,9 +14,8 @@ import { m, useReducedMotion } from "motion/react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
 import { HostpanelLogo } from "@/components/brand/hostpanel-logo";
+import { PublicShell } from "@/components/public/public-shell";
 import { CopyButton } from "@/components/shared/copy-button";
-import { ThemeToggle } from "@/components/shared/theme-toggle";
-import { buttonVariants } from "@/components/ui/button";
 import {
   DOCS_GROUP_ORDER,
   buildDocsArticles,
@@ -24,7 +23,7 @@ import {
   type DocConfigItem,
 } from "@/data/docs-content";
 import { api, type PanelOverview } from "@/lib/api";
-import { getDefaultRouteForUser, useAuth } from "@/lib/auth";
+import { useAuth } from "@/lib/auth";
 import { useSlashFocus } from "@/lib/use-slash-focus";
 import { cn } from "@/lib/utils";
 
@@ -282,9 +281,6 @@ function renderDocBlock(block: DocBlock, index: number): ReactNode {
   }
 }
 
-const FOOTER_CLOUD_MASK =
-  "linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.20) 22%, rgba(0,0,0,0.72) 52%, black 82%)";
-
 function formatBreadcrumbGroup(group: string): string {
   const lower = group.toLowerCase();
   return lower.charAt(0).toUpperCase() + lower.slice(1);
@@ -370,13 +366,6 @@ export function DocsPage() {
   const nextArticle = activeIndex < articles.length - 1 ? articles[activeIndex + 1] : null;
 
   useEffect(() => {
-    document.title = `${activeArticle.title} | Dokumentasi HostPanel`;
-    return () => {
-      document.title = "HostPanel";
-    };
-  }, [activeArticle.title]);
-
-  useEffect(() => {
     setActiveAnchor(activeArticle.sections[0]?.id ?? "");
     window.scrollTo({ top: 0, behavior: reduceMotion ? "auto" : "smooth" });
   }, [activeArticle.slug, activeArticle.sections, reduceMotion]);
@@ -447,8 +436,6 @@ export function DocsPage() {
     })).filter((entry) => entry.items.length > 0);
   }, [articles, trimmedQuery]);
 
-  const ctaTarget = user ? getDefaultRouteForUser(user) : "/login";
-  const ctaLabel = user ? "Dashboard" : "Masuk";
   const showAnnouncement = announcement !== "" && !announcementDismissed;
 
   function renderSidebarBody(onNavigate?: () => void) {
@@ -529,98 +516,43 @@ export function DocsPage() {
   }
 
   return (
-    <div className="flex min-h-screen flex-col bg-canvas text-text-primary">
-      {/* Conditional Announcement Strip */}
-      {showAnnouncement ? (
-        <div className="relative flex h-9 items-center justify-center gap-3 border-b border-border-hairline bg-surface px-10 text-xs">
-          <span className="shrink-0 rounded-[6px] bg-[#E3F5EE] px-1.5 py-0.5 font-mono text-[10px] font-medium uppercase tracking-[0.06em] text-[#18634E] dark:bg-[#152E28] dark:text-[#74E3BE]">
-            INFO
-          </span>
-          <span className="truncate text-text-secondary">{announcement}</span>
-          <Link
-            to="/panel"
-            className="hidden shrink-0 items-center gap-1 font-medium text-brand-accent hover:opacity-80 sm:inline-flex"
-          >
-            <span>Buka Panel</span>
-            <ArrowRight className="h-3 w-3" strokeWidth={1.5} />
-          </Link>
-          <button
-            type="button"
-            onClick={() => setAnnouncementDismissed(true)}
-            aria-label="Tutup pengumuman"
-            className="absolute right-2.5 inline-flex h-9 w-9 sm:h-6 sm:w-6 items-center justify-center rounded-md text-text-muted hover:bg-surface-hover hover:text-text-primary focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent cursor-pointer"
-          >
-            <X className="h-3.5 w-3.5" strokeWidth={1.5} />
-          </button>
-        </div>
-      ) : null}
-
-      {/* Sticky Public Header */}
-      <header className="sticky top-0 z-40 border-b border-border-hairline bg-canvas/90 backdrop-blur-md">
-        <div className="mx-auto flex h-16 max-w-[1260px] items-center justify-between gap-4 px-6 lg:px-8">
-          <div className="flex items-center gap-2.5">
-            <button
-              type="button"
-              onClick={() => setDrawerOpen(true)}
-              aria-label="Buka menu dokumentasi"
-              className="inline-flex h-11 w-11 sm:h-9 sm:w-9 items-center justify-center rounded-[10px] border border-border-hairline bg-surface text-text-secondary hover:bg-surface-hover lg:hidden cursor-pointer"
-            >
-              <Menu className="h-4 w-4" strokeWidth={1.5} />
-            </button>
-            <Link
-              to={user ? getDefaultRouteForUser(user) : "/"}
-              className="inline-flex items-center rounded-md focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent"
-            >
-              <HostpanelLogo
-                size="md"
-                iconClassName="h-[26px] w-[26px]"
-                wordmarkClassName="text-[16px]"
-              />
-            </Link>
-          </div>
-
-          <nav
-            aria-label="Navigasi utama"
-            className="hidden items-center gap-7 text-[13.5px] font-medium md:flex"
-          >
+    <PublicShell
+      topBanner={
+        showAnnouncement ? (
+          <div className="relative flex h-9 items-center justify-center gap-3 border-b border-border-hairline bg-surface px-10 text-xs">
+            <span className="shrink-0 rounded-[6px] bg-[#E3F5EE] px-1.5 py-0.5 font-mono text-[10px] font-medium uppercase tracking-[0.06em] text-[#18634E] dark:bg-[#152E28] dark:text-[#74E3BE]">
+              INFO
+            </span>
+            <span className="truncate text-text-secondary">{announcement}</span>
             <Link
               to="/panel"
-              className="text-text-secondary transition-colors hover:text-text-primary"
+              className="hidden shrink-0 items-center gap-1 font-medium text-brand-accent hover:opacity-80 sm:inline-flex"
             >
-              Panel
+              <span>Buka Panel</span>
+              <ArrowRight className="h-3 w-3" strokeWidth={1.5} />
             </Link>
-            <Link
-              to="/panel/domains"
-              className="text-text-secondary transition-colors hover:text-text-primary"
+            <button
+              type="button"
+              onClick={() => setAnnouncementDismissed(true)}
+              aria-label="Tutup pengumuman"
+              className="absolute right-2.5 inline-flex h-9 w-9 sm:h-6 sm:w-6 items-center justify-center rounded-md text-text-muted hover:bg-surface-hover hover:text-text-primary focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent cursor-pointer"
             >
-              Domains
-            </Link>
-            <Link to="/docs" className="text-text-primary">
-              Docs
-            </Link>
-            <Link
-              to="/panel/support"
-              className="text-text-secondary transition-colors hover:text-text-primary"
-            >
-              Support
-            </Link>
-          </nav>
-
-          <div className="flex items-center gap-2">
-            <ThemeToggle className="h-9 w-9 rounded-[10px] border border-border-hairline bg-surface" />
-            <Link
-              to={ctaTarget}
-              className={cn(
-                buttonVariants({ variant: "primary", size: "sm" }),
-                "h-9 rounded-[10px] px-4 text-[13.5px] font-medium",
-              )}
-            >
-              {ctaLabel}
-            </Link>
+              <X className="h-3.5 w-3.5" strokeWidth={1.5} />
+            </button>
           </div>
-        </div>
-      </header>
-
+        ) : undefined
+      }
+      headerLeftExtra={
+        <button
+          type="button"
+          onClick={() => setDrawerOpen(true)}
+          aria-label="Buka daftar dokumentasi"
+          className="inline-flex min-h-11 min-w-11 sm:min-h-9 sm:min-w-9 items-center justify-center rounded-[10px] border border-border-hairline bg-surface text-text-secondary hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent lg:hidden cursor-pointer"
+        >
+          <PanelLeft className="h-4 w-4" strokeWidth={1.5} />
+        </button>
+      }
+    >
       {/* Mobile Docs Navigation Drawer */}
       {drawerOpen ? (
         <div className="fixed inset-0 z-50 flex lg:hidden">
@@ -830,184 +762,6 @@ export function DocsPage() {
           </div>
         </aside>
       </div>
-
-      {/* Full-Width 3-Zone Editorial Footer */}
-      <footer className="relative flex min-h-[78vh] w-full flex-col justify-between overflow-hidden border-t border-border-hairline bg-[#F2F4F2] sm:min-h-[84vh] dark:bg-[#0E1110]">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 bottom-0 h-[76%] w-full select-none"
-          style={{ maskImage: FOOTER_CLOUD_MASK, WebkitMaskImage: FOOTER_CLOUD_MASK }}
-        >
-          <img
-            src="/assets/footer-dither-light.webp"
-            alt=""
-            aria-hidden="true"
-            decoding="sync"
-            className="pointer-events-none select-none h-full w-full object-cover object-bottom dark:hidden"
-          />
-          <img
-            src="/assets/footer-dither-dark.webp"
-            alt=""
-            aria-hidden="true"
-            decoding="sync"
-            className="pointer-events-none select-none hidden h-full w-full object-cover object-bottom dark:block"
-          />
-        </div>
-
-        {/* Zone 1: Top Links Grid */}
-        <div className="relative z-20 mx-auto grid w-full max-w-[1260px] grid-cols-1 gap-10 px-6 pt-16 pb-12 sm:pt-20 md:grid-cols-12 lg:px-8">
-          <div className="space-y-3 md:col-span-4">
-            <HostpanelLogo size="md" />
-            <p className="max-w-xs text-[13px] leading-relaxed text-text-secondary">
-              Panel kontrol shared hosting untuk aplikasi PHP multi-versi, database MariaDB, dan
-              manajemen berkas dalam container terisolasi.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-2 gap-8 sm:grid-cols-4 md:col-span-8">
-            <div>
-              <p className="mb-3 font-mono text-[10.5px] uppercase tracking-[0.12em] text-text-muted">
-                PLATFORM
-              </p>
-              <ul className="space-y-2 text-[13px] text-text-secondary">
-                <li>
-                  <Link to="/panel" className="hover:text-text-primary">
-                    Dashboard Panel
-                  </Link>
-                </li>
-                <li>
-                  <Link to="/panel/domains" className="hover:text-text-primary">
-                    Domains
-                  </Link>
-                </li>
-                <li>
-                  <Link to="/panel/databases" className="hover:text-text-primary">
-                    Databases
-                  </Link>
-                </li>
-                <li>
-                  <Link to="/panel/files" className="hover:text-text-primary">
-                    File Manager
-                  </Link>
-                </li>
-              </ul>
-            </div>
-
-            <div>
-              <p className="mb-3 font-mono text-[10.5px] uppercase tracking-[0.12em] text-text-muted">
-                DOKUMENTASI
-              </p>
-              <ul className="space-y-2 text-[13px] text-text-secondary">
-                <li>
-                  <Link to="/docs" className="hover:text-text-primary">
-                    Ringkasan
-                  </Link>
-                </li>
-                <li>
-                  <Link to="/docs/mulai-cepat" className="hover:text-text-primary">
-                    Mulai Cepat
-                  </Link>
-                </li>
-                <li>
-                  <Link to="/docs/mariadb-dan-koneksi" className="hover:text-text-primary">
-                    Koneksi MariaDB
-                  </Link>
-                </li>
-                <li>
-                  <Link to="/docs/pemecahan-masalah" className="hover:text-text-primary">
-                    Pemecahan Masalah
-                  </Link>
-                </li>
-              </ul>
-            </div>
-
-            <div>
-              <p className="mb-3 font-mono text-[10.5px] uppercase tracking-[0.12em] text-text-muted">
-                AKSES
-              </p>
-              <ul className="space-y-2 text-[13px] text-text-secondary">
-                <li>
-                  <Link to="/login" className="hover:text-text-primary">
-                    Masuk Panel
-                  </Link>
-                </li>
-                <li>
-                  <Link to="/register" className="hover:text-text-primary">
-                    Daftar Akun
-                  </Link>
-                </li>
-                <li>
-                  <Link to="/panel/settings" className="hover:text-text-primary">
-                    Pengaturan
-                  </Link>
-                </li>
-                <li>
-                  <Link to="/panel/logs" className="hover:text-text-primary">
-                    Error Logs
-                  </Link>
-                </li>
-              </ul>
-            </div>
-
-            <div>
-              <p className="mb-3 font-mono text-[10.5px] uppercase tracking-[0.12em] text-text-muted">
-                DUKUNGAN
-              </p>
-              <ul className="space-y-2 text-[13px] text-text-secondary">
-                <li>
-                  <Link to="/panel/support" className="hover:text-text-primary">
-                    Support & FAQ
-                  </Link>
-                </li>
-                <li>
-                  <Link to="/docs/error-logs" className="hover:text-text-primary">
-                    Membaca Error Logs
-                  </Link>
-                </li>
-                <li>
-                  <Link to="/docs/akun-dan-paket" className="hover:text-text-primary">
-                    Batas Kuota
-                  </Link>
-                </li>
-              </ul>
-            </div>
-          </div>
-        </div>
-
-        {/* Zone 2: Giant Wordmark */}
-        <div className="relative z-20 flex w-full flex-1 items-end justify-center px-2 pt-12 pb-5 sm:px-4 sm:pb-7">
-          <p
-            aria-hidden="true"
-            className="pointer-events-none w-full select-none whitespace-nowrap text-center text-[clamp(4.5rem,20.2vw,20.5rem)] font-bold leading-[1.02] tracking-[-0.055em] text-[#142923]/[0.14] dark:text-[#E6F1ED]/[0.18]"
-          >
-            hostpanel
-          </p>
-        </div>
-
-        {/* Zone 3: Bottom Copyright Strip */}
-        <div className="relative z-20 w-full bg-gradient-to-t from-[#F2F4F2]/88 via-[#F2F4F2]/65 to-transparent dark:from-[#0E1110]/88 dark:via-[#0E1110]/65 dark:to-transparent">
-          <div className="mx-auto flex w-full max-w-[1260px] flex-col items-center justify-between gap-3 px-6 py-5 text-[13px] text-text-secondary sm:flex-row sm:py-6 lg:px-8">
-            <span>© 2026 HostPanel</span>
-            <div className="flex flex-wrap items-center justify-center gap-5">
-              <Link to="/docs" className="hover:text-text-primary">
-                Dokumentasi
-              </Link>
-              <Link to="/docs/terms" className="hover:text-text-primary">
-                Ketentuan Layanan
-              </Link>
-              <Link to="/docs/privacy" className="hover:text-text-primary">
-                Kebijakan Privasi
-              </Link>
-              <Link to="/panel/support" className="hover:text-text-primary">
-                Support & FAQ
-              </Link>
-              <Link to="/login" className="hover:text-text-primary">
-                Masuk Panel
-              </Link>
-            </div>
-          </div>
-        </div>
-      </footer>
-    </div>
+    </PublicShell>
   );
 }
