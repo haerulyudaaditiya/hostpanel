@@ -23,20 +23,33 @@ import { cn } from "@/lib/utils";
 
 const PAGE_SIZE = 25;
 
-function auditActionTone(action: string): BadgeTone {
+const AUDIT_ACTION_META: Record<string, { label: string; tone: BadgeTone }> = {
+  "auth.register": { label: "Daftar Akun", tone: "info" },
+  "auth.onboarding_completed": { label: "Onboarding Selesai", tone: "active" },
+  "auth.email_verified": { label: "Email Terverifikasi", tone: "active" },
+  "auth.password_reset": { label: "Reset Password", tone: "pending" },
+  "auth.google_linked": { label: "Google Terhubung", tone: "info" },
+  "auth.logout_all": { label: "Keluar Semua Sesi", tone: "pending" },
+};
+
+function auditActionMeta(action: string): { label: string; tone: BadgeTone } {
+  const mapped = AUDIT_ACTION_META[action];
+  if (mapped) {
+    return mapped;
+  }
   const normalized = action.toLowerCase();
   if (
     normalized.includes("delete") ||
     (normalized.includes("suspend") && !normalized.includes("unsuspend"))
   ) {
-    return "danger";
+    return { label: action, tone: "danger" };
   }
   if (
     normalized.includes("approve") ||
     normalized.includes("unsuspend") ||
     normalized.includes("create")
   ) {
-    return "active";
+    return { label: action, tone: "active" };
   }
   if (
     normalized.includes("reset") ||
@@ -44,9 +57,9 @@ function auditActionTone(action: string): BadgeTone {
     normalized.includes("switch") ||
     normalized.includes("announcement")
   ) {
-    return "pending";
+    return { label: action, tone: "pending" };
   }
-  return "neutral";
+  return { label: action, tone: "neutral" };
 }
 
 export function AdminAuditLogsPage() {
@@ -106,6 +119,7 @@ export function AdminAuditLogsPage() {
       (entry) =>
         (entry.actor_username ?? "system").toLowerCase().includes(trimmedQuery) ||
         entry.action.toLowerCase().includes(trimmedQuery) ||
+        auditActionMeta(entry.action).label.toLowerCase().includes(trimmedQuery) ||
         entry.target_type.toLowerCase().includes(trimmedQuery) ||
         entry.target_id.toLowerCase().includes(trimmedQuery) ||
         entry.details.toLowerCase().includes(trimmedQuery) ||
@@ -252,8 +266,12 @@ export function AdminAuditLogsPage() {
                       {entry.actor_username ?? "system"}
                     </TableCell>
                     <TableCell className="whitespace-nowrap">
-                      <Badge tone={auditActionTone(entry.action)} className="font-mono">
-                        {entry.action}
+                      <Badge
+                        tone={auditActionMeta(entry.action).tone}
+                        title={entry.action}
+                        className={cn(!AUDIT_ACTION_META[entry.action] && "font-mono")}
+                      >
+                        {auditActionMeta(entry.action).label}
                       </Badge>
                     </TableCell>
                     <TableCell className="whitespace-nowrap">

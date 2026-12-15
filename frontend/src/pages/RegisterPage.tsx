@@ -8,18 +8,18 @@ import { TurnstileWidget } from "@/components/auth/turnstile-widget";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useAuthPublicConfig } from "@/hooks/use-auth-public-config";
+import { ApiError, api } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
-
-export interface RegisterDraftState {
-  fullName: string;
-  email: string;
-  password: string;
-  turnstileToken: string;
-}
 
 export function RegisterPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
+  const { setUser, refresh } = useAuth();
+  const { turnstileSiteKey } = useAuthPublicConfig();
+  const requiresTurnstile = Boolean(turnstileSiteKey);
+
   const planParam = searchParams.get("plan");
   const requestedPlanId = planParam ? Number(planParam) : null;
 
@@ -29,6 +29,8 @@ export function RegisterPage() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+  const [turnstileResetSignal, setTurnstileResetSignal] = useState(0);
+  const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [errorShakeKey, setErrorShakeKey] = useState(0);
 
@@ -55,32 +57,46 @@ export function RegisterPage() {
     if (password !== confirmPassword) {
       return "Konfirmasi password tidak cocok.";
     }
-    if (!turnstileToken) {
+    if (requiresTurnstile && !turnstileToken) {
       return "Selesaikan verifikasi keamanan terlebih dahulu.";
     }
     return null;
   }
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const validationError = validateForm();
-    if (validationError || !turnstileToken) {
-      triggerError(validationError ?? "Selesaikan verifikasi keamanan terlebih dahulu.");
+    if (validationError) {
+      triggerError(validationError);
       return;
     }
 
+    setSubmitting(true);
     setErrorMessage(null);
-    const draft: RegisterDraftState = {
-      fullName: name.trim(),
-      email: email.trim(),
-      password,
-      turnstileToken,
-    };
-    const nextPath =
-      planParam && Number.isFinite(requestedPlanId)
-        ? `/onboarding?plan=${encodeURIComponent(planParam)}`
-        : "/onboarding";
-    navigate(nextPath, { state: draft });
+    try {
+      const created = await api.register({
+        name: name.trim(),
+        email: email.trim(),
+        password,
+        turnstile_token: turnstileToken ?? undefined,
+      });
+      setUser(created);
+      await refresh();
+      const nextPath =
+        planParam && Number.isFinite(requestedPlanId) && requestedPlanId && requestedPlanId > 0
+          ? `/onboarding?plan=${encodeURIComponent(planParam)}`
+          : "/onboarding";
+      navigate(nextPath, { replace: true });
+    } catch (err) {
+      setTurnstileResetSignal((prev) => prev + 1);
+      if (err instanceof ApiError) {
+        triggerError(err.message);
+      } else {
+        triggerError("Gagal membuat akun. Silakan coba lagi.");
+      }
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   return (
@@ -91,11 +107,11 @@ export function RegisterPage() {
     >
       <AuthAlert tone="error" message={errorMessage} shakeKey={errorShakeKey} />
 
-      <GoogleAuthButton planId={requestedPlanId} />
+      <GoogleAuthButton planId={requestedPlanId} disabled={submitting} />
 
       <AuthDivider />
 
-      <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+      <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4" noValidate>
         <div className="space-y-1.5">
           <Label htmlFor="reg-name">Nama Lengkap</Label>
           <Input
@@ -184,10 +200,13 @@ export function RegisterPage() {
           />
         </div>
 
-        <TurnstileWidget onTokenChange={setTurnstileToken} />
+        <TurnstileWidget
+          onTokenChange={setTurnstileToken}
+          resetSignal={turnstileResetSignal}
+        />
 
-        <Button type="submit" className="h-10 w-full rounded-[10px]">
-          Lanjutkan
+        <Button type="submit" className="h-10 w-full rounded-[10px]" loading={submitting}>
+          {submitting ? "Membuat akun..." : "Lanjutkan"}
         </Button>
       </form>
 

@@ -340,12 +340,28 @@ export function AdminOverviewPage() {
               </p>
               <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[12.5px] tabular-nums">
                 <span className="text-text-secondary">{overview.counts.users_active} aktif</span>
+                {overview.counts.users_onboarding > 0 ? (
+                  <Link
+                    to="/admin/users?status=onboarding"
+                    className="font-medium text-[#1D4ED8] hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent rounded-sm dark:text-[#93C5FD]"
+                  >
+                    {overview.counts.users_onboarding} onboarding
+                  </Link>
+                ) : null}
                 {pendingCount > 0 ? (
                   <Link
                     to="/admin/users?status=pending"
                     className="font-medium text-status-pending hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent rounded-sm"
                   >
                     {pendingCount} pending
+                  </Link>
+                ) : null}
+                {overview.counts.users_suspended > 0 ? (
+                  <Link
+                    to="/admin/users?status=suspended"
+                    className="font-medium text-destructive hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent rounded-sm"
+                  >
+                    {overview.counts.users_suspended} ditangguhkan
                   </Link>
                 ) : null}
               </div>

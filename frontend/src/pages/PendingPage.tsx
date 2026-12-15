@@ -1,10 +1,10 @@
-import { LogOut, RefreshCw } from "lucide-react";
+import { AlertCircle, LogOut, RefreshCw } from "lucide-react";
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { AuthShell } from "@/components/auth/auth-shell";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { formatIDR } from "@/lib/api";
 import { getDefaultRouteForUser, useAuth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
@@ -105,6 +105,33 @@ export function PendingPage() {
             </div>
           ) : null}
         </div>
+
+        {!user.email_verified ? (
+          <div
+            role="status"
+            className="space-y-3 rounded-[10px] border border-status-pending/35 bg-status-pending/10 p-4 text-xs leading-relaxed text-text-primary"
+          >
+            <div className="flex items-start gap-2.5">
+              <AlertCircle
+                className="mt-0.5 h-4 w-4 shrink-0 text-status-pending"
+                strokeWidth={1.5}
+              />
+              <p>
+                Email Anda belum terverifikasi. Administrator baru dapat menyetujui akun setelah
+                alamat email dikonfirmasi.
+              </p>
+            </div>
+            <Link
+              to="/verify-email"
+              className={cn(
+                buttonVariants({ variant: "secondary", size: "sm" }),
+                "w-full rounded-[8px] sm:w-auto",
+              )}
+            >
+              Verifikasi / Kirim Ulang Email
+            </Link>
+          </div>
+        ) : null}
 
         {statusNote ? (
           <p role="status" className="text-xs text-text-secondary">

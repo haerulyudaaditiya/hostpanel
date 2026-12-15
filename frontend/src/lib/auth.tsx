@@ -25,6 +25,9 @@ export function getDefaultRouteForUser(user: User): string {
   if (user.role === "admin") {
     return "/admin";
   }
+  if (user.status === "onboarding") {
+    return "/onboarding";
+  }
   if (user.status === "pending") {
     return "/panel/pending";
   }

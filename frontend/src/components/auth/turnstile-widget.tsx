@@ -1,7 +1,7 @@
 import { ShieldCheck } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
+import { useAuthPublicConfig } from "@/hooks/use-auth-public-config";
 import { useTheme } from "@/lib/theme";
-import { cn } from "@/lib/utils";
 
 interface TurnstileAPI {
   render: (
@@ -26,10 +26,10 @@ declare global {
 
 const TURNSTILE_SCRIPT_ID = "cf-turnstile-script";
 const TURNSTILE_SCRIPT_SRC = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
-const PREVIEW_TOKEN = "turnstile-preview-token";
 
 interface TurnstileWidgetProps {
   onTokenChange: (token: string | null) => void;
+  siteKey?: string;
   resetSignal?: number;
 }
 
@@ -52,13 +52,17 @@ function ensureTurnstileScript(onReady: () => void): void {
   document.head.appendChild(script);
 }
 
-export function TurnstileWidget({ onTokenChange, resetSignal = 0 }: TurnstileWidgetProps) {
-  const siteKey = import.meta.env.VITE_TURNSTILE_SITE_KEY?.trim() ?? "";
+export function TurnstileWidget({
+  onTokenChange,
+  siteKey: siteKeyProp,
+  resetSignal = 0,
+}: TurnstileWidgetProps) {
+  const { turnstileSiteKey, loading } = useAuthPublicConfig();
+  const siteKey = (siteKeyProp ?? turnstileSiteKey).trim();
   const { resolvedTheme } = useTheme();
   const containerRef = useRef<HTMLDivElement>(null);
   const widgetIdRef = useRef<string | null>(null);
   const onTokenChangeRef = useRef(onTokenChange);
-  const [previewVerified, setPreviewVerified] = useState(false);
 
   onTokenChangeRef.current = onTokenChange;
 
@@ -100,12 +104,8 @@ export function TurnstileWidget({ onTokenChange, resetSignal = 0 }: TurnstileWid
     if (resetSignal === 0) {
       return;
     }
-    if (siteKey) {
-      if (widgetIdRef.current && window.turnstile) {
-        window.turnstile.reset(widgetIdRef.current);
-      }
-    } else {
-      setPreviewVerified(false);
+    if (siteKey && widgetIdRef.current && window.turnstile) {
+      window.turnstile.reset(widgetIdRef.current);
     }
     onTokenChangeRef.current(null);
   }, [resetSignal, siteKey]);
@@ -114,39 +114,17 @@ export function TurnstileWidget({ onTokenChange, resetSignal = 0 }: TurnstileWid
     return <div ref={containerRef} className="min-h-[65px] w-full" />;
   }
 
-  function togglePreviewVerification() {
-    setPreviewVerified((prev) => {
-      const next = !prev;
-      onTokenChange(next ? PREVIEW_TOKEN : null);
-      return next;
-    });
+  if (loading) {
+    return null;
   }
 
   return (
     <div className="flex items-center justify-between gap-3 rounded-[10px] border border-border-hairline bg-surface-raised px-3.5 py-2.5">
-      <button
-        type="button"
-        role="checkbox"
-        aria-checked={previewVerified}
-        onClick={togglePreviewVerification}
-        className="inline-flex min-h-8 items-center gap-2.5 rounded-[6px] text-left text-[13px] font-medium text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent/40 cursor-pointer"
-      >
-        <span
-          aria-hidden="true"
-          className={cn(
-            "flex h-5 w-5 shrink-0 items-center justify-center rounded-[5px] border transition-colors duration-150",
-            previewVerified
-              ? "border-status-active bg-status-active/15 text-status-active"
-              : "border-border-strong bg-surface-inset text-transparent",
-          )}
-        >
-          <ShieldCheck className="h-3.5 w-3.5" strokeWidth={1.5} />
-        </span>
-        <span>{previewVerified ? "Terverifikasi" : "Verifikasi keamanan"}</span>
-      </button>
-      <span className="shrink-0 font-mono text-[10.5px] text-text-muted">
-        Cloudflare Turnstile · Pratinjau
-      </span>
+      <div className="inline-flex items-center gap-2 text-[12.5px] text-text-secondary">
+        <ShieldCheck className="h-4 w-4 shrink-0 text-text-muted" strokeWidth={1.5} />
+        <span>Verifikasi bot dinonaktifkan pada mode lokal</span>
+      </div>
+      <span className="shrink-0 font-mono text-[10.5px] text-text-muted">Dev</span>
     </div>
   );
 }

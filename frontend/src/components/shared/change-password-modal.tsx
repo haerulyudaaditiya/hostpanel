@@ -1,10 +1,12 @@
 import { useEffect, useId, useState, type FormEvent } from "react";
+import { toast } from "sonner";
+import { PasswordStrength } from "@/components/auth/password-strength";
 import { Modal } from "@/components/shared/modal";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { toast } from "sonner";
 import { ApiError, api } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
 
 interface ChangePasswordModalProps {
   open: boolean;
@@ -12,6 +14,9 @@ interface ChangePasswordModalProps {
 }
 
 export function ChangePasswordModal({ open, onClose }: ChangePasswordModalProps) {
+  const { user, refresh } = useAuth();
+  const hasPassword = user?.has_password ?? true;
+
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -53,12 +58,14 @@ export function ChangePasswordModal({ open, onClose }: ChangePasswordModalProps)
 
     setSubmitting(true);
     try {
-      await api.changePassword({
-        current_password: currentPassword,
-        new_password: newPassword,
-      });
+      await api.changePassword(
+        hasPassword
+          ? { current_password: currentPassword, new_password: newPassword }
+          : { new_password: newPassword },
+      );
+      await refresh();
       setSaved(true);
-      toast.success("Password berhasil diperbarui");
+      toast.success(hasPassword ? "Password berhasil diperbarui" : "Password berhasil diatur");
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
@@ -77,25 +84,31 @@ export function ChangePasswordModal({ open, onClose }: ChangePasswordModalProps)
     <Modal
       open={open}
       onClose={onClose}
-      title="Ubah Password"
-      description="Perbarui password login panel Anda. Sesi aktif pada perangkat lain akan dicabut."
+      title={hasPassword ? "Ubah Password" : "Atur Password"}
+      description={
+        hasPassword
+          ? "Perbarui password login panel Anda. Sesi aktif pada perangkat lain akan dicabut."
+          : "Tambahkan password lokal agar akun Google Anda juga dapat masuk dengan email dan password."
+      }
       dismissible={!submitting}
     >
       <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
-        <div>
-          <Label htmlFor={currentId}>Password Saat Ini</Label>
-          <Input
-            id={currentId}
-            type="password"
-            value={currentPassword}
-            onChange={(e) => setCurrentPassword(e.target.value)}
-            autoComplete="current-password"
-            required
-            disabled={submitting}
-            className="mt-1.5"
-            autoFocus
-          />
-        </div>
+        {hasPassword ? (
+          <div>
+            <Label htmlFor={currentId}>Password Saat Ini</Label>
+            <Input
+              id={currentId}
+              type="password"
+              value={currentPassword}
+              onChange={(e) => setCurrentPassword(e.target.value)}
+              autoComplete="current-password"
+              required
+              disabled={submitting}
+              className="mt-1.5"
+              autoFocus
+            />
+          </div>
+        ) : null}
 
         <div>
           <Label htmlFor={newId}>Password Baru</Label>
@@ -108,7 +121,9 @@ export function ChangePasswordModal({ open, onClose }: ChangePasswordModalProps)
             required
             disabled={submitting}
             className="mt-1.5"
+            autoFocus={!hasPassword}
           />
+          <PasswordStrength password={newPassword} />
         </div>
 
         <div>
@@ -132,7 +147,11 @@ export function ChangePasswordModal({ open, onClose }: ChangePasswordModalProps)
         ) : null}
 
         {saved ? (
-          <p className="text-xs text-status-active">Password berhasil diperbarui dan sesi saat ini disegarkan.</p>
+          <p className="text-xs text-status-active">
+            {hasPassword
+              ? "Password berhasil diperbarui dan sesi saat ini disegarkan."
+              : "Password lokal berhasil diatur dan sesi saat ini disegarkan."}
+          </p>
         ) : null}
 
         <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">

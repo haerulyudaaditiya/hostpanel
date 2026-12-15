@@ -115,6 +115,20 @@ function GuestOnlyRoute({ children }: { children: ReactNode }) {
   return <>{children}</>;
 }
 
+function OnboardingRoute({ children }: { children: ReactNode }) {
+  const { user, loading } = useAuth();
+  if (loading) {
+    return <AuthLoadingScreen variant="auth" />;
+  }
+  if (!user) {
+    return <Navigate to="/login" replace />;
+  }
+  if (user.status !== "onboarding") {
+    return <Navigate to={getDefaultRouteForUser(user)} replace />;
+  }
+  return <>{children}</>;
+}
+
 function PendingRoute({ children }: { children: ReactNode }) {
   const { user, loading } = useAuth();
   if (loading) {
@@ -140,6 +154,9 @@ function ActivePanelRoute({ children }: { children: ReactNode }) {
   }
   if (user.role === "admin") {
     return <Navigate to="/admin" replace />;
+  }
+  if (user.status === "onboarding") {
+    return <Navigate to="/onboarding" replace />;
   }
   if (user.status === "pending") {
     return <Navigate to="/panel/pending" replace />;
@@ -229,13 +246,12 @@ export const router = createBrowserRouter([
       </GuestOnlyRoute>
     ),
   },
-  // Upgrade to OnboardingRoute once backend adds an onboarding user status.
   {
     path: "/onboarding",
     element: (
-      <GuestOnlyRoute>
+      <OnboardingRoute>
         <OnboardingPage />
-      </GuestOnlyRoute>
+      </OnboardingRoute>
     ),
   },
   {

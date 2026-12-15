@@ -2,12 +2,13 @@ import { Badge } from "@/components/ui/badge";
 import type { UserStatus } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
-export type StatusTone = "active" | "pending" | "danger" | "neutral";
+export type StatusTone = "active" | "pending" | "danger" | "info" | "neutral";
 
 const TONE_DOT: Record<StatusTone, string> = {
   active: "bg-status-active",
   pending: "bg-status-pending",
   danger: "bg-status-suspended",
+  info: "bg-[#2563EB] dark:bg-[#60A5FA]",
   neutral: "bg-text-muted",
 };
 
@@ -40,6 +41,7 @@ export function StatusBadge({ tone, label, pulse = false, className }: StatusBad
 }
 
 const USER_STATUS_MAP: Record<UserStatus, { tone: StatusTone; label: string }> = {
+  onboarding: { tone: "info", label: "Onboarding" },
   active: { tone: "active", label: "Aktif" },
   pending: { tone: "pending", label: "Pending" },
   suspended: { tone: "danger", label: "Ditangguhkan" },

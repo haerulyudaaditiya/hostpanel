@@ -12,13 +12,17 @@ export interface Plan {
 }
 
 export type UserRole = "admin" | "user";
-export type UserStatus = "pending" | "active" | "suspended";
+export type UserStatus = "onboarding" | "pending" | "active" | "suspended";
 
 export interface User {
   id: number;
   name: string;
-  username: string;
+  username: string | null;
   email: string;
+  has_password: boolean;
+  google_linked: boolean;
+  email_verified: boolean;
+  email_verified_at: string | null;
   role: UserRole;
   status: UserStatus;
   plan_id: number | null;
@@ -29,19 +33,34 @@ export interface User {
 
 export interface RegisterInput {
   name: string;
-  username: string;
   email: string;
   password: string;
+  turnstile_token?: string;
+}
+
+export interface OnboardingInput {
+  username: string;
   plan_id: number;
+}
+
+export interface ForgotPasswordInput {
+  email: string;
+  turnstile_token?: string;
+}
+
+export interface ResetPasswordInput {
+  token: string;
+  new_password: string;
 }
 
 export interface LoginInput {
   identifier: string;
   password: string;
+  turnstile_token?: string;
 }
 
 export interface ChangePasswordInput {
-  current_password: string;
+  current_password?: string;
   new_password: string;
 }
 
@@ -49,6 +68,8 @@ export interface PublicStatus {
   brand_name: string;
   base_domain: string;
   announcement: string;
+  google_oauth_enabled: boolean;
+  turnstile_site_key: string;
 }
 
 export interface HostMetrics {
@@ -69,6 +90,7 @@ export interface ServiceStatus {
 
 export interface AdminCounts {
   users_total: number;
+  users_onboarding: number;
   users_pending: number;
   users_active: number;
   users_suspended: number;
@@ -320,6 +342,13 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   return successPayload.data;
 }
 
+function normalizeUser(user: User): User {
+  return {
+    ...user,
+    username: user.username && user.username.trim() !== "" ? user.username : null,
+  };
+}
+
 export const api = {
   health: (): Promise<{ status: string }> => request<{ status: string }>("/api/health"),
 
@@ -330,15 +359,49 @@ export const api = {
       method: "POST",
       body: JSON.stringify(input),
     });
-    return data.user;
+    return normalizeUser(data.user);
   },
+
+  onboarding: async (input: OnboardingInput): Promise<User> => {
+    const data = await request<{ user: User }>("/api/auth/onboarding", {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+    return normalizeUser(data.user);
+  },
+
+  verifyEmail: async (token: string): Promise<User> => {
+    const data = await request<{ user: User }>("/api/auth/verify-email", {
+      method: "POST",
+      body: JSON.stringify({ token }),
+    });
+    return normalizeUser(data.user);
+  },
+
+  resendVerifyEmail: (): Promise<{ already_verified: boolean; status: string }> =>
+    request<{ already_verified: boolean; status: string }>("/api/auth/verify-email/resend", {
+      method: "POST",
+      body: JSON.stringify({}),
+    }),
+
+  forgotPassword: (input: ForgotPasswordInput): Promise<{ message: string }> =>
+    request<{ message: string }>("/api/auth/forgot-password", {
+      method: "POST",
+      body: JSON.stringify(input),
+    }),
+
+  resetPassword: (input: ResetPasswordInput): Promise<{ status: string }> =>
+    request<{ status: string }>("/api/auth/reset-password", {
+      method: "POST",
+      body: JSON.stringify(input),
+    }),
 
   login: async (input: LoginInput): Promise<User> => {
     const data = await request<{ user: User }>("/api/auth/login", {
       method: "POST",
       body: JSON.stringify(input),
     });
-    return data.user;
+    return normalizeUser(data.user);
   },
 
   logout: (): Promise<{ status: string }> =>
@@ -347,9 +410,15 @@ export const api = {
       body: JSON.stringify({}),
     }),
 
+  logoutAll: (): Promise<{ status: string }> =>
+    request<{ status: string }>("/api/auth/logout-all", {
+      method: "POST",
+      body: JSON.stringify({}),
+    }),
+
   me: async (): Promise<User> => {
     const data = await request<{ user: User }>("/api/auth/me");
-    return data.user;
+    return normalizeUser(data.user);
   },
 
   changePassword: (input: ChangePasswordInput): Promise<{ status: string }> =>
@@ -362,23 +431,26 @@ export const api = {
 
   adminOverview: (): Promise<AdminOverview> => request<AdminOverview>("/api/admin/overview"),
 
-  adminListUsers: (status?: UserStatus): Promise<User[]> => {
+  adminListUsers: async (status?: UserStatus): Promise<User[]> => {
     const query = status ? `?status=${encodeURIComponent(status)}` : "";
-    return request<User[]>(`/api/admin/users${query}`);
+    const users = await request<User[]>(`/api/admin/users${query}`);
+    return users.map(normalizeUser);
   },
 
-  adminApproveUser: (id: number): Promise<ApproveUserResult> =>
-    request<ApproveUserResult>(`/api/admin/users/${id}/approve`, {
+  adminApproveUser: async (id: number): Promise<ApproveUserResult> => {
+    const res = await request<ApproveUserResult>(`/api/admin/users/${id}/approve`, {
       method: "POST",
       body: JSON.stringify({}),
-    }),
+    });
+    return { ...res, user: normalizeUser(res.user) };
+  },
 
   adminSuspendUser: async (id: number): Promise<User> => {
     const data = await request<{ user: User }>(`/api/admin/users/${id}/suspend`, {
       method: "POST",
       body: JSON.stringify({}),
     });
-    return data.user;
+    return normalizeUser(data.user);
   },
 
   adminUnsuspendUser: async (id: number): Promise<User> => {
@@ -386,7 +458,7 @@ export const api = {
       method: "POST",
       body: JSON.stringify({}),
     });
-    return data.user;
+    return normalizeUser(data.user);
   },
 
   adminUpdateUserPlan: async (id: number, planId: number): Promise<User> => {
@@ -394,7 +466,7 @@ export const api = {
       method: "PATCH",
       body: JSON.stringify({ plan_id: planId }),
     });
-    return data.user;
+    return normalizeUser(data.user);
   },
 
   adminResetUserPassword: (id: number): Promise<ResetPasswordResult> =>

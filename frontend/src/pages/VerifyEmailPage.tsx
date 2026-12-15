@@ -2,25 +2,43 @@ import { AlertCircle, CheckCircle2, Mail, RefreshCw } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
-import { AuthShell } from "@/components/auth/auth-shell";
+import { AuthAlert, AuthShell } from "@/components/auth/auth-shell";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { ApiError, api, type User } from "@/lib/api";
+import { getDefaultRouteForUser, useAuth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 
 interface VerifyLocationState {
   email?: string;
-  fromRegister?: boolean;
+  fromOnboarding?: boolean;
 }
 
 const RESEND_COOLDOWN_SEC = 60;
+const verifyRequests = new Map<string, Promise<User>>();
+
+function verifyEmailOnce(token: string): Promise<User> {
+  const existing = verifyRequests.get(token);
+  if (existing) {
+    return existing;
+  }
+  const promise = api.verifyEmail(token);
+  verifyRequests.set(token, promise);
+  return promise;
+}
 
 export function VerifyEmailPage() {
   const location = useLocation();
   const [searchParams] = useSearchParams();
-  const token = searchParams.get("token");
+  const { user, refresh } = useAuth();
+  const token = searchParams.get("token")?.trim() ?? "";
   const statusParam = searchParams.get("status");
   const state = (location.state as VerifyLocationState | null) ?? null;
 
   const [cooldown, setCooldown] = useState(0);
+  const [resending, setResending] = useState(false);
+  const [resendError, setResendError] = useState<string | null>(null);
+  const [tokenError, setTokenError] = useState<string | null>(null);
+  const [verifiedUser, setVerifiedUser] = useState<User | null>(null);
   const [tokenState, setTokenState] = useState<"verifying" | "verified" | "expired">(() => {
     if (statusParam === "expired") {
       return "expired";
@@ -32,11 +50,42 @@ export function VerifyEmailPage() {
     if (!token || statusParam === "expired") {
       return;
     }
+    let active = true;
     setTokenState("verifying");
-    const timer = window.setTimeout(() => {
-      setTokenState("verified");
-    }, 450);
-    return () => window.clearTimeout(timer);
+    setTokenError(null);
+
+    void verifyEmailOnce(token)
+      .then(async (verified) => {
+        if (!active) {
+          return;
+        }
+        setVerifiedUser(verified);
+        setTokenState("verified");
+        if (user) {
+          await refresh();
+        }
+      })
+      .catch((err) => {
+        if (!active) {
+          return;
+        }
+        setTokenState("expired");
+        if (err instanceof ApiError) {
+          setTokenError(
+            err.code === "TOKEN_EXPIRED"
+              ? "Tautan verifikasi sudah kedaluwarsa. Minta tautan baru untuk melanjutkan."
+              : "Tautan verifikasi tidak valid atau sudah digunakan sebelumnya.",
+          );
+        } else {
+          setTokenError("Gagal memverifikasi email. Silakan coba lagi.");
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+    // Run once per token to avoid re-submitting single-use verification tokens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token, statusParam]);
 
   useEffect(() => {
@@ -49,13 +98,53 @@ export function VerifyEmailPage() {
     return () => window.clearInterval(timer);
   }, [cooldown]);
 
-  function handleResend() {
-    if (cooldown > 0) {
+  async function handleResend() {
+    if (cooldown > 0 || resending) {
       return;
     }
-    setCooldown(RESEND_COOLDOWN_SEC);
-    toast.info("Pengiriman ulang email verifikasi akan aktif setelah integrasi mailer backend.");
+    if (!user) {
+      toast.info("Silakan masuk terlebih dahulu untuk mengirim ulang email verifikasi.");
+      return;
+    }
+    setResending(true);
+    setResendError(null);
+    try {
+      const res = await api.resendVerifyEmail();
+      if (res.already_verified) {
+        await refresh();
+        toast.success("Email Anda sudah terverifikasi.");
+        return;
+      }
+      setCooldown(RESEND_COOLDOWN_SEC);
+      toast.success("Tautan verifikasi baru telah dikirim.");
+    } catch (err) {
+      if (err instanceof ApiError) {
+        if (err.code === "RATE_LIMITED") {
+          setCooldown(RESEND_COOLDOWN_SEC);
+          setResendError("Mohon tunggu 60 detik sebelum meminta email verifikasi lagi.");
+        } else {
+          setResendError(err.message);
+        }
+      } else {
+        setResendError("Gagal mengirim ulang email verifikasi.");
+      }
+    } finally {
+      setResending(false);
+    }
   }
+
+  const effectiveUser = user ?? verifiedUser;
+  const displayEmail = user?.email ?? state?.email;
+  const postVerifyRoute = user ? getDefaultRouteForUser(user) : "/login?verified=1";
+  const postVerifyLabel = !user
+    ? "Masuk ke konsol"
+    : user.status === "pending"
+      ? "Lihat status persetujuan"
+      : user.status === "onboarding"
+        ? "Lanjutkan penyiapan akun"
+        : user.role === "admin"
+          ? "Buka panel admin"
+          : "Buka panel hosting";
 
   if (token || statusParam === "expired") {
     return (
@@ -72,7 +161,7 @@ export function VerifyEmailPage() {
             ? "Mohon tunggu sebentar selagi kami memeriksa tautan verifikasi Anda."
             : tokenState === "expired"
               ? "Tautan ini sudah tidak berlaku atau telah digunakan sebelumnya."
-              : "Alamat email Anda telah dikonfirmasi. Anda dapat masuk ke konsol sekarang."
+              : "Alamat email Anda telah dikonfirmasi."
         }
         artworkTitle={["Keamanan akun.", "Terverifikasi otomatis."]}
       >
@@ -98,24 +187,29 @@ export function VerifyEmailPage() {
               {tokenState === "verifying"
                 ? "Sistem sedang mencocokkan token verifikasi dengan akun Anda."
                 : tokenState === "expired"
-                  ? "Minta tautan verifikasi baru untuk melanjutkan aktivasi akun."
-                  : "Status akun Anda kini dapat diperiksa langsung setelah masuk ke konsol."}
+                  ? (tokenError ?? "Minta tautan verifikasi baru untuk melanjutkan aktivasi akun.")
+                  : effectiveUser?.status === "pending"
+                    ? "Email sudah terkonfirmasi. Admin kini dapat meninjau dan menyetujui akun Anda."
+                    : "Status akun Anda kini dapat diperiksa langsung di konsol."}
             </p>
           </div>
 
+          <AuthAlert tone="error" message={resendError} />
+
           {tokenState === "verified" ? (
             <Link
-              to="/login?verified=1"
+              to={postVerifyRoute}
               className={cn(buttonVariants({ variant: "primary" }), "h-10 w-full rounded-[10px]")}
             >
-              Masuk ke konsol
+              {postVerifyLabel}
             </Link>
-          ) : tokenState === "expired" ? (
+          ) : tokenState === "expired" && user ? (
             <Button
               type="button"
               className="h-10 w-full rounded-[10px]"
+              loading={resending}
               disabled={cooldown > 0}
-              onClick={handleResend}
+              onClick={() => void handleResend()}
             >
               {cooldown > 0 ? (
                 <span className="tabular-nums">Kirim ulang ({cooldown} dtk)</span>
@@ -123,14 +217,21 @@ export function VerifyEmailPage() {
                 "Minta tautan baru"
               )}
             </Button>
+          ) : tokenState === "expired" ? (
+            <Link
+              to="/login"
+              className={cn(buttonVariants({ variant: "primary" }), "h-10 w-full rounded-[10px]")}
+            >
+              Masuk untuk kirim ulang
+            </Link>
           ) : null}
 
           <p className="text-left text-[13px] text-text-secondary">
             <Link
-              to="/login"
+              to={user ? getDefaultRouteForUser(user) : "/login"}
               className="rounded-[4px] font-medium text-text-primary underline underline-offset-4 transition-opacity hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent/40 focus-visible:ring-offset-2"
             >
-              Kembali ke halaman masuk
+              {user ? "Kembali ke akun" : "Kembali ke halaman masuk"}
             </Link>
           </p>
         </div>
@@ -142,8 +243,8 @@ export function VerifyEmailPage() {
     <AuthShell
       title="Periksa kotak masuk Anda"
       description={
-        state?.email
-          ? `Kami telah mengirim instruksi verifikasi ke ${state.email}.`
+        displayEmail
+          ? `Kami telah mengirim instruksi verifikasi ke ${displayEmail}.`
           : "Kami telah mengirim instruksi verifikasi ke alamat email yang Anda daftarkan."
       }
       artworkTitle={["Satu langkah lagi.", "Konfirmasi email Anda."]}
@@ -157,31 +258,50 @@ export function VerifyEmailPage() {
             <p className="font-medium text-text-primary">Buka tautan di email Anda</p>
             <p>
               Jika email belum muncul dalam beberapa menit, periksa folder spam atau promosi.
-              Anda juga dapat langsung masuk untuk melihat status persetujuan admin.
+              Admin hanya dapat menyetujui akun setelah email Anda terverifikasi.
             </p>
           </div>
         </div>
 
+        <AuthAlert tone="error" message={resendError} />
+
         <Link
-          to={state?.fromRegister ? "/login?registered=1" : "/login"}
+          to={
+            user?.status === "pending"
+              ? "/panel/pending"
+              : user?.status === "onboarding"
+                ? "/onboarding"
+                : user
+                  ? getDefaultRouteForUser(user)
+                  : "/login"
+          }
           className={cn(buttonVariants({ variant: "primary" }), "h-10 w-full rounded-[10px]")}
         >
-          {state?.fromRegister ? "Lanjut ke halaman masuk" : "Kembali ke halaman masuk"}
+          {user?.status === "pending"
+            ? "Lanjut ke status persetujuan"
+            : user?.status === "onboarding"
+              ? "Lanjutkan penyiapan akun"
+              : user
+                ? "Buka panel"
+                : "Kembali ke halaman masuk"}
         </Link>
 
-        <Button
-          type="button"
-          variant="secondary"
-          className="h-10 w-full rounded-[10px]"
-          disabled={cooldown > 0}
-          onClick={handleResend}
-        >
-          {cooldown > 0 ? (
-            <span className="tabular-nums">Kirim ulang email verifikasi ({cooldown} dtk)</span>
-          ) : (
-            "Kirim ulang email verifikasi"
-          )}
-        </Button>
+        {user && !user.email_verified ? (
+          <Button
+            type="button"
+            variant="secondary"
+            className="h-10 w-full rounded-[10px]"
+            loading={resending}
+            disabled={cooldown > 0}
+            onClick={() => void handleResend()}
+          >
+            {cooldown > 0 ? (
+              <span className="tabular-nums">Kirim ulang email verifikasi ({cooldown} dtk)</span>
+            ) : (
+              "Kirim ulang email verifikasi"
+            )}
+          </Button>
+        ) : null}
       </div>
     </AuthShell>
   );

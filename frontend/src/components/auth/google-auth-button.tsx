@@ -1,9 +1,11 @@
 import { toast } from "sonner";
+import { useAuthPublicConfig } from "@/hooks/use-auth-public-config";
 import { cn } from "@/lib/utils";
 
 interface GoogleAuthButtonProps {
   planId?: number | null;
   disabled?: boolean;
+  enabled?: boolean;
   className?: string;
 }
 
@@ -30,11 +32,22 @@ function GoogleIcon({ className }: { className?: string }) {
   );
 }
 
-export function GoogleAuthButton({ planId, disabled = false, className }: GoogleAuthButtonProps) {
+export function GoogleAuthButton({
+  planId,
+  disabled = false,
+  enabled: enabledOverride,
+  className,
+}: GoogleAuthButtonProps) {
+  const { googleOAuthEnabled, loading } = useAuthPublicConfig();
+  const isEnabled = enabledOverride ?? googleOAuthEnabled;
+  const isInactive = !loading && !isEnabled;
+
   function handleClick() {
-    const enabled = import.meta.env.VITE_GOOGLE_OAUTH_ENABLED === "true";
-    if (!enabled) {
-      toast.info("Masuk dengan Google sedang disiapkan pada server autentikasi.");
+    if (loading) {
+      return;
+    }
+    if (!isEnabled) {
+      toast.info("Login Google belum diaktifkan di server ini.");
       return;
     }
     const params = planId && planId > 0 ? `?plan=${encodeURIComponent(String(planId))}` : "";
@@ -46,8 +59,10 @@ export function GoogleAuthButton({ planId, disabled = false, className }: Google
       type="button"
       onClick={handleClick}
       disabled={disabled}
+      aria-disabled={isInactive || undefined}
       className={cn(
-        "inline-flex h-11 sm:h-10 w-full items-center justify-center gap-2.5 rounded-[10px] border border-[rgba(16,26,23,0.12)] bg-white px-4 text-sm font-medium text-text-primary shadow-[0_1px_2px_rgba(16,24,20,0.04)] transition-[background-color,border-color,transform] duration-150 ease-out hover:border-[rgba(16,26,23,0.18)] hover:bg-[#F7F9F7] active:scale-[0.985] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent/40 focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 dark:border-border-hairline dark:bg-surface-raised dark:shadow-none dark:hover:border-border-strong dark:hover:bg-surface-active cursor-pointer",
+        "inline-flex h-11 sm:h-10 w-full items-center justify-center gap-2.5 rounded-[10px] border border-[rgba(16,26,23,0.12)] bg-white px-4 text-sm font-medium text-text-primary shadow-[0_1px_2px_rgba(16,24,20,0.04)] transition-[background-color,border-color,opacity,transform] duration-150 ease-out hover:border-[rgba(16,26,23,0.18)] hover:bg-[#F7F9F7] active:scale-[0.985] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent/40 focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 dark:border-border-hairline dark:bg-surface-raised dark:shadow-none dark:hover:border-border-strong dark:hover:bg-surface-active cursor-pointer",
+        isInactive && "opacity-70 hover:opacity-90",
         className,
       )}
     >

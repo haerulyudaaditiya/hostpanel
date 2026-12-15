@@ -47,6 +47,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { ApiError, api, formatIDR, type Plan, type User, type UserStatus } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { formatTimestamp } from "@/lib/format";
@@ -71,16 +72,21 @@ interface OtpModalState {
 
 const FILTER_OPTIONS: SegmentedOption<StatusFilter>[] = [
   { value: "all", label: "Semua" },
-  { value: "active", label: "Aktif" },
+  { value: "onboarding", label: "Onboarding" },
   { value: "pending", label: "Pending" },
+  { value: "active", label: "Aktif" },
   { value: "suspended", label: "Ditangguhkan" },
 ];
 
 function parseStatusFilter(raw: string | null): StatusFilter {
-  if (raw === "pending" || raw === "active" || raw === "suspended") {
+  if (raw === "onboarding" || raw === "pending" || raw === "active" || raw === "suspended") {
     return raw;
   }
   return "all";
+}
+
+function userDisplayHandle(u: User): string {
+  return u.username ?? u.email;
 }
 
 export function AdminUsersPage() {
@@ -185,7 +191,7 @@ export function AdminUsersPage() {
       }
       return (
         u.name.toLowerCase().includes(trimmedSearch) ||
-        u.username.toLowerCase().includes(trimmedSearch) ||
+        (u.username ?? "").toLowerCase().includes(trimmedSearch) ||
         u.email.toLowerCase().includes(trimmedSearch) ||
         (u.plan?.name ?? "").toLowerCase().includes(trimmedSearch)
       );
@@ -206,13 +212,14 @@ export function AdminUsersPage() {
     setError(null);
     try {
       const res = await api.adminApproveUser(target.id);
-      toast.success(`Akun ${res.user.username} disetujui`);
+      const handle = userDisplayHandle(res.user);
+      toast.success(`Akun ${handle} disetujui`);
       await loadUsers(true);
       if (res.sftp_password) {
         setOtpModal({
           title: "Akun Disetujui & Disiapkan",
-          description: `Akun ${res.user.username} kini berstatus aktif dan siap digunakan.`,
-          username: res.user.username,
+          description: `Akun ${handle} kini berstatus aktif dan siap digunakan.`,
+          username: res.user.username ?? res.user.email,
           passwordLabel: "Password Awal SFTP",
           password: res.sftp_password,
           note: res.sftp_enabled
@@ -221,7 +228,12 @@ export function AdminUsersPage() {
         });
       }
     } catch (err) {
-      const message = err instanceof ApiError ? err.message : "Gagal menyetujui akun.";
+      const message =
+        err instanceof ApiError
+          ? err.code === "EMAIL_NOT_VERIFIED"
+            ? "Pengguna belum memverifikasi alamat emailnya."
+            : err.message
+          : "Gagal menyetujui akun.";
       setError(message);
       toast.error(message);
     } finally {
@@ -241,10 +253,10 @@ export function AdminUsersPage() {
     try {
       if (nextSuspended) {
         await api.adminSuspendUser(target.id);
-        toast.success(`Akun ${target.username} ditangguhkan`);
+        toast.success(`Akun ${userDisplayHandle(target)} ditangguhkan`);
       } else {
         await api.adminUnsuspendUser(target.id);
-        toast.success(`Akun ${target.username} diaktifkan kembali`);
+        toast.success(`Akun ${userDisplayHandle(target)} diaktifkan kembali`);
       }
       setSuspendTarget(null);
       await loadUsers(true);
@@ -298,7 +310,7 @@ export function AdminUsersPage() {
     try {
       const updated = await api.adminUpdateUserPlan(planModalUser.id, selectedPlanId);
       setPlanModalUser(null);
-      toast.success(`Paket hosting ${updated.username} diperbarui`);
+      toast.success(`Paket hosting ${userDisplayHandle(updated)} diperbarui`);
       await loadUsers(true);
     } catch (err) {
       setPlanError(err instanceof ApiError ? err.message : "Gagal mengubah paket pengguna.");
@@ -314,10 +326,10 @@ export function AdminUsersPage() {
     setDeleting(true);
     setDeleteError(null);
     try {
-      const deletedUsername = deleteTarget.username;
+      const deletedHandle = userDisplayHandle(deleteTarget);
       await api.adminDeleteUser(deleteTarget.id);
       setDeleteTarget(null);
-      toast.success(`Akun ${deletedUsername} dihapus permanen`);
+      toast.success(`Akun ${deletedHandle} dihapus permanen`);
       await loadUsers(true);
     } catch (err) {
       setDeleteError(err instanceof ApiError ? err.message : "Gagal menghapus pengguna.");
@@ -498,27 +510,47 @@ export function AdminUsersPage() {
                 return (
                   <TableRow key={u.id}>
                     <TableCell className="align-top">
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <span className="font-medium text-text-primary">{u.name}</span>
                         {isAdmin ? (
                           <Badge tone="active" dot={false} className="font-mono text-[11px]">
                             admin
                           </Badge>
                         ) : null}
+                        {u.google_linked ? (
+                          <Badge tone="info" dot={false} className="text-[10.5px] py-0.5 px-1.5">
+                            Google
+                          </Badge>
+                        ) : null}
                       </div>
                       <div className="mt-0.5 flex items-center gap-1">
-                        <span className="font-mono text-xs text-text-secondary">{u.username}</span>
-                        <CopyButton
-                          value={u.username}
-                          variant="ghost"
-                          size="icon"
-                          showLabel={false}
-                          label={`Salin ${u.username}`}
-                          copiedMessage="Username disalin"
-                          className="h-6 w-6"
-                        />
+                        {u.username ? (
+                          <>
+                            <span className="font-mono text-xs text-text-secondary">
+                              {u.username}
+                            </span>
+                            <CopyButton
+                              value={u.username}
+                              variant="ghost"
+                              size="icon"
+                              showLabel={false}
+                              label={`Salin ${u.username}`}
+                              copiedMessage="Username disalin"
+                              className="h-6 w-6"
+                            />
+                          </>
+                        ) : (
+                          <span className="text-xs italic text-text-muted">Belum diatur</span>
+                        )}
                       </div>
-                      <p className="text-xs text-text-muted">{u.email}</p>
+                      <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                        <p className="text-xs text-text-muted">{u.email}</p>
+                        {!u.email_verified ? (
+                          <span className="text-[11px] font-medium text-status-pending">
+                            Email belum terverifikasi
+                          </span>
+                        ) : null}
+                      </div>
                     </TableCell>
                     <TableCell className="align-top">
                       <UserStatusBadge status={u.status} />
@@ -544,18 +576,38 @@ export function AdminUsersPage() {
                     <TableCell className="align-top">
                       <div className="flex items-center justify-end gap-1.5">
                         {!isAdmin && u.status === "pending" ? (
-                          <Button
-                            type="button"
-                            variant="secondary"
-                            size="sm"
-                            loading={isApproving}
-                            disabled={isBusy}
-                            onClick={() => void handleApprove(u)}
-                            className="border-brand-accent/40 text-brand-accent hover:border-brand-accent/60 hover:bg-brand-accent/10 dark:border-brand-accent/35 dark:text-brand-accent dark:hover:bg-brand-accent/12"
-                          >
-                            {!isApproving ? <Check className="h-3.5 w-3.5" strokeWidth={1.5} /> : null}
-                            <span>Setujui</span>
-                          </Button>
+                          u.email_verified ? (
+                            <Button
+                              type="button"
+                              variant="secondary"
+                              size="sm"
+                              loading={isApproving}
+                              disabled={isBusy}
+                              onClick={() => void handleApprove(u)}
+                              className="border-brand-accent/40 text-brand-accent hover:border-brand-accent/60 hover:bg-brand-accent/10 dark:border-brand-accent/35 dark:text-brand-accent dark:hover:bg-brand-accent/12"
+                            >
+                              {!isApproving ? <Check className="h-3.5 w-3.5" strokeWidth={1.5} /> : null}
+                              <span>Setujui</span>
+                            </Button>
+                          ) : (
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <span tabIndex={0} className="inline-flex rounded-[10px]">
+                                  <Button
+                                    type="button"
+                                    variant="secondary"
+                                    size="sm"
+                                    disabled
+                                    className="pointer-events-none"
+                                  >
+                                    <Check className="h-3.5 w-3.5" strokeWidth={1.5} />
+                                    <span>Setujui</span>
+                                  </Button>
+                                </span>
+                              </TooltipTrigger>
+                              <TooltipContent>Pengguna belum memverifikasi email</TooltipContent>
+                            </Tooltip>
+                          )
                         ) : null}
 
                         <DropdownMenu modal={false}>
@@ -565,7 +617,7 @@ export function AdminUsersPage() {
                               variant="ghost"
                               size="icon"
                               disabled={isBusy}
-                              aria-label={`Aksi untuk ${u.username}`}
+                              aria-label={`Aksi untuk ${userDisplayHandle(u)}`}
                               onPointerDown={() => {
                                 closedByPointerRef.current = true;
                               }}
@@ -593,7 +645,7 @@ export function AdminUsersPage() {
                               }
                             }}
                           >
-                            {!isAdmin && u.status === "pending" ? (
+                            {!isAdmin && u.status === "pending" && u.email_verified ? (
                               <DropdownMenuItem
                                 onPointerDown={() => {
                                   closedByPointerRef.current = true;
@@ -655,18 +707,20 @@ export function AdminUsersPage() {
                               </DropdownMenuItem>
                             ) : null}
 
-                            <DropdownMenuItem
-                              onPointerDown={() => {
-                                closedByPointerRef.current = true;
-                              }}
-                              onSelect={() => {
-                                pendingModalRef.current = true;
-                                void handleResetPassword(u);
-                              }}
-                            >
-                              <KeyRound className="h-4 w-4 text-text-secondary" strokeWidth={1.5} />
-                              <span>Reset Password Panel</span>
-                            </DropdownMenuItem>
+                            {u.status !== "onboarding" && u.username ? (
+                              <DropdownMenuItem
+                                onPointerDown={() => {
+                                  closedByPointerRef.current = true;
+                                }}
+                                onSelect={() => {
+                                  pendingModalRef.current = true;
+                                  void handleResetPassword(u);
+                                }}
+                              >
+                                <KeyRound className="h-4 w-4 text-text-secondary" strokeWidth={1.5} />
+                                <span>Reset Password Panel</span>
+                              </DropdownMenuItem>
+                            ) : null}
 
                             {!isAdmin && !isSelf ? (
                               <>
@@ -723,7 +777,7 @@ export function AdminUsersPage() {
             title="Ubah Paket"
             description={
               planModalUser
-                ? `Tetapkan paket hosting aktif untuk akun ${planModalUser.username}.`
+                ? `Tetapkan paket hosting aktif untuk akun ${userDisplayHandle(planModalUser)}.`
                 : undefined
             }
           />
@@ -782,8 +836,8 @@ export function AdminUsersPage() {
         description={
           suspendTarget
             ? suspendWillPause
-              ? `Akun ${suspendTarget.username} akan dihentikan sementara dari panel, situs web, dan akses SFTP.`
-              : `Akses panel, situs web, dan SFTP untuk akun ${suspendTarget.username} akan dipulihkan.`
+              ? `Akun ${userDisplayHandle(suspendTarget)} akan dihentikan sementara dari panel, situs web, dan akses SFTP.`
+              : `Akses panel, situs web, dan SFTP untuk akun ${userDisplayHandle(suspendTarget)} akan dipulihkan.`
             : undefined
         }
         dismissible={!suspending}
@@ -830,9 +884,13 @@ export function AdminUsersPage() {
         open={deleteTarget !== null}
         onClose={() => setDeleteTarget(null)}
         title="Hapus Akun Pengguna"
-        description="Tindakan ini akan menghapus permanen seluruh database MariaDB, Apache VirtualHost, akun SFTP Linux, file, dan data SQLite milik pengguna ini."
-        targetLabel="username"
-        targetValue={deleteTarget?.username ?? ""}
+        description={
+          deleteTarget && (deleteTarget.status === "onboarding" || deleteTarget.status === "pending")
+            ? "Akun ini belum diprovision ke container Linux. Tindakan ini akan menghapus permanen data akun dan token verifikasi dari database panel."
+            : "Tindakan ini akan menghapus permanen seluruh database MariaDB, Apache VirtualHost, akun SFTP Linux, file, dan data SQLite milik pengguna ini."
+        }
+        targetLabel={deleteTarget?.username ? "username" : "email"}
+        targetValue={deleteTarget?.username || deleteTarget?.email || ""}
         confirmLabel="Hapus Akun"
         submitting={deleting}
         error={deleteError}
