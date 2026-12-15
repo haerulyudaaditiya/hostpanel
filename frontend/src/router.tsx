@@ -5,10 +5,15 @@ import { HostpanelLogo } from "@/components/brand/hostpanel-logo";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getDefaultRouteForUser, useAuth } from "@/lib/auth";
+import { AuthCallbackPage } from "@/pages/AuthCallbackPage";
 import { DocsPage } from "@/pages/DocsPage";
+import { ForgotPasswordPage } from "@/pages/ForgotPasswordPage";
 import { LoginPage } from "@/pages/LoginPage";
+import { OnboardingPage } from "@/pages/OnboardingPage";
 import { PendingPage } from "@/pages/PendingPage";
 import { RegisterPage } from "@/pages/RegisterPage";
+import { ResetPasswordPage } from "@/pages/ResetPasswordPage";
+import { VerifyEmailPage } from "@/pages/VerifyEmailPage";
 import { AdminAuditLogsPage } from "@/pages/admin/AdminAuditLogsPage";
 import { AdminLayout } from "@/pages/admin/AdminLayout";
 import { AdminOverviewPage } from "@/pages/admin/AdminOverviewPage";
@@ -222,6 +227,33 @@ export const router = createBrowserRouter([
       </GuestOnlyRoute>
     ),
   },
+  // Upgrade to OnboardingRoute once backend adds an onboarding user status.
+  {
+    path: "/onboarding",
+    element: (
+      <GuestOnlyRoute>
+        <OnboardingPage />
+      </GuestOnlyRoute>
+    ),
+  },
+  {
+    path: "/forgot-password",
+    element: (
+      <GuestOnlyRoute>
+        <ForgotPasswordPage />
+      </GuestOnlyRoute>
+    ),
+  },
+  {
+    path: "/reset-password",
+    element: (
+      <GuestOnlyRoute>
+        <ResetPasswordPage />
+      </GuestOnlyRoute>
+    ),
+  },
+  { path: "/verify-email", element: <VerifyEmailPage /> },
+  { path: "/auth/callback", element: <AuthCallbackPage /> },
   {
     path: "/panel/pending",
     element: (

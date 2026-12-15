@@ -51,12 +51,6 @@ export function PendingPage() {
       title="Menunggu persetujuan"
       description="Admin harus menyetujui akun Anda terlebih dahulu sebelum lingkungan hosting disiapkan."
       artworkTitle={["Pendaftaran diterima.", "Sedang ditinjau admin."]}
-      topAction={
-        <Button type="button" variant="ghost" size="sm" onClick={() => void handleLogout()}>
-          <LogOut className="h-4 w-4" strokeWidth={1.5} />
-          <span>Keluar</span>
-        </Button>
-      }
     >
       <div className="space-y-4">
         <div className="surface-card space-y-3 rounded-[14px] p-5">

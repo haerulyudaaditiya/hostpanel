@@ -1,43 +1,16 @@
-import {
-  AlertCircle,
-  CheckCircle2,
-  Code2,
-  Database,
-  FolderKanban,
-  KeyRound,
-  Server,
-  Terminal,
-  type LucideIcon,
-} from "lucide-react";
+import { AlertCircle, CheckCircle2 } from "lucide-react";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import type { ReactNode } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { HostpanelLogo } from "@/components/brand/hostpanel-logo";
-import { ThemeToggle } from "@/components/shared/theme-toggle";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 
 const EASE_OUT = [0.23, 1, 0.32, 1] as const;
 
-interface StackTile {
-  label: string;
-  icon: LucideIcon;
-}
-
-const STACK_TILES: StackTile[] = [
-  { label: "Apache Web Server", icon: Server },
-  { label: "Runtime PHP", icon: Code2 },
-  { label: "Database MariaDB", icon: Database },
-  { label: "File Manager", icon: FolderKanban },
-  { label: "Akses SFTP Terisolasi", icon: KeyRound },
-  { label: "Web Terminal", icon: Terminal },
-];
-
 interface AuthShellProps {
   title: string;
   description: string;
-  topAction?: ReactNode;
-  wide?: boolean;
+  contentMaxWidth?: string;
   artworkTitle?: [string, string];
   artworkDescription?: string;
   children: ReactNode;
@@ -46,8 +19,7 @@ interface AuthShellProps {
 export function AuthShell({
   title,
   description,
-  topAction,
-  wide = false,
+  contentMaxWidth = "max-w-[380px]",
   artworkTitle = ["Satu panel.", "Kendali penuh server."],
   artworkDescription = "Kelola domain, database MariaDB, berkas web, dan akses SFTP dalam ruang hosting terisolasi tanpa kerumitan.",
   children,
@@ -56,13 +28,8 @@ export function AuthShell({
   const reduceMotion = useReducedMotion();
 
   return (
-    <div className="min-h-screen bg-canvas text-text-primary lg:grid lg:grid-cols-12">
-      <aside
-        className={cn(
-          "relative hidden overflow-hidden border-r border-border-hairline lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col lg:justify-between",
-          wide ? "lg:col-span-5" : "lg:col-span-6",
-        )}
-      >
+    <div className="min-h-screen bg-canvas text-text-primary lg:grid lg:grid-cols-2">
+      <aside className="relative hidden overflow-hidden border-r border-border-hairline lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col lg:justify-between">
         <img
           src="/assets/auth-gateway-light.webp"
           alt=""
@@ -99,62 +66,26 @@ export function AuthShell({
           <p className="mt-3 max-w-[400px] text-[13.5px] leading-relaxed text-text-secondary">
             {artworkDescription}
           </p>
-
-          <div className="mt-6 flex items-center gap-2">
-            {STACK_TILES.map(({ label, icon: Icon }) => (
-              <Tooltip key={label}>
-                <TooltipTrigger asChild>
-                  <button
-                    type="button"
-                    aria-label={label}
-                    className="flex h-8 w-8 items-center justify-center rounded-[8px] border border-[rgba(16,26,23,0.09)] bg-white/92 text-text-primary shadow-[0_1px_2px_rgba(16,24,20,0.04)] transition-colors hover:border-border-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent/40 dark:border-white/10 dark:bg-[#171E1C]/90 dark:text-text-secondary dark:shadow-none dark:hover:text-text-primary"
-                  >
-                    <Icon className="h-4 w-4" strokeWidth={1.5} />
-                  </button>
-                </TooltipTrigger>
-                <TooltipContent side="top">{label}</TooltipContent>
-              </Tooltip>
-            ))}
-          </div>
         </div>
       </aside>
 
-      <div
-        className={cn(
-          "col-span-12 flex min-h-screen flex-col bg-canvas",
-          wide ? "lg:col-span-7" : "lg:col-span-6",
-        )}
-      >
-        <header className="flex items-center justify-between gap-3 px-5 py-4 sm:px-8">
-          <div className="lg:hidden">
-            <Link
-              to="/"
-              className="inline-flex items-center rounded-[6px] px-1 py-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent/40 focus-visible:ring-offset-2"
-            >
-              <HostpanelLogo size="sm" />
-            </Link>
-          </div>
-          <div className="hidden lg:block" />
+      <div className="flex min-h-screen flex-col bg-canvas">
+        <div className="px-5 pt-5 lg:hidden">
+          <Link
+            to="/"
+            className="inline-flex items-center rounded-[6px] px-1 py-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent/40 focus-visible:ring-offset-2"
+          >
+            <HostpanelLogo size="sm" />
+          </Link>
+        </div>
 
-          <div className="flex items-center gap-3">
-            <Link
-              to="/docs"
-              className="rounded-[6px] px-1.5 py-1 text-[13px] font-medium text-text-secondary transition-colors hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent/40 focus-visible:ring-offset-2"
-            >
-              Dokumentasi
-            </Link>
-            {topAction ? <div className="flex items-center gap-2">{topAction}</div> : null}
-            <ThemeToggle />
-          </div>
-        </header>
-
-        <main className="flex flex-1 items-center justify-center px-5 pb-12 pt-4 sm:px-10">
+        <main className="flex flex-1 items-center justify-center px-5 py-10 sm:px-10">
           <m.section
             key={location.pathname}
             initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.16, ease: EASE_OUT }}
-            className={cn("w-full", wide ? "max-w-[520px]" : "max-w-[380px]")}
+            className={cn("w-full", contentMaxWidth)}
           >
             <div className="mb-6">
               <h1 className="text-[26px] sm:text-[28px] font-semibold leading-tight tracking-[-0.025em] text-text-primary">

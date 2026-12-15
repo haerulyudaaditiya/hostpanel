@@ -2,6 +2,8 @@ import { Eye, EyeOff } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { AuthAlert, AuthShell } from "@/components/auth/auth-shell";
+import { AuthDivider, GoogleAuthButton } from "@/components/auth/google-auth-button";
+import { TurnstileWidget } from "@/components/auth/turnstile-widget";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -26,6 +28,19 @@ function resolvePostLoginRoute(defaultRoute: string, from?: string): string {
   return defaultRoute;
 }
 
+function resolveOAuthErrorMessage(code: string | null): string | null {
+  if (!code) {
+    return null;
+  }
+  if (code === "session") {
+    return "Sesi Google tidak dapat diverifikasi. Silakan coba masuk kembali.";
+  }
+  if (code === "cancelled") {
+    return "Proses masuk dengan Google dibatalkan.";
+  }
+  return "Gagal masuk dengan Google. Silakan coba lagi atau gunakan username dan password.";
+}
+
 export function LoginPage() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -33,16 +48,37 @@ export function LoginPage() {
   const { setUser, suspendedMessage, clearSuspendedMessage } = useAuth();
 
   const registeredSuccess = searchParams.get("registered") === "1";
+  const resetSuccess = searchParams.get("reset") === "1";
+  const verifiedSuccess = searchParams.get("verified") === "1";
+  const sessionExpired = searchParams.get("expired") === "1";
+  const oauthError = resolveOAuthErrorMessage(searchParams.get("oauth_error"));
   const locationState = (location.state as LoginLocationState | null) ?? null;
 
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+  const [turnstileResetSignal, setTurnstileResetSignal] = useState(0);
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [errorShakeKey, setErrorShakeKey] = useState(0);
 
-  const visibleError = errorMessage ?? suspendedMessage;
+  const visibleError = errorMessage ?? suspendedMessage ?? oauthError;
+  const visibleSuccess = visibleError
+    ? null
+    : resetSuccess
+      ? "Password berhasil diperbarui. Silakan masuk dengan password baru Anda."
+      : verifiedSuccess
+        ? "Email berhasil diverifikasi. Silakan masuk ke konsol."
+        : registeredSuccess
+          ? "Akun berhasil dibuat. Silakan masuk untuk memeriksa status persetujuan."
+          : null;
+  const alertMessage =
+    visibleError ??
+    visibleSuccess ??
+    (sessionExpired ? "Sesi Anda telah berakhir. Silakan masuk kembali." : null);
+  const alertTone: "error" | "success" =
+    visibleError || sessionExpired ? "error" : "success";
 
   function triggerError(msg: string) {
     setErrorMessage(msg);
@@ -58,6 +94,10 @@ export function LoginPage() {
       triggerError("Masukkan username atau email serta password Anda.");
       return;
     }
+    if (!turnstileToken) {
+      triggerError("Selesaikan verifikasi keamanan terlebih dahulu.");
+      return;
+    }
 
     setSubmitting(true);
     setErrorMessage(null);
@@ -70,6 +110,7 @@ export function LoginPage() {
       const target = resolvePostLoginRoute(getDefaultRouteForUser(user), locationState?.from);
       navigate(target, { replace: true });
     } catch (err) {
+      setTurnstileResetSignal((prev) => prev + 1);
       if (err instanceof ApiError) {
         triggerError(err.message);
       } else {
@@ -84,25 +125,12 @@ export function LoginPage() {
     <AuthShell
       title="Masuk ke konsol"
       description="Kelola domain, database, dan berkas hosting Anda."
-      topAction={
-        <Link
-          to="/register"
-          className="rounded-[6px] px-1.5 py-1 text-[13px] font-medium text-text-secondary transition-colors hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent/40 focus-visible:ring-offset-2"
-        >
-          Daftar
-        </Link>
-      }
     >
-      <AuthAlert
-        tone={visibleError ? "error" : "success"}
-        message={
-          visibleError ??
-          (registeredSuccess
-            ? "Akun berhasil dibuat. Silakan masuk untuk memeriksa status persetujuan."
-            : null)
-        }
-        shakeKey={errorShakeKey}
-      />
+      <AuthAlert tone={alertTone} message={alertMessage} shakeKey={errorShakeKey} />
+
+      <GoogleAuthButton disabled={submitting} />
+
+      <AuthDivider />
 
       <form onSubmit={handleSubmit} className="space-y-4" noValidate>
         <div className="space-y-1.5">
@@ -128,7 +156,15 @@ export function LoginPage() {
         </div>
 
         <div className="space-y-1.5">
-          <Label htmlFor="login-password">Password</Label>
+          <div className="flex items-center justify-between gap-2">
+            <Label htmlFor="login-password">Password</Label>
+            <Link
+              to="/forgot-password"
+              className="rounded-[4px] text-xs font-medium text-text-secondary transition-colors hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent/40 focus-visible:ring-offset-2"
+            >
+              Lupa password?
+            </Link>
+          </div>
           <div className="relative">
             <Input
               id="login-password"
@@ -169,20 +205,45 @@ export function LoginPage() {
           </div>
         </div>
 
+        <TurnstileWidget
+          onTokenChange={setTurnstileToken}
+          resetSignal={turnstileResetSignal}
+        />
+
         <Button type="submit" className="h-10 w-full rounded-[10px]" loading={submitting}>
           {submitting ? "Memproses..." : "Masuk"}
         </Button>
       </form>
 
-      <p className="mt-6 text-left text-[13px] text-text-secondary">
-        Belum punya akun?{" "}
-        <Link
-          to="/register"
-          className="rounded-[4px] font-medium text-text-primary underline underline-offset-4 transition-opacity hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent/40 focus-visible:ring-offset-2"
-        >
-          Buat akun baru
-        </Link>
-      </p>
+      <div className="mt-6 space-y-3 text-left">
+        <p className="text-[13px] text-text-secondary">
+          Belum punya akun?{" "}
+          <Link
+            to="/register"
+            className="rounded-[4px] font-medium text-text-primary underline underline-offset-4 transition-opacity hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent/40 focus-visible:ring-offset-2"
+          >
+            Buat akun baru
+          </Link>
+        </p>
+
+        <p className="text-[12px] leading-relaxed text-text-muted">
+          Dengan melanjutkan, Anda menyetujui{" "}
+          <Link
+            to="/docs"
+            className="rounded-[3px] underline underline-offset-2 transition-colors hover:text-text-secondary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent"
+          >
+            Ketentuan Layanan
+          </Link>{" "}
+          dan{" "}
+          <Link
+            to="/docs"
+            className="rounded-[3px] underline underline-offset-2 transition-colors hover:text-text-secondary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent"
+          >
+            Kebijakan Privasi
+          </Link>{" "}
+          HostPanel.
+        </p>
+      </div>
     </AuthShell>
   );
 }
