@@ -57,9 +57,11 @@ export function ServiceStatusIndicator({ label, status }: { label: string; statu
   const isHealthy = normalized === "running" || normalized === "active";
   const tone: StatusTone = isHealthy
     ? "active"
-    : normalized === "stopped" || normalized === "inactive"
-      ? "danger"
-      : "pending";
+    : normalized === "disabled"
+      ? "neutral"
+      : normalized === "stopped" || normalized === "inactive"
+        ? "danger"
+        : "pending";
 
   return (
     <div className="surface-card flex items-center justify-between gap-3 rounded-xl px-4 py-3">

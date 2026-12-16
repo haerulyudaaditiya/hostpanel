@@ -17,7 +17,8 @@ type MockExecutor struct {
 	dataDir           string
 	baseDomain        string
 	enabledPHPVersions []string
-	sftpEnabled       bool
+	sftpEnabled        bool
+	webTerminalEnabled bool
 
 	mu            sync.Mutex
 	suspended     map[string]bool
@@ -45,6 +46,7 @@ func NewMockExecutor(cfg config.Config) (*MockExecutor, error) {
 		baseDomain:         cfg.BaseDomain,
 		enabledPHPVersions: slices.Clone(cfg.EnabledPHPVersions),
 		sftpEnabled:        cfg.SFTPEnabled,
+		webTerminalEnabled: strings.TrimSpace(cfg.WebTerminalURL) != "",
 		suspended:          make(map[string]bool),
 		vhosts:             make(map[string]string),
 		databases:          make(map[string]string),
@@ -317,10 +319,21 @@ func (m *MockExecutor) CheckServices(ctx context.Context) (ServiceStatus, error)
 	if err := ctx.Err(); err != nil {
 		return ServiceStatus{}, err
 	}
+	sshStatus := "disabled"
+	if m.sftpEnabled {
+		sshStatus = "active"
+	}
+	terminalStatus := "disabled"
+	if m.webTerminalEnabled {
+		terminalStatus = "active"
+	}
 	return ServiceStatus{
-		Container: "running",
-		Apache:    "active",
-		MariaDB:   "active",
+		Container:   "running",
+		Apache:      "active",
+		MariaDB:     "active",
+		SSH:         sshStatus,
+		WebTerminal: terminalStatus,
+		Cloudflared: "active",
 	}, nil
 }
 

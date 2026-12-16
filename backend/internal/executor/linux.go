@@ -34,6 +34,7 @@ type LinuxExecutor struct {
 	containerName      string
 	enabledPHPVersions []string
 	sftpEnabled        bool
+	webTerminalEnabled bool
 	run                commandRunner
 	db                 sqlClient
 }
@@ -74,6 +75,7 @@ func NewLinuxExecutor(cfg config.Config) (*LinuxExecutor, error) {
 		containerName:      cfg.LXDContainerName,
 		enabledPHPVersions: slices.Clone(cfg.EnabledPHPVersions),
 		sftpEnabled:        cfg.SFTPEnabled,
+		webTerminalEnabled: strings.TrimSpace(cfg.WebTerminalURL) != "",
 		run:                defaultCommandRunner,
 		db:                 db,
 	}, nil
@@ -300,9 +302,12 @@ func (l *LinuxExecutor) dropDatabaseResources(ctx context.Context, dbName, dbUse
 
 func (l *LinuxExecutor) CheckServices(ctx context.Context) (ServiceStatus, error) {
 	status := ServiceStatus{
-		Container: "unknown",
-		Apache:    "unknown",
-		MariaDB:   "unknown",
+		Container:   "unknown",
+		Apache:      "unknown",
+		MariaDB:     "unknown",
+		SSH:         "unknown",
+		WebTerminal: "unknown",
+		Cloudflared: "unknown",
 	}
 
 	containerOut, err := l.run(ctx, "", "lxc", "list", l.containerName, "--format", "csv", "-c", "s")
@@ -326,6 +331,27 @@ func (l *LinuxExecutor) CheckServices(ctx context.Context) (ServiceStatus, error
 		mariaOut, mariaErr := l.run(ctx, "", "lxc", "exec", l.containerName, "--", "systemctl", "is-active", "mariadb")
 		status.MariaDB = parseSystemctlState(string(mariaOut), mariaErr)
 	}
+
+	if !l.sftpEnabled {
+		status.SSH = "disabled"
+	} else {
+		sshOut, sshErr := l.run(ctx, "", "lxc", "exec", l.containerName, "--", "systemctl", "is-active", "ssh")
+		status.SSH = parseSystemctlState(string(sshOut), sshErr)
+	}
+
+	if !l.webTerminalEnabled {
+		status.WebTerminal = "disabled"
+	} else {
+		ttydOut, ttydErr := l.run(ctx, "", "lxc", "exec", l.containerName, "--", "systemctl", "is-active", "ttyd")
+		status.WebTerminal = parseSystemctlState(string(ttydOut), ttydErr)
+		if status.WebTerminal == "unknown" {
+			hostOut, hostErr := l.run(ctx, "", "systemctl", "is-active", "ttyd")
+			status.WebTerminal = parseSystemctlState(string(hostOut), hostErr)
+		}
+	}
+
+	cfOut, cfErr := l.run(ctx, "", "systemctl", "is-active", "cloudflared")
+	status.Cloudflared = parseSystemctlState(string(cfOut), cfErr)
 
 	return status, nil
 }

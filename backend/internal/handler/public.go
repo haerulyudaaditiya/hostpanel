@@ -44,5 +44,7 @@ func (h *PublicHandler) Status(c echo.Context) error {
 		"announcement":         announcement,
 		"google_oauth_enabled": h.cfg.GoogleOAuthEnabled(),
 		"turnstile_site_key":   h.cfg.TurnstileSiteKey,
+		"support_whatsapp_url": h.cfg.SupportWhatsAppURL,
+		"support_email":        h.cfg.SupportEmail,
 	})
 }

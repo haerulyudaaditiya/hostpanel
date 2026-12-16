@@ -302,7 +302,7 @@ func TestMockExecutorLifecycle(t *testing.T) {
 	}
 
 	st, err := ex.CheckServices(ctx)
-	if err != nil || st.Container != "running" || st.Apache != "active" || st.MariaDB != "active" {
+	if err != nil || st.Container != "running" || st.Apache != "active" || st.MariaDB != "active" || st.SSH != "disabled" || st.WebTerminal != "disabled" || st.Cloudflared != "active" {
 		t.Fatalf("CheckServices() = %+v (err=%v)", st, err)
 	}
 
@@ -464,6 +464,8 @@ func TestLinuxExecutorCheckServices(t *testing.T) {
 				return []byte("active\n"), nil
 			case strings.Contains(joined, "mariadb"):
 				return []byte("inactive\n"), errors.New("exit status 3")
+			case name == "systemctl" && strings.Contains(joined, "cloudflared"):
+				return []byte("active\n"), nil
 			default:
 				return nil, nil
 			}
@@ -474,7 +476,41 @@ func TestLinuxExecutorCheckServices(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CheckServices() error = %v", err)
 	}
-	if status.Container != "running" || status.Apache != "active" || status.MariaDB != "inactive" {
-		t.Fatalf("unexpected ServiceStatus: %+v", status)
+	if status.Container != "running" || status.Apache != "active" || status.MariaDB != "inactive" ||
+		status.SSH != "disabled" || status.WebTerminal != "disabled" || status.Cloudflared != "active" {
+		t.Fatalf("unexpected ServiceStatus (optional disabled): %+v", status)
+	}
+
+	exec.sftpEnabled = true
+	exec.webTerminalEnabled = true
+	exec.run = func(_ context.Context, _ string, name string, args ...string) ([]byte, error) {
+		joined := strings.Join(args, " ")
+		switch {
+		case name == "lxc" && len(args) > 0 && args[0] == "list":
+			return []byte("RUNNING\n"), nil
+		case strings.Contains(joined, "apache2"):
+			return []byte("active\n"), nil
+		case strings.Contains(joined, "mariadb"):
+			return []byte("active\n"), nil
+		case strings.Contains(joined, "ssh"):
+			return []byte("active\n"), nil
+		case name == "lxc" && strings.Contains(joined, "ttyd"):
+			return nil, errors.New("not installed in container")
+		case name == "systemctl" && strings.Contains(joined, "ttyd"):
+			return []byte("active\n"), nil
+		case name == "systemctl" && strings.Contains(joined, "cloudflared"):
+			return []byte("inactive\n"), errors.New("exit status 3")
+		default:
+			return nil, nil
+		}
+	}
+
+	status, err = exec.CheckServices(ctx)
+	if err != nil {
+		t.Fatalf("CheckServices(enabled) error = %v", err)
+	}
+	if status.Container != "running" || status.Apache != "active" || status.MariaDB != "active" ||
+		status.SSH != "active" || status.WebTerminal != "active" || status.Cloudflared != "inactive" {
+		t.Fatalf("unexpected ServiceStatus (optional enabled): %+v", status)
 	}
 }

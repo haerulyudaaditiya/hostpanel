@@ -1,10 +1,12 @@
 import {
   ArrowRight,
+  Cloud,
   Database,
   Globe,
+  KeyRound,
   Megaphone,
   RefreshCw,
-  Server,
+  Terminal,
   type LucideIcon,
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
@@ -27,10 +29,18 @@ function clampPercent(value: number): number {
   return Math.min(100, Math.max(0, value));
 }
 
-function serviceState(status: string): { tone: BadgeTone; healthy: boolean; label: string } {
+function serviceState(status: string): {
+  tone: BadgeTone;
+  healthy: boolean;
+  optionalOff: boolean;
+  label: string;
+} {
   const normalized = status.trim().toLowerCase();
   if (normalized === "running" || normalized === "active") {
-    return { tone: "active", healthy: true, label: "Aktif" };
+    return { tone: "active", healthy: true, optionalOff: false, label: "Aktif" };
+  }
+  if (normalized === "disabled") {
+    return { tone: "neutral", healthy: false, optionalOff: true, label: "Nonaktif" };
   }
   if (
     normalized === "stopped" ||
@@ -38,9 +48,14 @@ function serviceState(status: string): { tone: BadgeTone; healthy: boolean; labe
     normalized === "failed" ||
     normalized === "error"
   ) {
-    return { tone: "danger", healthy: false, label: "Berhenti" };
+    return { tone: "danger", healthy: false, optionalOff: false, label: "Berhenti" };
   }
-  return { tone: "pending", healthy: false, label: status.trim() || "Tidak diketahui" };
+  return {
+    tone: "pending",
+    healthy: false,
+    optionalOff: false,
+    label: status.trim() || "Tidak diketahui",
+  };
 }
 
 interface TelemetryCardProps {
@@ -167,15 +182,29 @@ export function AdminOverviewPage() {
     void loadData(false);
   }, [loadData]);
 
-  const serviceStatuses = overview
+  const monitoredServices = overview
     ? [
         serviceState(overview.services.container),
         serviceState(overview.services.apache),
         serviceState(overview.services.mariadb),
-      ]
+        serviceState(overview.services.ssh),
+        serviceState(overview.services.web_terminal),
+        serviceState(overview.services.cloudflared),
+      ].filter((s) => !s.optionalOff)
     : [];
-  const healthyCount = serviceStatuses.filter((s) => s.healthy).length;
-  const allServicesHealthy = overview !== null && healthyCount === serviceStatuses.length;
+  const stackServices = overview
+    ? [
+        serviceState(overview.services.apache),
+        serviceState(overview.services.mariadb),
+        serviceState(overview.services.ssh),
+        serviceState(overview.services.web_terminal),
+        serviceState(overview.services.cloudflared),
+      ].filter((s) => !s.optionalOff)
+    : [];
+  const healthyCount = monitoredServices.filter((s) => s.healthy).length;
+  const healthyStackCount = stackServices.filter((s) => s.healthy).length;
+  const allServicesHealthy = overview !== null && healthyCount === monitoredServices.length;
+  const containerState = overview ? serviceState(overview.services.container) : null;
   const pendingCount = overview?.counts.users_pending ?? 0;
 
   const heroBadgeTone: BadgeTone = !allServicesHealthy
@@ -298,21 +327,25 @@ export function AdminOverviewPage() {
             </section>
 
             <section className="surface-card flex h-full flex-col justify-between rounded-[14px] p-5 lg:col-span-4">
-              <div className="flex items-baseline justify-between gap-2">
-                <h3 className="text-[15.5px] font-semibold tracking-[-0.015em] text-text-primary">
-                  Layanan Container
-                </h3>
-                <span className="font-mono text-xs text-text-muted tabular-nums">
-                  {healthyCount}/3 aktif
-                </span>
+              <div>
+                <div className="flex items-baseline justify-between gap-2">
+                  <h3 className="text-[15.5px] font-semibold tracking-[-0.015em] text-text-primary">
+                    Layanan Infrastruktur
+                  </h3>
+                  <span className="font-mono text-xs text-text-muted tabular-nums">
+                    {healthyStackCount}/{stackServices.length} aktif
+                  </span>
+                </div>
+                {containerState ? (
+                  <div className="mt-2 flex items-center justify-between gap-2 text-xs text-text-muted">
+                    <span className="font-mono">Container hosting-server</span>
+                    <Badge tone={containerState.tone} pulse={containerState.healthy} className="font-mono text-[11px]">
+                      {containerState.label}
+                    </Badge>
+                  </div>
+                ) : null}
               </div>
-              <div className="mt-3.5 space-y-2.5">
-                <ServiceRow
-                  name="hosting-server"
-                  role="LXD Container"
-                  status={overview.services.container}
-                  icon={Server}
-                />
+              <div className="mt-3.5 space-y-2">
                 <ServiceRow
                   name="apache2"
                   role="Web Server"
@@ -324,6 +357,24 @@ export function AdminOverviewPage() {
                   role="Database Engine"
                   status={overview.services.mariadb}
                   icon={Database}
+                />
+                <ServiceRow
+                  name="ssh / sftp"
+                  role="Akses SFTP"
+                  status={overview.services.ssh}
+                  icon={KeyRound}
+                />
+                <ServiceRow
+                  name="ttyd"
+                  role="Web Terminal"
+                  status={overview.services.web_terminal}
+                  icon={Terminal}
+                />
+                <ServiceRow
+                  name="cloudflared"
+                  role="Cloudflare Tunnel"
+                  status={overview.services.cloudflared}
+                  icon={Cloud}
                 />
               </div>
             </section>

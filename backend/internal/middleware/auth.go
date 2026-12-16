@@ -10,7 +10,10 @@ import (
 	"github.com/labstack/echo/v4"
 )
 
-const authUserContextKey = "auth_user"
+const (
+	authUserContextKey         = "auth_user"
+	authImpersonatorContextKey = "auth_impersonator"
+)
 
 func CurrentUser(c echo.Context) (store.User, bool) {
 	val := c.Get(authUserContextKey)
@@ -19,6 +22,20 @@ func CurrentUser(c echo.Context) (store.User, bool) {
 	}
 	user, ok := val.(store.User)
 	return user, ok
+}
+
+func CurrentImpersonator(c echo.Context) (*service.ImpersonatorInfo, bool) {
+	val := c.Get(authImpersonatorContextKey)
+	if val == nil {
+		return nil, false
+	}
+	info, ok := val.(*service.ImpersonatorInfo)
+	return info, ok && info != nil
+}
+
+func IsImpersonating(c echo.Context) bool {
+	_, ok := CurrentImpersonator(c)
+	return ok
 }
 
 func RequireAuth(authSvc *service.AuthService, cookieName string) echo.MiddlewareFunc {
@@ -38,7 +55,7 @@ func RequireAuth(authSvc *service.AuthService, cookieName string) echo.Middlewar
 				return writeError(c, http.StatusUnauthorized, "UNAUTHORIZED", "Invalid or expired session")
 			}
 
-			user, err := authSvc.AuthenticateClaims(c.Request().Context(), claims)
+			user, impersonator, err := authSvc.AuthenticateSession(c.Request().Context(), claims)
 			if err != nil {
 				var authErr *service.AuthError
 				if errors.As(err, &authErr) {
@@ -48,6 +65,9 @@ func RequireAuth(authSvc *service.AuthService, cookieName string) echo.Middlewar
 			}
 
 			c.Set(authUserContextKey, user)
+			if impersonator != nil {
+				c.Set(authImpersonatorContextKey, impersonator)
+			}
 			return next(c)
 		}
 	}
@@ -90,6 +110,17 @@ func RequireActiveUser() echo.MiddlewareFunc {
 			default:
 				return writeError(c, http.StatusForbidden, "FORBIDDEN", "Account is not active")
 			}
+		}
+	}
+}
+
+func BlockDuringImpersonation() echo.MiddlewareFunc {
+	return func(next echo.HandlerFunc) echo.HandlerFunc {
+		return func(c echo.Context) error {
+			if IsImpersonating(c) {
+				return writeError(c, http.StatusForbidden, "FORBIDDEN", "Action is not allowed during admin impersonation")
+			}
+			return next(c)
 		}
 	}
 }

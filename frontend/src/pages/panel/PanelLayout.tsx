@@ -8,14 +8,17 @@ import {
   LifeBuoy,
   Plus,
   Settings,
+  ShieldAlert,
   Terminal,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { Link, Outlet, useLocation } from "react-router-dom";
+import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { toast } from "sonner";
 import { DashboardShell, type DashboardNavItem } from "@/components/shared/dashboard-shell";
-import { buttonVariants } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { QuotaMeter } from "@/components/ui/quota-meter";
-import { api, type PanelOverview } from "@/lib/api";
+import { ApiError, api, type PanelOverview } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 
 const PAGE_TITLES: Record<string, string> = {
@@ -71,7 +74,10 @@ function PlanFooterCard({ overview }: { overview: PanelOverview | null }) {
 
 export function PanelLayout() {
   const location = useLocation();
+  const navigate = useNavigate();
+  const { user, impersonatedBy, refresh } = useAuth();
   const [overview, setOverview] = useState<PanelOverview | null>(null);
+  const [stoppingImpersonation, setStoppingImpersonation] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -106,6 +112,46 @@ export function PanelLayout() {
     ];
   }, []);
 
+  async function handleStopImpersonation() {
+    setStoppingImpersonation(true);
+    try {
+      await api.stopImpersonation();
+      await refresh();
+      toast.success("Kembali ke sesi Admin");
+      navigate("/admin/users", { replace: true });
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Gagal kembali ke sesi Admin.");
+    } finally {
+      setStoppingImpersonation(false);
+    }
+  }
+
+  const impersonationBanner = impersonatedBy ? (
+    <div
+      role="status"
+      className="flex flex-wrap items-center justify-between gap-2.5 border-b border-status-pending/30 bg-status-pending/10 px-4 py-2.5 text-sm text-text-primary sm:px-6 lg:px-8"
+    >
+      <div className="flex min-w-0 items-center gap-2">
+        <ShieldAlert className="h-4 w-4 shrink-0 text-status-pending" strokeWidth={1.5} />
+        <p className="text-[13px] leading-snug">
+          Mode Bantuan Admin: sedang melihat panel milik{" "}
+          <span className="font-mono font-medium text-text-primary">
+            {user?.username ?? user?.name ?? "klien"}
+          </span>
+        </p>
+      </div>
+      <Button
+        type="button"
+        variant="secondary"
+        size="sm"
+        loading={stoppingImpersonation}
+        onClick={() => void handleStopImpersonation()}
+      >
+        Kembali ke Admin
+      </Button>
+    </div>
+  ) : null;
+
   const pageTitle = PAGE_TITLES[location.pathname] ?? "Overview";
 
   return (
@@ -113,6 +159,7 @@ export function PanelLayout() {
       sectionLabel="Panel"
       navItems={navItems}
       pageTitle={pageTitle}
+      topBanner={impersonationBanner}
       webTerminalUrl={webTerminalUrl}
       panelOverview={overview}
       sidebarFooter={<PlanFooterCard overview={overview} />}

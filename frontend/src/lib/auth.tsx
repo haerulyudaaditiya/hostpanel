@@ -7,10 +7,11 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { ApiError, api, type User } from "@/lib/api";
+import { ApiError, api, type ImpersonatorInfo, type User } from "@/lib/api";
 
 interface AuthContextValue {
   user: User | null;
+  impersonatedBy: ImpersonatorInfo | null;
   loading: boolean;
   suspendedMessage: string | null;
   refresh: () => Promise<User | null>;
@@ -36,17 +37,20 @@ export function getDefaultRouteForUser(user: User): string {
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUserState] = useState<User | null>(null);
+  const [impersonatedBy, setImpersonatedBy] = useState<ImpersonatorInfo | null>(null);
   const [loading, setLoading] = useState(true);
   const [suspendedMessage, setSuspendedMessage] = useState<string | null>(null);
 
   const refresh = useCallback(async (): Promise<User | null> => {
     try {
-      const currentUser = await api.me();
-      setUserState(currentUser);
+      const session = await api.me();
+      setUserState(session.user);
+      setImpersonatedBy(session.impersonated_by);
       setSuspendedMessage(null);
-      return currentUser;
+      return session.user;
     } catch (err) {
       setUserState(null);
+      setImpersonatedBy(null);
       if (err instanceof ApiError && err.code === "ACCOUNT_SUSPENDED") {
         setSuspendedMessage(
           "Akun Anda sedang ditangguhkan oleh admin. Hubungi pengelola untuk mengaktifkan kembali.",
@@ -60,14 +64,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     let active = true;
     void (async () => {
       try {
-        const currentUser = await api.me();
+        const session = await api.me();
         if (active) {
-          setUserState(currentUser);
+          setUserState(session.user);
+          setImpersonatedBy(session.impersonated_by);
           setSuspendedMessage(null);
         }
       } catch (err) {
         if (active) {
           setUserState(null);
+          setImpersonatedBy(null);
           if (err instanceof ApiError && err.code === "ACCOUNT_SUSPENDED") {
             setSuspendedMessage(
               "Akun Anda sedang ditangguhkan oleh admin. Hubungi pengelola untuk mengaktifkan kembali.",
@@ -88,7 +94,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const setUser = useCallback((nextUser: User | null) => {
     setUserState(nextUser);
-    if (nextUser) {
+    if (!nextUser) {
+      setImpersonatedBy(null);
+    } else {
       setSuspendedMessage(null);
     }
   }, []);
@@ -104,12 +112,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // Session may already be expired; clear local state regardless.
     } finally {
       setUserState(null);
+      setImpersonatedBy(null);
     }
   }, []);
 
   const value = useMemo<AuthContextValue>(
     () => ({
       user,
+      impersonatedBy,
       loading,
       suspendedMessage,
       refresh,
@@ -117,7 +127,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       clearSuspendedMessage,
       logout,
     }),
-    [user, loading, suspendedMessage, refresh, setUser, clearSuspendedMessage, logout],
+    [user, impersonatedBy, loading, suspendedMessage, refresh, setUser, clearSuspendedMessage, logout],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

@@ -6,6 +6,8 @@ import {
   ChevronRight,
   Info,
   LifeBuoy,
+  Mail,
+  MessageCircle,
   PanelLeft,
   Search,
   X,
@@ -303,6 +305,8 @@ export function DocsPage() {
   const [baseDomain, setBaseDomain] = useState("example.my.id");
   const [announcement, setAnnouncement] = useState("");
   const [announcementDismissed, setAnnouncementDismissed] = useState(false);
+  const [supportWhatsAppUrl, setSupportWhatsAppUrl] = useState("");
+  const [supportEmail, setSupportEmail] = useState("");
   const [overview, setOverview] = useState<PanelOverview | null>(null);
 
   useEffect(() => {
@@ -313,6 +317,8 @@ export function DocsPage() {
         if (!cancelled) {
           if (status.base_domain) setBaseDomain(status.base_domain);
           setAnnouncement(status.announcement.trim());
+          setSupportWhatsAppUrl(status.support_whatsapp_url.trim());
+          setSupportEmail(status.support_email.trim());
         }
       })
       .catch(() => {
@@ -660,6 +666,46 @@ export function DocsPage() {
                 </section>
               ))}
             </div>
+
+            {activeArticle.slug === "ringkasan" && (supportWhatsAppUrl || supportEmail) ? (
+              <section
+                aria-labelledby="docs-support-contact"
+                className="mt-10 rounded-[14px] border border-border-hairline bg-surface p-5"
+              >
+                <h2
+                  id="docs-support-contact"
+                  className="text-[16px] font-semibold tracking-[-0.015em] text-text-primary"
+                >
+                  Kontak Bantuan
+                </h2>
+                <p className="mt-1 text-[13.5px] leading-relaxed text-text-secondary">
+                  Ada kendala akun, subdomain, atau kuota? Hubungi pengelola server melalui kontak
+                  berikut.
+                </p>
+                <div className="mt-4 flex flex-wrap items-center gap-2.5">
+                  {supportWhatsAppUrl ? (
+                    <a
+                      href={supportWhatsAppUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex h-9 items-center gap-2 rounded-[10px] border border-border-hairline bg-surface-inset px-3.5 text-[13px] font-medium text-text-primary transition-colors hover:border-border-strong hover:bg-surface-hover focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent"
+                    >
+                      <MessageCircle className="h-4 w-4 text-brand-accent" strokeWidth={1.5} />
+                      <span>WhatsApp Admin</span>
+                    </a>
+                  ) : null}
+                  {supportEmail ? (
+                    <a
+                      href={`mailto:${supportEmail}`}
+                      className="inline-flex h-9 items-center gap-2 rounded-[10px] border border-border-hairline bg-surface-inset px-3.5 font-mono text-[12.5px] text-text-primary transition-colors hover:border-border-strong hover:bg-surface-hover focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent"
+                    >
+                      <Mail className="h-4 w-4 shrink-0 text-text-muted" strokeWidth={1.5} />
+                      <span>{supportEmail}</span>
+                    </a>
+                  ) : null}
+                </div>
+              </section>
+            ) : null}
           </m.div>
 
           {/* Prev / Next Navigation Cards */}
@@ -752,13 +798,35 @@ export function DocsPage() {
             <p className="mt-1.5 text-[12.5px] leading-relaxed text-text-secondary">
               Kendala kuota, subdomain, atau akun? Cek panduan bantuan atau hubungi admin.
             </p>
-            <Link
-              to="/panel/support"
-              className="mt-3 inline-flex items-center gap-1.5 text-[12.5px] font-medium text-brand-accent hover:opacity-80"
-            >
-              <LifeBuoy className="h-3.5 w-3.5" strokeWidth={1.5} />
-              <span>Buka Support & FAQ</span>
-            </Link>
+            <div className="mt-3 flex flex-col gap-2">
+              <Link
+                to="/panel/support"
+                className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-brand-accent hover:opacity-80"
+              >
+                <LifeBuoy className="h-3.5 w-3.5" strokeWidth={1.5} />
+                <span>Buka Support & FAQ</span>
+              </Link>
+              {supportWhatsAppUrl ? (
+                <a
+                  href={supportWhatsAppUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-text-secondary hover:text-text-primary"
+                >
+                  <MessageCircle className="h-3.5 w-3.5" strokeWidth={1.5} />
+                  <span>WhatsApp Admin</span>
+                </a>
+              ) : null}
+              {supportEmail ? (
+                <a
+                  href={`mailto:${supportEmail}`}
+                  className="inline-flex items-center gap-1.5 truncate font-mono text-[11.5px] text-text-secondary hover:text-text-primary"
+                >
+                  <Mail className="h-3.5 w-3.5 shrink-0" strokeWidth={1.5} />
+                  <span className="truncate">{supportEmail}</span>
+                </a>
+              ) : null}
+            </div>
           </div>
         </aside>
       </div>

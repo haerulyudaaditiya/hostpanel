@@ -2,6 +2,7 @@ import {
   Check,
   KeyRound,
   Layers,
+  LogIn,
   MoreHorizontal,
   Pause,
   Play,
@@ -11,7 +12,7 @@ import {
   X,
 } from "lucide-react";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { CopyButton } from "@/components/shared/copy-button";
 import { DestructiveConfirmModal } from "@/components/shared/destructive-confirm-modal";
@@ -58,7 +59,7 @@ type StatusFilter = "all" | UserStatus;
 
 interface BusyState {
   userId: number;
-  action: "approve" | "suspend" | "reset";
+  action: "approve" | "suspend" | "reset" | "impersonate";
 }
 
 interface OtpModalState {
@@ -120,7 +121,8 @@ export function AdminUsersPage() {
   const closedByPointerRef = useRef(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
   useSlashFocus(searchInputRef);
-  const { user: currentUser } = useAuth();
+  const navigate = useNavigate();
+  const { user: currentUser, refresh: refreshAuth } = useAuth();
   const planSelectId = useId();
   const searchInputId = useId();
 
@@ -266,6 +268,23 @@ export function AdminUsersPage() {
       toast.error(message);
     } finally {
       setSuspending(false);
+      setBusyState(null);
+    }
+  }
+
+  async function handleImpersonate(target: User) {
+    setBusyState({ userId: target.id, action: "impersonate" });
+    setError(null);
+    try {
+      await api.adminImpersonateUser(target.id);
+      await refreshAuth();
+      toast.success(`Masuk sebagai ${userDisplayHandle(target)}`);
+      navigate("/panel", { replace: true });
+    } catch (err) {
+      const message = err instanceof ApiError ? err.message : "Gagal masuk sebagai klien.";
+      setError(message);
+      toast.error(message);
+    } finally {
       setBusyState(null);
     }
   }
@@ -661,19 +680,32 @@ export function AdminUsersPage() {
                             ) : null}
 
                             {!isAdmin && u.status === "active" ? (
-                              <DropdownMenuItem
-                                onPointerDown={() => {
-                                  closedByPointerRef.current = true;
-                                }}
-                                onSelect={() => {
-                                  pendingModalRef.current = true;
-                                  setSuspendError(null);
-                                  setSuspendTarget(u);
-                                }}
-                              >
-                                <Pause className="h-4 w-4 text-status-pending" strokeWidth={1.5} />
-                                <span>Tangguhkan Akun</span>
-                              </DropdownMenuItem>
+                              <>
+                                <DropdownMenuItem
+                                  onPointerDown={() => {
+                                    closedByPointerRef.current = true;
+                                  }}
+                                  onSelect={() => {
+                                    void handleImpersonate(u);
+                                  }}
+                                >
+                                  <LogIn className="h-4 w-4 text-brand-accent" strokeWidth={1.5} />
+                                  <span>Masuk sebagai Klien</span>
+                                </DropdownMenuItem>
+                                <DropdownMenuItem
+                                  onPointerDown={() => {
+                                    closedByPointerRef.current = true;
+                                  }}
+                                  onSelect={() => {
+                                    pendingModalRef.current = true;
+                                    setSuspendError(null);
+                                    setSuspendTarget(u);
+                                  }}
+                                >
+                                  <Pause className="h-4 w-4 text-status-pending" strokeWidth={1.5} />
+                                  <span>Tangguhkan Akun</span>
+                                </DropdownMenuItem>
+                              </>
                             ) : null}
 
                             {!isAdmin && u.status === "suspended" ? (

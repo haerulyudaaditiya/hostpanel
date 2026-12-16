@@ -35,6 +35,12 @@ func TestLoadDevDefaults(t *testing.T) {
 	if cfg.WebTerminalURL != "" {
 		t.Errorf("WebTerminalURL = %q, want empty", cfg.WebTerminalURL)
 	}
+	if cfg.SupportWhatsAppURL != "" {
+		t.Errorf("SupportWhatsAppURL = %q, want empty", cfg.SupportWhatsAppURL)
+	}
+	if cfg.SupportEmail != "" {
+		t.Errorf("SupportEmail = %q, want empty", cfg.SupportEmail)
+	}
 	if cfg.CookieSecure {
 		t.Errorf("CookieSecure = true, want false")
 	}
@@ -63,6 +69,8 @@ APP_ORIGIN="https://panel.example.test"
 SFTP_ENABLED='true'
 SFTP_HOST=files.example.test
 WEB_TERMINAL_URL=https://term.example.test
+SUPPORT_WHATSAPP_URL=https://wa.me/6281234567890
+SUPPORT_EMAIL=support@example.test
 export BASE_DOMAIN=example.test
 ADMIN_USERNAME=admin
 `)
@@ -88,6 +96,12 @@ ADMIN_USERNAME=admin
 	}
 	if cfg.WebTerminalURL != "https://term.example.test" {
 		t.Errorf("WebTerminalURL = %q, want https://term.example.test", cfg.WebTerminalURL)
+	}
+	if cfg.SupportWhatsAppURL != "https://wa.me/6281234567890" {
+		t.Errorf("SupportWhatsAppURL = %q, want https://wa.me/6281234567890", cfg.SupportWhatsAppURL)
+	}
+	if cfg.SupportEmail != "support@example.test" {
+		t.Errorf("SupportEmail = %q, want support@example.test", cfg.SupportEmail)
 	}
 }
 
@@ -210,6 +224,21 @@ func TestValidateRejections(t *testing.T) {
 			name:    "invalid WEB_TERMINAL_URL bare text",
 			mutate:  func(c *Config) { c.WebTerminalURL = "not-a-url" },
 			wantErr: "WEB_TERMINAL_URL",
+		},
+		{
+			name:    "invalid SUPPORT_WHATSAPP_URL http scheme",
+			mutate:  func(c *Config) { c.SupportWhatsAppURL = "http://wa.me/123" },
+			wantErr: "SUPPORT_WHATSAPP_URL",
+		},
+		{
+			name:    "invalid SUPPORT_WHATSAPP_URL javascript scheme",
+			mutate:  func(c *Config) { c.SupportWhatsAppURL = "javascript:alert(1)" },
+			wantErr: "SUPPORT_WHATSAPP_URL",
+		},
+		{
+			name:    "invalid SUPPORT_EMAIL",
+			mutate:  func(c *Config) { c.SupportEmail = "not-an-email" },
+			wantErr: "SUPPORT_EMAIL",
 		},
 		{
 			name:    "google client id without secret",
