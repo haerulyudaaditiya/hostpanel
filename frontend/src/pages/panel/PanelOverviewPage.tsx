@@ -1,6 +1,5 @@
 import {
   ArrowRight,
-  ArrowUpRight,
   FolderOpen,
   KeyRound,
   Megaphone,
@@ -336,15 +335,12 @@ export function PanelOverviewPage() {
                         <p className="truncate text-[11px] text-text-muted">Akses shell</p>
                       </div>
                     </div>
-                    <a
-                      href={webTerminalUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
+                    <Link
+                      to="/panel/terminal"
                       className={buttonVariants({ variant: "secondary", size: "sm" })}
                     >
-                      <span>Buka</span>
-                      <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={1.5} />
-                    </a>
+                      Buka
+                    </Link>
                   </div>
                 ) : (
                   <div className="flex items-center justify-between gap-3 rounded-[10px] border border-border-hairline bg-surface-inset p-3">

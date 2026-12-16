@@ -186,3 +186,75 @@ func TestIPRateLimiter(t *testing.T) {
 		t.Fatal("request after window reset should be allowed")
 	}
 }
+
+func TestSecurityHeadersCSP(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name           string
+		webTerminalURL string
+		wantCSP        string
+	}{
+		{
+			name:           "empty url uses base frame-src",
+			webTerminalURL: "",
+			wantCSP:        "frame-ancestors 'none'; frame-src 'self' https://challenges.cloudflare.com",
+		},
+		{
+			name:           "https url strips path and query to pure origin",
+			webTerminalURL: "https://term.domainanda.my.id/shell?x=1",
+			wantCSP:        "frame-ancestors 'none'; frame-src 'self' https://challenges.cloudflare.com https://term.domainanda.my.id",
+		},
+		{
+			name:           "http url keeps port in origin",
+			webTerminalURL: "http://localhost:7681/",
+			wantCSP:        "frame-ancestors 'none'; frame-src 'self' https://challenges.cloudflare.com http://localhost:7681",
+		},
+		{
+			name:           "javascript scheme ignored",
+			webTerminalURL: "javascript:alert(1)",
+			wantCSP:        "frame-ancestors 'none'; frame-src 'self' https://challenges.cloudflare.com",
+		},
+		{
+			name:           "ftp scheme ignored",
+			webTerminalURL: "ftp://term.example.test",
+			wantCSP:        "frame-ancestors 'none'; frame-src 'self' https://challenges.cloudflare.com",
+		},
+		{
+			name:           "host with whitespace ignored",
+			webTerminalURL: "https://bad host/",
+			wantCSP:        "frame-ancestors 'none'; frame-src 'self' https://challenges.cloudflare.com",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			e := echo.New()
+			e.Use(SecurityHeaders(tc.webTerminalURL))
+			e.GET("/ok", func(c echo.Context) error {
+				return c.NoContent(http.StatusOK)
+			})
+
+			req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/ok", nil)
+			rec := httptest.NewRecorder()
+			e.ServeHTTP(rec, req)
+
+			if rec.Code != http.StatusOK {
+				t.Fatalf("status = %d, want 200", rec.Code)
+			}
+			if got := rec.Header().Get("X-Content-Type-Options"); got != "nosniff" {
+				t.Errorf("X-Content-Type-Options = %q, want nosniff", got)
+			}
+			if got := rec.Header().Get("X-Frame-Options"); got != "DENY" {
+				t.Errorf("X-Frame-Options = %q, want DENY", got)
+			}
+			if got := rec.Header().Get("Referrer-Policy"); got != "strict-origin-when-cross-origin" {
+				t.Errorf("Referrer-Policy = %q, want strict-origin-when-cross-origin", got)
+			}
+			if got := rec.Header().Get("Content-Security-Policy"); got != tc.wantCSP {
+				t.Errorf("Content-Security-Policy = %q, want %q", got, tc.wantCSP)
+			}
+		})
+	}
+}

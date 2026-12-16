@@ -29,6 +29,7 @@ import { PanelLogsPage } from "@/pages/panel/PanelLogsPage";
 import { PanelOverviewPage } from "@/pages/panel/PanelOverviewPage";
 import { PanelSettingsPage } from "@/pages/panel/PanelSettingsPage";
 import { PanelSupportPage } from "@/pages/panel/PanelSupportPage";
+import { PanelTerminalPage } from "@/pages/panel/PanelTerminalPage";
 
 function AuthLoadingScreen({ variant = "shell" }: { variant?: "shell" | "auth" }) {
   if (variant === "auth") {
@@ -247,6 +248,7 @@ function resolveDocumentTitle(pathname: string): string {
     "/panel/domains": "Domain · HostPanel",
     "/panel/databases": "Database · HostPanel",
     "/panel/files": "File Manager · HostPanel",
+    "/panel/terminal": "Web Terminal · HostPanel",
     "/panel/logs": "Log Error · HostPanel",
     "/panel/settings": "Pengaturan · HostPanel",
     "/panel/support": "Bantuan · HostPanel",
@@ -360,6 +362,7 @@ export const router = createBrowserRouter([
           { path: "domains", element: <PanelDomainsPage /> },
           { path: "databases", element: <PanelDatabasesPage /> },
           { path: "files", element: <PanelFilesPage /> },
+          { path: "terminal", element: <PanelTerminalPage /> },
           { path: "logs", element: <PanelLogsPage /> },
           { path: "usage", element: <Navigate to="/panel" replace /> },
           { path: "plan", element: <Navigate to="/panel/settings" replace /> },
