@@ -45,6 +45,7 @@ interface DashboardShellProps {
   pageTitle: string;
   children: ReactNode;
   sidebarFooter?: ReactNode;
+  topBanner?: ReactNode;
   webTerminalUrl?: string;
   panelOverview?: PanelOverview | null;
   adminOverview?: AdminOverview | null;
@@ -92,6 +93,7 @@ export function DashboardShell({
   pageTitle,
   children,
   sidebarFooter,
+  topBanner,
   webTerminalUrl,
   panelOverview,
   adminOverview,
@@ -123,7 +125,7 @@ export function DashboardShell({
   const closedUserMenuByPointerRef = useRef(false);
   const location = useLocation();
   const navigate = useNavigate();
-  const { user, logout } = useAuth();
+  const { user, impersonatedBy, logout } = useAuth();
   const reduceMotion = useReducedMotion();
 
   const navGroups = useMemo(() => groupNavItems(navItems), [navItems]);
@@ -427,19 +429,21 @@ export function DashboardShell({
                       <span>Settings</span>
                     </DropdownMenuItem>
                   ) : null}
-                  <DropdownMenuItem
-                    onPointerDown={() => {
-                      closedUserMenuByPointerRef.current = true;
-                    }}
-                    onSelect={() => {
-                      setDrawerOpen(false);
-                      pendingPasswordModalRef.current = true;
-                      setPasswordModalOpen(true);
-                    }}
-                  >
-                    <KeyRound className="h-4 w-4 text-text-secondary" strokeWidth={1.5} />
-                    <span>Ubah Password</span>
-                  </DropdownMenuItem>
+                  {!impersonatedBy ? (
+                    <DropdownMenuItem
+                      onPointerDown={() => {
+                        closedUserMenuByPointerRef.current = true;
+                      }}
+                      onSelect={() => {
+                        setDrawerOpen(false);
+                        pendingPasswordModalRef.current = true;
+                        setPasswordModalOpen(true);
+                      }}
+                    >
+                      <KeyRound className="h-4 w-4 text-text-secondary" strokeWidth={1.5} />
+                      <span>Ubah Password</span>
+                    </DropdownMenuItem>
+                  ) : null}
                   <DropdownMenuSeparator />
                   <DropdownMenuItem
                     onPointerDown={() => {
@@ -597,6 +601,8 @@ export function DashboardShell({
           </div>
         </header>
 
+        {topBanner ? topBanner : null}
+
         <main className="flex-1">
           <m.div
             key={location.pathname}
@@ -616,6 +622,7 @@ export function DashboardShell({
         navItems={navItems}
         sectionLabel={sectionLabel}
         webTerminalUrl={webTerminalUrl}
+        disablePasswordChange={impersonatedBy !== null}
         onOpenPasswordModal={() => setPasswordModalOpen(true)}
         onSignOut={() => void handleSignOut()}
       />

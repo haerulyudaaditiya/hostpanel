@@ -70,6 +70,18 @@ export interface PublicStatus {
   announcement: string;
   google_oauth_enabled: boolean;
   turnstile_site_key: string;
+  support_whatsapp_url: string;
+  support_email: string;
+}
+
+export interface ImpersonatorInfo {
+  id: number;
+  username: string;
+}
+
+export interface AuthMeResponse {
+  user: User;
+  impersonated_by: ImpersonatorInfo | null;
 }
 
 export interface HostMetrics {
@@ -86,6 +98,9 @@ export interface ServiceStatus {
   container: string;
   apache: string;
   mariadb: string;
+  ssh: string;
+  web_terminal: string;
+  cloudflared: string;
 }
 
 export interface AdminCounts {
@@ -416,9 +431,26 @@ export const api = {
       body: JSON.stringify({}),
     }),
 
-  me: async (): Promise<User> => {
-    const data = await request<{ user: User }>("/api/auth/me");
-    return normalizeUser(data.user);
+  me: async (): Promise<AuthMeResponse> => {
+    const data = await request<{ user: User; impersonated_by?: ImpersonatorInfo | null }>("/api/auth/me");
+    return {
+      user: normalizeUser(data.user),
+      impersonated_by: data.impersonated_by ?? null,
+    };
+  },
+
+  stopImpersonation: async (): Promise<AuthMeResponse> => {
+    const data = await request<{ user: User; impersonated_by?: ImpersonatorInfo | null }>(
+      "/api/auth/stop-impersonation",
+      {
+        method: "POST",
+        body: JSON.stringify({}),
+      },
+    );
+    return {
+      user: normalizeUser(data.user),
+      impersonated_by: data.impersonated_by ?? null,
+    };
   },
 
   changePassword: (input: ChangePasswordInput): Promise<{ status: string }> =>
@@ -474,6 +506,20 @@ export const api = {
       method: "POST",
       body: JSON.stringify({}),
     }),
+
+  adminImpersonateUser: async (id: number): Promise<AuthMeResponse> => {
+    const data = await request<{ user: User; impersonated_by?: ImpersonatorInfo | null }>(
+      `/api/admin/users/${id}/impersonate`,
+      {
+        method: "POST",
+        body: JSON.stringify({}),
+      },
+    );
+    return {
+      user: normalizeUser(data.user),
+      impersonated_by: data.impersonated_by ?? null,
+    };
+  },
 
   adminDeleteUser: (id: number): Promise<{ status: string }> =>
     request<{ status: string }>(`/api/admin/users/${id}`, {

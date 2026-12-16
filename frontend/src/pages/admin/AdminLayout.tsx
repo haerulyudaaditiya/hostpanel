@@ -41,11 +41,15 @@ function AdminFooterCard({ overview }: { overview: AdminOverview | null }) {
     return null;
   }
 
-  const healthyCount = [
+  const enabledServices = [
     overview.services.container,
     overview.services.apache,
     overview.services.mariadb,
-  ].filter(isServiceHealthy).length;
+    overview.services.ssh,
+    overview.services.web_terminal,
+    overview.services.cloudflared,
+  ].filter((status) => status.trim().toLowerCase() !== "disabled");
+  const healthyCount = enabledServices.filter(isServiceHealthy).length;
   const pendingCount = overview.counts.users_pending;
 
   return (
@@ -53,7 +57,9 @@ function AdminFooterCard({ overview }: { overview: AdminOverview | null }) {
       <div>
         <p className="text-[12px] font-medium text-text-muted">Status Infrastruktur</p>
         <p className="mt-1 truncate text-[18px] font-semibold leading-tight tracking-[-0.02em] text-text-primary tabular-nums">
-          {pendingCount > 0 ? `${pendingCount} akun pending` : `${healthyCount}/3 layanan aktif`}
+          {pendingCount > 0
+            ? `${pendingCount} akun pending`
+            : `${healthyCount}/${enabledServices.length} layanan aktif`}
         </p>
       </div>
 

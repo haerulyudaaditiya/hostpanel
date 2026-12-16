@@ -116,8 +116,8 @@ func TestPublicStatusEndpoint(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &envelope); err != nil {
 		t.Fatalf("unmarshal public status: %v", err)
 	}
-	if len(envelope.Data) != 5 {
-		t.Fatalf("expected exactly 5 keys in /api/public/status, got %d: %+v", len(envelope.Data), envelope.Data)
+	if len(envelope.Data) != 7 {
+		t.Fatalf("expected exactly 7 keys in /api/public/status, got %d: %+v", len(envelope.Data), envelope.Data)
 	}
 	if envelope.Data["brand_name"] != env.cfg.AppBrandName {
 		t.Fatalf("brand_name = %v, want %q", envelope.Data["brand_name"], env.cfg.AppBrandName)
@@ -133,6 +133,12 @@ func TestPublicStatusEndpoint(t *testing.T) {
 	}
 	if envelope.Data["turnstile_site_key"] != "" {
 		t.Fatalf("turnstile_site_key = %v, want empty string", envelope.Data["turnstile_site_key"])
+	}
+	if envelope.Data["support_whatsapp_url"] != "" {
+		t.Fatalf("support_whatsapp_url = %v, want empty string", envelope.Data["support_whatsapp_url"])
+	}
+	if envelope.Data["support_email"] != "" {
+		t.Fatalf("support_email = %v, want empty string", envelope.Data["support_email"])
 	}
 
 	if err := env.store.SetSetting(ctx, store.SettingAnnouncement, "Maintenance tonight"); err != nil {
@@ -153,5 +159,24 @@ func TestPublicStatusEndpoint(t *testing.T) {
 	postRec := doAPIRequest(t, env.server, http.MethodPost, "/api/public/status", map[string]string{"announcement": "x"})
 	if postRec.Code != http.StatusMethodNotAllowed && postRec.Code != http.StatusNotFound {
 		t.Fatalf("POST /api/public/status = %d, want 404 or 405", postRec.Code)
+	}
+
+	cfg := env.cfg
+	cfg.SupportWhatsAppURL = "https://wa.me/6281234567890"
+	cfg.SupportEmail = "help@example.test"
+	contactServer := NewServer(cfg, env.store, nil)
+	contactRec := doAPIRequest(t, contactServer, http.MethodGet, "/api/public/status", nil)
+	if contactRec.Code != http.StatusOK {
+		t.Fatalf("GET /api/public/status with contacts = %d (%s), want 200", contactRec.Code, contactRec.Body.String())
+	}
+	envelope.Data = nil
+	if err := json.Unmarshal(contactRec.Body.Bytes(), &envelope); err != nil {
+		t.Fatalf("unmarshal contact public status: %v", err)
+	}
+	if envelope.Data["support_whatsapp_url"] != "https://wa.me/6281234567890" {
+		t.Fatalf("support_whatsapp_url = %v, want https://wa.me/6281234567890", envelope.Data["support_whatsapp_url"])
+	}
+	if envelope.Data["support_email"] != "help@example.test" {
+		t.Fatalf("support_email = %v, want help@example.test", envelope.Data["support_email"])
 	}
 }

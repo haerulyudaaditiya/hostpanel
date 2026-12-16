@@ -30,6 +30,7 @@ interface CommandPaletteProps {
   navItems: DashboardNavItem[];
   sectionLabel: string;
   webTerminalUrl?: string;
+  disablePasswordChange?: boolean;
   onOpenPasswordModal: () => void;
   onSignOut: () => void;
 }
@@ -40,6 +41,7 @@ export function CommandPalette({
   navItems,
   sectionLabel,
   webTerminalUrl,
+  disablePasswordChange = false,
   onOpenPasswordModal,
   onSignOut,
 }: CommandPaletteProps) {
@@ -261,14 +263,16 @@ export function CommandPalette({
                 );
               })}
 
-              <Command.Item
-                value="change password security ubah"
-                onSelect={() => runAndClose(onOpenPasswordModal)}
-                className="flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2.5 text-sm text-text-primary outline-none data-[selected=true]:bg-[#EEF2EE] dark:data-[selected=true]:bg-surface-hover"
-              >
-                <KeyRound className="h-4 w-4 shrink-0 text-text-secondary" strokeWidth={1.5} />
-                <span>Ubah Password</span>
-              </Command.Item>
+              {!disablePasswordChange ? (
+                <Command.Item
+                  value="change password security ubah"
+                  onSelect={() => runAndClose(onOpenPasswordModal)}
+                  className="flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2.5 text-sm text-text-primary outline-none data-[selected=true]:bg-[#EEF2EE] dark:data-[selected=true]:bg-surface-hover"
+                >
+                  <KeyRound className="h-4 w-4 shrink-0 text-text-secondary" strokeWidth={1.5} />
+                  <span>Ubah Password</span>
+                </Command.Item>
+              ) : null}
 
               <Command.Item
                 value="sign out logout keluar"

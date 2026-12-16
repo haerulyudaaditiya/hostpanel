@@ -161,7 +161,64 @@ func (h *AuthHandler) Me(c echo.Context) error {
 	if !ok {
 		return WriteError(c, http.StatusUnauthorized, "UNAUTHORIZED", "Authentication required")
 	}
-	return WriteData(c, http.StatusOK, map[string]any{"user": user})
+	var impersonatedBy any
+	if info, impersonating := middleware.CurrentImpersonator(c); impersonating {
+		impersonatedBy = info
+	}
+	return WriteData(c, http.StatusOK, map[string]any{
+		"user":            user,
+		"impersonated_by": impersonatedBy,
+	})
+}
+
+func (h *AuthHandler) StartImpersonation(c echo.Context) error {
+	actor, ok := middleware.CurrentUser(c)
+	if !ok {
+		return WriteError(c, http.StatusUnauthorized, "UNAUTHORIZED", "Authentication required")
+	}
+	if middleware.IsImpersonating(c) {
+		return WriteError(c, http.StatusForbidden, "FORBIDDEN", "Cannot start impersonation from an impersonated session")
+	}
+	targetID, ok := parseIDParam(c, "id")
+	if !ok {
+		return nil
+	}
+
+	target, token, err := h.auth.StartImpersonation(c.Request().Context(), actor, targetID, middleware.ClientIP(c.Request()))
+	if err != nil {
+		return HandleServiceError(c, err)
+	}
+
+	h.writeSessionCookie(c, token, int(service.ImpersonationTTL.Seconds()))
+	return WriteData(c, http.StatusOK, map[string]any{
+		"user": target,
+		"impersonated_by": service.ImpersonatorInfo{
+			ID:       actor.ID,
+			Username: actor.Username,
+		},
+	})
+}
+
+func (h *AuthHandler) StopImpersonation(c echo.Context) error {
+	target, ok := middleware.CurrentUser(c)
+	if !ok {
+		return WriteError(c, http.StatusUnauthorized, "UNAUTHORIZED", "Authentication required")
+	}
+	impersonator, ok := middleware.CurrentImpersonator(c)
+	if !ok {
+		return WriteError(c, http.StatusBadRequest, "VALIDATION_ERROR", "Not in an impersonation session")
+	}
+
+	admin, adminToken, err := h.auth.StopImpersonation(c.Request().Context(), impersonator.ID, target, middleware.ClientIP(c.Request()))
+	if err != nil {
+		return HandleServiceError(c, err)
+	}
+
+	h.setSessionCookie(c, adminToken)
+	return WriteData(c, http.StatusOK, map[string]any{
+		"user":            admin,
+		"impersonated_by": nil,
+	})
 }
 
 func (h *AuthHandler) ChangePassword(c echo.Context) error {

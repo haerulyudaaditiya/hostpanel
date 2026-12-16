@@ -15,9 +15,12 @@ var (
 )
 
 type ServiceStatus struct {
-	Container string `json:"container"`
-	Apache    string `json:"apache"`
-	MariaDB   string `json:"mariadb"`
+	Container   string `json:"container"`
+	Apache      string `json:"apache"`
+	MariaDB     string `json:"mariadb"`
+	SSH         string `json:"ssh"`
+	WebTerminal string `json:"web_terminal"`
+	Cloudflared string `json:"cloudflared"`
 }
 
 type Executor interface {

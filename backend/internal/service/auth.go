@@ -25,10 +25,11 @@ import (
 )
 
 const (
-	SessionTTL         = 24 * time.Hour
-	OAuthStateTTL      = 10 * time.Minute
-	verifyEmailTTL     = 24 * time.Hour
-	resetPasswordTTL   = 30 * time.Minute
+	SessionTTL          = 24 * time.Hour
+	ImpersonationTTL    = 60 * time.Minute
+	OAuthStateTTL       = 10 * time.Minute
+	verifyEmailTTL      = 24 * time.Hour
+	resetPasswordTTL    = 30 * time.Minute
 	emailResendCooldown = 60 * time.Second
 
 	bcryptCost        = 12
@@ -48,10 +49,17 @@ func newAuthError(status int, code, message string) *AuthError {
 }
 
 type SessionClaims struct {
-	UserID       int64  `json:"uid"`
-	Role         string `json:"role"`
-	TokenVersion int    `json:"tv"`
+	UserID                   int64  `json:"uid"`
+	Role                     string `json:"role"`
+	TokenVersion             int    `json:"tv"`
+	ImpersonatorID           int64  `json:"imp_uid,omitempty"`
+	ImpersonatorTokenVersion int    `json:"imp_tv,omitempty"`
 	jwt.RegisteredClaims
+}
+
+type ImpersonatorInfo struct {
+	ID       int64  `json:"id"`
+	Username string `json:"username"`
 }
 
 type OAuthStateClaims struct {
@@ -146,16 +154,26 @@ func (s *AuthService) GoogleAuthURL(state, codeChallenge string) string {
 }
 
 func (s *AuthService) SignToken(user store.User) (string, error) {
+	return s.signSessionClaims(user, 0, 0, SessionTTL)
+}
+
+func (s *AuthService) SignImpersonationToken(target, actor store.User) (string, error) {
+	return s.signSessionClaims(target, actor.ID, actor.TokenVersion, ImpersonationTTL)
+}
+
+func (s *AuthService) signSessionClaims(user store.User, impersonatorID int64, impersonatorTV int, ttl time.Duration) (string, error) {
 	now := s.now().UTC()
 	claims := SessionClaims{
-		UserID:       user.ID,
-		Role:         user.Role,
-		TokenVersion: user.TokenVersion,
+		UserID:                   user.ID,
+		Role:                     user.Role,
+		TokenVersion:             user.TokenVersion,
+		ImpersonatorID:           impersonatorID,
+		ImpersonatorTokenVersion: impersonatorTV,
 		RegisteredClaims: jwt.RegisteredClaims{
 			Issuer:    jwtIssuer,
 			Subject:   strconv.FormatInt(user.ID, 10),
 			IssuedAt:  jwt.NewNumericDate(now),
-			ExpiresAt: jwt.NewNumericDate(now.Add(SessionTTL)),
+			ExpiresAt: jwt.NewNumericDate(now.Add(ttl)),
 		},
 	}
 	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
@@ -179,6 +197,11 @@ func (s *AuthService) ParseToken(tokenStr string) (SessionClaims, error) {
 		jwt.WithTimeFunc(s.now),
 	)
 	if err != nil || !token.Valid || claims.UserID <= 0 || claims.TokenVersion <= 0 {
+		return SessionClaims{}, newAuthError(http.StatusUnauthorized, "UNAUTHORIZED", "Invalid or expired session")
+	}
+	if claims.ImpersonatorID < 0 ||
+		(claims.ImpersonatorID > 0 && claims.ImpersonatorTokenVersion <= 0) ||
+		(claims.ImpersonatorID == 0 && claims.ImpersonatorTokenVersion != 0) {
 		return SessionClaims{}, newAuthError(http.StatusUnauthorized, "UNAUTHORIZED", "Invalid or expired session")
 	}
 	return claims, nil
@@ -223,20 +246,116 @@ func (s *AuthService) ParseOAuthState(tokenStr string) (OAuthStateClaims, error)
 }
 
 func (s *AuthService) AuthenticateClaims(ctx context.Context, claims SessionClaims) (store.User, error) {
+	user, _, err := s.AuthenticateSession(ctx, claims)
+	return user, err
+}
+
+func (s *AuthService) AuthenticateSession(ctx context.Context, claims SessionClaims) (store.User, *ImpersonatorInfo, error) {
 	user, err := s.store.GetUserByID(ctx, claims.UserID)
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
-			return store.User{}, newAuthError(http.StatusUnauthorized, "UNAUTHORIZED", "Session is no longer valid")
+			return store.User{}, nil, newAuthError(http.StatusUnauthorized, "UNAUTHORIZED", "Session is no longer valid")
 		}
-		return store.User{}, err
+		return store.User{}, nil, err
 	}
 	if user.TokenVersion != claims.TokenVersion {
-		return store.User{}, newAuthError(http.StatusUnauthorized, "UNAUTHORIZED", "Session has been revoked")
+		return store.User{}, nil, newAuthError(http.StatusUnauthorized, "UNAUTHORIZED", "Session has been revoked")
 	}
+
+	if claims.ImpersonatorID > 0 {
+		if user.Role != store.UserRoleUser || user.Status != store.UserStatusActive {
+			return store.User{}, nil, newAuthError(http.StatusUnauthorized, "UNAUTHORIZED", "Impersonation session is no longer valid")
+		}
+		admin, adminErr := s.store.GetUserByID(ctx, claims.ImpersonatorID)
+		if adminErr != nil {
+			if errors.Is(adminErr, store.ErrNotFound) {
+				return store.User{}, nil, newAuthError(http.StatusUnauthorized, "UNAUTHORIZED", "Impersonation session has been revoked")
+			}
+			return store.User{}, nil, adminErr
+		}
+		if admin.Role != store.UserRoleAdmin || admin.Status != store.UserStatusActive || admin.TokenVersion != claims.ImpersonatorTokenVersion {
+			return store.User{}, nil, newAuthError(http.StatusUnauthorized, "UNAUTHORIZED", "Impersonation session has been revoked")
+		}
+		return user, &ImpersonatorInfo{ID: admin.ID, Username: admin.Username}, nil
+	}
+
 	if user.Status == store.UserStatusSuspended {
-		return store.User{}, newAuthError(http.StatusForbidden, "ACCOUNT_SUSPENDED", "Account is suspended")
+		return store.User{}, nil, newAuthError(http.StatusForbidden, "ACCOUNT_SUSPENDED", "Account is suspended")
 	}
-	return user, nil
+	return user, nil, nil
+}
+
+func (s *AuthService) StartImpersonation(ctx context.Context, actor store.User, targetID int64, ip string) (store.User, string, error) {
+	if targetID <= 0 {
+		return store.User{}, "", newAuthError(http.StatusBadRequest, "VALIDATION_ERROR", "Invalid user id")
+	}
+	if actor.Role != store.UserRoleAdmin || actor.Status != store.UserStatusActive {
+		return store.User{}, "", newAuthError(http.StatusForbidden, "FORBIDDEN", "Administrator access required")
+	}
+	if actor.ID == targetID {
+		return store.User{}, "", newAuthError(http.StatusBadRequest, "VALIDATION_ERROR", "Cannot impersonate your own account")
+	}
+
+	target, err := s.store.GetUserByID(ctx, targetID)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return store.User{}, "", newAuthError(http.StatusNotFound, "NOT_FOUND", "User not found")
+		}
+		return store.User{}, "", err
+	}
+	if target.Role != store.UserRoleUser {
+		return store.User{}, "", newAuthError(http.StatusForbidden, "FORBIDDEN", "Cannot impersonate an administrator account")
+	}
+	if target.Status != store.UserStatusActive {
+		return store.User{}, "", newAuthError(http.StatusBadRequest, "VALIDATION_ERROR", "Only active user accounts can be impersonated")
+	}
+
+	token, err := s.SignImpersonationToken(target, actor)
+	if err != nil {
+		return store.User{}, "", err
+	}
+	actorID := actor.ID
+	if err := s.store.InsertAuditLog(ctx, store.AuditLogWrite{
+		ActorUserID: &actorID,
+		Action:      "admin.impersonate_start",
+		TargetType:  "user",
+		TargetID:    strconv.FormatInt(target.ID, 10),
+		Details:     "target_username=" + target.Username,
+		IPAddress:   ip,
+	}); err != nil {
+		return store.User{}, "", err
+	}
+	return target, token, nil
+}
+
+func (s *AuthService) StopImpersonation(ctx context.Context, impersonatorID int64, target store.User, ip string) (store.User, string, error) {
+	admin, err := s.store.GetUserByID(ctx, impersonatorID)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return store.User{}, "", newAuthError(http.StatusUnauthorized, "UNAUTHORIZED", "Impersonation session has been revoked")
+		}
+		return store.User{}, "", err
+	}
+	if admin.Role != store.UserRoleAdmin || admin.Status != store.UserStatusActive {
+		return store.User{}, "", newAuthError(http.StatusUnauthorized, "UNAUTHORIZED", "Impersonation session has been revoked")
+	}
+
+	token, err := s.SignToken(admin)
+	if err != nil {
+		return store.User{}, "", err
+	}
+	actorID := admin.ID
+	if err := s.store.InsertAuditLog(ctx, store.AuditLogWrite{
+		ActorUserID: &actorID,
+		Action:      "admin.impersonate_stop",
+		TargetType:  "user",
+		TargetID:    strconv.FormatInt(target.ID, 10),
+		Details:     "target_username=" + target.Username,
+		IPAddress:   ip,
+	}); err != nil {
+		return store.User{}, "", err
+	}
+	return admin, token, nil
 }
 
 func (s *AuthService) Register(ctx context.Context, input RegisterInput, ip string) (store.User, string, error) {

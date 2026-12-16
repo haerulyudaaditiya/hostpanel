@@ -96,7 +96,7 @@ RewriteRule ^ index.php [L]`;
       group: "MULAI CEPAT",
       title: "Ringkasan",
       description:
-        "Referensi operasional HostPanel untuk mengelola subdomain PHP multi-versi, database MariaDB, File Manager, dan pemantauan error log dalam container terisolasi.",
+        "Panduan praktis menggunakan HostPanel untuk mengelola subdomain PHP multi-versi, database MariaDB, File Manager, dan error log di server bersama.",
       keywords: "ringkasan overview arsitektur apache php mariadb hostpanel",
       showFullHero: true,
       sections: [
@@ -222,12 +222,12 @@ RewriteRule ^ index.php [L]`;
                 {
                   title: "Daftar melalui halaman /register",
                   detail:
-                    "Isi nama lengkap, username (3 sampai 16 karakter, diawali huruf kecil, diikuti huruf kecil atau angka), email aktif, password minimal 8 karakter, dan pilih paket hosting yang tersedia.",
+                    "Buat akun dengan nama lengkap, email aktif, dan password minimal 8 karakter (atau gunakan login Google jika diaktifkan), lalu verifikasi email Anda.",
                 },
                 {
-                  title: "Tunggu persetujuan administrator",
+                  title: "Pilih username & paket di /onboarding",
                   detail:
-                    "Akun baru berstatus pending hingga administrator menyetujui pendaftaran, mengaktifkan akun, dan menyiapkan direktori hosting beserta kuota paket Anda.",
+                    "Tentukan username hosting (3 sampai 16 karakter, diawali huruf kecil) dan pilih paket yang sesuai. Akun akan menunggu persetujuan admin di /panel/pending sebelum aktif.",
                 },
               ],
             },
@@ -677,8 +677,8 @@ RewriteRule ^ index.php [L]`;
             {
               type: "p",
               text: ctx.webTerminalUrl
-                ? "Web Terminal tersedia pada server ini. Anda dapat membukanya melalui item `Terminal` di sidebar grup Hosting atau melalui Command Palette (`Ctrl+K`)."
-                : "Web Terminal belum dikonfigurasi pada server ini. Hubungi administrator apabila memerlukan akses terminal berbasis browser.",
+                ? "Web Terminal tersedia pada server ini. Buka menu `Web Terminal` di sidebar grup Hosting (atau lewat Command Palette `Ctrl+K`). Login memakai username hosting dan password SFTP/OS akun Anda."
+                : "Web Terminal belum diaktifkan pada server ini. Untuk sementara gunakan File Manager di menu `Files`, atau tanyakan ke pengelola server bila memerlukan akses terminal.",
             },
           ],
         },
@@ -835,7 +835,7 @@ RewriteRule ^ index.php [L]`;
           blocks: [
             {
               type: "p",
-              text: "HostPanel menyediakan lingkungan shared hosting LAMP terisolasi di dalam container LXD `hosting-server` untuk keperluan pengembangan, pembelajaran, dan publikasi aplikasi web yang sah.",
+              text: "HostPanel adalah layanan shared hosting skala kampus/proyek kuliah yang berjalan di dalam container LXD `hosting-server` untuk kebutuhan praktikum, tugas, dan publikasi proyek web.",
             },
             {
               type: "list",
@@ -883,7 +883,7 @@ RewriteRule ^ index.php [L]`;
           blocks: [
             {
               type: "p",
-              text: "Untuk menjaga stabilitas layanan bersama bagi seluruh pengguna, aktivitas berikut dilarang keras pada infrastruktur HostPanel:",
+              text: "Agar server bersama tetap nyaman dan stabil dipakai semua pengguna, mohon hindari aktivitas berikut:",
             },
             {
               type: "list",
@@ -917,7 +917,7 @@ RewriteRule ^ index.php [L]`;
           blocks: [
             {
               type: "p",
-              text: "HostPanel diupayakan berjalan stabil melalui pemantauan layanan rutin, namun pemeliharaan terjadwal atau gangguan infrastruktur dapat menyebabkan waktu henti sementara. Pengumuman pemeliharaan akan ditampilkan melalui banner pada panel.",
+              text: "Server ini dikelola untuk kebutuhan proyek dan pembelajaran, sehingga tidak ada jaminan uptime komersial atau dukungan 24/7. Pemeliharaan atau gangguan jaringan bisa membuat layanan berhenti sementara. Pengumuman akan ditampilkan lewat banner di panel.",
             },
             {
               type: "p",
@@ -945,11 +945,11 @@ RewriteRule ^ index.php [L]`;
           blocks: [
             {
               type: "p",
-              text: "Ketentuan Layanan ini dapat diperbarui sewaktu-waktu seiring perkembangan fitur atau kebutuhan operasional server. Tanggal pembaruan terbaru selalu dicantumkan di bagian atas halaman ini.",
+              text: "Aturan ini dapat disesuaikan seiring perkembangan proyek atau kebutuhan server. Tanggal pembaruan terakhir selalu dicantumkan di bagian atas halaman ini.",
             },
             {
               type: "p",
-              text: "Apabila Anda memiliki pertanyaan terkait ketentuan, kuota, atau permintaan penutupan akun, hubungi administrator hosting melalui saluran dukungan resmi yang tertera pada halaman Support.",
+              text: "Jika ada pertanyaan soal aturan penggunaan, kuota, atau ingin menghapus akun, hubungi pengelola server lewat kontak bantuan yang tersedia di `Settings` atau halaman `/docs`.",
             },
           ],
         },
@@ -1054,7 +1054,7 @@ RewriteRule ^ index.php [L]`;
           blocks: [
             {
               type: "p",
-              text: "HostPanel tidak menjual, menyewakan, atau memperdagangkan data pribadi pengguna kepada pihak mana pun. Pertukaran data terbatas hanya terjadi dengan penyedia infrastruktur autentikasi dan keamanan yang relevan (seperti Google OAuth dan Cloudflare Turnstile) sesuai fitur yang aktif.",
+              text: "Data akun tidak dibagikan ke pihak lain untuk kepentingan iklan atau komersial. Komunikasi eksternal hanya terjadi ke layanan autentikasi dan keamanan yang memang diaktifkan pada server (seperti Google OAuth atau Cloudflare Turnstile).",
             },
           ],
         },
@@ -1082,7 +1082,7 @@ RewriteRule ^ index.php [L]`;
             },
             {
               type: "p",
-              text: "Kebijakan Privasi ini dapat diperbarui mengikuti perubahan fitur atau kepatuhan keamanan. Tanggal pembaruan terakhir akan selalu ditampilkan di bagian atas halaman ini.",
+              text: "Catatan privasi ini dapat diperbarui bila ada perubahan fitur atau pengaturan server. Tanggal pembaruan terakhir selalu tampil di bagian atas halaman ini.",
             },
           ],
         },

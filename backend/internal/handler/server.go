@@ -137,9 +137,10 @@ func NewServer(cfg config.Config, st *store.Store, exec executor.Executor, opts 
 
 	authGroup := api.Group("/auth", requireAuth)
 	authGroup.POST("/logout", authHandler.Logout)
-	authGroup.POST("/logout-all", authHandler.LogoutAll)
+	authGroup.POST("/logout-all", authHandler.LogoutAll, middleware.BlockDuringImpersonation())
+	authGroup.POST("/stop-impersonation", authHandler.StopImpersonation)
 	authGroup.GET("/me", authHandler.Me)
-	authGroup.POST("/change-password", authHandler.ChangePassword)
+	authGroup.POST("/change-password", authHandler.ChangePassword, middleware.BlockDuringImpersonation())
 	authGroup.POST("/onboarding", authHandler.Onboarding, onboardingLimiter.Middleware())
 	authGroup.POST("/verify-email/resend", authHandler.ResendVerification, resendLimiter.Middleware())
 
@@ -177,6 +178,7 @@ func NewServer(cfg config.Config, st *store.Store, exec executor.Executor, opts 
 	adminGroup.POST("/users/:id/unsuspend", adminHandler.UnsuspendUser)
 	adminGroup.PATCH("/users/:id/plan", adminHandler.UpdateUserPlan)
 	adminGroup.POST("/users/:id/reset-password", adminHandler.ResetUserPassword)
+	adminGroup.POST("/users/:id/impersonate", authHandler.StartImpersonation)
 	adminGroup.DELETE("/users/:id", adminHandler.DeleteUser)
 	adminGroup.GET("/plans", adminHandler.ListPlans)
 	adminGroup.POST("/plans", adminHandler.CreatePlan)

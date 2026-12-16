@@ -60,6 +60,8 @@ type Config struct {
 	TurnstileSecretKey   string
 	ResendAPIKey         string
 	MailFrom             string
+	SupportWhatsAppURL   string
+	SupportEmail         string
 	SQLitePath           string
 	DataDir              string
 	ScriptsDir           string
@@ -211,6 +213,8 @@ func Load(paths ...string) (Config, error) {
 		TurnstileSecretKey:   strOr("TURNSTILE_SECRET_KEY", ""),
 		ResendAPIKey:         strOr("RESEND_API_KEY", ""),
 		MailFrom:             strOr("MAIL_FROM", "HostPanel <no-reply@hostpanel.local>"),
+		SupportWhatsAppURL:   strOr("SUPPORT_WHATSAPP_URL", ""),
+		SupportEmail:         strOr("SUPPORT_EMAIL", ""),
 		SQLitePath:           strOr("SQLITE_PATH", "./data/hostpanel.db"),
 		DataDir:              strOr("DATA_DIR", ""),
 		ScriptsDir:           strOr("SCRIPTS_DIR", "/usr/local/sbin/panel-scripts"),
@@ -411,6 +415,17 @@ func (c Config) Validate() error {
 			return fmt.Errorf("MAIL_FROM %q is not a valid email address", c.MailFrom)
 		}
 	}
+	if c.SupportWhatsAppURL != "" {
+		if err := validateHTTPSURL("SUPPORT_WHATSAPP_URL", c.SupportWhatsAppURL); err != nil {
+			return err
+		}
+	}
+	if c.SupportEmail != "" {
+		addr, err := mail.ParseAddress(c.SupportEmail)
+		if err != nil || addr.Address != c.SupportEmail {
+			return fmt.Errorf("SUPPORT_EMAIL %q is not a valid email address", c.SupportEmail)
+		}
+	}
 
 	if strings.TrimSpace(c.SQLitePath) == "" {
 		return errors.New("SQLITE_PATH must not be empty")
@@ -477,6 +492,20 @@ func validateHTTPURL(name, raw string) error {
 	}
 	if (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 		return fmt.Errorf("%s must be an http or https URL with a host", name)
+	}
+	return nil
+}
+
+func validateHTTPSURL(name, raw string) error {
+	if strings.TrimSpace(raw) == "" {
+		return fmt.Errorf("%s must not be empty", name)
+	}
+	u, err := url.Parse(raw)
+	if err != nil {
+		return fmt.Errorf("%s is invalid: %w", name, err)
+	}
+	if !strings.EqualFold(u.Scheme, "https") || u.Host == "" {
+		return fmt.Errorf("%s must be an https URL with a host", name)
 	}
 	return nil
 }

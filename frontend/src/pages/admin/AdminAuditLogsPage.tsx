@@ -30,6 +30,8 @@ const AUDIT_ACTION_META: Record<string, { label: string; tone: BadgeTone }> = {
   "auth.password_reset": { label: "Reset Password", tone: "pending" },
   "auth.google_linked": { label: "Google Terhubung", tone: "info" },
   "auth.logout_all": { label: "Keluar Semua Sesi", tone: "pending" },
+  "admin.impersonate_start": { label: "Mulai Impersonate", tone: "pending" },
+  "admin.impersonate_stop": { label: "Selesai Impersonate", tone: "info" },
 };
 
 function auditActionMeta(action: string): { label: string; tone: BadgeTone } {

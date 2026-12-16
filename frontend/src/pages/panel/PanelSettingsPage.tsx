@@ -1,4 +1,4 @@
-import { KeyRound, LogOut } from "lucide-react";
+import { KeyRound, LogOut, Mail, MessageCircle } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
@@ -7,7 +7,7 @@ import { CopyButton } from "@/components/shared/copy-button";
 import { Modal } from "@/components/shared/modal";
 import { OneTimePasswordModal } from "@/components/shared/one-time-password-modal";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError, api, formatIDR, type PanelOverview, type SFTPResetResult } from "@/lib/api";
@@ -21,11 +21,13 @@ const THEME_OPTIONS: { value: Theme; label: string }[] = [
 ];
 
 export function PanelSettingsPage() {
-  const { user, setUser, logout } = useAuth();
+  const { user, impersonatedBy, setUser, logout } = useAuth();
   const { theme, setTheme } = useTheme();
   const navigate = useNavigate();
 
   const [overview, setOverview] = useState<PanelOverview | null>(null);
+  const [supportWhatsAppUrl, setSupportWhatsAppUrl] = useState("");
+  const [supportEmail, setSupportEmail] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -40,8 +42,15 @@ export function PanelSettingsPage() {
     setLoading(true);
     setError(null);
     try {
-      const data = await api.panelOverview();
+      const [data, status] = await Promise.all([
+        api.panelOverview(),
+        api.publicStatus().catch(() => null),
+      ]);
       setOverview(data);
+      if (status) {
+        setSupportWhatsAppUrl(status.support_whatsapp_url.trim());
+        setSupportEmail(status.support_email.trim());
+      }
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Gagal memuat pengaturan akun.");
     } finally {
@@ -220,15 +229,18 @@ export function PanelSettingsPage() {
             <div>
               <p className="text-sm font-medium text-text-primary">Password Panel</p>
               <p className="text-[13px] text-text-muted">
-                {user?.has_password
-                  ? "Mengubah password akan mencabut sesi aktif di perangkat lain."
-                  : "Atur password lokal agar Anda juga dapat masuk dengan email dan password."}
+                {impersonatedBy
+                  ? "Dinonaktifkan selama mode bantuan admin."
+                  : user?.has_password
+                    ? "Mengubah password akan mencabut sesi aktif di perangkat lain."
+                    : "Atur password lokal agar Anda juga dapat masuk dengan email dan password."}
               </p>
             </div>
             <Button
               type="button"
               variant="secondary"
               size="sm"
+              disabled={impersonatedBy !== null}
               onClick={() => setPasswordModalOpen(true)}
             >
               <KeyRound className="h-3.5 w-3.5" strokeWidth={1.5} />
@@ -326,6 +338,68 @@ export function PanelSettingsPage() {
         </div>
       </section>
 
+      {/* Section: Kontak Bantuan (optional from .env) */}
+      {supportWhatsAppUrl || supportEmail ? (
+        <section aria-labelledby="settings-support-contact" className="border-b border-border-hairline py-6">
+          <h3
+            id="settings-support-contact"
+            className="text-xs font-medium uppercase tracking-[0.08em] text-text-muted"
+          >
+            Kontak Bantuan
+          </h3>
+          <div className="mt-3 divide-y divide-border-hairline/70">
+            {supportWhatsAppUrl ? (
+              <div className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <p className="text-sm font-medium text-text-primary">WhatsApp Admin</p>
+                  <p className="text-[13px] text-text-muted">
+                    Hubungi pengelola server untuk kendala akun, kuota, atau subdomain.
+                  </p>
+                </div>
+                <a
+                  href={supportWhatsAppUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={buttonVariants({ variant: "secondary", size: "sm" })}
+                >
+                  <MessageCircle className="h-3.5 w-3.5" strokeWidth={1.5} />
+                  <span>Hubungi via WhatsApp</span>
+                </a>
+              </div>
+            ) : null}
+
+            {supportEmail ? (
+              <div className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0">
+                  <p className="text-sm font-medium text-text-primary">Email Admin</p>
+                  <div className="mt-0.5 flex items-center gap-1.5">
+                    <span className="truncate font-mono text-[13px] text-text-secondary">
+                      {supportEmail}
+                    </span>
+                    <CopyButton
+                      value={supportEmail}
+                      variant="ghost"
+                      size="icon"
+                      showLabel={false}
+                      label="Salin email bantuan"
+                      copiedMessage="Email bantuan disalin"
+                      className="h-9 w-9 sm:h-6 sm:w-6"
+                    />
+                  </div>
+                </div>
+                <a
+                  href={`mailto:${supportEmail}`}
+                  className={buttonVariants({ variant: "secondary", size: "sm" })}
+                >
+                  <Mail className="h-3.5 w-3.5" strokeWidth={1.5} />
+                  <span>Kirim Email</span>
+                </a>
+              </div>
+            ) : null}
+          </div>
+        </section>
+      ) : null}
+
       {/* Section: Sesi */}
       <section aria-labelledby="settings-session" className="py-6">
         <h3
@@ -358,13 +432,16 @@ export function PanelSettingsPage() {
             <div>
               <p className="text-sm font-medium text-text-primary">Keluar dari semua perangkat</p>
               <p className="text-[13px] text-text-muted">
-                Cabut seluruh sesi login aktif termasuk browser dan perangkat lain.
+                {impersonatedBy
+                  ? "Dinonaktifkan selama mode bantuan admin."
+                  : "Cabut seluruh sesi login aktif termasuk browser dan perangkat lain."}
               </p>
             </div>
             <Button
               type="button"
               variant="secondary"
               size="sm"
+              disabled={impersonatedBy !== null}
               onClick={() => setLogoutAllOpen(true)}
               className="text-destructive hover:border-destructive/40 hover:bg-destructive/10"
             >

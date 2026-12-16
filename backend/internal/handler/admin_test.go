@@ -89,9 +89,12 @@ func (s *spyExecutor) DeleteDatabase(_ context.Context, dbName, dbUser string) e
 
 func (s *spyExecutor) CheckServices(_ context.Context) (executor.ServiceStatus, error) {
 	return executor.ServiceStatus{
-		Container: "running",
-		Apache:    "active",
-		MariaDB:   "active",
+		Container:   "running",
+		Apache:      "active",
+		MariaDB:     "active",
+		SSH:         "disabled",
+		WebTerminal: "disabled",
+		Cloudflared: "active",
 	}, nil
 }
 
@@ -668,5 +671,189 @@ func TestAdminStatusEmailNotificationsBestEffort(t *testing.T) {
 	}
 	if mailSpy.lastLoginURL != testOrigin+"/login" {
 		t.Fatalf("lastLoginURL = %q, want %s/login", mailSpy.lastLoginURL, testOrigin)
+	}
+}
+
+func TestAdminImpersonationFlowAndGuards(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	spy := newSpyExecutor(t)
+	env := newTestEnvWithExecutor(t, false, spy, WithRateLimits(50, 50, time.Minute))
+	planID := firstPlanID(t, env.store)
+
+	adminCookie := loginCookie(t, env.server, "admin", "AdminPassword123!")
+	adminUser, err := env.store.GetUserByIdentifier(ctx, "admin")
+	if err != nil {
+		t.Fatalf("load admin: %v", err)
+	}
+
+	// Create a second admin to verify admin-to-admin impersonation is blocked.
+	secondAdmin, err := env.store.CreateOnboardingUser(ctx, "Second Admin", "admin2@example.test", adminUser.PasswordHash)
+	if err != nil {
+		t.Fatalf("create second admin: %v", err)
+	}
+	if _, err := env.store.DB().ExecContext(ctx, `UPDATE users SET role = 'admin', status = 'active', username = 'admin2', email_verified_at = datetime('now') WHERE id = ?`, secondAdmin.ID); err != nil {
+		t.Fatalf("promote second admin: %v", err)
+	}
+
+	activeUser := registerUser(t, env.server, "Client Active", "client01", "client01@example.test", planID)
+	if _, err := env.store.MarkEmailVerified(ctx, activeUser.ID); err != nil {
+		t.Fatalf("verify client01: %v", err)
+	}
+	activeID := strconv.FormatInt(activeUser.ID, 10)
+	if rec := doAPIRequest(t, env.server, http.MethodPost, "/api/admin/users/"+activeID+"/approve", map[string]any{}, adminCookie); rec.Code != http.StatusOK {
+		t.Fatalf("approve client01 = %d (%s)", rec.Code, rec.Body.String())
+	}
+
+	pendingUser := registerUser(t, env.server, "Client Pending", "client02", "client02@example.test", planID)
+	pendingID := strconv.FormatInt(pendingUser.ID, 10)
+
+	suspendedUser := registerUser(t, env.server, "Client Suspended", "client03", "client03@example.test", planID)
+	if _, err := env.store.MarkEmailVerified(ctx, suspendedUser.ID); err != nil {
+		t.Fatalf("verify client03: %v", err)
+	}
+	suspendedID := strconv.FormatInt(suspendedUser.ID, 10)
+	if rec := doAPIRequest(t, env.server, http.MethodPost, "/api/admin/users/"+suspendedID+"/approve", map[string]any{}, adminCookie); rec.Code != http.StatusOK {
+		t.Fatalf("approve client03 = %d (%s)", rec.Code, rec.Body.String())
+	}
+	if rec := doAPIRequest(t, env.server, http.MethodPost, "/api/admin/users/"+suspendedID+"/suspend", map[string]any{}, adminCookie); rec.Code != http.StatusOK {
+		t.Fatalf("suspend client03 = %d (%s)", rec.Code, rec.Body.String())
+	}
+
+	// Non-admin rejected.
+	clientCookie := loginCookie(t, env.server, "client01", "Password123!")
+	if rec := doAPIRequest(t, env.server, http.MethodPost, "/api/admin/users/"+activeID+"/impersonate", map[string]any{}, clientCookie); rec.Code != http.StatusForbidden {
+		t.Fatalf("non-admin impersonate = %d, want 403", rec.Code)
+	}
+
+	// Self, other admin, pending, and suspended targets rejected.
+	if rec := doAPIRequest(t, env.server, http.MethodPost, "/api/admin/users/"+strconv.FormatInt(adminUser.ID, 10)+"/impersonate", map[string]any{}, adminCookie); rec.Code != http.StatusBadRequest {
+		t.Fatalf("self impersonate = %d, want 400", rec.Code)
+	}
+	if rec := doAPIRequest(t, env.server, http.MethodPost, "/api/admin/users/"+strconv.FormatInt(secondAdmin.ID, 10)+"/impersonate", map[string]any{}, adminCookie); rec.Code != http.StatusForbidden {
+		t.Fatalf("admin-to-admin impersonate = %d, want 403", rec.Code)
+	}
+	if rec := doAPIRequest(t, env.server, http.MethodPost, "/api/admin/users/"+pendingID+"/impersonate", map[string]any{}, adminCookie); rec.Code != http.StatusBadRequest {
+		t.Fatalf("pending impersonate = %d, want 400", rec.Code)
+	}
+	if rec := doAPIRequest(t, env.server, http.MethodPost, "/api/admin/users/"+suspendedID+"/impersonate", map[string]any{}, adminCookie); rec.Code != http.StatusBadRequest {
+		t.Fatalf("suspended impersonate = %d, want 400", rec.Code)
+	}
+
+	// Stopping impersonation when not impersonating fails.
+	if rec := doAPIRequest(t, env.server, http.MethodPost, "/api/auth/stop-impersonation", map[string]any{}, adminCookie); rec.Code != http.StatusBadRequest {
+		t.Fatalf("stop without impersonation = %d, want 400", rec.Code)
+	}
+
+	// Start valid impersonation.
+	impRec := doAPIRequest(t, env.server, http.MethodPost, "/api/admin/users/"+activeID+"/impersonate", map[string]any{}, adminCookie)
+	if impRec.Code != http.StatusOK {
+		t.Fatalf("impersonate client01 = %d (%s), want 200", impRec.Code, impRec.Body.String())
+	}
+	impCookie := findCookie(impRec, "hp_session")
+	if impCookie == nil {
+		t.Fatal("missing impersonation session cookie")
+	}
+	if impCookie.MaxAge != 3600 {
+		t.Fatalf("impersonation cookie MaxAge = %d, want 3600", impCookie.MaxAge)
+	}
+
+	// /api/auth/me reflects target user and impersonated_by metadata.
+	meRec := doAPIRequest(t, env.server, http.MethodGet, "/api/auth/me", nil, impCookie)
+	if meRec.Code != http.StatusOK {
+		t.Fatalf("GET /api/auth/me (impersonated) = %d (%s)", meRec.Code, meRec.Body.String())
+	}
+	var mePayload struct {
+		Data struct {
+			User           store.User `json:"user"`
+			ImpersonatedBy *struct {
+				ID       int64  `json:"id"`
+				Username string `json:"username"`
+			} `json:"impersonated_by"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(meRec.Body.Bytes(), &mePayload); err != nil {
+		t.Fatalf("unmarshal impersonated me: %v", err)
+	}
+	if mePayload.Data.User.Username != "client01" {
+		t.Fatalf("impersonated user = %q, want client01", mePayload.Data.User.Username)
+	}
+	if mePayload.Data.ImpersonatedBy == nil || mePayload.Data.ImpersonatedBy.ID != adminUser.ID || mePayload.Data.ImpersonatedBy.Username != "admin" {
+		t.Fatalf("unexpected impersonated_by: %+v", mePayload.Data.ImpersonatedBy)
+	}
+
+	// Sensitive actions blocked during impersonation.
+	if rec := doAPIRequest(t, env.server, http.MethodPost, "/api/auth/change-password", map[string]string{
+		"current_password": "Password123!",
+		"new_password":     "AnotherPass123!",
+	}, impCookie); rec.Code != http.StatusForbidden {
+		t.Fatalf("change-password during impersonation = %d, want 403", rec.Code)
+	}
+	if rec := doAPIRequest(t, env.server, http.MethodPost, "/api/auth/logout-all", map[string]any{}, impCookie); rec.Code != http.StatusForbidden {
+		t.Fatalf("logout-all during impersonation = %d, want 403", rec.Code)
+	}
+	if rec := doAPIRequest(t, env.server, http.MethodGet, "/api/admin/overview", nil, impCookie); rec.Code != http.StatusForbidden {
+		t.Fatalf("admin overview during impersonation = %d, want 403", rec.Code)
+	}
+	if rec := doAPIRequest(t, env.server, http.MethodGet, "/api/panel/overview", nil, impCookie); rec.Code != http.StatusOK {
+		t.Fatalf("panel overview during impersonation = %d (%s), want 200", rec.Code, rec.Body.String())
+	}
+
+	// Stop impersonation restores admin session.
+	stopRec := doAPIRequest(t, env.server, http.MethodPost, "/api/auth/stop-impersonation", map[string]any{}, impCookie)
+	if stopRec.Code != http.StatusOK {
+		t.Fatalf("stop impersonation = %d (%s), want 200", stopRec.Code, stopRec.Body.String())
+	}
+	restoredCookie := findCookie(stopRec, "hp_session")
+	if restoredCookie == nil {
+		t.Fatal("missing restored admin session cookie")
+	}
+	adminMeRec := doAPIRequest(t, env.server, http.MethodGet, "/api/auth/me", nil, restoredCookie)
+	if adminMeRec.Code != http.StatusOK {
+		t.Fatalf("GET /api/auth/me after stop = %d (%s)", adminMeRec.Code, adminMeRec.Body.String())
+	}
+	mePayload.Data.ImpersonatedBy = nil
+	if err := json.Unmarshal(adminMeRec.Body.Bytes(), &mePayload); err != nil {
+		t.Fatalf("unmarshal restored me: %v", err)
+	}
+	if mePayload.Data.User.Username != "admin" || mePayload.Data.ImpersonatedBy != nil {
+		t.Fatalf("expected restored admin without impersonated_by, got user=%q imp=%+v", mePayload.Data.User.Username, mePayload.Data.ImpersonatedBy)
+	}
+
+	// Verify audit log entries recorded.
+	logs, _, err := env.store.ListAuditLogs(ctx, 20, 0)
+	if err != nil {
+		t.Fatalf("list audit logs: %v", err)
+	}
+	var sawStart, sawStop bool
+	for _, entry := range logs {
+		if entry.Action == "admin.impersonate_start" {
+			sawStart = true
+		}
+		if entry.Action == "admin.impersonate_stop" {
+			sawStop = true
+		}
+	}
+	if !sawStart || !sawStop {
+		t.Fatalf("missing audit logs: sawStart=%v sawStop=%v", sawStart, sawStop)
+	}
+
+	// Verify bumping admin token_version immediately revokes an active impersonation cookie.
+	impRec2 := doAPIRequest(t, env.server, http.MethodPost, "/api/admin/users/"+activeID+"/impersonate", map[string]any{}, restoredCookie)
+	if impRec2.Code != http.StatusOK {
+		t.Fatalf("second impersonate = %d (%s)", impRec2.Code, impRec2.Body.String())
+	}
+	impCookie2 := findCookie(impRec2, "hp_session")
+	if impCookie2 == nil {
+		t.Fatal("missing second impersonation cookie")
+	}
+	if _, err := env.store.BumpTokenVersion(ctx, adminUser.ID); err != nil {
+		t.Fatalf("bump admin token_version: %v", err)
+	}
+	if rec := doAPIRequest(t, env.server, http.MethodGet, "/api/auth/me", nil, impCookie2); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("impersonated /me after admin token bump = %d, want 401", rec.Code)
+	}
+	if rec := doAPIRequest(t, env.server, http.MethodGet, "/api/panel/overview", nil, impCookie2); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("impersonated /panel/overview after admin token bump = %d, want 401", rec.Code)
 	}
 }
