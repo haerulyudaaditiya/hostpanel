@@ -83,7 +83,7 @@ func NewServer(cfg config.Config, st *store.Store, exec executor.Executor, opts 
 
 	e.Use(echomw.Recover())
 	e.Use(echomw.RequestLogger())
-	e.Use(securityHeaders())
+	e.Use(middleware.SecurityHeaders(cfg.WebTerminalURL))
 
 	if sc.Mailer == nil {
 		sc.Mailer = mailer.New(cfg)
@@ -189,18 +189,6 @@ func NewServer(cfg config.Config, st *store.Store, exec executor.Executor, opts 
 		Echo:  e,
 		Panel: panelGroup,
 		Admin: adminGroup,
-	}
-}
-
-func securityHeaders() echo.MiddlewareFunc {
-	return func(next echo.HandlerFunc) echo.HandlerFunc {
-		return func(c echo.Context) error {
-			h := c.Response().Header()
-			h.Set("X-Content-Type-Options", "nosniff")
-			h.Set("X-Frame-Options", "DENY")
-			h.Set("Referrer-Policy", "strict-origin-when-cross-origin")
-			return next(c)
-		}
 	}
 }
 

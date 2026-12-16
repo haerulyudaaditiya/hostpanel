@@ -23,6 +23,7 @@ const PAGE_TITLES: Record<string, string> = {
   "/panel/domains": "Domains",
   "/panel/databases": "Databases",
   "/panel/files": "Files",
+  "/panel/terminal": "Web Terminal",
   "/panel/logs": "Logs",
   "/panel/support": "Support",
   "/panel/settings": "Settings",
@@ -92,29 +93,18 @@ export function PanelLayout() {
   const webTerminalUrl = overview?.web_terminal_url.trim() ?? "";
 
   const navItems = useMemo<DashboardNavItem[]>(() => {
-    const items: DashboardNavItem[] = [
+    return [
       { to: "/panel", label: "Overview", icon: LayoutDashboard, end: true },
       { to: "/panel/domains", label: "Domains", icon: Globe, group: "Hosting" },
       { to: "/panel/databases", label: "Databases", icon: Database, group: "Hosting" },
       { to: "/panel/files", label: "Files", icon: FolderOpen, group: "Hosting" },
-    ];
-    if (webTerminalUrl) {
-      items.push({
-        to: webTerminalUrl,
-        label: "Terminal",
-        icon: Terminal,
-        group: "Hosting",
-        external: true,
-      });
-    }
-    items.push(
+      { to: "/panel/terminal", label: "Web Terminal", icon: Terminal, group: "Hosting" },
       { to: "/panel/logs", label: "Logs", icon: FileText, group: "Monitor" },
       { to: "/docs", label: "Dokumentasi", icon: BookOpen, group: "Akun", external: true },
       { to: "/panel/support", label: "Support", icon: LifeBuoy, group: "Akun" },
       { to: "/panel/settings", label: "Settings", icon: Settings, group: "Akun" },
-    );
-    return items;
-  }, [webTerminalUrl]);
+    ];
+  }, []);
 
   const pageTitle = PAGE_TITLES[location.pathname] ?? "Overview";
 

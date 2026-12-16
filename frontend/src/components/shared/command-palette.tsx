@@ -187,7 +187,7 @@ export function CommandPalette({
                       className="flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2.5 text-sm text-text-primary outline-none data-[selected=true]:bg-[#EEF2EE] dark:data-[selected=true]:bg-surface-hover"
                     >
                       <Terminal className="h-4 w-4 shrink-0 text-text-secondary" strokeWidth={1.5} />
-                      <span>Buka Web Terminal</span>
+                      <span>Buka Web Terminal (Tab Baru)</span>
                       <ArrowUpRight className="ml-auto h-3.5 w-3.5 text-text-muted" strokeWidth={1.5} />
                     </Command.Item>
                   ) : null}
