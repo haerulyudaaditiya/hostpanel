@@ -1,7 +1,7 @@
 # SPEC.md — System Architecture & Scope
 
 ## 1. Goal
-**hostpanel** is a self-hosted shared hosting control panel for deploying native PHP projects (migrated from XAMPP) onto an Ubuntu Server running LXD, built from scratch with original code suitable for HAKI registration.
+**hostpanel** is a self-hosted shared hosting control panel for deploying native PHP projects (migrated from XAMPP) onto an Ubuntu Server running LXD for campus/academic shared hosting, built from scratch with original Go and React code.
 
 ---
 
@@ -20,9 +20,11 @@
     - `/home/hosting/<username>/.tmp` — `<username>:<username>`, `0700` (isolated PHP upload/session temp dir).
     - `/home/hosting/<username>/<subdomain>/public_html` — `<username>:hostpanel`, `2775` (`setgid`) + default POSIX ACL (`setfacl`).
 - **Cloudflare Tunnel Ingress (on Host):**
-  - `BASE_DOMAIN` -> `http://127.0.0.1:8080` (Landing Page + Go Panel, protected with `__Host-` cookie + strict `Origin`/CSRF check)
+  - `BASE_DOMAIN` -> `http://127.0.0.1:8080` (Landing Page + Go Panel, protected with `__Host-` cookie, strict `Origin`/CSRF check, and `SecurityHeaders` dynamic CSP `frame-src`)
   - `pma.BASE_DOMAIN` -> `http://<LXD_CONTAINER_IP>:80` (phpMyAdmin)
   - `*.BASE_DOMAIN` -> `http://<LXD_CONTAINER_IP>:80` (Client Apache VirtualHosts)
+  - Optional external `ttyd` (`WEB_TERMINAL_URL`) -> embedded in `/panel/terminal` iframe when configured, and monitored alongside `cloudflared` in `CheckServices`.
+- **Optional `.env` Integrations:** Google OAuth 2.0, Cloudflare Turnstile, Resend transactional email (falling back to `slog` in dev), and admin support contacts (`SUPPORT_WHATSAPP_URL`, `SUPPORT_EMAIL`).
 
 ---
 
@@ -37,28 +39,29 @@
 ## 4. Scope (v1 MVP)
 
 ### In-Scope
-1. **Public (`/`):** Single-page landing page pulling active plans from SQLite, showing active announcement banner (if any) and 3-step XAMPP deployment guide.
-2. **Auth (`/login`, `/register`, `/panel/pending`):**
-   - Registration with `name`, `username`, `email`, `password`, and `plan_id`; new accounts start as `pending`.
-   - Login sets an `HttpOnly` JWT cookie; `pending` users land on `/panel/pending`.
-   - Self-service password change for logged-in users.
+1. **Public (`/` & `/docs`):**
+   - Landing page pulling active plans from SQLite, showing active announcement banner (if any) and 3-step XAMPP deployment guide.
+   - Documentation portal (`/docs` & `/docs/:slug`, including Legal `terms`/`privacy`), optional support contacts from `.env`, and `NotFoundPage` (`*`).
+2. **Auth (`/login`, `/register`, `/onboarding`, `/verify-email`, `/forgot-password`, `/reset-password`, `/auth/callback`, `/panel/pending`):**
+   - Registration with `name`, `username`, `email`, `password`, and `plan_id` (plus optional Cloudflare Turnstile and Resend email verification); new accounts start as `pending` (or `onboarding` for Google OAuth signups until `username` and `plan_id` are chosen).
+   - Login (email/username + password, or Google OAuth) sets an `HttpOnly` JWT cookie; `pending` users land on `/panel/pending`.
+   - Self-service password change, forgot/reset password via email token, and `POST /api/auth/logout-all`.
 3. **Admin (`/admin/*`):**
-   - Host telemetry (CPU %, RAM, Disk) and container/service status (`hosting-server`, `apache2`, `mariadb`).
-   - Users: Approve (`pending` -> `active`, provisions OS/SFTP), Suspend/Unsuspend, Change Plan, Reset Panel Password, Delete (removes vhosts, DBs, Linux user, SQLite records).
-   - Plans CRUD (`/admin/plans`): Price, `max_domains`, `max_databases`, `disk_quota_mb`, `max_upload_mb` (capped at `<= 95` MB due to Cloudflare Free 100 MB limit), `is_active`.
+   - Host telemetry (CPU %, RAM, Disk) and 6-field `ServiceStatus` (`container`, `apache`, `mariadb`, `ssh`, `web_terminal`, `cloudflared`).
+   - Users: Filter by `onboarding`/`pending`/`active`/`suspended`; Approve (`pending` -> `active`, provisions OS/SFTP, sends best-effort email), Suspend/Unsuspend, Change Plan, Reset Panel Password, Impersonate client (`Mode Bantuan Admin`, audited), Delete (removes vhosts, DBs, Linux user, SQLite records).
+   - Plans CRUD (`/admin/plans`): 2 default seeded plans (`Starter Mahasiswa`, `Bisnis UMKM`); configurable price, `max_domains`, `max_databases`, `disk_quota_mb`, `max_upload_mb` (capped at `<= 95` MB due to Cloudflare Free 100 MB limit), `is_active`.
    - Global Domains/Databases list, System Announcement editor, and Audit Logs.
 4. **Client Panel (`/panel/*`):**
    - Overview: Quota usage bars (disk, domains, databases), plan info, announcement banner.
    - **Domains:** Create/delete `<subdomain>.BASE_DOMAIN`, switch PHP version (`8.2`/`8.3`/`8.4`), auto-create starter `index.html`, open external URL.
    - **Databases:** Create/delete `<username>_<suffix>` MariaDB DB + user, one-time password modal, reset DB password, link to phpMyAdmin.
-   - **File Manager & SFTP:** Browse `<subdomain>/...`, multi-file drag-and-drop upload, ZIP upload + safe extract, bulk delete & move, single file download, monospace text editor (`.php`, `.htaccess`, `.html`, `.css`, `.js`, `.json`, `.txt`, `.env`), plus optional SFTP (FileZilla) info card & Reset SFTP Password (shown only when `SFTP_ENABLED=true`).
-   - **Error Log:** View last 50 lines of combined PHP-FPM + Apache VirtualHost error log, Refresh, Clear Log.
+   - **File Manager & SFTP:** Browse `<subdomain>/...`, multi-file drag-and-drop upload, ZIP upload + safe extract, bulk delete & move, single file download, CodeMirror 6 text editor, plus optional SFTP (FileZilla) info card & Reset SFTP Password (shown only when `SFTP_ENABLED=true`).
+   - **Web Terminal (`/panel/terminal`):** Optional iframe integration to external `ttyd` when `WEB_TERMINAL_URL` is configured.
+   - **Error Log, Settings & Support:** View/search/clear last 50 lines of combined PHP-FPM + Apache error log, security/password settings, and optional admin support contacts.
 
 ### Out-of-Scope (Deferred / Excluded)
-- VPS LXD container/VM automation (deferred unless mandated by final UAS rubric).
-- Web Terminal (`XTerm.js`) or interactive client SSH.
+- In-browser SSH daemon or `XTerm.js` emulator (optional external `ttyd` URL via `WEB_TERMINAL_URL` is used instead).
 - Classic FTP port 21 (`vsftpd`).
 - Custom external domains / DNS / ACME management.
-- SMTP / email password reset.
-- Billing / payment gateway.
+- Billing / payment gateway integration.
 - PHP 7.x.

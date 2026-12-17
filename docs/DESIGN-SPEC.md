@@ -6,10 +6,11 @@ Arah: rasa dan kualitas sekelas referensi, identitas tetap HostPanel.
 
 ## 1. Intent
 
-HostPanel adalah layanan hosting PHP berbayar plan IDR: user mendapat subdomain,
-kuota disk, database MariaDB, file manager, ganti versi PHP, dan log, dengan
-approval admin. Panel adalah produknya, landing adalah brosurnya. Karena itu
-urutan kerja: panel dulu, auth, lalu landing memakai screenshot panel asli.
+HostPanel adalah platform self-hosted shared hosting PHP untuk proyek kuliah/akademik
+berbasis Ubuntu + LXD: user mendapat subdomain, kuota disk, database MariaDB,
+file manager, ganti versi PHP, dan log, dengan approval admin. Panel adalah produknya,
+landing adalah etalasenya. Karena itu urutan kerja: panel dulu, auth, lalu landing
+memakai pratinjau panel asli.
 
 Janji produk: hosting PHP yang bisa dikelola sendiri tanpa ribet server.
 Kesan yang dituju: tenang, operasional, bisa diprediksi. Semua status terlihat,
@@ -78,7 +79,7 @@ hero. Amber di panel hanya berarti peringatan, bukan brand.
 - JetBrains Mono untuk identifier, angka kuota, harga, path, log, dan micro-label
   uppercase dengan letter-spacing.
 - Angka selalu tabular-nums.
-- Radius: kontrol 8-10px, kartu 12-16px, panel besar/modal 16px, chip dan pill full.
+- Radius: kontrol 10px, kartu/tabel 14px, panel besar/modal 16px, badge/status 6px.
 - Padding kartu 20-24px. Padding konten panel 32px desktop, 16px mobile.
 - Baris tabel rapat, target sentuh minimum 40px, tombol auth 46px.
 
@@ -88,18 +89,18 @@ hero. Amber di panel hanya berarti peringatan, bukan brand.
   drawer di mobile.
 - Navigasi berkelompok (hanya fitur hidup di backend):
   - Overview, berdiri sendiri
-  - Hosting: Domains, Databases, Files
+  - Hosting: Domains, Databases, Files, Terminal (opsional bila `web_terminal_url` aktif)
   - Monitor: Logs
-  - Akun: Settings
+  - Akun: Settings, Support, Dokumentasi
 - Footer sidebar dipin: kartu paket aktif ringkas (tombol secondary)
   lalu baris akun.
-- Topbar 56px: nama section kiri; pencarian Ctrl K, indikator WIB/API, tema, akun kanan.
+- Topbar 56px: nama section kiri; pencarian Ctrl K, notifikasi, tema, akun kanan.
 - Konten full width, tanpa max-w-6xl untuk halaman data.
 - Command palette Ctrl K: lompat ke domain, database, file, dan halaman.
 - Nav aktif: latar `var(--surface-active)` + teks `var(--text-primary)` (bukan warna mint solid).
 
-Admin memakai shell yang sama, grupnya: Overview; KELOLA: Users, Plans,
-Resources; MONITOR: Audit Logs, Status Layanan; AKUN: Settings, Support.
+Admin memakai shell yang sama, grupnya: Overview; Manajemen: Users, Plans,
+Resources; Keamanan: Audit Logs, Dokumentasi.
 
 ## 6. Component inventory
 
@@ -118,8 +119,6 @@ Primitif yang harus distandarkan sebelum memoles halaman:
 - Modal hanya untuk kredensial sekali tampil dan konfirmasi destruktif typed.
 - Dropdown menu, popover, tooltip, toast dengan feedback copy.
 - Skeleton loading, empty state ikon plus satu kalimat plus satu aksi.
-- Chart batang datar teal, bagian error merah, segmented 7/14/30 hari,
-  tooltip gelap, strip tick uptime untuk status layanan.
 - Focus ring teal selalu terlihat. Escape menutup overlay.
 
 ## 7. Page patterns, client panel
@@ -128,13 +127,11 @@ Primitif yang harus distandarkan sebelum memoles halaman:
 
 Hierarki: plan dulu, kesehatan kedua, detail ketiga.
 
-- Baris atas: kartu hero plan dua pertiga (plan, masa aktif, sisa disk,
-  CTA perpanjang, sekunder riwayat) dan kartu keamanan akun sepertiga
-  (status SFTP, password terakhir diubah).
-- Stat strip empat sel: disk dengan meter, domain, database, bandwidth.
-- Grafik aktivitas/bandwidth 7/14/30 hari.
-- Usage per domain: baris berperingkat dengan progress bar.
-- Baris status layanan: Apache, MariaDB, PHP, dengan dot dan label.
+- Baris atas: kartu hero plan dua pertiga (plan, sisa kuota, CTA kelola domain)
+  dan kartu keamanan akun sepertiga (status SFTP, keamanan akun).
+- Stat strip: disk dengan meter, domain, database.
+- Baris status layanan: Container, Apache, MariaDB, SSH/SFTP, Web Terminal, Cloudflared,
+  dengan dot dan label.
 - Signature dipertahankan: quota strip mono.
 
 ### Domains
@@ -156,33 +153,34 @@ tidak pernah toast saja. Link phpMyAdmin sebagai aksi sekunder.
 
 Layout dua pane: rail pohon folder kiri, daftar file atau editor kanan,
 toolbar sticky, bulk action bar muncul saat ada seleksi, drag-drop zone jelas,
-upload ZIP dan extract dengan progres, editor mono dengan line number dan
+upload ZIP dan extract dengan progres, editor CodeMirror 6 dengan line number dan
 status bar. Empty folder memakai pola empty state standar.
 
 ### Logs
 
-Toolbar filter rentang waktu, status, domain, pencarian. Tabel mono,
-pill kode status, pause live tail, highlight baris error. Empty state dengan
-aksi memperlebar rentang waktu.
+Toolbar pencarian dan tombol refresh / bersihkan log. Tampilan monospace
+untuk 50 baris terakhir `error.log` (Apache + PHP-FPM), highlight baris error,
+dan empty state saat log kosong.
 
-### Plan & Billing, Settings, Support
+### Settings, Support & Terminal
 
-Plan sebagai receipt card: harga IDR, kuota, masa aktif, harga perpanjangan,
-perilaku saat kuota habis. Riwayat pembayaran tabel pill status.
-Settings un-boxed: label dan deskripsi kiri, kontrol kanan, toggle langsung
-berlaku, segmented tema Light/Dark/System, danger zone dikarantina di bawah.
+Settings un-boxed: profil, keamanan password/Google OAuth, keluar dari semua
+perangkat, segmented tema Light/Dark/System, serta kartu kontak bantuan admin
+bila `SUPPORT_WHATSAPP_URL` / `SUPPORT_EMAIL` dikonfigurasi di `.env`.
+Terminal menampilkan iframe `ttyd` saat `WEB_TERMINAL_URL` aktif dan empty state
+yang jelas saat belum dikonfigurasi.
 
 ## 8. Page patterns, admin
 
-- Overview: kesehatan layanan pola status page, strip tick uptime per layanan,
-  CPU/RAM/disk host, hitungan user pending/active/suspended.
-- Users: tabel padat, filter status, approve/suspend/ubah plan/reset password
-  lewat drawer atau menu overflow, hapus user typed confirmation,
-  password sekali tampil modal.
-- Plans: receipt card per plan, edit lewat drawer, batas upload maksimum 95 MB
-  dijelaskan di helper text.
-- Resources: daftar global domain dan database, editor announcement.
-- Audit Logs: tabel mono rapat, filter aktor dan aksi, ekspor.
+- Overview: kesehatan 5 layanan + container (`ServiceStatus`),
+  CPU/RAM/disk host, hitungan user onboarding/pending/active/suspended, editor announcement.
+- Users: tabel padat, filter status (`all`/`onboarding`/`pending`/`active`/`suspended`),
+  approve/suspend/ubah plan/reset password/impersonate lewat menu overflow atau drawer,
+  hapus user typed confirmation, password sekali tampil modal.
+- Plans: kartu paket (`Starter Mahasiswa`, `Bisnis UMKM`), edit lewat drawer,
+  batas upload maksimum 95 MB dijelaskan di helper text.
+- Resources: daftar global domain dan database.
+- Audit Logs: tabel mono rapat, filter pencarian dan paginasi.
 
 ## 9. Auth, setelah panel
 
@@ -196,27 +194,28 @@ bukan halaman mati.
 
 ## 10. Landing, terakhir
 
-Struktur jualan RunCloud, bukti visual Gutsverse, screenshot HostPanel asli.
+Struktur jelas dengan bukti UI HostPanel asli (nada layanan kampus/proyek kuliah,
+tanpa klaim komersial, SLA 24/7, atau fitur non-operasional).
 
-1. Header sticky: Fitur, Harga, FAQ, Masuk, CTA amber Mulai hosting.
+1. Header sticky: Fitur, Paket, Dokumentasi, Masuk, CTA amber Mulai Hosting.
 2. Hero gelap: janji satu kalimat, CTA amber, tiga reassurance centang yang
-   benar secara operasional, panel bukti berisi domain aktif, PHP switcher,
-   quota meter, status 200 OK.
-3. Trust strip lokal: framework dan versi PHP didukung, lokasi server,
-   metode pembayaran yang benar-benar tersedia.
+   benar secara operasional, live HTML UI preview frame berisi domain aktif,
+   PHP switcher (`8.2 | 8.3 | 8.4`), quota meter, status `200 OK`.
+3. Trust strip lokal: PHP 8.2–8.4, MariaDB, Apache2, serta framework populer
+   (Native PHP, Laravel, CodeIgniter, WordPress).
 4. Kartu modul: Subdomain, MariaDB, File Manager, Ganti Versi PHP,
    Kuota dan Usage, Log Error, berisi mini UI asli.
 5. Before/after: cara manual versus HostPanel.
-6. Harga IDR tampil di homepage sebagai receipt card, termasuk kuota,
-   harga perpanjangan, dan perilaku kuota habis.
-7. Alur approval tiga langkah dengan estimasi waktu.
-8. FAQ: lokasi server, ekstensi PHP, cron/SSH, backup, migrasi, support,
-   pembayaran, perhitungan kuota.
-9. CTA penutup mengulang tawaran hero, footer gelap.
+6. Paket dari `/api/public/plans` (`Starter Mahasiswa`, `Bisnis UMKM`) tampil di
+   homepage sebagai receipt card lengkap dengan kuota domain, database, disk, dan upload.
+7. Alur deploy XAMPP & approval admin dalam tiga langkah jelas.
+8. FAQ faktual: ekstensi PHP, SFTP/File Manager, Web Terminal opsional, migrasi XAMPP,
+   perhitungan kuota, dan kontak bantuan admin.
+9. CTA penutup mengulang tawaran hero, footer gelap bertaut ke `/docs`, `/docs/terms`, `/docs/privacy`.
 
 Tidak ditiru: logo dan artwork referensi, ranking publik, logo provider AI,
-klaim failover atau trial yang tidak operasional, angka tanpa konteks,
-testimoni yang bukan milik sendiri.
+klaim SLA 24/7 atau billing otomatis yang tidak operasional, angka tanpa konteks,
+testimoni palsu.
 
 ## 11. Quota and status rules
 

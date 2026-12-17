@@ -1,7 +1,12 @@
 package handler
 
 import (
+	"bytes"
+	"io/fs"
+	"log/slog"
 	"net/http"
+	"path"
+	"strings"
 	"time"
 
 	"hostpanel/internal/config"
@@ -12,6 +17,7 @@ import (
 	"hostpanel/internal/service"
 	"hostpanel/internal/store"
 	"hostpanel/internal/turnstile"
+	"hostpanel/internal/webui"
 
 	"github.com/labstack/echo/v4"
 	echomw "github.com/labstack/echo/v4/middleware"
@@ -30,6 +36,7 @@ type ServerConfig struct {
 	Mailer            mailer.Mailer
 	Turnstile         turnstile.Verifier
 	GoogleOAuth       oauth.GoogleProvider
+	WebUIFS           fs.FS
 }
 
 type ServerOption func(*ServerConfig)
@@ -63,6 +70,12 @@ func WithTurnstile(v turnstile.Verifier) ServerOption {
 func WithGoogleOAuth(g oauth.GoogleProvider) ServerOption {
 	return func(sc *ServerConfig) {
 		sc.GoogleOAuth = g
+	}
+}
+
+func WithWebUIFS(fsys fs.FS) ServerOption {
+	return func(sc *ServerConfig) {
+		sc.WebUIFS = fsys
 	}
 }
 
@@ -187,11 +200,73 @@ func NewServer(cfg config.Config, st *store.Store, exec executor.Executor, opts 
 	adminGroup.PUT("/announcement", adminHandler.UpdateAnnouncement)
 	adminGroup.GET("/audit-logs", adminHandler.ListAuditLogs)
 
+	distFS := sc.WebUIFS
+	if distFS == nil {
+		var err error
+		distFS, err = webui.DistFS()
+		if err != nil {
+			slog.Error("load embedded webui dist", "error", err)
+			distFS = nil
+		}
+	}
+	if distFS != nil {
+		registerWebUI(e, distFS)
+	}
+
 	return &Server{
 		Echo:  e,
 		Panel: panelGroup,
 		Admin: adminGroup,
 	}
+}
+
+func registerWebUI(e *echo.Echo, distFS fs.FS) {
+	indexBytes, err := fs.ReadFile(distFS, "index.html")
+	if err != nil {
+		return
+	}
+
+	var indexModTime time.Time
+	if info, statErr := fs.Stat(distFS, "index.html"); statErr == nil {
+		indexModTime = info.ModTime()
+	}
+
+	fileServer := http.FileServer(http.FS(distFS))
+	handler := func(c echo.Context) error {
+		reqPath := c.Request().URL.Path
+		if reqPath == "/api" || strings.HasPrefix(reqPath, "/api/") {
+			return echo.NewHTTPError(http.StatusNotFound, "Not Found")
+		}
+
+		cleanPath := path.Clean("/" + reqPath)
+		relPath := strings.TrimPrefix(cleanPath, "/")
+		if relPath != "" && relPath != "index.html" && !hasDotSegment(relPath) {
+			if info, statErr := fs.Stat(distFS, relPath); statErr == nil && !info.IsDir() {
+				if strings.HasPrefix(relPath, "assets/") {
+					c.Response().Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+				}
+				fileServer.ServeHTTP(c.Response(), c.Request())
+				return nil
+			}
+		}
+
+		c.Response().Header().Set("Content-Type", "text/html; charset=utf-8")
+		c.Response().Header().Set("Cache-Control", "no-cache")
+		http.ServeContent(c.Response(), c.Request(), "index.html", indexModTime, bytes.NewReader(indexBytes))
+		return nil
+	}
+
+	e.GET("/*", handler)
+	e.HEAD("/*", handler)
+}
+
+func hasDotSegment(relPath string) bool {
+	for _, seg := range strings.Split(relPath, "/") {
+		if strings.HasPrefix(seg, ".") {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {

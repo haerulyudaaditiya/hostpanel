@@ -29,30 +29,21 @@ type planSeed struct {
 
 var defaultPlans = []planSeed{
 	{
-		name:         "Starter",
-		priceIDR:     0,
+		name:         "Starter Mahasiswa",
+		priceIDR:     20000,
 		maxDomains:   1,
-		maxDatabases: 1,
-		diskQuotaMB:  100,
-		maxUploadMB:  25,
-		isActive:     1,
-	},
-	{
-		name:         "Standard",
-		priceIDR:     15000,
-		maxDomains:   3,
-		maxDatabases: 3,
-		diskQuotaMB:  300,
-		maxUploadMB:  50,
-		isActive:     1,
-	},
-	{
-		name:         "Pro",
-		priceIDR:     35000,
-		maxDomains:   5,
-		maxDatabases: 5,
+		maxDatabases: 2,
 		diskQuotaMB:  1024,
-		maxUploadMB:  95,
+		maxUploadMB:  64,
+		isActive:     1,
+	},
+	{
+		name:         "Bisnis UMKM",
+		priceIDR:     45000,
+		maxDomains:   3,
+		maxDatabases: 5,
+		diskQuotaMB:  5120,
+		maxUploadMB:  64,
 		isActive:     1,
 	},
 }

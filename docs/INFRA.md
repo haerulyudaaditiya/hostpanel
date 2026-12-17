@@ -12,7 +12,17 @@ To allow the Go File Manager and Error Log reader on the Host to access client f
 
 ### LXD Networking & MariaDB Access
 - Pin a static IP for `hosting-server` on `lxdbr0` (e.g. `lxc config device override hosting-server eth0 ipv4.address=10.x.x.x`), or configure LXD `proxy` devices for Apache (`80`) and MariaDB (`listen=tcp:127.0.0.1:3306 connect=tcp:127.0.0.1:3306`).
-- Provision client MariaDB users consistently for both `localhost` and `127.0.0.1` (e.g. `'dbuser'@'%'` with MariaDB bound strictly to localhost/LXD bridge, or explicit `'localhost'` + `'127.0.0.1'` grants).
+- Provision client MariaDB users consistently for both `localhost` and `127.0.0.1` with per-user anti-abuse resource limits (`WITH MAX_USER_CONNECTIONS 15 MAX_QUERIES_PER_HOUR 5000 MAX_UPDATES_PER_HOUR 1000 MAX_CONNECTIONS_PER_HOUR 500`).
+
+### Service Health Monitoring (`CheckServices`)
+`LinuxExecutor.CheckServices` checks 6 targets (`ServiceStatus`: `container`, `apache`, `mariadb`, `ssh`, `web_terminal`, `cloudflared`):
+- `container`: Host `lxc list <LXD_CONTAINER_NAME> --format csv -c s`.
+- `apache`: `lxc exec <container> -- systemctl is-active apache2`.
+- `mariadb`: TCP `PingContext` to `MARIADB_HOST:MARIADB_PORT`, falling back to `lxc exec <container> -- systemctl is-active mariadb`.
+- `ssh`: `"disabled"` when `SFTP_ENABLED=false`; otherwise `lxc exec <container> -- systemctl is-active ssh`.
+- `web_terminal`: `"disabled"` when `WEB_TERMINAL_URL` is empty; otherwise `lxc exec <container> -- systemctl is-active ttyd` with fallback to Host `systemctl is-active ttyd`.
+- `cloudflared`: Host `systemctl is-active cloudflared`.
+- **Host Permissions:** Because `CheckServices` invokes `lxc` without `sudo`, add the `hostpanel` service user to the `lxd` group on the Host (in addition to `/etc/sudoers.d/hostpanel` for the 6 scripts).
 
 ## 2. Container Directory & SFTP Layout (Inside `hosting-server`)
 
@@ -48,7 +58,7 @@ All 6 scripts live on the Host at `/usr/local/sbin/panel-scripts/`, owned by `ro
 Every script must:
 - Start with `#!/usr/bin/env bash` and `set -euo pipefail`.
 - Re-validate every argument against strict regex allowlists before running `lxc exec`.
-- Pass all sensitive passwords via **stdin** (`read -r PASS` -> piped to `lxc exec -i hosting-server -- chpasswd`), never as CLI arguments.
+- Pass all sensitive passwords via **stdin** (`read -r PASS` -> piped to `lxc exec -T hosting-server -- chpasswd`; use `-T` for stdin piping and `-T -n` for non-stdin `lxc exec` commands since LXD `lxc exec` has no `-i` flag), never as CLI arguments. Note: `sudo` strips environment variables by default, so scripts default `CONTAINER="${LXD_CONTAINER_NAME:-hosting-server}"`.
 
 1. **`provision-user.sh <username>`** *(idempotent; reads SFTP password from stdin)*
    - Creates Linux user `<username>` inside `hosting-server` (`--home /home/hosting/<username> --no-create-home --disabled-password --gecos ""`, group `sftponly`, shell `/usr/sbin/nologin`) if missing.
@@ -78,4 +88,4 @@ Every script must:
    - If `delete_files == "true"`, deletes `/home/hosting/<username>/<subdomain>`.
 
 6. **`reset-sftp-pass.sh <username>`** *(reads new SFTP password from stdin)*
-   - Pipes `<username>:<new_password>` into `lxc exec -i hosting-server -- chpasswd`.
+   - Pipes `<username>:<new_password>` into `lxc exec -T hosting-server -- chpasswd`.

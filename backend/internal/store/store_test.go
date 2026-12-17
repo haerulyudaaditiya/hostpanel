@@ -187,11 +187,11 @@ func TestSeedAndIdempotency(t *testing.T) {
 	if err := st.DB().QueryRowContext(ctx, `SELECT COUNT(*) FROM plans`).Scan(&planCount); err != nil {
 		t.Fatalf("count plans error = %v", err)
 	}
-	if planCount != 3 {
-		t.Fatalf("planCount = %d, want 3", planCount)
+	if planCount != 2 {
+		t.Fatalf("planCount = %d, want 2", planCount)
 	}
 
-	rows, err := st.DB().QueryContext(ctx, `SELECT name, max_upload_mb FROM plans ORDER BY id`)
+	rows, err := st.DB().QueryContext(ctx, `SELECT name, price_idr, max_domains, max_databases, disk_quota_mb, max_upload_mb FROM plans ORDER BY id`)
 	if err != nil {
 		t.Fatalf("query plans error = %v", err)
 	}
@@ -201,23 +201,41 @@ func TestSeedAndIdempotency(t *testing.T) {
 		}
 	}()
 
+	type seededPlan struct {
+		name         string
+		priceIDR     int
+		maxDomains   int
+		maxDatabases int
+		diskQuotaMB  int
+		maxUploadMB  int
+	}
+	var gotPlans []seededPlan
 	var gotNames []string
 	for rows.Next() {
-		var name string
-		var maxUpload int
-		if err := rows.Scan(&name, &maxUpload); err != nil {
+		var p seededPlan
+		if err := rows.Scan(&p.name, &p.priceIDR, &p.maxDomains, &p.maxDatabases, &p.diskQuotaMB, &p.maxUploadMB); err != nil {
 			t.Fatalf("scan plan error = %v", err)
 		}
-		if maxUpload < 1 || maxUpload > 95 {
-			t.Errorf("plan %q max_upload_mb = %d, want 1..95", name, maxUpload)
+		if p.maxUploadMB < 1 || p.maxUploadMB > 95 {
+			t.Errorf("plan %q max_upload_mb = %d, want 1..95", p.name, p.maxUploadMB)
 		}
-		gotNames = append(gotNames, name)
+		gotPlans = append(gotPlans, p)
+		gotNames = append(gotNames, p.name)
 	}
 	if err := rows.Err(); err != nil {
 		t.Fatalf("rows.Err() = %v", err)
 	}
-	if strings.Join(gotNames, ",") != "Starter,Standard,Pro" {
-		t.Errorf("plan names = %v, want [Starter Standard Pro]", gotNames)
+	if strings.Join(gotNames, ",") != "Starter Mahasiswa,Bisnis UMKM" {
+		t.Errorf("plan names = %v, want [Starter Mahasiswa Bisnis UMKM]", gotNames)
+	}
+	wantPlans := []seededPlan{
+		{name: "Starter Mahasiswa", priceIDR: 20000, maxDomains: 1, maxDatabases: 2, diskQuotaMB: 1024, maxUploadMB: 64},
+		{name: "Bisnis UMKM", priceIDR: 45000, maxDomains: 3, maxDatabases: 5, diskQuotaMB: 5120, maxUploadMB: 64},
+	}
+	for i, want := range wantPlans {
+		if gotPlans[i] != want {
+			t.Errorf("plan[%d] = %+v, want %+v", i, gotPlans[i], want)
+		}
 	}
 
 	var (

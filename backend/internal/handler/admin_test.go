@@ -539,8 +539,8 @@ func TestAdminPlansResourcesAndAnnouncement(t *testing.T) {
 	if err := json.Unmarshal(listRec.Body.Bytes(), &listPayload); err != nil {
 		t.Fatalf("unmarshal admin plans: %v", err)
 	}
-	if len(listPayload.Data) != 4 {
-		t.Fatalf("expected 4 plans (3 active + 1 inactive), got %d", len(listPayload.Data))
+	if len(listPayload.Data) != 3 {
+		t.Fatalf("expected 3 plans (2 active + 1 inactive), got %d", len(listPayload.Data))
 	}
 
 	// Resources endpoint returns domains and databases across users.
@@ -666,8 +666,8 @@ func TestAdminStatusEmailNotificationsBestEffort(t *testing.T) {
 		t.Fatalf("unexpected mailer counts: approved=%d suspended=%d reactivated=%d",
 			mailSpy.approvedCount, mailSpy.suspendedCount, mailSpy.reactivatedCount)
 	}
-	if mailSpy.lastApproved != "notify01@example.test:notify01:Starter" {
-		t.Fatalf("lastApproved = %q, want notify01@example.test:notify01:Starter", mailSpy.lastApproved)
+	if mailSpy.lastApproved != "notify01@example.test:notify01:Starter Mahasiswa" {
+		t.Fatalf("lastApproved = %q, want notify01@example.test:notify01:Starter Mahasiswa", mailSpy.lastApproved)
 	}
 	if mailSpy.lastLoginURL != testOrigin+"/login" {
 		t.Fatalf("lastLoginURL = %q, want %s/login", mailSpy.lastLoginURL, testOrigin)
