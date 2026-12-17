@@ -77,8 +77,8 @@ doc_root="${site_dir}/public_html"
 
 mkdir -p "$doc_root"
 chown "${user}:hostpanel" "$site_dir" "$doc_root"
-chmod 2775 "$site_dir" "$doc_root"
-setfacl -m "u:${user}:rwx,g:hostpanel:rwx" -d -m "u:${user}:rwx,g:hostpanel:rwx" "$site_dir" "$doc_root"
+chmod 2770 "$site_dir" "$doc_root"
+setfacl -m "u:${user}:rwx,g:hostpanel:rwx,o::---" -d -m "u:${user}:rwx,g:hostpanel:rwx,o::---" "$site_dir" "$doc_root"
 
 if [[ ! -f "${doc_root}/index.html" && ! -f "${doc_root}/index.php" ]]; then
   cat >"${doc_root}/index.html" <<HTML
@@ -96,7 +96,7 @@ if [[ ! -f "${doc_root}/index.html" && ! -f "${doc_root}/index.php" ]]; then
 </html>
 HTML
   chown "${user}:hostpanel" "${doc_root}/index.html"
-  chmod 0664 "${doc_root}/index.html"
+  chmod 0660 "${doc_root}/index.html"
 fi
 EOF
 
