@@ -8,7 +8,7 @@ To allow the Go File Manager and Error Log reader on the Host to access client f
   ```bash
   lxc config device add hosting-server clients disk source=/srv/hostpanel/clients path=/home/hosting shift=true
   ```
-- **Shared Group & POSIX ACLs:** Create group `hostpanel` with an **identical GID** on both the Host (the `hostpanel` service user's group) and inside `hosting-server`, and install `acl` (`setfacl`) in `hosting-server`. Client `public_html` uses `<username>:hostpanel 2775` (`setgid`) with default POSIX ACLs so files created by Go, PHP-FPM, or SFTP remain mutually readable/writable. Actual `shift=true` + POSIX ACL behavior is verified in Phase 9.
+- **Shared Group & POSIX ACLs:** Create group `hostpanel` with an **identical GID** on both the Host (the `hostpanel` service user's group) and inside `hosting-server`, add `www-data` to `hostpanel` inside `hosting-server` (`usermod -aG hostpanel www-data`) so Apache can read client web roots, and install `acl` (`setfacl`) in `hosting-server`. Client `public_html` uses `<username>:hostpanel 2770` (`setgid`) with access & default POSIX ACLs (`u:<username>:rwx,g:hostpanel:rwx,o::---`) so files created by Go, PHP-FPM, or SFTP remain mutually readable/writable while blocking cross-user reads in Web Terminal. Actual `shift=true` + POSIX ACL behavior is verified in Phase 9.
 
 ### LXD Networking & MariaDB Access
 - Pin a static IP for `hosting-server` on `lxdbr0` (e.g. `lxc config device override hosting-server eth0 ipv4.address=10.x.x.x`), or configure LXD `proxy` devices for Apache (`80`) and MariaDB (`listen=tcp:127.0.0.1:3306 connect=tcp:127.0.0.1:3306`).
@@ -27,13 +27,13 @@ To allow the Go File Manager and Error Log reader on the Host to access client f
 ## 2. Container Directory & SFTP Layout (Inside `hosting-server`)
 
 ```text
-/home/hosting/                          # root:root, 0755
+/home/hosting/                          # root:root, 0711 (blocks ls enumeration of other usernames in Web Terminal; OpenSSH Chroot stays valid)
 └── <username>/                         # root:root, 0755 (OpenSSH ChrootDirectory requirement)
     ├── .logs/                          # root:hostpanel, 0750 + ACL u:<username>:rx
     │   └── error.log                   # <username>:hostpanel, 0664 (Apache + PHP-FPM error log)
     ├── .tmp/                           # <username>:<username>, 0700 (per-user PHP upload/session tmp)
-    └── <subdomain>/                    # <username>:hostpanel, 2775 + default ACL
-        └── public_html/                # <username>:hostpanel, 2775 + default ACL (web root)
+    └── <subdomain>/                    # <username>:hostpanel, 2770 + ACL u:<username>:rwx,g:hostpanel:rwx,o::---
+        └── public_html/                # <username>:hostpanel, 2770 + ACL u:<username>:rwx,g:hostpanel:rwx,o::--- (web root)
 ```
 
 - **Log Rotation:** Configure `/etc/logrotate.d/hostpanel-clients` inside `hosting-server` for `/home/hosting/*/.logs/error.log` with `maxsize 5M`, `rotate 1`, `copytruncate`, `missingok`, `notifempty` to prevent disk exhaustion from PHP warning loops.
@@ -61,9 +61,9 @@ Every script must:
 - Pass all sensitive passwords via **stdin** (`read -r PASS` -> piped to `lxc exec -T hosting-server -- chpasswd`; use `-T` for stdin piping and `-T -n` for non-stdin `lxc exec` commands since LXD `lxc exec` has no `-i` flag), never as CLI arguments. Note: `sudo` strips environment variables by default, so scripts default `CONTAINER="${LXD_CONTAINER_NAME:-hosting-server}"`.
 
 1. **`provision-user.sh <username>`** *(idempotent; reads SFTP password from stdin)*
-   - Creates Linux user `<username>` inside `hosting-server` (`--home /home/hosting/<username> --no-create-home --disabled-password --gecos ""`, group `sftponly`, shell `/usr/sbin/nologin`) if missing.
+   - Creates Linux user `<username>` inside `hosting-server` (`--home /home/hosting/<username> --no-create-home --disabled-password --gecos ""`, group `sftponly`, shell `/bin/bash`) if missing. Using `/bin/bash` enables Web Terminal (`ttyd` -> `/bin/login`), while SFTP port `2222` remains locked via `Match Group sftponly` + `ForceCommand internal-sftp` + `ChrootDirectory`.
    - Sets password via `chpasswd` from stdin.
-   - Creates `/home/hosting/<username>` (`root:root`, `0755`), `.logs` (`root:hostpanel`, `0750` + `setfacl -m u:<username>:rx`), `.logs/error.log` (`<username>:hostpanel`, `0664`), and `.tmp` (`<username>:<username>`, `0700`).
+   - Creates `/home/hosting` (`root:root`, `0711`), `/home/hosting/<username>` (`root:root`, `0755`), `.logs` (`root:hostpanel`, `0750` + `setfacl -m u:<username>:rx`), `.logs/error.log` (`<username>:hostpanel`, `0664`), and `.tmp` (`<username>:<username>`, `0700`).
    - Ensures container `logrotate` rule for `/home/hosting/*/.logs/error.log` (`maxsize 5M`) exists.
    - Renders PHP-FPM pool configs for `8.2`, `8.3`, and `8.4` from `scripts/templates/php-fpm-pool.conf.tmpl` and reloads `php8.2-fpm`, `php8.3-fpm`, `php8.4-fpm`.
 
@@ -78,7 +78,7 @@ Every script must:
    - Kills lingering user processes (`pkill -u <username> || true`) **before** deleting the Linux user (`userdel <username>`) and removing `/home/hosting/<username>`.
 
 4. **`add-vhost.sh <username> <subdomain> <base_domain> <php_version>`** *(idempotent; also used by `PATCH /api/panel/domains/:id/php`)*
-   - Creates `/home/hosting/<username>/<subdomain>` and `public_html` (`<username>:hostpanel`, `2775` + default POSIX ACL `u:<username>:rwx,g:hostpanel:rwx`).
+   - Creates `/home/hosting/<username>/<subdomain>` and `public_html` (`<username>:hostpanel`, `2770` + access & default POSIX ACL `u:<username>:rwx,g:hostpanel:rwx,o::---`, blocking cross-user reads in Web Terminal).
    - Writes starter `index.html` only if neither `index.html` nor `index.php` exists.
    - Renders `/etc/apache2/sites-available/hp-<username>-<subdomain>.conf` from `scripts/templates/apache-vhost.conf.tmpl`.
    - Runs `a2ensite hp-<username>-<subdomain>.conf`, verifies `apache2ctl configtest`, and reloads `apache2`.

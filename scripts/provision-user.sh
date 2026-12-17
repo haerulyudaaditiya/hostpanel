@@ -54,9 +54,9 @@ lxc_run getent group hostpanel >/dev/null 2>&1 || err "shared group 'hostpanel' 
 lxc_run getent group sftponly >/dev/null 2>&1 || lxc_run groupadd --system sftponly
 
 if ! lxc_run id -u "$USERNAME" >/dev/null 2>&1; then
-  lxc_run adduser --home "/home/hosting/${USERNAME}" --no-create-home --disabled-password --gecos "" --shell /usr/sbin/nologin "$USERNAME"
+  lxc_run adduser --home "/home/hosting/${USERNAME}" --no-create-home --disabled-password --gecos "" --shell /bin/bash "$USERNAME"
 fi
-lxc_run usermod -aG sftponly -s /usr/sbin/nologin "$USERNAME"
+lxc_run usermod -aG sftponly -s /bin/bash "$USERNAME"
 
 printf '%s:%s\n' "$USERNAME" "$PASS" | lxc_pipe chpasswd
 unset PASS
@@ -71,7 +71,8 @@ tmp_dir="${home_dir}/.tmp"
 
 mkdir -p "$base" "$home_dir" "$logs_dir" "$tmp_dir"
 chown root:root "$base" "$home_dir"
-chmod 0755 "$base" "$home_dir"
+chmod 0711 "$base"
+chmod 0755 "$home_dir"
 
 chown root:hostpanel "$logs_dir"
 chmod 0750 "$logs_dir"
