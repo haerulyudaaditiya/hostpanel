@@ -1,0 +1,116 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+CONTAINER="${LXD_CONTAINER_NAME:-hosting-server}"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+TEMPLATE_FILE="${SCRIPT_DIR}/templates/apache-vhost.conf.tmpl"
+
+err() {
+  echo "add-vhost.sh: $*" >&2
+  exit 1
+}
+
+validate_container() {
+  [[ "$1" =~ ^[a-zA-Z0-9][a-zA-Z0-9-]{0,62}$ ]] || err "invalid container name"
+}
+
+validate_username() {
+  local user="$1"
+  [[ "$user" =~ ^[a-z][a-z0-9]{2,15}$ ]] || err "invalid username format"
+  case "$user" in
+    root|admin|www-data|ubuntu|pma|panel|system|mysql|nobody|sftponly|hosting|hostpanel)
+      err "reserved username: $user"
+      ;;
+  esac
+}
+
+validate_subdomain() {
+  local sub="$1"
+  [[ "$sub" =~ ^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$ ]] || err "invalid subdomain format"
+  case "$sub" in
+    www|pma|phpmyadmin|admin|panel|api|mail|ftp|sftp)
+      err "reserved subdomain: $sub"
+      ;;
+  esac
+}
+
+validate_base_domain() {
+  [[ "$1" =~ ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$ ]] || err "invalid base domain"
+}
+
+validate_php_version() {
+  case "$1" in
+    8.2|8.3|8.4) ;;
+    *) err "unsupported PHP version: $1" ;;
+  esac
+}
+
+lxc_run() {
+  lxc exec -T -n "$CONTAINER" -- "$@"
+}
+
+lxc_pipe() {
+  lxc exec -T "$CONTAINER" -- "$@"
+}
+
+[[ $# -eq 4 ]] || err "usage: $0 <username> <subdomain> <base_domain> <php_version>"
+USERNAME="$1"
+SUBDOMAIN="$2"
+BASE_DOMAIN="$3"
+PHP_VERSION="$4"
+
+validate_container "$CONTAINER"
+validate_username "$USERNAME"
+validate_subdomain "$SUBDOMAIN"
+validate_base_domain "$BASE_DOMAIN"
+validate_php_version "$PHP_VERSION"
+[[ -f "$TEMPLATE_FILE" ]] || err "missing template: $TEMPLATE_FILE"
+
+lxc_run id -u "$USERNAME" >/dev/null 2>&1 || err "user not found in container: $USERNAME"
+
+lxc_pipe bash -euo pipefail -s -- "$USERNAME" "$SUBDOMAIN" "$BASE_DOMAIN" <<'EOF'
+user="$1"
+sub="$2"
+base_domain="$3"
+site_dir="/home/hosting/${user}/${sub}"
+doc_root="${site_dir}/public_html"
+
+mkdir -p "$doc_root"
+chown "${user}:hostpanel" "$site_dir" "$doc_root"
+chmod 2775 "$site_dir" "$doc_root"
+setfacl -m "u:${user}:rwx,g:hostpanel:rwx" -d -m "u:${user}:rwx,g:hostpanel:rwx" "$site_dir" "$doc_root"
+
+if [[ ! -f "${doc_root}/index.html" && ! -f "${doc_root}/index.php" ]]; then
+  cat >"${doc_root}/index.html" <<HTML
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>${sub}.${base_domain}</title>
+</head>
+<body>
+  <h1>${sub}.${base_domain}</h1>
+  <p>Document root is ready. Upload your PHP files to public_html.</p>
+</body>
+</html>
+HTML
+  chown "${user}:hostpanel" "${doc_root}/index.html"
+  chmod 0664 "${doc_root}/index.html"
+fi
+EOF
+
+vhost_name="hp-${USERNAME}-${SUBDOMAIN}.conf"
+vhost_conf="/etc/apache2/sites-available/${vhost_name}"
+sed \
+  -e "s/{{USERNAME}}/${USERNAME}/g" \
+  -e "s/{{SUBDOMAIN}}/${SUBDOMAIN}/g" \
+  -e "s/{{BASE_DOMAIN}}/${BASE_DOMAIN}/g" \
+  -e "s/{{PHP_VERSION}}/${PHP_VERSION}/g" \
+  "$TEMPLATE_FILE" \
+  | lxc_pipe tee "$vhost_conf" >/dev/null
+
+lxc_run chmod 0644 "$vhost_conf"
+lxc_run a2ensite -q "$vhost_name"
+lxc_run apache2ctl configtest
+lxc_run systemctl reload apache2
