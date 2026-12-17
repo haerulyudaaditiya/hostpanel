@@ -202,7 +202,7 @@ func TestPanelDomainsCRUDWithMockExecutor(t *testing.T) {
 	if err != nil || len(plans) < 2 {
 		t.Fatalf("ListActivePlans() len=%d err=%v", len(plans), err)
 	}
-	// Use Standard plan (max_domains = 3).
+	// Use Bisnis UMKM plan (max_domains = 3).
 	_, aliceCookie := createActivePanelUser(t, env, "alice01", "alice01@example.test", plans[1].ID)
 
 	// Create first subdomain.
@@ -306,7 +306,7 @@ func TestPanelDomainsNegativeSecurityAndIDOR(t *testing.T) {
 	t.Parallel()
 	spy := newSpyExecutor(t)
 	env := newTestEnvWithExecutor(t, false, spy, WithRateLimits(50, 50, time.Minute))
-	starterPlanID := firstPlanID(t, env.store) // Starter: max_domains = 1
+	starterPlanID := firstPlanID(t, env.store) // Starter Mahasiswa: max_domains = 1
 
 	_, aliceCookie := createActivePanelUser(t, env, "alice01", "alice01@example.test", starterPlanID)
 	_, bobCookie := createActivePanelUser(t, env, "bob02", "bob02@example.test", starterPlanID)
@@ -510,7 +510,7 @@ func TestPanelDatabasesNegativeSecurity(t *testing.T) {
 	ctx := context.Background()
 	spy := &spyExecutor{}
 	env := newTestEnvWithExecutor(t, false, spy, WithRateLimits(50, 50, time.Minute))
-	planID := firstPlanID(t, env.store) // Free plan: max_databases = 1.
+	planID := firstPlanID(t, env.store) // Starter Mahasiswa: max_databases = 2.
 
 	// 16-char username so 16 + '_' + 16 = 33 chars (> 32 max identifier length).
 	_, aliceCookie := createActivePanelUser(t, env, "alice12345678901", "alice16@example.test", planID)
@@ -553,7 +553,7 @@ func TestPanelDatabasesNegativeSecurity(t *testing.T) {
 	}
 	aliceDBID := strconv.FormatInt(createPayload.Data.Database.ID, 10)
 
-	// Duplicate DB conflict when quota allows (bump plan to Standard first to test 409 specifically).
+	// Duplicate DB conflict when quota allows (bump plan to Bisnis UMKM first to test 409 specifically).
 	plans, err := env.store.ListActivePlans(ctx)
 	if err != nil || len(plans) < 2 {
 		t.Fatalf("ListActivePlans: %v", err)
@@ -569,12 +569,19 @@ func TestPanelDatabasesNegativeSecurity(t *testing.T) {
 		t.Fatalf("duplicate db = %d (%s), want 409", dupRec.Code, dupRec.Body.String())
 	}
 
-	// Downgrade back to Free plan (max_databases = 1) -> quota exceeded.
+	// Downgrade back to Starter Mahasiswa (max_databases = 2): second DB succeeds, third hits quota.
 	if _, err := env.store.UpdateUserPlan(ctx, createPayload.Data.Database.UserID, planID); err != nil {
 		t.Fatalf("downgrade plan: %v", err)
 	}
-	quotaRec := doAPIRequest(t, env.server, http.MethodPost, "/api/panel/databases", map[string]string{
+	secondRec := doAPIRequest(t, env.server, http.MethodPost, "/api/panel/databases", map[string]string{
 		"db_suffix": "app2",
+	}, aliceCookie)
+	if secondRec.Code != http.StatusCreated {
+		t.Fatalf("second db = %d (%s), want 201", secondRec.Code, secondRec.Body.String())
+	}
+	spy.calls = nil
+	quotaRec := doAPIRequest(t, env.server, http.MethodPost, "/api/panel/databases", map[string]string{
+		"db_suffix": "app3",
 	}, aliceCookie)
 	if quotaRec.Code != http.StatusForbidden || decodeErrorCode(t, quotaRec) != "QUOTA_EXCEEDED" {
 		t.Fatalf("quota exceeded = %d (%s), want 403 QUOTA_EXCEEDED", quotaRec.Code, quotaRec.Body.String())

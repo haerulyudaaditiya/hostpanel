@@ -186,8 +186,8 @@ func TestHealthAndPublicPlans(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
 		t.Fatalf("unmarshal plans: %v", err)
 	}
-	if len(resp.Data) != 3 {
-		t.Fatalf("len(plans) = %d, want 3 active plans", len(resp.Data))
+	if len(resp.Data) != 2 {
+		t.Fatalf("len(plans) = %d, want 2 active plans", len(resp.Data))
 	}
 }
 

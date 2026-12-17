@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"strings"
 	"testing"
+	"testing/fstest"
 
 	"hostpanel/internal/store"
 )
@@ -25,8 +27,8 @@ func TestPublicPlansEndpoint(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil {
 		t.Fatalf("unmarshal public plans: %v", err)
 	}
-	if len(payload.Data) != 3 {
-		t.Fatalf("len(plans) = %d, want 3", len(payload.Data))
+	if len(payload.Data) != 2 {
+		t.Fatalf("len(plans) = %d, want 2", len(payload.Data))
 	}
 	for i := 1; i < len(payload.Data); i++ {
 		if payload.Data[i].PriceIDR < payload.Data[i-1].PriceIDR {
@@ -56,8 +58,8 @@ func TestPublicPlansEndpoint(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil {
 		t.Fatalf("unmarshal filtered plans: %v", err)
 	}
-	if len(payload.Data) != 2 {
-		t.Fatalf("len(plans) = %d, want 2", len(payload.Data))
+	if len(payload.Data) != 1 {
+		t.Fatalf("len(plans) = %d, want 1", len(payload.Data))
 	}
 	for _, p := range payload.Data {
 		if p.ID == p0.ID {
@@ -178,5 +180,76 @@ func TestPublicStatusEndpoint(t *testing.T) {
 	}
 	if envelope.Data["support_email"] != "help@example.test" {
 		t.Fatalf("support_email = %v, want help@example.test", envelope.Data["support_email"])
+	}
+}
+
+func TestWebUIStaticAssetsAndSPAFallback(t *testing.T) {
+	t.Parallel()
+	env := newTestEnv(t, false, WithWebUIFS(fstest.MapFS{
+		"index.html":    &fstest.MapFile{Data: []byte("<!doctype html><html><body>hostpanel-spa</body></html>")},
+		"favicon.svg":   &fstest.MapFile{Data: []byte(`<svg xmlns="http://www.w3.org/2000/svg"></svg>`)},
+		"assets/app.js": &fstest.MapFile{Data: []byte("console.log('hostpanel');")},
+		".gitkeep":      &fstest.MapFile{Data: []byte("secret-keep")},
+	}))
+
+	for _, spaPath := range []string{"/", "/panel/domains", "/docs/mulai-cepat", "/.gitkeep"} {
+		rec := doAPIRequest(t, env.server, http.MethodGet, spaPath, nil)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("GET %s = %d, want 200", spaPath, rec.Code)
+		}
+		if !strings.Contains(rec.Body.String(), "hostpanel-spa") {
+			t.Fatalf("GET %s body = %q, want SPA index.html", spaPath, rec.Body.String())
+		}
+		if cc := rec.Header().Get("Cache-Control"); cc != "no-cache" {
+			t.Fatalf("GET %s Cache-Control = %q, want no-cache", spaPath, cc)
+		}
+	}
+
+	assetRec := doAPIRequest(t, env.server, http.MethodGet, "/assets/app.js", nil)
+	if assetRec.Code != http.StatusOK || !strings.Contains(assetRec.Body.String(), "console.log") {
+		t.Fatalf("GET /assets/app.js = %d (%q)", assetRec.Code, assetRec.Body.String())
+	}
+	if !strings.Contains(assetRec.Header().Get("Cache-Control"), "immutable") {
+		t.Fatalf("GET /assets/app.js Cache-Control = %q, want immutable", assetRec.Header().Get("Cache-Control"))
+	}
+
+	favRec := doAPIRequest(t, env.server, http.MethodGet, "/favicon.svg", nil)
+	if favRec.Code != http.StatusOK || !strings.Contains(favRec.Body.String(), "<svg") {
+		t.Fatalf("GET /favicon.svg = %d (%q)", favRec.Code, favRec.Body.String())
+	}
+
+	for _, apiPath := range []string{"/api/tidak-ada", "/api"} {
+		apiRec := doAPIRequest(t, env.server, http.MethodGet, apiPath, nil)
+		if apiRec.Code != http.StatusNotFound {
+			t.Fatalf("GET %s = %d, want 404", apiPath, apiRec.Code)
+		}
+		if code := decodeErrorCode(t, apiRec); code != "NOT_FOUND" {
+			t.Fatalf("GET %s error code = %q, want NOT_FOUND", apiPath, code)
+		}
+	}
+
+	postAPI := doAPIRequest(t, env.server, http.MethodPost, "/api/tidak-ada", map[string]any{})
+	if postAPI.Code != http.StatusNotFound || decodeErrorCode(t, postAPI) != "NOT_FOUND" {
+		t.Fatalf("POST /api/tidak-ada = %d (%s), want 404 NOT_FOUND", postAPI.Code, postAPI.Body.String())
+	}
+}
+
+func TestWebUIGitkeepOnlyDevMode(t *testing.T) {
+	t.Parallel()
+	env := newTestEnv(t, false)
+
+	healthRec := doAPIRequest(t, env.server, http.MethodGet, "/api/health", nil)
+	if healthRec.Code != http.StatusOK {
+		t.Fatalf("GET /api/health = %d, want 200", healthRec.Code)
+	}
+
+	api404 := doAPIRequest(t, env.server, http.MethodGet, "/api/tidak-ada", nil)
+	if api404.Code != http.StatusNotFound || decodeErrorCode(t, api404) != "NOT_FOUND" {
+		t.Fatalf("GET /api/tidak-ada = %d (%s), want 404 NOT_FOUND", api404.Code, api404.Body.String())
+	}
+
+	rootRec := doAPIRequest(t, env.server, http.MethodGet, "/", nil)
+	if rootRec.Code != http.StatusNotFound || decodeErrorCode(t, rootRec) != "NOT_FOUND" {
+		t.Fatalf("GET / without index.html = %d (%s), want 404 NOT_FOUND", rootRec.Code, rootRec.Body.String())
 	}
 }
