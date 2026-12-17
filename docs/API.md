@@ -33,22 +33,31 @@ All API routes are prefixed with `/api` and exchange `application/json` (except 
 | Method | Path | Description |
 | :--- | :--- | :--- |
 | `GET` | `/api/health` | Health check (`{"data":{"status":"ok"}}`). |
-| `GET` | `/api/public/plans` | Active plans (`is_active = 1`) for Landing Page and Register form. |
-| `GET` | `/api/public/status` | Returns `brand_name`, `base_domain`, and `announcement`. |
-| `POST` | `/api/auth/register` | Body: `{name, username, email, password, plan_id}`. Creates user with `status = 'pending'`. Rate-limited. |
-| `POST` | `/api/auth/login` | Body: `{identifier, password}` (email or username). Sets `HttpOnly` cookie. Rate-limited. |
+| `GET` | `/api/public/plans` | Active plans (`is_active = 1`) for Landing Page and Register/Onboarding forms. |
+| `GET` | `/api/public/status` | Returns `brand_name`, `base_domain`, `announcement`, `google_oauth_enabled`, `turnstile_site_key`, `support_whatsapp_url`, and `support_email`. |
+| `POST` | `/api/auth/register` | Body: `{name, username, email, password, plan_id, turnstile_token?}`. Creates user with `status = 'pending'`, sends verification email. Rate-limited. |
+| `POST` | `/api/auth/login` | Body: `{identifier, password, turnstile_token?}` (email or username). Sets `HttpOnly` cookie. Rate-limited. |
+| `POST` | `/api/auth/verify-email` | Body: `{token}`. Marks `email_verified_at` for user. Rate-limited. |
+| `POST` | `/api/auth/forgot-password` | Body: `{email, turnstile_token?}`. Sends reset token email if account has password. Rate-limited. |
+| `POST` | `/api/auth/reset-password` | Body: `{token, new_password}`. Resets password and increments `token_version`. Rate-limited. |
+| `GET` | `/api/auth/google/start` | Redirects to Google OAuth 2.0 consent screen with CSRF `state` cookie. Rate-limited. |
+| `GET` | `/api/auth/google/callback` | Handles Google OAuth callback; creates `onboarding` user (if new) and sets session cookie. Rate-limited. |
 
 ---
 
 ## 3. Authenticated Endpoints (`RequireAuth`)
 
-`RequireAuth` validates `role`, `status`, and `token_version` against SQLite (`users`) on every request so suspended/deleted users and rotated passwords take effect immediately.
+`RequireAuth` validates `role`, `status`, and `token_version` against SQLite (`users`) on every request so suspended/deleted users and rotated passwords take effect immediately. During admin impersonation, both the target user and impersonating admin are validated against SQLite on every request.
 
 | Method | Path | Description |
 | :--- | :--- | :--- |
 | `POST` | `/api/auth/logout` | Clears session cookie. |
-| `GET` | `/api/auth/me` | Current user profile, `role`, `status`, and assigned plan limits. |
-| `POST` | `/api/auth/change-password` | Body: `{current_password, new_password}`. Updates bcrypt hash, increments `token_version`, and re-issues current session cookie. |
+| `POST` | `/api/auth/logout-all` | Increments `token_version` and clears session cookie (`BlockDuringImpersonation`). |
+| `POST` | `/api/auth/stop-impersonation` | Restores original admin session and logs `admin.impersonate_stop`. |
+| `GET` | `/api/auth/me` | Returns `{user, impersonated_by}` (`username` nullable during `onboarding`, `has_password`, `google_linked`, `email_verified`, `email_verified_at`, `role`, `status`, `plan`). |
+| `POST` | `/api/auth/change-password` | Body: `{current_password, new_password}`. Updates bcrypt hash, increments `token_version`, and re-issues current session cookie (`BlockDuringImpersonation`). |
+| `POST` | `/api/auth/onboarding` | Body: `{username, plan_id}`. Completes `onboarding` -> `pending` for Google OAuth signups. Rate-limited. |
+| `POST` | `/api/auth/verify-email/resend` | Re-sends verification email for authenticated user. Rate-limited. |
 
 ---
 
@@ -56,13 +65,14 @@ All API routes are prefixed with `/api` and exchange `application/json` (except 
 
 | Method | Path | Description |
 | :--- | :--- | :--- |
-| `GET` | `/api/admin/overview` | Host CPU %, RAM bytes, Disk bytes, LXD/Apache/MariaDB status, counts. |
-| `GET` | `/api/admin/users` | List users with plan details (`?status=pending|active|suspended`). |
-| `POST` | `/api/admin/users/:id/approve` | Provisions OS user + SFTP chroot, sets `status = 'active'`, returns one-time initial SFTP password. |
-| `POST` | `/api/admin/users/:id/suspend` | Locks SFTP + disables vhosts, sets `status = 'suspended'`. |
-| `POST` | `/api/admin/users/:id/unsuspend` | Unlocks SFTP + re-enables vhosts, sets `status = 'active'`. |
+| `GET` | `/api/admin/overview` | Host CPU %, RAM bytes, Disk bytes, 6-field `ServiceStatus` (`container`, `apache`, `mariadb`, `ssh`, `web_terminal`, `cloudflared`), counts. |
+| `GET` | `/api/admin/users` | List users with plan details (`?status=onboarding\|pending\|active\|suspended`). |
+| `POST` | `/api/admin/users/:id/approve` | Provisions OS user + SFTP chroot, sets `status = 'active'`, sends best-effort email, returns one-time initial SFTP password. |
+| `POST` | `/api/admin/users/:id/suspend` | Locks SFTP + disables vhosts, sets `status = 'suspended'`, sends best-effort email. |
+| `POST` | `/api/admin/users/:id/unsuspend` | Unlocks SFTP + re-enables vhosts, sets `status = 'active'`, sends best-effort email. |
 | `PATCH` | `/api/admin/users/:id/plan` | Body: `{plan_id}`. Updates user's assigned plan. |
 | `POST` | `/api/admin/users/:id/reset-password` | Generates temporary panel login password (returned once) and increments `token_version` to revoke old sessions. |
+| `POST` | `/api/admin/users/:id/impersonate` | Issues short-lived 60m impersonation JWT for target `active` `user` and records `admin.impersonate_start`. |
 | `DELETE` | `/api/admin/users/:id` | Drops MariaDB DBs/users first (while `client_databases` rows exist), calls `delete-user.sh`, then deletes SQLite user record. |
 | `GET` | `/api/admin/plans` | List all plans. |
 | `POST` | `/api/admin/plans` | Create plan (validates `1 <= max_upload_mb <= 95`). |
@@ -88,6 +98,8 @@ All API routes are prefixed with `/api` and exchange `application/json` (except 
 | `DELETE` | `/api/panel/databases/:id` | Drops MariaDB DB + user and removes record. |
 | `GET` | `/api/panel/files` | Query: `?path=/sub/dir`. Lists entries inside client root (hiding `.logs` and `.tmp`). |
 | `POST` | `/api/panel/files/mkdir` | Body: `{path, name}`. Creates folder. |
+| `POST` | `/api/panel/files/rename` | Body: `{path, new_name}`. Renames/moves item inside client root. |
+| `DELETE` | `/api/panel/files` | Query/Body: `path`. Deletes a single file or directory inside client root. |
 | `POST` | `/api/panel/files/upload` | `multipart/form-data` (`path`, `files[]`). Multi-file upload within quota. |
 | `POST` | `/api/panel/files/extract` | Body: `{zip_path, dest_dir}`. Safe ZIP extraction (anti-Zip Slip, no symlinks, quota-checked). |
 | `POST` | `/api/panel/files/bulk-delete` | Body: `{paths: [...]}`. Deletes selected paths inside client root. |
@@ -96,5 +108,5 @@ All API routes are prefixed with `/api` and exchange `application/json` (except 
 | `GET` | `/api/panel/files/content` | Query: `?path=/sub/koneksi.php`. Reads UTF-8 text file (max 1 MB). |
 | `PUT` | `/api/panel/files/content` | Body: `{path, content}`. Writes UTF-8 text file (max 1 MB). |
 | `POST` | `/api/panel/sftp/reset-password` | Rotates SFTP password in container via stdin and returns it once (`403 FEATURE_DISABLED` when `SFTP_ENABLED=false`). |
-| `GET` | `/api/panel/logs` | Returns last 50 lines of `<DATA_DIR>/<username>/.logs/error.log`. |
+| `GET` | `/api/panel/logs` | Returns last 50 lines of `<DATA_DIR>/<username>/.logs/error.log` (alias: `GET /api/panel/logs/error`). |
 | `DELETE` | `/api/panel/logs` | Truncates `<DATA_DIR>/<username>/.logs/error.log`. |

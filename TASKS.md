@@ -9,7 +9,7 @@ Work one phase/slice at a time. Run `make check` and `make test` before marking 
 
 ## Phase 1: SQLite Store & Seed
 - [x] `DONE` Implement SQLite connection (`PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL;`) and auto-apply embedded `backend/db/schema.sql` (including `token_version` and `max_upload_mb <= 95`).
-- [x] `DONE` Seed 3 default plans (`Starter`, `Standard`, `Pro`) if `plans` is empty, and create initial `admin` from `.env` if no admin exists (exempting seeder from public reserved-username check).
+- [x] `DONE` Seed 2 default plans (`Starter Mahasiswa`, `Bisnis UMKM`, `max_upload_mb: 64`) if `plans` is empty, and create initial `admin` from `.env` if no admin exists (exempting seeder from public reserved-username check).
 - [x] `DONE` Add unit tests for schema migration, seed idempotency, and DB constraints.
 
 ## Phase 2: Authentication & RBAC
@@ -51,11 +51,17 @@ Work one phase/slice at a time. Run `make check` and `make test` before marking 
 - [x] `DONE` Build `/panel/files` extract/move/text-editor modals + conditional SFTP FileZilla info card (hidden when `sftp_enabled=false`) and `/panel/logs` UI.
 - [x] `DONE` Add security tests for Zip Slip, Zip Bomb, move-into-self, and `SFTP_ENABLED=false` gating.
 
+## Phase 7C: Auth v2, Impersonation, Web Terminal, Docs & Polish
+- [x] `DONE` Implement Auth v2 (`backend/internal/oauth`, `turnstile`, `mailer` Resend + slog dev fallback, `onboarding` status with nullable `username`/`password_hash`, `auth_tokens`, email verification/resend, forgot/reset password, `POST /api/auth/logout-all`, admin status notification emails) and wire all frontend auth screens.
+- [x] `DONE` Implement Admin Impersonation (`POST /api/admin/users/:id/impersonate`, `POST /api/auth/stop-impersonation`, `impersonated_by` in `/api/auth/me`, `BlockDuringImpersonation`, audit logs) and Client `Mode Bantuan Admin` banner.
+- [x] `DONE` Implement optional Web Terminal (`/panel/terminal`, `WEB_TERMINAL_URL`, dynamic CSP `frame-src` middleware) and optional admin support contacts via `.env` (`SUPPORT_WHATSAPP_URL`, `SUPPORT_EMAIL` exposed in `GET /api/public/status` and rendered in Settings & Docs).
+- [x] `DONE` Extend service health monitoring (`ServiceStatus`: `container`, `apache`, `mariadb`, `ssh`, `web_terminal`, `cloudflared`), add `/docs` & `/docs/:slug` portal (including Legal `terms`/`privacy`), `PublicShell`, `NotFoundPage`, and dynamic route `<title>`.
+
 ## Phase 8: Public Landing Page & Single Binary Build
 - [x] `DONE` Implement `GET /api/public/plans` and `GET /api/public/status`.
 - [ ] `TODO` Build `/` Landing Page with live HTML UI preview frame in hero following `docs/DESIGN.md` and `design-taste-frontend`.
-- [ ] `TODO` Embed `frontend/dist` into Go via `go:embed` with SPA fallback routing and verify `make build-linux`.
+- [x] `DONE` Embed `frontend/dist` into Go via `go:embed` (`backend/internal/webui`) with SPA fallback routing in `server.go` and verify `make build-linux`.
 
 ## Phase 9: Bash Scripts & LXD Verification
-- [ ] `TODO` Implement the 6 Bash scripts in `scripts/` per `docs/INFRA.md` and `scripts/templates/` (shared group `hostpanel` + `2775` + `setfacl` + `.logs` ACL + `logrotate` `5M`, idempotent `add-vhost.sh`, `pkill` before `userdel` in `delete-user.sh`), passing `shellcheck -S warning`.
+- [x] `DONE` Implement the 6 Bash scripts in `scripts/` per `docs/INFRA.md` and `scripts/templates/` (shared group `hostpanel` + `2775` + `setfacl` + `.logs` ACL + `logrotate` `5M`, idempotent `add-vhost.sh`, `pkill` before `userdel` in `delete-user.sh`), passing `shellcheck -S warning`.
 - [ ] `TODO` Verify end-to-end provisioning, `shift=true` + POSIX ACL behavior, and static IP / LXD `proxy` devices inside Ubuntu 24.04 LXD/Incus container.

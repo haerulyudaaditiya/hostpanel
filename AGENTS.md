@@ -19,13 +19,13 @@ Read `SPEC.md` and `TASKS.md` before coding. Treat `backend/db/schema.sql`, `doc
    - Validate all inputs against allowlist regexes in Go before invoking `Executor`, and re-validate inside every Bash script.
 
 2. **Strict Input Allowlists:**
-   - `username`: `^[a-z][a-z0-9]{2,15}$` (block reserved on public registration `POST /api/auth/register`: `root`, `admin`, `www-data`, `ubuntu`, `pma`, `panel`, `system`, `mysql`, `nobody`, `sftponly`, `hosting`, `hostpanel`; the initial `.env` admin seeder `ADMIN_USERNAME=admin` is exempt).
+   - `username`: `^[a-z][a-z0-9]{2,15}$` (nullable in SQLite while an account is in `onboarding` status after Google OAuth signup prior to `POST /api/auth/onboarding`; block reserved on registration/onboarding: `root`, `admin`, `www-data`, `ubuntu`, `pma`, `panel`, `system`, `mysql`, `nobody`, `sftponly`, `hosting`, `hostpanel`; the initial `.env` admin seeder `ADMIN_USERNAME=admin` is exempt).
    - `subdomain`: `^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$` (no dots `.`; Cloudflare Universal SSL covers `*.BASE_DOMAIN` only; block reserved: `www`, `pma`, `phpmyadmin`, `admin`, `panel`, `api`, `mail`, `ftp`, `sftp`).
    - `php_version`: must be in `ENABLED_PHP_VERSIONS` (`8.2`, `8.3`, `8.4`).
    - `db_suffix`: `^[a-z0-9_]{1,16}$` (combined `<username>_<db_suffix>` must be `<= 32` chars).
 
 3. **Ownership & Role Enforcement (Anti-IDOR):**
-   - `RequireAuth` must query SQLite (`users`) on every request to validate real-time `role`, `status`, and `token_version` (immediately revoking suspended/deleted users and rotated passwords).
+   - `RequireAuth` must query SQLite (`users`) on every request to validate real-time `role`, `status`, and `token_version` (immediately revoking suspended/deleted users and rotated passwords). During admin impersonation, `RequireAuth` must validate both the target user (`role=user`, `status=active`, `token_version`) and the impersonating admin (`role=admin`, `status=active`, `token_version == imp_tv`); `BlockDuringImpersonation` blocks `/api/auth/change-password` and `/api/auth/logout-all`.
    - Every `/api/panel/*` handler must scope SQL queries and filesystem paths strictly to the authenticated `user_id` and `username` from the verified session context. Never accept `user_id` from request payloads.
    - Every `/api/admin/*` route must pass `RequireAuth` + `RequireAdmin`.
    - Every `/api/panel/*` route must pass `RequireAuth` + `RequireActiveUser`.
@@ -52,13 +52,14 @@ Read `SPEC.md` and `TASKS.md` before coding. Treat `backend/db/schema.sql`, `doc
    - Enforce strict CSRF protection on all state-changing `/api/*` requests (`POST`, `PUT`, `PATCH`, `DELETE`) because `*.BASE_DOMAIN` is same-site with `BASE_DOMAIN`: verify exact `Origin` matches `APP_ORIGIN`, require a custom header (`X-CSRF-Token` or `X-Requested-With`), and reject form-encoded bodies (`application/x-www-form-urlencoded`, `text/plain`) on JSON endpoints.
    - Rate-limit `POST /api/auth/login` and `POST /api/auth/register` per client IP, trusting `CF-Connecting-IP` **only** when `RemoteAddr` is loopback (`127.0.0.1` / `::1`) and falling back to `RemoteAddr` otherwise.
    - Never commit real secrets, tokens, or `.env` files.
+   - Optional integrations (Google OAuth, Cloudflare Turnstile, Resend transactional email, `WEB_TERMINAL_URL`) must degrade gracefully when unconfigured (`SecurityHeaders` adds `WEB_TERMINAL_URL` origin to `Content-Security-Policy` `frame-src` only when configured).
 
 ---
 
 ## 2. Anti-Over-Engineering & Code Hygiene
 
-1. **Flat Go Package Layout:** Keep packages flat under `backend/internal/`: `config`, `store`, `executor`, `service`, `handler`, `middleware`, `webui`. Do not introduce GORM, repository abstractions over SQLite, DI containers, or multi-layer enterprise boilerplate.
-2. **Strict Scope Boundary:** Implement only what is specified in `SPEC.md` and `TASKS.md`. Do not add out-of-scope features (VPS provisioning, Web Terminal, FTP port 21, billing/payment gateway, PHP 7).
+1. **Flat Go Package Layout:** Keep packages flat under `backend/internal/`: `config`, `store`, `executor`, `service`, `handler`, `middleware`, `webui`, `mailer`, `oauth`, `turnstile`. Do not introduce GORM, repository abstractions over SQLite, DI containers, or multi-layer enterprise boilerplate.
+2. **Strict Scope Boundary:** Implement only what is specified in `SPEC.md` and `TASKS.md`. Do not add out-of-scope features (classic FTP port 21, custom external domains/DNS/ACME, billing/payment gateway, PHP 7, or an in-browser SSH daemon/XTerm.js server — Web Terminal is supported only via optional external `ttyd` URL in `WEB_TERMINAL_URL`).
 3. **Zero Slop Rules:**
    - Never swallow errors silently (`_ = ...`) without a clear reason.
    - Never use `any` or `@ts-ignore` in TypeScript.
