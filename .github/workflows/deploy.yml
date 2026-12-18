@@ -1,0 +1,82 @@
+name: Build and Deploy HostPanel
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12.29.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+
+      - name: Run Go tests
+        run: make test
+
+      - name: Build frontend and Linux binary
+        run: make build-linux
+
+      - name: Connect to Tailscale (ephemeral tag:ci)
+        uses: tailscale/github-action@v3
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
+          tags: tag:ci
+
+      - name: Upload artifact and deploy to server
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+
+          SSH_OPTS="-i ~/.ssh/deploy_key -o StrictHostKeyChecking=accept-new -o ConnectTimeout=15"
+
+          rsync -avz -e "ssh $SSH_OPTS" \
+            dist/hostpanel-linux-amd64 \
+            "${DEPLOY_USER}@${DEPLOY_HOST}:/home/deploy/staging/hostpanel-linux-amd64"
+
+          rsync -avz --delete -e "ssh $SSH_OPTS" \
+            scripts/ \
+            "${DEPLOY_USER}@${DEPLOY_HOST}:/home/deploy/staging/scripts/"
+
+          ssh $SSH_OPTS "${DEPLOY_USER}@${DEPLOY_HOST}" "sudo /usr/local/sbin/deploy-hostpanel.sh"
+
+      - name: Verify live healthcheck
+        run: |
+          curl -fsS --retry 5 --retry-delay 3 https://hostp.my.id/api/public/status
