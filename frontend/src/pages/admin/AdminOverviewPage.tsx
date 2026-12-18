@@ -309,7 +309,7 @@ export function AdminOverviewPage() {
                 {overview.counts.users_onboarding > 0 ? (
                   <Link
                     to="/admin/users?status=onboarding"
-                    className="font-medium text-[#1D4ED8] hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent rounded-sm dark:text-[#93C5FD]"
+                    className="font-medium text-brand-accent hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent rounded-sm"
                   >
                     {overview.counts.users_onboarding} onboarding
                   </Link>
@@ -335,7 +335,7 @@ export function AdminOverviewPage() {
 
             <Link
               to="/admin/resources"
-              className="border-b border-border-hairline px-5 py-4 transition-colors duration-150 hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-brand-accent lg:border-b-0"
+              className="border-b border-border-hairline px-5 py-4 transition-colors duration-150 [@media(hover:hover)]:hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-brand-accent lg:border-b-0"
             >
               <p className="text-[12.5px] font-medium text-text-muted">Domain Klien</p>
               <p className="mt-1.5 font-mono text-[24px] font-semibold tracking-tight text-text-primary tabular-nums">
@@ -346,7 +346,7 @@ export function AdminOverviewPage() {
 
             <Link
               to="/admin/resources"
-              className="border-r border-border-hairline px-5 py-4 transition-colors duration-150 hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-brand-accent lg:border-r-0"
+              className="border-r border-border-hairline px-5 py-4 transition-colors duration-150 [@media(hover:hover)]:hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-brand-accent lg:border-r-0"
             >
               <p className="text-[12.5px] font-medium text-text-muted">Database MariaDB</p>
               <p className="mt-1.5 font-mono text-[24px] font-semibold tracking-tight text-text-primary tabular-nums">
@@ -357,7 +357,7 @@ export function AdminOverviewPage() {
 
             <Link
               to="/admin/plans"
-              className="px-5 py-4 transition-colors duration-150 hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-brand-accent"
+              className="px-5 py-4 transition-colors duration-150 [@media(hover:hover)]:hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-brand-accent"
             >
               <p className="text-[12.5px] font-medium text-text-muted">Paket Hosting</p>
               <p className="mt-1.5 font-mono text-[24px] font-semibold tracking-tight text-text-primary tabular-nums">

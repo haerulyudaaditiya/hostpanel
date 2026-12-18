@@ -57,7 +57,7 @@ function renderInlineText(text: string): ReactNode[] {
 
 function StackedConfigBox({ items }: { items: readonly DocConfigItem[] }) {
   return (
-    <div className="divide-y divide-border-hairline overflow-hidden rounded-[12px] border border-border-hairline bg-surface">
+    <div className="surface-card divide-y divide-border-hairline overflow-hidden rounded-[14px]">
       {items.map((item, idx) => {
         const isTeal = item.badgeTone === "teal";
         return (
@@ -112,7 +112,7 @@ function SpecTable({
   rows: readonly (readonly string[])[];
 }) {
   return (
-    <div className="overflow-x-auto rounded-[12px] border border-border-hairline bg-surface">
+    <div className="surface-card overflow-x-auto rounded-[14px]">
       <table className="w-full border-collapse text-left">
         <thead>
           <tr className="border-b border-border-hairline font-mono text-[10.5px] uppercase tracking-[0.08em] text-text-muted">
@@ -157,7 +157,7 @@ function CodeBlock({
   code: string;
 }) {
   return (
-    <div className="overflow-hidden rounded-[12px] border border-border-hairline bg-surface-inset">
+    <div className="overflow-hidden rounded-[14px] border border-border-hairline bg-surface-inset">
       <div className="flex items-center justify-between gap-2 border-b border-border-hairline px-4 py-2">
         <div className="flex min-w-0 items-center gap-2">
           <Badge
@@ -187,7 +187,7 @@ function CodeBlock({
 
 function FlowDiagram({ nodes }: { nodes: readonly { label: string; detail: string }[] }) {
   return (
-    <div className="overflow-x-auto rounded-[12px] border border-border-hairline bg-surface p-4">
+    <div className="surface-card overflow-x-auto rounded-[14px] p-4">
       <div className="flex min-w-max items-center gap-2">
         {nodes.map((node, idx) => (
           <div key={node.label} className="flex items-center gap-2">
@@ -245,9 +245,9 @@ function renderDocBlock(block: DocBlock, index: number): ReactNode {
           {block.items.map((step, i) => (
             <li
               key={i}
-              className="flex gap-3.5 rounded-[12px] border border-border-hairline bg-surface p-4"
+              className="surface-card flex gap-3.5 rounded-[14px] p-4"
             >
-              <span className="mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px] bg-[#E3F5EE] font-mono text-[11px] font-semibold text-[#18634E] tabular-nums dark:bg-[#152E28] dark:text-[#74E3BE]">
+              <span className="mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px] bg-brand-accent-soft font-mono text-[11px] font-semibold text-brand-accent tabular-nums">
                 {i + 1}
               </span>
               <div className="min-w-0 flex-1 space-y-1">
@@ -267,10 +267,10 @@ function renderDocBlock(block: DocBlock, index: number): ReactNode {
         <div
           key={index}
           className={cn(
-            "flex gap-3 rounded-[12px] border p-4",
+            "flex gap-3 rounded-[14px] border p-4",
             isWarning
               ? "border-warning/30 bg-warning/8"
-              : "border-brand-accent/25 bg-[#E3F5EE]/70 dark:bg-[#152E28]/60",
+              : "border-brand-accent/25 bg-brand-accent-soft",
           )}
         >
           <Icon
@@ -687,7 +687,7 @@ export function DocsPage() {
             {activeArticle.slug === "ringkasan" && (supportWhatsAppUrl || supportEmail) ? (
               <section
                 aria-labelledby="docs-support-contact"
-                className="mt-10 rounded-[14px] border border-border-hairline bg-surface p-5"
+                className="surface-card mt-10 rounded-[14px] p-5"
               >
                 <h2
                   id="docs-support-contact"
@@ -736,7 +736,7 @@ export function DocsPage() {
             {prevArticle ? (
               <Link
                 to={getArticlePath(prevArticle.slug)}
-                className="group flex flex-col items-start rounded-[12px] border border-border-hairline bg-surface p-4 text-left transition-colors hover:border-border-strong hover:bg-surface-hover focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent"
+                className="surface-card group flex flex-col items-start rounded-[14px] p-4 text-left transition-colors [@media(hover:hover)]:hover:border-border-strong [@media(hover:hover)]:hover:bg-surface-hover focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent"
               >
                 <span className="inline-flex items-center gap-1 font-mono text-[11px] text-text-muted">
                   <ArrowLeft
@@ -755,7 +755,7 @@ export function DocsPage() {
             {nextArticle ? (
               <Link
                 to={getArticlePath(nextArticle.slug)}
-                className="group flex flex-col items-end rounded-[12px] border border-border-hairline bg-surface p-4 text-right transition-colors hover:border-border-strong hover:bg-surface-hover focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent"
+                className="surface-card group flex flex-col items-end rounded-[14px] p-4 text-right transition-colors [@media(hover:hover)]:hover:border-border-strong [@media(hover:hover)]:hover:bg-surface-hover focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent"
               >
                 <span className="inline-flex items-center gap-1 font-mono text-[11px] text-text-muted">
                   Berikutnya
@@ -816,7 +816,7 @@ export function DocsPage() {
             })}
           </ul>
 
-          <div className="mt-7 w-full rounded-[12px] border border-border-hairline bg-surface p-4">
+          <div className="surface-card mt-7 w-full rounded-[14px] p-4">
             <p className="text-[13.5px] font-semibold text-text-primary">Butuh bantuan?</p>
             <p className="mt-1.5 text-[12.5px] leading-relaxed text-text-secondary">
               Kendala kuota, subdomain, atau akun? Periksa panduan bantuan atau hubungi administrator.
