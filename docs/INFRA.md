@@ -89,3 +89,13 @@ Every script must:
 
 6. **`reset-sftp-pass.sh <username>`** *(reads new SFTP password from stdin)*
    - Pipes `<username>:<new_password>` into `lxc exec -T hosting-server -- chpasswd`.
+
+---
+
+## 4. CI/CD Production Deployment
+
+Defined in `.github/workflows/deploy.yml`:
+- **Triggers:** `push` to `main` and manual `workflow_dispatch` (serialized via `concurrency.group: deploy-production`, `cancel-in-progress: false`).
+- **Build & Test (`ubuntu-latest`):** Runs `make test` (`go test -race ./...`) and `make build-linux` (builds `frontend/dist`, copies into `backend/internal/webui/dist` for `go:embed`, and compiles `dist/hostpanel-linux-amd64`).
+- **Network & Staging Upload:** Connects to the private tailnet via ephemeral Tailscale OAuth (`tailscale/github-action`, `tags: tag:ci`), then `rsync`s `dist/hostpanel-linux-amd64` to `/home/deploy/staging/hostpanel-linux-amd64` and `scripts/` (`--delete`) to `/home/deploy/staging/scripts/` on `DEPLOY_USER@DEPLOY_HOST` using `DEPLOY_SSH_KEY`.
+- **Remote Deploy & Healthcheck:** Executes `sudo /usr/local/sbin/deploy-hostpanel.sh` over SSH (via restricted `sudoers` for the `deploy` user), followed by `curl -fsS --retry 5 --retry-delay 3 https://hostp.my.id/api/public/status`.

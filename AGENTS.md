@@ -3,7 +3,7 @@
 Repository: **hostpanel** — self-hosted shared hosting control panel.
 - **Host:** Go (`Echo v4` + `database/sql` SQLite + `go:embed`), single binary (`CGO_ENABLED=0`), managing an **LXD container (`hosting-server`)**.
 - **Container (`hosting-server`):** Ubuntu 24.04 LTS, Apache2 (`mpm_event`, `mod_rewrite`, `proxy_fcgi`), PHP-FPM (`8.2`, `8.3`, `8.4` in `ondemand` mode), MariaDB, phpMyAdmin, OpenSSH SFTP (`ChrootDirectory`).
-- **Frontend:** React + Vite + TypeScript (`strict: true`) + Tailwind CSS + `shadcn/ui` + `lucide-react`.
+- **Frontend:** React + Vite + TypeScript (`strict: true`) + Tailwind CSS + `shadcn/ui` + `lucide-react` + `motion` (`motion/react` `LazyMotion`) + CodeMirror 6 (`@uiw/react-codemirror`).
 
 Read `SPEC.md` and `TASKS.md` before coding. Treat `backend/db/schema.sql`, `docs/API.md`, `docs/INFRA.md`, and `docs/DESIGN.md` as the single sources of truth.
 
@@ -19,7 +19,7 @@ Read `SPEC.md` and `TASKS.md` before coding. Treat `backend/db/schema.sql`, `doc
    - Validate all inputs against allowlist regexes in Go before invoking `Executor`, and re-validate inside every Bash script.
 
 2. **Strict Input Allowlists:**
-   - `username`: `^[a-z][a-z0-9]{2,15}$` (nullable in SQLite while an account is in `onboarding` status after Google OAuth signup prior to `POST /api/auth/onboarding`; block reserved on registration/onboarding: `root`, `admin`, `www-data`, `ubuntu`, `pma`, `panel`, `system`, `mysql`, `nobody`, `sftponly`, `hosting`, `hostpanel`; the initial `.env` admin seeder `ADMIN_USERNAME=admin` is exempt).
+   - `username`: `^[a-z][a-z0-9]{2,15}$` (nullable in SQLite while an account is in `onboarding` status after email or Google OAuth signup prior to `POST /api/auth/onboarding`; block reserved on registration/onboarding: `root`, `admin`, `www-data`, `ubuntu`, `pma`, `panel`, `system`, `mysql`, `nobody`, `sftponly`, `hosting`, `hostpanel`; the initial `.env` admin seeder `ADMIN_USERNAME=admin` is exempt).
    - `subdomain`: `^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$` (no dots `.`; Cloudflare Universal SSL covers `*.BASE_DOMAIN` only; block reserved: `www`, `pma`, `phpmyadmin`, `admin`, `panel`, `api`, `mail`, `ftp`, `sftp`).
    - `php_version`: must be in `ENABLED_PHP_VERSIONS` (`8.2`, `8.3`, `8.4`).
    - `db_suffix`: `^[a-z0-9_]{1,16}$` (combined `<username>_<db_suffix>` must be `<= 32` chars).
@@ -31,7 +31,7 @@ Read `SPEC.md` and `TASKS.md` before coding. Treat `backend/db/schema.sql`, `doc
    - Every `/api/panel/*` route must pass `RequireAuth` + `RequireActiveUser`.
 
 4. **File Manager Sandboxing (Anti-Path Traversal & Zip Slip):**
-   - Client root on Host is `<DATA_DIR>/<username>` (mounted into container at `/home/hosting/<username>` with LXD `shift=true` using shared group `hostpanel` with identical GID, `2775` + default POSIX ACL on `public_html`, `root:hostpanel 0750` + `u:<username>:rx` ACL on `.logs`, and `<username>:hostpanel 0664` on `.logs/error.log`; in `dev` mode uses `./data/mock-hosting/<username>`).
+   - Client root on Host is `<DATA_DIR>/<username>` (mounted into container at `/home/hosting/<username>` with LXD `shift=true` using shared group `hostpanel` with identical GID, `2770` + access/default POSIX ACL (`u:<username>:rwx,g:hostpanel:rwx,o::---`) on `public_html`, `root:hostpanel 0750` + `u:<username>:rx` ACL on `.logs`, and `<username>:hostpanel 0664` on `.logs/error.log`; in `dev` mode uses `./data/mock-hosting/<username>`).
    - Block all File Manager read/write/move/delete/download/extract access to internal dot-directories `.logs` and `.tmp` at the client root.
    - Before every filesystem operation:
      1. Reject null bytes and clean relative path (`filepath.Clean`).
@@ -50,7 +50,7 @@ Read `SPEC.md` and `TASKS.md` before coding. Treat `backend/db/schema.sql`, `doc
    - Hash panel login passwords with `bcrypt` (cost `12`).
    - Store session JWT in an `HttpOnly`, `SameSite=Lax` cookie named `__Host-hp_session` (`Path=/`, no `Domain` attribute, `Secure=true`) when `COOKIE_SECURE=true` to prevent subdomain cookie tossing from `*.BASE_DOMAIN` (`hp_session` in local HTTP dev). Never store tokens in `localStorage`.
    - Enforce strict CSRF protection on all state-changing `/api/*` requests (`POST`, `PUT`, `PATCH`, `DELETE`) because `*.BASE_DOMAIN` is same-site with `BASE_DOMAIN`: verify exact `Origin` matches `APP_ORIGIN`, require a custom header (`X-CSRF-Token` or `X-Requested-With`), and reject form-encoded bodies (`application/x-www-form-urlencoded`, `text/plain`) on JSON endpoints.
-   - Rate-limit `POST /api/auth/login` and `POST /api/auth/register` per client IP, trusting `CF-Connecting-IP` **only** when `RemoteAddr` is loopback (`127.0.0.1` / `::1`) and falling back to `RemoteAddr` otherwise.
+   - Rate-limit all 9 auth endpoints (`register`, `login`, `verify-email`, `forgot-password`, `reset-password`, `google/start`, `google/callback`, `onboarding`, `verify-email/resend`) per client IP, trusting `CF-Connecting-IP` **only** when `RemoteAddr` is loopback (`127.0.0.1` / `::1`) and falling back to `RemoteAddr` otherwise.
    - Never commit real secrets, tokens, or `.env` files.
    - Optional integrations (Google OAuth, Cloudflare Turnstile, Resend transactional email, `WEB_TERMINAL_URL`) must degrade gracefully when unconfigured (`SecurityHeaders` adds `WEB_TERMINAL_URL` origin to `Content-Security-Policy` `frame-src` only when configured).
 
@@ -70,12 +70,12 @@ Read `SPEC.md` and `TASKS.md` before coding. Treat `backend/db/schema.sql`, `doc
 
 ## 3. Skill Routing
 
-- **Task scoping & simplicity:** `lean-build`, `ponytail`, `writing-plans`
+- **Task scoping & simplicity:** `lean-build`, `ponytail`
 - **Go & Bash implementation:** `antislop`, `antislop-code`, `context7-mcp`
 - **Dashboard & Auth UI (`/admin/*`, `/panel/*`, `/login`, `/register`):** `interface-design`, `antislop-ui`, `modern-web-guidance`
 - **Landing Page (`/`):** `design-taste-frontend`, `antislop-copywriting`
-- **Browser & Cookie verification:** `chrome-devtools`, `cookie-debugging`, `systematic-debugging`
-- **Pre-commit audit:** `security-review`, `find-bugs`, `ponytail-review`, `verification-before-completion`
+- **Browser & Cookie verification:** `chrome-devtools`, `cookie-debugging`, `investigate-first`
+- **Pre-commit audit:** `security-review`, `find-bugs`, `ponytail-review`, `verify-and-stop`
 
 ---
 

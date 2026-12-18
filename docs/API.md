@@ -24,7 +24,7 @@ All API routes are prefixed with `/api` and exchange `application/json` (except 
   1. Exact `Origin` header match against `APP_ORIGIN`.
   2. Required custom header (`X-CSRF-Token` or `X-Requested-With`).
   3. Rejection of form-encoded bodies (`application/x-www-form-urlencoded`, `text/plain`) on JSON endpoints.
-- **Rate Limiting:** `POST /api/auth/login` and `POST /api/auth/register` trust `CF-Connecting-IP` **only** when `RemoteAddr` is loopback (`127.0.0.1` / `::1`), falling back to `RemoteAddr` otherwise.
+- **Rate Limiting:** All 9 auth endpoints (`POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/verify-email`, `POST /api/auth/forgot-password`, `POST /api/auth/reset-password`, `GET /api/auth/google/start`, `GET /api/auth/google/callback`, `POST /api/auth/onboarding`, `POST /api/auth/verify-email/resend`) are rate-limited per client IP, trusting `CF-Connecting-IP` **only** when `RemoteAddr` is loopback (`127.0.0.1` / `::1`) and falling back to `RemoteAddr` otherwise.
 
 ---
 
@@ -35,7 +35,7 @@ All API routes are prefixed with `/api` and exchange `application/json` (except 
 | `GET` | `/api/health` | Health check (`{"data":{"status":"ok"}}`). |
 | `GET` | `/api/public/plans` | Active plans (`is_active = 1`) for Landing Page and Register/Onboarding forms. |
 | `GET` | `/api/public/status` | Returns `brand_name`, `base_domain`, `announcement`, `google_oauth_enabled`, `turnstile_site_key`, `support_whatsapp_url`, and `support_email`. |
-| `POST` | `/api/auth/register` | Body: `{name, username, email, password, plan_id, turnstile_token?}`. Creates user with `status = 'pending'`, sends verification email. Rate-limited. |
+| `POST` | `/api/auth/register` | Body: `{name, email, password, turnstile_token?}`. Creates user with `status = 'onboarding'` (nullable `username`/`plan_id`), sets `HttpOnly` session cookie immediately, and sends verification email. Rate-limited. |
 | `POST` | `/api/auth/login` | Body: `{identifier, password, turnstile_token?}` (email or username). Sets `HttpOnly` cookie. Rate-limited. |
 | `POST` | `/api/auth/verify-email` | Body: `{token}`. Marks `email_verified_at` for user. Rate-limited. |
 | `POST` | `/api/auth/forgot-password` | Body: `{email, turnstile_token?}`. Sends reset token email if account has password. Rate-limited. |
@@ -56,7 +56,7 @@ All API routes are prefixed with `/api` and exchange `application/json` (except 
 | `POST` | `/api/auth/stop-impersonation` | Restores original admin session and logs `admin.impersonate_stop`. |
 | `GET` | `/api/auth/me` | Returns `{user, impersonated_by}` (`username` nullable during `onboarding`, `has_password`, `google_linked`, `email_verified`, `email_verified_at`, `role`, `status`, `plan`). |
 | `POST` | `/api/auth/change-password` | Body: `{current_password, new_password}`. Updates bcrypt hash, increments `token_version`, and re-issues current session cookie (`BlockDuringImpersonation`). |
-| `POST` | `/api/auth/onboarding` | Body: `{username, plan_id}`. Completes `onboarding` -> `pending` for Google OAuth signups. Rate-limited. |
+| `POST` | `/api/auth/onboarding` | Body: `{username, plan_id}`. Completes `onboarding` -> `pending` for both email and Google OAuth signups. Rate-limited. |
 | `POST` | `/api/auth/verify-email/resend` | Re-sends verification email for authenticated user. Rate-limited. |
 
 ---
@@ -87,7 +87,7 @@ All API routes are prefixed with `/api` and exchange `application/json` (except 
 
 | Method | Path | Description |
 | :--- | :--- | :--- |
-| `GET` | `/api/panel/overview` | Plan quotas, current disk MB, domain count, DB count, `sftp_enabled` (plus `sftp_host`/`sftp_port` when enabled), `pma_url`, optional `web_terminal_url` (empty string when unconfigured), announcement. |
+| `GET` | `/api/panel/overview` | Plan quotas, `disk_used_bytes`, `disk_used_mb`, `domains_count`, `databases_count`, `sftp_enabled` (plus `sftp_host`, `sftp_port`, `sftp_username` when enabled), `pma_url`, optional `web_terminal_url` (empty string when unconfigured), `base_domain`, `enabled_php_versions`, `default_php_version`, `announcement`. |
 | `GET` | `/api/panel/domains` | User's domains (`full_domain`, `php_version`, `has_index`). |
 | `POST` | `/api/panel/domains` | Body: `{subdomain, php_version}`. Checks `max_domains`, creates vhost + starter `index.html`. |
 | `PATCH` | `/api/panel/domains/:id/php` | Body: `{php_version}`. Re-runs idempotent `add-vhost.sh` with new PHP-FPM socket and reloads Apache. |

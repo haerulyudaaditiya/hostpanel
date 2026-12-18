@@ -30,6 +30,3 @@ Thumbs.db
 .idea/
 .vscode/
 *.swp
-
-/backend/data/
-/frontend/artwork-raw/
