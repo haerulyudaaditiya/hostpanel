@@ -115,7 +115,7 @@ export function PanelSettingsPage() {
       {error ? (
         <div
           role="alert"
-          className="surface-card flex flex-wrap items-center justify-between gap-3 rounded-[14px] border-destructive/35 bg-destructive/10 px-4 py-3 text-sm text-text-primary"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-destructive/35 bg-destructive/10 px-4 py-3 text-sm text-text-primary"
         >
           <span>{error}</span>
           <Button
