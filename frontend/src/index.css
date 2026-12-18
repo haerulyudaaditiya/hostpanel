@@ -338,17 +338,17 @@ html.theme-vt-active *::after {
       90deg,
       transparent 0%,
       transparent 34%,
-      rgba(0, 0, 0, 0.25) 48%,
-      rgba(0, 0, 0, 0.88) 66%,
-      black 82%
+      rgba(0, 0, 0, 0.35) 48%,
+      rgba(0, 0, 0, 0.92) 60%,
+      black 70%
     );
     mask-image: linear-gradient(
       90deg,
       transparent 0%,
       transparent 34%,
-      rgba(0, 0, 0, 0.25) 48%,
-      rgba(0, 0, 0, 0.88) 66%,
-      black 82%
+      rgba(0, 0, 0, 0.35) 48%,
+      rgba(0, 0, 0, 0.92) 60%,
+      black 70%
     );
   }
 }
