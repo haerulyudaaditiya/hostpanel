@@ -419,18 +419,7 @@ export function AdminUsersPage() {
       </section>
 
       <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
-        <div className="min-w-0 max-w-full overflow-x-auto pb-0.5">
-          <SegmentedControl
-            ariaLabel="Filter status pengguna"
-            size="sm"
-            value={filter}
-            onChange={handleSelectFilter}
-            options={FILTER_OPTIONS}
-            className="w-max"
-          />
-        </div>
-
-        <div className="relative w-full sm:max-w-xs">
+        <div className="relative w-full sm:max-w-sm">
           <Label htmlFor={searchInputId} className="sr-only">
             Cari pengguna
           </Label>
@@ -462,6 +451,17 @@ export function AdminUsersPage() {
               /
             </kbd>
           )}
+        </div>
+
+        <div className="min-w-0 max-w-full overflow-x-auto pb-0.5">
+          <SegmentedControl
+            ariaLabel="Filter status pengguna"
+            size="sm"
+            value={filter}
+            onChange={handleSelectFilter}
+            options={FILTER_OPTIONS}
+            className="w-max"
+          />
         </div>
       </div>
 

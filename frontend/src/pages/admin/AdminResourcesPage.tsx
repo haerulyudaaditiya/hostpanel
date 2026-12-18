@@ -296,15 +296,7 @@ export function AdminResourcesPage() {
       ) : null}
 
       <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
-        <SegmentedControl
-          ariaLabel="Tampilan sumber daya"
-          size="sm"
-          value={activeTab}
-          onChange={setActiveTab}
-          options={TAB_OPTIONS}
-        />
-
-        <div className="relative w-full sm:max-w-xs">
+        <div className="relative w-full sm:max-w-sm">
           <Label htmlFor={searchId} className="sr-only">
             Cari sumber daya
           </Label>
@@ -337,6 +329,14 @@ export function AdminResourcesPage() {
             </kbd>
           )}
         </div>
+
+        <SegmentedControl
+          ariaLabel="Tampilan sumber daya"
+          size="sm"
+          value={activeTab}
+          onChange={setActiveTab}
+          options={TAB_OPTIONS}
+        />
       </div>
 
       {loading && users.length === 0 && resources.domains.length === 0 && resources.databases.length === 0 ? (

@@ -16,7 +16,7 @@ export function NotFoundPage() {
           </p>
         </div>
 
-        <section className="mt-10 rounded-[14px] border border-border-hairline bg-surface-raised/70 px-6 py-14 text-center sm:py-16">
+        <section className="surface-card mt-10 rounded-[14px] px-6 py-14 text-center sm:py-16">
           <p className="text-[15px] font-medium text-text-primary">
             Lanjutkan navigasi
           </p>

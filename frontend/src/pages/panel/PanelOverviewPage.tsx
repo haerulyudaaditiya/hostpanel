@@ -4,6 +4,7 @@ import {
   KeyRound,
   Megaphone,
   Plus,
+  RefreshCw,
   Server,
   ShieldCheck,
   Terminal,
@@ -115,11 +116,16 @@ export function PanelOverviewPage() {
   const [domains, setDomains] = useState<PanelDomain[]>([]);
   const [apiOnline, setApiOnline] = useState<boolean>(true);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [passwordModalOpen, setPasswordModalOpen] = useState(false);
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
+  const loadData = useCallback(async (isRefresh = false) => {
+    if (isRefresh) {
+      setRefreshing(true);
+    } else {
+      setLoading(true);
+    }
     setError(null);
     try {
       const [ov, domList, health] = await Promise.all([
@@ -134,6 +140,7 @@ export function PanelOverviewPage() {
       setError(err instanceof ApiError ? err.message : "Gagal memuat ringkasan akun.");
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   }, []);
 
@@ -176,13 +183,27 @@ export function PanelOverviewPage() {
 
   return (
     <div className="space-y-5">
-      <div>
-        <h2 className="text-[26px] sm:text-[28px] font-semibold leading-tight tracking-[-0.025em] text-text-primary">
-          Ringkasan Akun
-        </h2>
-        <p className="mt-1 text-[14px] text-text-secondary">
-          Kelola subdomain, kuota disk, database, dan status layanan hosting Anda.
-        </p>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 className="text-[26px] sm:text-[28px] font-semibold leading-tight tracking-[-0.025em] text-text-primary">
+            Ringkasan Akun
+          </h2>
+          <p className="mt-1 text-[14px] text-text-secondary">
+            Kelola subdomain, kuota disk, database, dan status layanan hosting Anda.
+          </p>
+        </div>
+        <Button
+          type="button"
+          variant="secondary"
+          onClick={() => void loadData(true)}
+          disabled={refreshing}
+        >
+          <RefreshCw
+            className={cn("h-4 w-4", refreshing && "animate-spin motion-reduce:animate-none")}
+            strokeWidth={1.5}
+          />
+          <span>{refreshing ? "Memuat..." : "Muat ulang"}</span>
+        </Button>
       </div>
 
       {error ? (
@@ -191,7 +212,7 @@ export function PanelOverviewPage() {
           className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-destructive/35 bg-destructive/10 px-4 py-3 text-sm text-text-primary"
         >
           <span>{error}</span>
-          <Button type="button" variant="secondary" size="sm" onClick={() => void loadData()}>
+          <Button type="button" variant="secondary" size="sm" onClick={() => void loadData(true)}>
             Coba lagi
           </Button>
         </div>
@@ -229,8 +250,28 @@ export function PanelOverviewPage() {
               />
               <div className="relative z-10 flex h-full max-w-lg flex-1 flex-col justify-between gap-6">
                 <div>
-                  <p className="text-[13px] font-medium text-text-muted">Paket aktif</p>
-                  <div className="mt-2 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                  <p className="inline-flex items-center gap-2 font-mono text-xs text-text-muted tabular-nums">
+                    <span
+                      aria-hidden="true"
+                      className={cn(
+                        "h-2 w-2 shrink-0 rounded-full",
+                        diskPct >= 100
+                          ? "bg-status-suspended"
+                          : diskPct >= 90
+                            ? "bg-status-pending"
+                            : "bg-status-active",
+                      )}
+                    />
+                    <span>
+                      Paket aktif ·{" "}
+                      {diskPct >= 100
+                        ? "Kuota penuh"
+                        : diskPct >= 90
+                          ? "Hampir penuh"
+                          : "Aktif"}
+                    </span>
+                  </p>
+                  <div className="mt-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
                     <h3 className="text-[28px] sm:text-[32px] font-semibold leading-[1.1] tracking-[-0.03em] text-text-primary">
                       {overview.plan.name}
                     </h3>
@@ -249,20 +290,9 @@ export function PanelOverviewPage() {
                       {overview.databases_count}/{overview.plan.max_databases} database
                     </span>
                   </p>
-                  <div className="mt-3 flex flex-wrap items-center gap-2.5">
-                    <Badge
-                      tone={diskPct >= 100 ? "danger" : diskPct >= 90 ? "pending" : "active"}
-                    >
-                      {diskPct >= 100
-                        ? "Kuota penuh"
-                        : diskPct >= 90
-                          ? "Hampir penuh"
-                          : "Aktif"}
-                    </Badge>
-                    <span className="font-mono text-[12.5px] text-text-muted tabular-nums">
-                      {diskRemainingMb.toFixed(1)} MB tersisa dari {overview.plan.disk_quota_mb} MB
-                    </span>
-                  </div>
+                  <p className="mt-2.5 font-mono text-[12.5px] text-text-muted tabular-nums">
+                    {diskRemainingMb.toFixed(1)} MB tersisa dari {overview.plan.disk_quota_mb} MB
+                  </p>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2.5">
@@ -285,11 +315,16 @@ export function PanelOverviewPage() {
             </section>
 
             <section className="surface-card flex h-full flex-col justify-between rounded-[14px] p-5 lg:col-span-4">
-              <h3 className="text-[15.5px] font-semibold tracking-[-0.015em] text-text-primary">
-                Akses & Layanan
-              </h3>
-              <div className="mt-3.5 space-y-2.5">
-                <div className="flex items-center justify-between gap-3 rounded-[10px] border border-border-hairline bg-surface-inset p-3">
+              <div className="flex items-baseline justify-between gap-2">
+                <h3 className="text-[15.5px] font-semibold tracking-[-0.015em] text-text-primary">
+                  Akses & Layanan
+                </h3>
+                <span className="font-mono text-xs text-text-muted tabular-nums">
+                  PHP {overview.default_php_version}
+                </span>
+              </div>
+              <div className="mt-3.5 divide-y divide-border-hairline">
+                <div className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0">
                   <div className="flex min-w-0 items-center gap-2.5">
                     <Server className="h-4 w-4 shrink-0 text-text-muted" strokeWidth={1.5} />
                     <div className="min-w-0">
@@ -301,12 +336,19 @@ export function PanelOverviewPage() {
                       </p>
                     </div>
                   </div>
-                  <Badge tone={apiOnline ? "active" : "danger"} className="shrink-0">
-                    {apiOnline ? "Operasional" : "Gangguan"}
-                  </Badge>
+                  <span className="inline-flex shrink-0 items-center gap-2 font-mono text-xs text-text-secondary">
+                    <span
+                      aria-hidden="true"
+                      className={cn(
+                        "h-2 w-2 shrink-0 rounded-full",
+                        apiOnline ? "bg-status-active" : "bg-status-suspended",
+                      )}
+                    />
+                    <span>{apiOnline ? "Operasional" : "Gangguan"}</span>
+                  </span>
                 </div>
 
-                <div className="flex items-center justify-between gap-3 rounded-[10px] border border-border-hairline bg-surface-inset p-3">
+                <div className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0">
                   <div className="flex min-w-0 items-center gap-2.5">
                     <KeyRound className="h-4 w-4 shrink-0 text-text-muted" strokeWidth={1.5} />
                     <div className="min-w-0">
@@ -318,14 +360,15 @@ export function PanelOverviewPage() {
                   </div>
                   <Link
                     to="/panel/settings"
-                    className={buttonVariants({ variant: "secondary", size: "sm" })}
+                    className="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-sm text-xs font-medium text-text-secondary transition-colors [@media(hover:hover)]:hover:text-text-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent"
                   >
-                    Kelola
+                    <span>Kelola</span>
+                    <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.5} />
                   </Link>
                 </div>
 
                 {webTerminalUrl ? (
-                  <div className="flex items-center justify-between gap-3 rounded-[10px] border border-border-hairline bg-surface-inset p-3">
+                  <div className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0">
                     <div className="flex min-w-0 items-center gap-2.5">
                       <Terminal className="h-4 w-4 shrink-0 text-text-muted" strokeWidth={1.5} />
                       <div className="min-w-0">
@@ -335,13 +378,14 @@ export function PanelOverviewPage() {
                     </div>
                     <Link
                       to="/panel/terminal"
-                      className={buttonVariants({ variant: "secondary", size: "sm" })}
+                      className="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-sm text-xs font-medium text-text-secondary transition-colors [@media(hover:hover)]:hover:text-text-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent"
                     >
-                      Buka
+                      <span>Buka</span>
+                      <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.5} />
                     </Link>
                   </div>
                 ) : (
-                  <div className="flex items-center justify-between gap-3 rounded-[10px] border border-border-hairline bg-surface-inset p-3">
+                  <div className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0">
                     <div className="flex min-w-0 items-center gap-2.5">
                       <ShieldCheck className="h-4 w-4 shrink-0 text-text-muted" strokeWidth={1.5} />
                       <div className="min-w-0">
@@ -351,14 +395,14 @@ export function PanelOverviewPage() {
                         <p className="truncate text-[11px] text-text-muted">Password panel</p>
                       </div>
                     </div>
-                    <Button
+                    <button
                       type="button"
-                      variant="secondary"
-                      size="sm"
                       onClick={() => setPasswordModalOpen(true)}
+                      className="inline-flex min-h-9 shrink-0 cursor-pointer items-center gap-1 rounded-sm text-xs font-medium text-text-secondary transition-colors [@media(hover:hover)]:hover:text-text-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent"
                     >
-                      Ubah Password
-                    </Button>
+                      <span>Ubah</span>
+                      <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.5} />
+                    </button>
                   </div>
                 )}
               </div>
@@ -368,9 +412,12 @@ export function PanelOverviewPage() {
           {/* Row 2: Single Container 4-Cell Stat Strip */}
           <section
             aria-label="Ringkasan kuota"
-            className="surface-card grid grid-cols-2 rounded-[14px] lg:grid-cols-4 lg:divide-x lg:divide-border-hairline"
+            className="surface-card grid grid-cols-2 overflow-hidden rounded-[14px] lg:grid-cols-4 lg:divide-x lg:divide-border-hairline"
           >
-            <div className="border-b border-r border-border-hairline px-5 py-4 lg:border-b-0 lg:border-r-0">
+            <Link
+              to="/panel/files"
+              className="border-b border-r border-border-hairline px-5 py-4 transition-colors duration-150 [@media(hover:hover)]:hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-brand-accent lg:border-b-0 lg:border-r-0"
+            >
               <p className="text-[12.5px] font-medium text-text-muted">Disk Terpakai</p>
               <p className="mt-1.5 font-mono text-[24px] font-semibold tracking-tight text-text-primary tabular-nums">
                 <span>{overview.disk_used_mb.toFixed(1)}</span>
@@ -379,9 +426,12 @@ export function PanelOverviewPage() {
               <p className="mt-1 font-mono text-[12.5px] text-text-secondary tabular-nums">
                 {diskPct.toFixed(0)}% dari {overview.plan.disk_quota_mb} MB
               </p>
-            </div>
+            </Link>
 
-            <div className="border-b border-border-hairline px-5 py-4 lg:border-b-0">
+            <Link
+              to="/panel/domains"
+              className="border-b border-border-hairline px-5 py-4 transition-colors duration-150 [@media(hover:hover)]:hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-brand-accent lg:border-b-0"
+            >
               <p className="text-[12.5px] font-medium text-text-muted">Domain</p>
               <p className="mt-1.5 font-mono text-[24px] font-semibold tracking-tight text-text-primary tabular-nums">
                 <span>{overview.domains_count}</span>
@@ -392,9 +442,12 @@ export function PanelOverviewPage() {
               <p className="mt-1 text-[12.5px] text-text-secondary tabular-nums">
                 {activeDomainsCount} aktif
               </p>
-            </div>
+            </Link>
 
-            <div className="border-r border-border-hairline px-5 py-4 lg:border-r-0">
+            <Link
+              to="/panel/databases"
+              className="border-r border-border-hairline px-5 py-4 transition-colors duration-150 [@media(hover:hover)]:hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-brand-accent lg:border-r-0"
+            >
               <p className="text-[12.5px] font-medium text-text-muted">Database</p>
               <p className="mt-1.5 font-mono text-[24px] font-semibold tracking-tight text-text-primary tabular-nums">
                 <span>{overview.databases_count}</span>
@@ -411,7 +464,7 @@ export function PanelOverviewPage() {
                       ? "Kuota MariaDB penuh"
                       : `MariaDB · sisa ${dbRemaining} slot`}
               </p>
-            </div>
+            </Link>
 
             <div className="px-5 py-4">
               <p className="text-[12.5px] font-medium text-text-muted">Batas Upload</p>
