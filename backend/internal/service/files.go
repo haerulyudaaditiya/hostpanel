@@ -251,7 +251,7 @@ func verifyDeepestAncestorContainment(userRoot, absPath string) error {
 
 func openUserRoot(userRoot string, createIfMissing bool) (*os.Root, error) {
 	if createIfMissing {
-		if err := os.MkdirAll(userRoot, 0o770); err != nil {
+		if err := os.MkdirAll(userRoot, 0o750); err != nil {
 			return nil, fmt.Errorf("create user root: %w", err)
 		}
 	}
