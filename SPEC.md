@@ -18,7 +18,7 @@
     - `/home/hosting/<username>` — `root:root`, `0755` (required by OpenSSH chroot).
     - `/home/hosting/<username>/.logs` — `root:hostpanel`, `0750` + ACL `u:<username>:rx`; `.logs/error.log` — `<username>:hostpanel`, `0664` (capped via `logrotate` `maxsize 5M`).
     - `/home/hosting/<username>/.tmp` — `<username>:<username>`, `0700` (isolated PHP upload/session temp dir).
-    - `/home/hosting/<username>/<subdomain>/public_html` — `<username>:hostpanel`, `2775` (`setgid`) + default POSIX ACL (`setfacl`).
+    - `/home/hosting/<username>/<subdomain>/public_html` — `<username>:hostpanel`, `2770` (`setgid`) + access & default POSIX ACL (`u:<username>:rwx,g:hostpanel:rwx,o::---`, blocking cross-user reads in Web Terminal).
 - **Cloudflare Tunnel Ingress (on Host):**
   - `BASE_DOMAIN` -> `http://127.0.0.1:8080` (Landing Page + Go Panel, protected with `__Host-` cookie, strict `Origin`/CSRF check, and `SecurityHeaders` dynamic CSP `frame-src`)
   - `pma.BASE_DOMAIN` -> `http://<LXD_CONTAINER_IP>:80` (phpMyAdmin)
@@ -30,8 +30,8 @@
 
 ## 3. Tech Stack
 
-- **Backend:** Go (`1.24+`), `github.com/labstack/echo/v4`, `database/sql` + `modernc.org/sqlite` (pure Go, no CGO), `github.com/shirou/gopsutil/v4`, `github.com/go-sql-driver/mysql`, `golang.org/x/crypto/bcrypt`, `github.com/golang-jwt/jwt/v5`.
-- **Frontend:** React, Vite, TypeScript (`strict: true`), Tailwind CSS, `shadcn/ui`, `lucide-react`. Embedded into Go via `go:embed`.
+- **Backend:** Go (`1.27+` / per `backend/go.mod`), `github.com/labstack/echo/v4`, `database/sql` + `modernc.org/sqlite` (pure Go, no CGO), `github.com/shirou/gopsutil/v4`, `github.com/go-sql-driver/mysql`, `golang.org/x/crypto/bcrypt`, `github.com/golang-jwt/jwt/v5`.
+- **Frontend:** React, Vite, TypeScript (`strict: true`), Tailwind CSS, `shadcn/ui`, `lucide-react`, `motion` (`motion/react` `LazyMotion`), `@uiw/react-codemirror` (CodeMirror 6). Embedded into Go via `go:embed`.
 - **OS Provisioning:** 6 static Bash scripts in `/usr/local/sbin/panel-scripts/` invoked via restricted `sudoers` and `lxc exec`.
 
 ---
@@ -40,10 +40,10 @@
 
 ### In-Scope
 1. **Public (`/` & `/docs`):**
-   - Landing page pulling active plans from SQLite, showing active announcement banner (if any) and 3-step XAMPP deployment guide.
+   - 6-section Landing Page (`Hero` with live HTML/React preview, `TechStackSection` `#stack`, `ArchitectureDiagramSection` `#arsitektur`, `PlansSection` `#paket` pulling active plans from SQLite, `GetStartedSection`, and `FaqAndCtaSection` `#faq` + closing CTA banner) plus active announcement banner (if any).
    - Documentation portal (`/docs` & `/docs/:slug`, including Legal `terms`/`privacy`), optional support contacts from `.env`, and `NotFoundPage` (`*`).
 2. **Auth (`/login`, `/register`, `/onboarding`, `/verify-email`, `/forgot-password`, `/reset-password`, `/auth/callback`, `/panel/pending`):**
-   - Registration with `name`, `username`, `email`, `password`, and `plan_id` (plus optional Cloudflare Turnstile and Resend email verification); new accounts start as `pending` (or `onboarding` for Google OAuth signups until `username` and `plan_id` are chosen).
+   - Registration with `name`, `email`, and `password` (plus optional Cloudflare Turnstile and Resend email verification) or Google OAuth; all new accounts start as `onboarding` (with immediate session cookie) until `username` and `plan_id` are submitted via `POST /api/auth/onboarding`, moving status to `pending`. All 9 auth endpoints are rate-limited per client IP.
    - Login (email/username + password, or Google OAuth) sets an `HttpOnly` JWT cookie; `pending` users land on `/panel/pending`.
    - Self-service password change, forgot/reset password via email token, and `POST /api/auth/logout-all`.
 3. **Admin (`/admin/*`):**

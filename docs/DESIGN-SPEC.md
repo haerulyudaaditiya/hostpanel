@@ -1,5 +1,7 @@
 # HostPanel Design Spec — UI/UX Polish
 
+> **Spesifikasi Historis (14 Desember 2026):** Dokumen ini disimpan sebagai arsip perencanaan awal. Sumber kebenaran aktif untuk token warna, komponen, Auth, Panel, dan Landing Page berada di `docs/DESIGN.md`.
+
 Status: disepakati untuk diskusi dan pengerjaan panel lebih dulu, 14 Desember 2026.
 Referensi: Gutsverse landing dan console, RunCloud. Diadaptasi, bukan disalin.
 Arah: rasa dan kualitas sekelas referensi, identitas tetap HostPanel.
