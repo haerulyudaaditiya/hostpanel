@@ -485,7 +485,7 @@ func (s *PanelService) SaveFileContent(ctx context.Context, user store.User, inp
 		return 0, "", newAppError(http.StatusForbidden, "QUOTA_EXCEEDED", fmt.Sprintf("Disk quota exceeded (%d MB limit)", user.Plan.DiskQuotaMB))
 	}
 
-	if err := root.WriteFile(res.relSlash, []byte(input.Content), 0o600); err != nil {
+	if err := root.WriteFile(res.relSlash, []byte(input.Content), 0o660); err != nil {
 		return 0, "", fmt.Errorf("write file %s: %w", res.relSlash, err)
 	}
 
@@ -538,7 +538,7 @@ func (s *PanelService) CreateDir(ctx context.Context, user store.User, input Cre
 		return FileEntry{}, fmt.Errorf("check destination directory: %w", lerr)
 	}
 
-	if err := root.Mkdir(targetRes.relSlash, 0o750); err != nil {
+	if err := root.Mkdir(targetRes.relSlash, 0o770); err != nil {
 		return FileEntry{}, fmt.Errorf("create directory %s: %w", targetRes.relSlash, err)
 	}
 	info, err := root.Lstat(targetRes.relSlash)
@@ -943,7 +943,7 @@ func writeMultipartTarget(root *os.Root, fh *multipart.FileHeader, relSlash stri
 		}
 	}()
 
-	dst, err := root.OpenFile(relSlash, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	dst, err := root.OpenFile(relSlash, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o660)
 	if err != nil {
 		return 0, time.Time{}, fmt.Errorf("create upload destination %s: %w", relSlash, err)
 	}
@@ -1169,7 +1169,7 @@ func extractPlannedEntries(root *os.Root, entries []plannedZipEntry, remainingQu
 			if !errors.Is(lerr, os.ErrNotExist) {
 				return fmt.Errorf("stat extract parent %s: %w", cur, lerr)
 			}
-			if err := root.Mkdir(cur, 0o750); err != nil {
+			if err := root.Mkdir(cur, 0o770); err != nil {
 				return fmt.Errorf("mkdir extract dir %s: %w", cur, err)
 			}
 			createdRel = append(createdRel, cur)
@@ -1235,7 +1235,7 @@ func writeZipEntryFile(root *os.Root, zf *zip.File, relSlash string, remainingQu
 		}
 	}()
 
-	dst, err := root.OpenFile(relSlash, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	dst, err := root.OpenFile(relSlash, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o660)
 	if err != nil {
 		return 0, fmt.Errorf("create extracted file %s: %w", relSlash, err)
 	}
@@ -1458,7 +1458,7 @@ func (s *PanelService) ClearErrorLog(ctx context.Context, user store.User, ip st
 		return newAppError(http.StatusForbidden, "SYMLINK_FORBIDDEN", "Invalid error.log target")
 	}
 
-	f, err := root.OpenFile(logRel, os.O_WRONLY|os.O_TRUNC, 0o600)
+	f, err := root.OpenFile(logRel, os.O_WRONLY|os.O_TRUNC, 0o660)
 	if err != nil {
 		return fmt.Errorf("truncate error.log: %w", err)
 	}
