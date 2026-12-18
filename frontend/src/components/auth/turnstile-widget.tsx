@@ -9,6 +9,8 @@ interface TurnstileAPI {
     options: {
       sitekey: string;
       theme?: "light" | "dark";
+      size?: "normal" | "flexible" | "compact";
+      language?: string;
       callback?: (token: string) => void;
       "expired-callback"?: () => void;
       "error-callback"?: () => void;
@@ -33,15 +35,17 @@ interface TurnstileWidgetProps {
   resetSignal?: number;
 }
 
-function ensureTurnstileScript(onReady: () => void): void {
+function ensureTurnstileScript(onReady: () => void): () => void {
   if (window.turnstile) {
     onReady();
-    return;
+    return () => {};
   }
   const existing = document.getElementById(TURNSTILE_SCRIPT_ID) as HTMLScriptElement | null;
   if (existing) {
     existing.addEventListener("load", onReady, { once: true });
-    return;
+    return () => {
+      existing.removeEventListener("load", onReady);
+    };
   }
   const script = document.createElement("script");
   script.id = TURNSTILE_SCRIPT_ID;
@@ -50,6 +54,9 @@ function ensureTurnstileScript(onReady: () => void): void {
   script.defer = true;
   script.addEventListener("load", onReady, { once: true });
   document.head.appendChild(script);
+  return () => {
+    script.removeEventListener("load", onReady);
+  };
 }
 
 export function TurnstileWidget({
@@ -72,31 +79,43 @@ export function TurnstileWidget({
     }
     let cancelled = false;
 
+    function disposeWidget() {
+      if (widgetIdRef.current && window.turnstile) {
+        try {
+          window.turnstile.remove(widgetIdRef.current);
+        } catch {
+          // Widget may already be detached during unmount or theme switch.
+        }
+        widgetIdRef.current = null;
+      }
+      if (containerRef.current) {
+        containerRef.current.innerHTML = "";
+      }
+      onTokenChangeRef.current(null);
+    }
+
     function mount() {
       if (cancelled || !containerRef.current || !window.turnstile) {
         return;
       }
-      if (widgetIdRef.current) {
-        window.turnstile.remove(widgetIdRef.current);
-        widgetIdRef.current = null;
-      }
+      disposeWidget();
       widgetIdRef.current = window.turnstile.render(containerRef.current, {
         sitekey: siteKey,
         theme: resolvedTheme,
+        size: "flexible",
+        language: "id",
         callback: (token: string) => onTokenChangeRef.current(token),
         "expired-callback": () => onTokenChangeRef.current(null),
         "error-callback": () => onTokenChangeRef.current(null),
       });
     }
 
-    ensureTurnstileScript(mount);
+    const cleanupScriptListener = ensureTurnstileScript(mount);
 
     return () => {
       cancelled = true;
-      if (widgetIdRef.current && window.turnstile) {
-        window.turnstile.remove(widgetIdRef.current);
-        widgetIdRef.current = null;
-      }
+      cleanupScriptListener();
+      disposeWidget();
     };
   }, [siteKey, resolvedTheme]);
 
@@ -105,13 +124,17 @@ export function TurnstileWidget({
       return;
     }
     if (siteKey && widgetIdRef.current && window.turnstile) {
-      window.turnstile.reset(widgetIdRef.current);
+      try {
+        window.turnstile.reset(widgetIdRef.current);
+      } catch {
+        // Widget may already be disposed before resetSignal fires.
+      }
     }
     onTokenChangeRef.current(null);
   }, [resetSignal, siteKey]);
 
   if (siteKey) {
-    return <div ref={containerRef} className="min-h-[65px] w-full" />;
+    return <div ref={containerRef} className="w-full min-h-[65px]" />;
   }
 
   if (loading) {

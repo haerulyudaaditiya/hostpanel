@@ -86,6 +86,15 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const themeRef = useRef<Theme>(theme);
   const resolvedThemeRef = useRef<ResolvedTheme>(resolvedTheme);
   const vtSeqRef = useRef(0);
+  const fallbackTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (fallbackTimerRef.current !== null) {
+        window.clearTimeout(fallbackTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     themeRef.current = theme;
@@ -151,6 +160,19 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
     if (!canTransition) {
+      const prefersReduced =
+        typeof window !== "undefined" &&
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      if (!prefersReduced) {
+        if (fallbackTimerRef.current !== null) {
+          window.clearTimeout(fallbackTimerRef.current);
+        }
+        document.documentElement.classList.add("theme-fallback-transition");
+        fallbackTimerRef.current = window.setTimeout(() => {
+          document.documentElement.classList.remove("theme-fallback-transition");
+          fallbackTimerRef.current = null;
+        }, 600);
+      }
       setThemeState(next);
       setResolvedThemeState(nextResolved);
       applyThemeToDOM(next, nextResolved);

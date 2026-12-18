@@ -18,7 +18,7 @@ interface CopyButtonProps {
 export function CopyButton({
   value,
   label = "Salin",
-  copiedMessage = "Disalin ke clipboard",
+  copiedMessage = "Berhasil disalin",
   variant = "secondary",
   size = "sm",
   className,
@@ -41,7 +41,7 @@ export function CopyButton({
       setCopied(true);
       toast.success(copiedMessage);
     } catch {
-      toast.error("Gagal mengakses clipboard. Salin secara manual.");
+      toast.error("Gagal menyalin. Salin secara manual.");
     }
   }
 
@@ -56,6 +56,7 @@ export function CopyButton({
       title={copied ? "Disalin" : label}
       className={cn(
         "shrink-0",
+        showLabel && "min-w-[88px]",
         copied && "border-brand-accent/40 text-brand-accent",
         className,
       )}
@@ -69,7 +70,7 @@ export function CopyButton({
           )}
         />
         <Check
-          strokeWidth={2}
+          strokeWidth={1.5}
           className={cn(
             "absolute h-3.5 w-3.5 text-brand-accent transition-[transform,opacity] duration-200 ease-[var(--ease-out)]",
             copied ? "scale-100 opacity-100" : "scale-75 opacity-0",

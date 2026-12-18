@@ -30,6 +30,9 @@ export function SegmentedControl<T extends string>({
 }: SegmentedControlProps<T>) {
   const pillId = useId();
   const reduceMotion = useReducedMotion();
+  const focusableValue = options.some((o) => !o.disabled && o.value === value)
+    ? value
+    : options.find((o) => !o.disabled)?.value;
 
   return (
     <div
@@ -48,15 +51,28 @@ export function SegmentedControl<T extends string>({
             type="button"
             role="radio"
             aria-checked={selected}
+            tabIndex={option.value === focusableValue ? 0 : -1}
             disabled={option.disabled}
             onClick={() => onChange(option.value)}
             onKeyDown={(event) => {
-              if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
-              event.preventDefault();
-              const dir = event.key === "ArrowRight" ? 1 : -1;
               const enabled = options.filter((o) => !o.disabled);
-              const current = enabled.findIndex((o) => o.value === value);
-              const next = enabled[(current + dir + enabled.length) % enabled.length];
+              if (enabled.length === 0) return;
+              const current = enabled.findIndex((o) => o.value === option.value);
+              let next: SegmentedOption<T> | undefined;
+
+              if (event.key === "ArrowRight" || event.key === "ArrowDown") {
+                next = enabled[(current + 1) % enabled.length];
+              } else if (event.key === "ArrowLeft" || event.key === "ArrowUp") {
+                next = enabled[(current - 1 + enabled.length) % enabled.length];
+              } else if (event.key === "Home") {
+                next = enabled[0];
+              } else if (event.key === "End") {
+                next = enabled[enabled.length - 1];
+              } else {
+                return;
+              }
+
+              event.preventDefault();
               if (next) {
                 onChange(next.value);
                 const group = event.currentTarget.closest('[role="radiogroup"]');
@@ -68,9 +84,11 @@ export function SegmentedControl<T extends string>({
             className={cn(
               "relative inline-flex items-center justify-center whitespace-nowrap rounded-[8px] py-1",
               size === "sm" ? "min-h-10 sm:min-h-7 px-2.5" : "min-h-10 sm:min-h-8 px-3",
-              "text-xs font-medium transition-colors duration-150 focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent disabled:pointer-events-none disabled:opacity-50 cursor-pointer",
+              "text-xs font-medium transition-colors duration-150 ease-[var(--ease-out)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas disabled:pointer-events-none disabled:opacity-50 cursor-pointer",
               mono && "font-mono tabular-nums",
-              selected ? "text-text-primary" : "text-text-secondary hover:text-text-primary",
+              selected
+                ? "text-text-primary"
+                : "text-text-secondary [@media(hover:hover)]:hover:text-text-primary",
             )}
           >
             {selected ? (

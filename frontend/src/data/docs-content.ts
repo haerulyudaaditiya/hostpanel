@@ -17,7 +17,7 @@ export interface DocsRuntimeContext {
   baseDomain: string;
   username: string;
   phpVersions: readonly string[];
-  maxUploadMb: number;
+  maxUploadMb: number | null;
   sftpEnabled: boolean;
   sftpHost: string;
   sftpPort: number;
@@ -65,7 +65,8 @@ export interface DocArticle {
 export function buildDocsArticles(ctx: DocsRuntimeContext): readonly DocArticle[] {
   const phpList = ctx.phpVersions.join(", ");
   const dbSample = `${ctx.username}_app`;
-  const sftpTarget = `sftp://${ctx.sftpHost || ctx.baseDomain}:${ctx.sftpPort || 22}`;
+  const sftpPort = ctx.sftpPort || 2222;
+  const sftpTarget = `sftp://${ctx.sftpHost || ctx.baseDomain}:${sftpPort}`;
 
   const pdoSnippet = `<?php
 $dsn = "mysql:host=127.0.0.1;dbname=${dbSample};charset=utf8mb4";
@@ -106,7 +107,7 @@ RewriteRule ^ index.php [L]`;
           blocks: [
             {
               type: "p",
-              text: "Seluruh aplikasi client berjalan di dalam container LXD `hosting-server` berbasis Ubuntu 24.04 LTS dengan konfigurasi layanan berikut.",
+              text: "Seluruh aplikasi klien berjalan di dalam container LXD `hosting-server` berbasis Ubuntu 24.04 LTS dengan konfigurasi layanan berikut.",
             },
             {
               type: "config-stack",
@@ -136,8 +137,11 @@ RewriteRule ^ index.php [L]`;
                   badge: "UPLOAD",
                   badgeTone: "neutral",
                   prefix: "MAX",
-                  value: `${ctx.maxUploadMb} MB per permintaan`,
-                  copyValue: `${ctx.maxUploadMb} MB`,
+                  value:
+                    ctx.maxUploadMb !== null
+                      ? `${ctx.maxUploadMb} MB per permintaan`
+                      : "Sesuai paket aktif (plafon 95 MB)",
+                  copyValue: ctx.maxUploadMb !== null ? `${ctx.maxUploadMb} MB` : undefined,
                 },
               ],
             },
@@ -163,7 +167,7 @@ RewriteRule ^ index.php [L]`;
             },
             {
               type: "p",
-              text: "Setiap akun client memiliki direktori terisolasi di `/home/hosting/<username>` dengan file log error gabungan di `.logs/error.log` agar diagnosa tetap aman dan tidak saling mengganggu antar akun.",
+              text: "Setiap akun klien memiliki direktori terisolasi di `/home/hosting/<username>` dengan file log error gabungan di `.logs/error.log` agar diagnosis tetap aman dan tidak saling mengganggu antar akun.",
             },
           ],
         },
@@ -178,9 +182,23 @@ RewriteRule ^ index.php [L]`;
                 ["Web Server", "Apache2 + mod_rewrite", "Mendukung .htaccess standar aplikasi PHP"],
                 ["Runtime PHP", `PHP ${phpList}`, "Mode ondemand terpisah per subdomain"],
                 ["Database", "MariaDB (InnoDB)", "Maksimal 32 karakter nama database dan user"],
-                ["Batas Upload", `<= ${ctx.maxUploadMb} MB`, "Ceiling global 95 MB di bawah proxy 100 MB"],
+                ctx.maxUploadMb !== null
+                  ? [
+                      "Batas Upload",
+                      `<= ${ctx.maxUploadMb} MB`,
+                      "Mengikuti kuota paket aktif (plafon sistem 95 MB di bawah batas 100 MB Cloudflare)",
+                    ]
+                  : [
+                      "Batas Upload",
+                      "Sesuai paket aktif",
+                      "Plafon sistem 95 MB di bawah batas 100 MB Cloudflare",
+                    ],
                 ["Editor Kode", "CodeMirror 6 (UTF-8)", "Batas 1 MiB per file teks"],
-                ["SFTP", ctx.sftpEnabled ? "Aktif (Port 22)" : "Opsional (Nonaktif)", "ChrootDirectory terisolasi per akun"],
+                [
+                  "SFTP",
+                  ctx.sftpEnabled ? `Aktif (Port ${sftpPort})` : "Opsional (Nonaktif)",
+                  "ChrootDirectory terisolasi per akun",
+                ],
               ],
             },
           ],
@@ -192,10 +210,10 @@ RewriteRule ^ index.php [L]`;
             {
               type: "list",
               items: [
-                "Manajemen subdomain satu level dengan switcher PHP 8.2, 8.3, dan 8.4 langsung di baris tabel.",
+                "Manajemen subdomain satu level dengan pilihan versi PHP 8.2, 8.3, dan 8.4 langsung di baris tabel.",
                 "File Manager berbasis browser dengan pohon direktori, File Baru, Folder Baru, unggah drag-and-drop berindikator progres, ekstraksi ZIP aman, dan pindah/hapus massal.",
                 "Database MariaDB dengan pembuat password acak sekali tampil, reset password, dan tautan phpMyAdmin.",
-                "Viewer Error Logs untuk membaca 50 hingga 500 baris terakhir (batas 64 KiB), lengkap dengan filter Error/Warn, pencarian, mode wrap, dan bersihkan log.",
+                "Tampilan Error Logs untuk membaca 50 hingga 500 baris terakhir (batas 64 KiB), lengkap dengan filter Error/Warning, pencarian, mode wrap, dan bersihkan log.",
                 "Kontrol keamanan akun: ganti password panel, reset password SFTP, dan pemantauan kuota otomatis.",
               ],
             },
@@ -209,12 +227,12 @@ RewriteRule ^ index.php [L]`;
       title: "Mulai Cepat",
       description:
         "Panduan langkah demi langkah menayangkan proyek PHP atau HTML pertama Anda dari pendaftaran akun hingga subdomain aktif diakses publik.",
-      duration: "2 min",
+      duration: "2 menit",
       keywords: "mulai cepat quickstart deploy pertama register approval subdomain zip",
       sections: [
         {
           id: "registrasi-approval",
-          heading: "1. Registrasi & Approval Admin",
+          heading: "1. Registrasi & Persetujuan Administrator",
           blocks: [
             {
               type: "steps",
@@ -227,7 +245,7 @@ RewriteRule ^ index.php [L]`;
                 {
                   title: "Pilih username & paket di /onboarding",
                   detail:
-                    "Tentukan username hosting (3 sampai 16 karakter, diawali huruf kecil) dan pilih paket yang sesuai. Akun akan menunggu persetujuan admin di /panel/pending sebelum aktif.",
+                    "Tentukan username hosting (3 sampai 16 karakter, diawali huruf kecil) dan pilih paket yang sesuai. Akun akan menunggu persetujuan administrator di /panel/pending sebelum aktif.",
                 },
               ],
             },
@@ -239,7 +257,7 @@ RewriteRule ^ index.php [L]`;
           blocks: [
             {
               type: "p",
-              text: "Setelah akun berstatus `active`, buka menu `Domains` di sidebar lalu klik tombol `Buat Subdomain`. Masukkan nama satu level tanpa titik (contoh `tugas1`) dan pilih versi PHP sesuai kebutuhan proyek.",
+              text: "Setelah akun berstatus `active`, buka menu `Domain` di sidebar lalu klik tombol `Buat Subdomain`. Masukkan nama satu level tanpa titik (contoh `tugas1`) dan pilih versi PHP sesuai kebutuhan proyek.",
             },
             {
               type: "config-stack",
@@ -277,7 +295,7 @@ RewriteRule ^ index.php [L]`;
                 {
                   title: "Unggah ke folder public_html subdomain",
                   detail:
-                    "Buka menu `Files`, masuk ke direktori `<subdomain>/public_html`, seret file `.zip` ke area unggah, lalu klik `Extract ZIP` pada baris file tersebut.",
+                    "Buka menu `File Manager`, masuk ke direktori `<subdomain>/public_html`, seret file `.zip` ke area unggah, lalu klik `Extract ZIP` pada baris file tersebut.",
                 },
               ],
             },
@@ -285,17 +303,17 @@ RewriteRule ^ index.php [L]`;
               type: "callout",
               tone: "info",
               title: "Hapus file starter bawaan jika perlu",
-              body: "Saat subdomain baru dibuat, sistem menempatkan file `index.html` awal. Jika proyek Anda memakai `index.php`, pastikan `index.html` bawaan dihapus atau ditimpa agar tidak memprioritaskan halaman awal.",
+              body: "Saat subdomain baru dibuat, sistem menempatkan file `index.html` awal. Jika proyek Anda menggunakan `index.php`, pastikan `index.html` bawaan dihapus atau ditimpa agar tidak memprioritaskan halaman awal.",
             },
           ],
         },
         {
           id: "verifikasi-tayang",
-          heading: "4. Verifikasi & Cek Error Logs",
+          heading: "4. Verifikasi & Periksa Log Error",
           blocks: [
             {
               type: "p",
-              text: "Klik tautan eksternal pada baris subdomain di halaman `Domains` untuk membuka situs Anda. Bila muncul halaman kosong atau status HTTP 500, periksa menu `Logs` untuk membaca pesan fatal PHP terbaru.",
+              text: "Klik tautan eksternal pada baris subdomain di halaman `Domain` untuk membuka situs Anda. Bila muncul halaman kosong atau status HTTP 500, periksa menu `Log` untuk membaca pesan fatal PHP terbaru.",
             },
           ],
         },
@@ -304,20 +322,20 @@ RewriteRule ^ index.php [L]`;
     {
       slug: "akun-dan-paket",
       group: "MULAI CEPAT",
-      title: "Akun, Approval & Kuota",
+      title: "Akun, Persetujuan & Kuota",
       description:
         "Memahami siklus status akun HostPanel, alokasi kuota per paket, serta perilaku sistem ketika pemakaian mendekati atau mencapai batas.",
       keywords: "akun approval pending active suspended kuota quota 70 90 100 paket",
       sections: [
         {
           id: "alur-approval",
-          heading: "Alur Approval Akun",
+          heading: "Alur Persetujuan Akun",
           blocks: [
             {
               type: "table",
               headers: ["Status Akun", "Akses Panel", "Keterangan"],
               rows: [
-                ["pending", "Terbatas (/panel/pending)", "Menunggu peninjauan dan provisi direktori oleh administrator"],
+                ["pending", "Terbatas (/panel/pending)", "Menunggu peninjauan dan penyiapan direktori oleh administrator"],
                 ["active", "Penuh (/panel/*)", "Seluruh fitur hosting, database, file, dan log dapat digunakan"],
                 ["suspended", "Diblokir sementara", "Situs dinonaktifkan dan sesi login dicabut hingga diaktifkan kembali"],
               ],
@@ -337,7 +355,7 @@ RewriteRule ^ index.php [L]`;
               items: [
                 "Perhitungan disk mencakup seluruh file proyek, arsip `.zip`, dan aset media di dalam direktori akun Anda.",
                 "Penghapusan subdomain dengan opsi hapus file akan langsung membebaskan kuota disk dan slot domain.",
-                "Perubahan atau upgrade paket dilakukan oleh administrator tanpa menghapus file maupun database yang sudah ada.",
+                "Perubahan atau peningkatan paket dilakukan oleh administrator tanpa menghapus file maupun database yang sudah ada.",
               ],
             },
           ],
@@ -421,7 +439,7 @@ RewriteRule ^ index.php [L]`;
           blocks: [
             {
               type: "p",
-              text: "Gunakan switcher segmen pada tabel `Domains` untuk memindahkan soket PHP-FPM subdomain secara instan. File di dalam `public_html` tetap utuh.",
+              text: "Gunakan pemilih versi pada tabel `Domain` untuk memindahkan soket PHP-FPM subdomain secara instan. File di dalam `public_html` tetap utuh.",
             },
             {
               type: "config-stack",
@@ -461,7 +479,7 @@ RewriteRule ^ index.php [L]`;
           blocks: [
             {
               type: "p",
-              text: "Menu `Files` menyediakan pohon direktori di sisi kiri, aksi `File Baru` dan `Folder Baru`, serta unggah multi-file dengan drag-and-drop dan indikator persentase unggahan langsung (0% sampai 100%). Anda juga dapat memilih banyak berkas sekaligus untuk dipindahkan atau dihapus lewat bilah aksi massal di bagian bawah layar.",
+              text: "Menu `File Manager` menyediakan pohon direktori di sisi kiri, aksi `File Baru` dan `Folder Baru`, serta unggah multi-file dengan drag-and-drop dan indikator persentase unggahan langsung (0% sampai 100%). Anda juga dapat memilih banyak berkas sekaligus untuk dipindahkan atau dihapus melalui bilah aksi massal di bagian bawah layar.",
             },
             {
               type: "list",
@@ -479,23 +497,26 @@ RewriteRule ^ index.php [L]`;
           blocks: [
             {
               type: "p",
-              text: "Klik file teks atau kode (`php`, `html`, `css`, `js`, `json`, `sql`, `env`, dan sejenisnya) untuk membukanya pada editor CodeMirror 6 dengan deteksi sintaks otomatis dan tema mengikuti Light/Dark mode.",
+              text: "Klik file teks atau kode (`php`, `html`, `css`, `js`, `json`, `sql`, `env`, dan sejenisnya) untuk membukanya pada editor CodeMirror 6 dengan deteksi sintaks otomatis dan tema mengikuti mode Terang/Gelap.",
             },
             {
               type: "callout",
               tone: "info",
               title: "Batas file editor 1 MiB",
-              body: "Gunakan shortcut `Ctrl+S` (atau `Cmd+S` di macOS) untuk menyimpan perubahan. Berkas biner atau teks berukuran di atas 1 MiB ditolak oleh editor dan sebaiknya diunduh lewat aksi `Download` (atau dikelola via SFTP bila diaktifkan administrator).",
+              body: "Gunakan pintasan `Ctrl+S` (atau `Cmd+S` di macOS) untuk menyimpan perubahan. Berkas biner atau teks berukuran di atas 1 MiB ditolak oleh editor dan sebaiknya diunduh melalui aksi `Download` (atau dikelola melalui SFTP bila diaktifkan administrator).",
             },
           ],
         },
         {
           id: "batas-unggah-95mb",
-          heading: "Batas Unggah Maksimal 95 MB",
+          heading: "Batas Upload Paket & Plafon 95 MB",
           blocks: [
             {
               type: "p",
-              text: `Batas unggah per permintaan mengikuti konfigurasi paket Anda (saat ini \`${ctx.maxUploadMb} MB\`) dan dibatasi secara global pada maksimal \`95 MB\` agar selalu aman di bawah ceiling proxy Cloudflare Free (100 MB).`,
+              text:
+                ctx.maxUploadMb !== null
+                  ? `Batas upload per permintaan mengikuti kuota paket Anda (saat ini \`${ctx.maxUploadMb} MB\`), dengan plafon sistem maksimal \`95 MB\` agar tetap aman di bawah batas unggahan \`100 MB\` Cloudflare Tunnel.`
+                  : "Batas upload per permintaan sesuai kuota paket aktif (plafon sistem `95 MB`) agar tetap aman di bawah batas unggahan `100 MB` Cloudflare Tunnel.",
             },
           ],
         },
@@ -525,7 +546,7 @@ RewriteRule ^ index.php [L]`;
           blocks: [
             {
               type: "p",
-              text: "Buka menu `Databases`, masukkan suffix (huruf kecil, angka, atau underscore), lalu sistem akan membentuk nama database dan user dengan pola `<username>_<suffix>` maksimal 32 karakter.",
+              text: "Buka menu `Database`, masukkan suffix (huruf kecil, angka, atau underscore), lalu sistem akan membentuk nama database dan user dengan pola `<username>_<suffix>` maksimal 32 karakter.",
             },
             {
               type: "callout",
@@ -588,7 +609,7 @@ RewriteRule ^ index.php [L]`;
           blocks: [
             {
               type: "p",
-              text: "Jika proyek Anda memakai ekstensi `mysqli`, gunakan contoh berikut dan sesuaikan nama database serta password dari modal pembuatan database.",
+              text: "Jika proyek Anda menggunakan ekstensi `mysqli`, gunakan contoh berikut dan sesuaikan nama database serta password dari modal pembuatan database.",
             },
             {
               type: "code",
@@ -605,8 +626,8 @@ RewriteRule ^ index.php [L]`;
             {
               type: "p",
               text: ctx.pmaUrl
-                ? `Gunakan tombol **Buka phpMyAdmin** di halaman \`Databases\` untuk mengimpor file SQL, meninjau struktur tabel, dan menjalankan query melalui browser.`
-                : "Tautan phpMyAdmin akan tampil di halaman `Databases` begitu URL layanan dikonfigurasi oleh administrator.",
+                ? "Gunakan tombol **Buka phpMyAdmin** di halaman `Database` untuk mengimpor file SQL, meninjau struktur tabel, dan menjalankan query melalui browser."
+                : "Tautan phpMyAdmin akan tampil di halaman `Database` begitu URL layanan dikonfigurasi oleh administrator.",
             },
           ],
         },
@@ -618,7 +639,7 @@ RewriteRule ^ index.php [L]`;
       title: "Akses SFTP & Web Terminal",
       description:
         "Panduan menyambungkan FileZilla atau WinSCP melalui SFTP chroot serta membuka Web Terminal bila diaktifkan pada server.",
-      keywords: "sftp filezilla winscp ssh port 22 chroot web terminal ttyd",
+      keywords: "sftp filezilla winscp ssh port 2222 chroot web terminal ttyd",
       sections: [
         {
           id: "konfigurasi-sftp",
@@ -628,7 +649,7 @@ RewriteRule ^ index.php [L]`;
               type: "p",
               text: ctx.sftpEnabled
                 ? "Akses SFTP aktif di server ini. Masukkan detail koneksi berikut pada FileZilla atau WinSCP dengan protokol SFTP (SSH File Transfer Protocol)."
-                : "Saat ini akses SFTP tidak diaktifkan oleh administrator. Gunakan Web File Manager di menu `Files` untuk mengelola seluruh berkas proyek.",
+                : "Saat ini akses SFTP tidak diaktifkan oleh administrator. Gunakan File Manager di menu `File Manager` untuk mengelola seluruh berkas proyek.",
             },
             {
               type: "config-stack",
@@ -643,8 +664,8 @@ RewriteRule ^ index.php [L]`;
                 {
                   badge: "PORT",
                   badgeTone: "neutral",
-                  value: String(ctx.sftpPort || 22),
-                  copyValue: String(ctx.sftpPort || 22),
+                  value: String(sftpPort),
+                  copyValue: String(sftpPort),
                 },
                 {
                   badge: "USER",
@@ -666,7 +687,7 @@ RewriteRule ^ index.php [L]`;
           blocks: [
             {
               type: "p",
-              text: "Bila SFTP aktif, Anda dapat membuat ulang password melalui kartu SFTP di halaman `Files` atau bagian Keamanan di halaman `Settings`. Password baru dikirim aman ke sistem dan hanya ditampilkan satu kali.",
+              text: "Bila SFTP aktif, Anda dapat membuat ulang password melalui kartu SFTP di halaman `File Manager` atau bagian Keamanan di halaman `Pengaturan`. Password baru dikirim aman ke sistem dan hanya ditampilkan satu kali.",
             },
           ],
         },
@@ -677,8 +698,8 @@ RewriteRule ^ index.php [L]`;
             {
               type: "p",
               text: ctx.webTerminalUrl
-                ? "Web Terminal tersedia pada server ini. Buka menu `Web Terminal` di sidebar grup Hosting (atau lewat Command Palette `Ctrl+K`). Login memakai username hosting dan password SFTP/OS akun Anda."
-                : "Web Terminal belum diaktifkan pada server ini. Untuk sementara gunakan File Manager di menu `Files`, atau tanyakan ke pengelola server bila memerlukan akses terminal.",
+                ? "Web Terminal tersedia pada server ini. Buka menu `Web Terminal` di sidebar grup Hosting (atau melalui Command Palette `Ctrl+K`). Masuk menggunakan username hosting dan password SFTP/OS akun Anda."
+                : "Web Terminal belum diaktifkan pada server ini. Untuk sementara gunakan File Manager di menu `File Manager`, atau tanyakan ke pengelola server bila memerlukan akses terminal.",
             },
           ],
         },
@@ -689,7 +710,7 @@ RewriteRule ^ index.php [L]`;
       group: "OPERASIONAL",
       title: "Membaca Error Logs",
       description:
-        "Cara memfilter, membungkus baris panjang, mendiagnosa error HTTP 500 PHP, dan membersihkan file log terisolasi per akun.",
+        "Cara memfilter, membungkus baris panjang, mendiagnosis error HTTP 500 PHP, dan membersihkan file log terisolasi per akun.",
       keywords: "error logs apache php 500 tail 50 100 200 500 wrap clear",
       sections: [
         {
@@ -698,7 +719,7 @@ RewriteRule ^ index.php [L]`;
           blocks: [
             {
               type: "p",
-              text: "Menu `Logs` menampilkan baris terakhir dari file `.logs/error.log` akun Anda (dibatasi maksimal 64 KiB) agar tidak membebani memori browser maupun server. Tersedia filter tingkat `Semua | Error | Warn` dan pencarian kata kunci dengan shortcut `/`.",
+              text: "Menu `Log` menampilkan baris terakhir dari file `.logs/error.log` akun Anda (dibatasi maksimal 64 KiB) agar tidak membebani memori browser maupun server. Tersedia filter tingkat `Semua | Error | Warning` dan pencarian kata kunci dengan pintasan `/`.",
             },
             {
               type: "config-stack",
@@ -724,8 +745,8 @@ RewriteRule ^ index.php [L]`;
           ],
         },
         {
-          id: "diagnosa-500",
-          heading: "Diagnosa Error 500 PHP",
+          id: "diagnosis-500",
+          heading: "Diagnosis Error 500 PHP",
           blocks: [
             {
               type: "steps",
@@ -733,10 +754,10 @@ RewriteRule ^ index.php [L]`;
                 {
                   title: "Periksa syntax error atau fungsi deprecated",
                   detail:
-                    "Pastikan versi PHP di menu `Domains` sesuai dengan proyek Anda. Kesalahan parse biasanya menampilkan nama file dan nomor baris tepat di baris terakhir log.",
+                    "Pastikan versi PHP di menu `Domain` sesuai dengan proyek Anda. Kesalahan parse biasanya menampilkan nama file dan nomor baris tepat di baris terakhir log.",
                 },
                 {
-                  title: "Cek kredensial database dan file .env",
+                  title: "Periksa kredensial database dan file .env",
                   detail:
                     "Pastikan host database diisi `127.0.0.1` dan nama database serta password sesuai hasil pembuatan terbaru.",
                 },
@@ -779,8 +800,8 @@ RewriteRule ^ index.php [L]`;
               rows: [
                 ["403 Forbidden", "Tidak ada index.php/index.html atau aturan .htaccess memblokir akses", "Pastikan file indeks berada langsung di dalam public_html subdomain"],
                 ["404 Not Found", "Rute URL tidak ditemukan atau mod_rewrite belum diatur", "Periksa nama file dan tambahkan konfigurasi .htaccess front controller"],
-                ["413 Too Large", "Ukuran file melebihi batas unggahan paket atau proxy", "Kompres aset atau hapus folder vendor sementara agar <= 95 MB"],
-                ["500 Server Error", "Syntax error PHP, ekstensi hilang, atau kegagalan koneksi DB", "Buka menu Logs dan periksa 100 baris terakhir .logs/error.log"],
+                ["413 Too Large", "Ukuran file melebihi batas upload paket atau plafon 95 MB", "Kompres aset atau hapus folder vendor sementara agar tidak melebihi batas paket"],
+                ["500 Server Error", "Syntax error PHP, ekstensi hilang, atau kegagalan koneksi DB", "Buka menu Log dan periksa 100 baris terakhir .logs/error.log"],
                 ["502 Bad Gateway", "Soket PHP-FPM subdomain tidak merespons atau sedang restart", "Muat ulang halaman beberapa saat lagi atau hubungi administrator server"],
               ],
             },
@@ -793,9 +814,9 @@ RewriteRule ^ index.php [L]`;
             {
               type: "list",
               items: [
-                "`Access denied for user`: Reset password database di menu `Databases`, lalu perbarui file konfigurasi aplikasi.",
-                "`Connection refused`: Pastikan aplikasi memakai host `127.0.0.1` (bukan nama domain publik).",
-                "`Quota exceeded`: Bersihkan arsip `.zip` lama di `Files` atau hapus subdomain yang sudah tidak dipakai.",
+                "`Access denied for user`: Reset password database di menu `Database`, lalu perbarui file konfigurasi aplikasi.",
+                "`Connection refused`: Pastikan aplikasi menggunakan host `127.0.0.1` (bukan nama domain publik).",
+                "`Quota exceeded`: Bersihkan arsip `.zip` lama di `File Manager` atau hapus subdomain yang sudah tidak digunakan.",
               ],
             },
           ],
@@ -806,7 +827,7 @@ RewriteRule ^ index.php [L]`;
           blocks: [
             {
               type: "p",
-              text: "Apabila kendala tidak terselesaikan setelah mengecek log dan batas kuota, hubungi administrator hosting dengan menyertakan informasi berikut agar penanganan lebih cepat.",
+              text: "Apabila kendala tidak terselesaikan setelah memeriksa log dan batas kuota, hubungi administrator hosting dengan menyertakan informasi berikut agar penanganan lebih cepat.",
             },
             {
               type: "list",
@@ -873,7 +894,10 @@ RewriteRule ^ index.php [L]`;
             },
             {
               type: "p",
-              text: `Ukuran unggah file pada paket dibatasi maksimal ${ctx.maxUploadMb} MB (dengan plafon sistem 95 MB agar tetap selaras dengan batas permintaan Cloudflare Free). Permintaan perubahan paket atau penyesuaian kuota dilakukan melalui administrator.`,
+              text:
+                ctx.maxUploadMb !== null
+                  ? `Ukuran unggah file pada paket Anda saat ini dibatasi maksimal ${ctx.maxUploadMb} MB (dengan plafon sistem 95 MB agar tetap selaras dengan batas permintaan Cloudflare Tunnel). Permintaan perubahan paket atau penyesuaian kuota dilakukan melalui administrator.`
+                  : "Ukuran unggah file sesuai kuota paket aktif (plafon sistem 95 MB agar tetap selaras dengan batas permintaan Cloudflare Tunnel). Permintaan perubahan paket atau penyesuaian kuota dilakukan melalui administrator.",
             },
           ],
         },
@@ -883,7 +907,7 @@ RewriteRule ^ index.php [L]`;
           blocks: [
             {
               type: "p",
-              text: "Agar server bersama tetap nyaman dan stabil dipakai semua pengguna, mohon hindari aktivitas berikut:",
+              text: "Agar server bersama tetap nyaman dan stabil digunakan semua pengguna, mohon hindari aktivitas berikut:",
             },
             {
               type: "list",
@@ -917,7 +941,7 @@ RewriteRule ^ index.php [L]`;
           blocks: [
             {
               type: "p",
-              text: "Server ini dikelola untuk kebutuhan proyek dan pembelajaran, sehingga tidak ada jaminan uptime komersial atau dukungan 24/7. Pemeliharaan atau gangguan jaringan bisa membuat layanan berhenti sementara. Pengumuman akan ditampilkan lewat banner di panel.",
+              text: "Server ini dikelola untuk kebutuhan proyek dan pembelajaran, sehingga tidak ada jaminan uptime komersial atau dukungan 24/7. Pemeliharaan atau gangguan jaringan dapat membuat layanan berhenti sementara. Pengumuman akan ditampilkan melalui banner di panel.",
             },
             {
               type: "p",
@@ -949,7 +973,7 @@ RewriteRule ^ index.php [L]`;
             },
             {
               type: "p",
-              text: "Jika ada pertanyaan soal aturan penggunaan, kuota, atau ingin menghapus akun, hubungi pengelola server lewat kontak bantuan yang tersedia di `Settings` atau halaman `/docs`.",
+              text: "Jika ada pertanyaan mengenai aturan penggunaan, kuota, atau ingin menghapus akun, hubungi pengelola server melalui kontak bantuan yang tersedia di `Pengaturan` atau halaman `/docs`.",
             },
           ],
         },
@@ -1010,7 +1034,7 @@ RewriteRule ^ index.php [L]`;
             },
             {
               type: "p",
-              text: "Saat widget aktif, Cloudflare dapat memproses sinyal teknis peramban sesuai kebijakan privasi Cloudflare guna memvalidasi bahwa permintaan berasal dari pengguna manusia.",
+              text: "Saat widget aktif, Cloudflare dapat memproses sinyal teknis browser sesuai kebijakan privasi Cloudflare guna memvalidasi bahwa permintaan berasal dari pengguna manusia.",
             },
           ],
         },
@@ -1025,7 +1049,7 @@ RewriteRule ^ index.php [L]`;
             {
               type: "list",
               items: [
-                "Audit Logs administratif: mencatat aksi penting (seperti persetujuan akun, perubahan paket, penangguhan, penghapusan sumber daya, dan reset password), waktu kejadian, target, serta alamat IP sumber.",
+                "Log Audit administratif: mencatat aksi penting (seperti persetujuan akun, perubahan paket, penangguhan, penghapusan sumber daya, dan reset password), waktu kejadian, target, serta alamat IP sumber.",
                 "Error Logs aplikasi: catatan error Apache dan PHP pada `.logs/error.log` yang hanya dapat diakses oleh pemilik akun terkait melalui panel.",
               ],
             },
@@ -1043,7 +1067,7 @@ RewriteRule ^ index.php [L]`;
               type: "list",
               items: [
                 "Cookie sesi autentikasi (`HttpOnly`, `SameSite=Lax`, serta `Secure` pada HTTPS) untuk menjaga status login Anda dengan aman.",
-                "Penyimpanan lokal peramban (`localStorage`) hanya digunakan untuk preferensi tampilan tema (Light, Dark, atau System) dan status baca notifikasi, tidak pernah untuk menyimpan token autentikasi atau password.",
+                "Penyimpanan lokal browser (`localStorage`) hanya digunakan untuk preferensi tampilan tema (Terang, Gelap, atau Sistem) dan status baca notifikasi, tidak pernah untuk menyimpan token autentikasi atau password.",
               ],
             },
           ],
@@ -1064,11 +1088,11 @@ RewriteRule ^ index.php [L]`;
           blocks: [
             {
               type: "p",
-              text: "Data akun dan sumber daya disimpan selama akun aktif. Komunikasi antara peramban dan server dilindungi dengan enkripsi HTTPS, pembatasan akses berbasis kepemilikan akun, serta pencabutan sesi seketika ketika password direset atau akun ditangguhkan.",
+              text: "Data akun dan sumber daya disimpan selama akun aktif. Komunikasi antara browser dan server dilindungi dengan enkripsi HTTPS, pembatasan akses berbasis kepemilikan akun, serta pencabutan sesi seketika ketika password diatur ulang atau akun ditangguhkan.",
             },
             {
               type: "p",
-              text: "Apabila akun dihapus oleh administrator, seluruh berkas hosting, database MariaDB, VirtualHost, akun SFTP, serta baris pengguna pada SQLite akan dihapus secara permanen. Catatan Audit Logs dapat dipertahankan seperlunya untuk jejak keamanan sistem.",
+              text: "Apabila akun dihapus oleh administrator, seluruh berkas hosting, database MariaDB, VirtualHost, akun SFTP, serta baris pengguna pada SQLite akan dihapus secara permanen. Catatan Log Audit dapat dipertahankan seperlunya untuk jejak keamanan sistem.",
             },
           ],
         },

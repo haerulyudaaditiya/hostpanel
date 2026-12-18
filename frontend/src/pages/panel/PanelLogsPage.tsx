@@ -26,7 +26,7 @@ const LINE_OPTIONS: { value: LineCount; label: string }[] = [
 const LEVEL_OPTIONS: { value: LevelFilter; label: string }[] = [
   { value: "all", label: "Semua" },
   { value: "error", label: "Error" },
-  { value: "warn", label: "Warn" },
+  { value: "warn", label: "Warning" },
 ];
 
 const ERROR_RE = /\b(fatal|error|exception|uncaught|critical|emerg|alert|parse error)\b/i;
@@ -131,6 +131,7 @@ export function PanelLogsPage() {
 
   const hasEntries = counts.total > 0;
   const hasActiveFilter = query.trim() !== "" || levelFilter !== "all";
+  const refreshing = loading && logData !== null;
   const copyPayload = useMemo(
     () => visibleLines.map((item) => item.text).join("\n"),
     [visibleLines],
@@ -147,10 +148,10 @@ export function PanelLogsPage() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 className="text-[26px] sm:text-[28px] font-semibold leading-tight tracking-[-0.025em] text-text-primary">
-            Logs
+            Log
           </h2>
           <p className="mt-1 text-[14px] text-text-secondary">
-            Pantau catatan error Apache dan PHP untuk mendiagnosa masalah aplikasi Anda.
+            Pantau catatan error Apache dan PHP untuk mendiagnosis masalah aplikasi Anda.
           </p>
         </div>
 
@@ -158,12 +159,11 @@ export function PanelLogsPage() {
           <Button
             type="button"
             variant="secondary"
-            size="sm"
             onClick={() => void loadLogs(Number(lineCount))}
             disabled={loading}
           >
             <RefreshCw
-              className={cn("h-3.5 w-3.5", loading && "animate-spin")}
+              className={cn("h-4 w-4", loading && "animate-spin motion-reduce:animate-none")}
               strokeWidth={1.5}
             />
             <span>Muat ulang</span>
@@ -171,14 +171,13 @@ export function PanelLogsPage() {
           <Button
             type="button"
             variant="destructive-outline"
-            size="sm"
             onClick={() => {
               setClearError(null);
               setClearOpen(true);
             }}
             disabled={!hasEntries || loading}
           >
-            <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
+            <Trash2 className="h-4 w-4" strokeWidth={1.5} />
             <span>Bersihkan Log</span>
           </Button>
         </div>
@@ -227,7 +226,7 @@ export function PanelLogsPage() {
               type="button"
               onClick={() => setQuery("")}
               aria-label="Bersihkan pencarian"
-              className="absolute right-2 top-1/2 inline-flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-[6px] text-text-muted hover:bg-surface-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent cursor-pointer"
+              className="absolute right-0 top-1/2 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-[6px] text-text-muted hover:bg-surface-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent cursor-pointer sm:right-2 sm:h-6 sm:w-6"
             >
               <X className="h-3.5 w-3.5" strokeWidth={1.5} />
             </button>
@@ -293,7 +292,7 @@ export function PanelLogsPage() {
                 </span>
                 <span>·</span>
                 <span className={cn(counts.warns > 0 && "text-status-pending")}>
-                  {counts.warns} warn
+                  {counts.warns} warning
                 </span>
               </>
             ) : null}
@@ -311,79 +310,86 @@ export function PanelLogsPage() {
           <div aria-busy="true">
             <SkeletonLogLines lines={10} />
           </div>
-        ) : !hasEntries ? (
-          <div className="bg-surface-inset px-6 py-14 text-center">
-            <div className="mx-auto flex max-w-sm flex-col items-center">
-              <FileText className="h-8 w-8 text-text-muted" strokeWidth={1.5} />
-              <p className="mt-3 text-sm font-semibold text-text-primary">
-                Belum ada catatan error
-              </p>
-              <p className="mt-1 text-sm text-text-secondary">
-                Catatan error Apache dan PHP dari subdomain Anda akan muncul di sini.
-              </p>
-              <div className="mt-4">
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => void loadLogs(Number(lineCount))}
-                  disabled={loading}
-                >
-                  <RefreshCw className="h-3.5 w-3.5" strokeWidth={1.5} />
-                  <span>Muat ulang</span>
-                </Button>
-              </div>
-            </div>
-          </div>
-        ) : visibleLines.length === 0 ? (
-          <div className="bg-surface-inset px-6 py-14 text-center">
-            <div className="mx-auto flex max-w-sm flex-col items-center">
-              <Search className="h-8 w-8 text-text-muted" strokeWidth={1.5} />
-              <p className="mt-3 text-sm font-semibold text-text-primary">
-                Tidak ada baris yang cocok
-              </p>
-              <p className="mt-1 text-sm text-text-secondary">
-                Tidak ditemukan baris log yang sesuai dengan filter{" "}
-                {hasActiveFilter ? "pencarian atau tingkat log saat ini." : "aktif."}
-              </p>
-              <div className="mt-4">
-                <Button type="button" variant="secondary" size="sm" onClick={resetFilters}>
-                  Reset filter
-                </Button>
-              </div>
-            </div>
-          </div>
         ) : (
-          <div className="max-h-[65vh] overflow-auto bg-surface-inset">
-            <table className="w-full border-collapse font-mono text-[12.5px] leading-relaxed">
-              <tbody>
-                {visibleLines.map((item) => (
-                  <tr
-                    key={`${item.lineNo}-${item.text.slice(0, 24)}`}
-                    className={cn(
-                      "align-top border-l-2 transition-colors hover:bg-surface-hover/60",
-                      item.severity === "error"
-                        ? "border-l-destructive bg-[#FDECEC]/65 dark:bg-destructive/10"
-                        : item.severity === "warn"
-                          ? "border-l-status-pending bg-[#FEF3DC]/70 dark:bg-status-pending/10"
-                          : "border-l-transparent",
-                    )}
-                  >
-                    <td className="w-12 select-none border-r border-border-hairline px-3 py-1 text-right text-text-muted tabular-nums">
-                      {item.lineNo}
-                    </td>
-                    <td
-                      className={cn(
-                        "px-3.5 py-1 text-text-primary",
-                        wrapLines ? "whitespace-pre-wrap break-words" : "whitespace-pre",
-                      )}
+          <div
+            aria-busy={refreshing || undefined}
+            className={cn("transition-opacity duration-150", refreshing && "opacity-70")}
+          >
+            {!hasEntries ? (
+              <div className="bg-surface-inset px-6 py-14 text-center">
+                <div className="mx-auto flex max-w-sm flex-col items-center">
+                  <FileText className="h-8 w-8 text-text-muted" strokeWidth={1.5} />
+                  <p className="mt-3 text-sm font-semibold text-text-primary">
+                    Belum ada catatan error
+                  </p>
+                  <p className="mt-1 text-sm text-text-secondary">
+                    Catatan error Apache dan PHP dari subdomain Anda akan muncul di sini.
+                  </p>
+                  <div className="mt-4">
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => void loadLogs(Number(lineCount))}
+                      disabled={loading}
                     >
-                      {item.text}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                      <RefreshCw className="h-3.5 w-3.5" strokeWidth={1.5} />
+                      <span>Muat ulang</span>
+                    </Button>
+                  </div>
+                </div>
+              </div>
+            ) : visibleLines.length === 0 ? (
+              <div className="bg-surface-inset px-6 py-14 text-center">
+                <div className="mx-auto flex max-w-sm flex-col items-center">
+                  <Search className="h-8 w-8 text-text-muted" strokeWidth={1.5} />
+                  <p className="mt-3 text-sm font-semibold text-text-primary">
+                    Tidak ada baris yang cocok
+                  </p>
+                  <p className="mt-1 text-sm text-text-secondary">
+                    Tidak ditemukan baris log yang sesuai dengan filter{" "}
+                    {hasActiveFilter ? "pencarian atau tingkat log saat ini." : "aktif."}
+                  </p>
+                  <div className="mt-4">
+                    <Button type="button" variant="secondary" size="sm" onClick={resetFilters}>
+                      Reset filter
+                    </Button>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className="max-h-[65vh] overflow-auto bg-surface-inset">
+                <table className="w-full border-collapse font-mono text-[12.5px] leading-relaxed">
+                  <tbody>
+                    {visibleLines.map((item) => (
+                      <tr
+                        key={`${item.lineNo}-${item.text.slice(0, 24)}`}
+                        className={cn(
+                          "align-top border-l-2 transition-colors hover:bg-surface-hover/60",
+                          item.severity === "error"
+                            ? "border-l-destructive bg-[#FDECEC]/65 dark:bg-destructive/10"
+                            : item.severity === "warn"
+                              ? "border-l-status-pending bg-[#FEF3DC]/70 dark:bg-status-pending/10"
+                              : "border-l-transparent",
+                        )}
+                      >
+                        <td className="w-12 select-none border-r border-border-hairline px-3 py-1 text-right text-text-muted tabular-nums">
+                          {item.lineNo}
+                        </td>
+                        <td
+                          className={cn(
+                            "px-3.5 py-1 text-text-primary",
+                            wrapLines ? "whitespace-pre-wrap break-words" : "whitespace-pre",
+                          )}
+                        >
+                          {item.text}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
         )}
       </div>

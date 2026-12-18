@@ -143,7 +143,7 @@ export function PanelDomainsPage() {
   const domainPct = overview ? quotaPercent(domains.length, maxDomains) : 0;
   const atQuota = overview !== null && domains.length >= maxDomains;
   const nearQuota = overview !== null && !atQuota && domainPct >= 90;
-  const baseDomain = overview?.base_domain ?? "example.my.id";
+  const baseDomain = overview?.base_domain ?? "hostp.my.id";
   const activeCount = domains.filter((d) => d.has_index).length;
   const noIndexCount = domains.length - activeCount;
   const phpInUse = useMemo(
@@ -192,7 +192,7 @@ export function PanelDomainsPage() {
     if (!trimmed) return "Subdomain wajib diisi.";
     if (trimmed.includes(".")) return "Subdomain tidak boleh mengandung titik.";
     if (!SUBDOMAIN_RE.test(trimmed)) {
-      return "Pakai 1-32 huruf kecil, angka, atau tanda hubung, tidak diawali atau diakhiri tanda hubung.";
+      return "Gunakan 1-32 huruf kecil, angka, atau tanda hubung, tidak diawali atau diakhiri tanda hubung.";
     }
     if (RESERVED_SUBDOMAINS.has(trimmed)) {
       return `Subdomain "${trimmed}" dicadangkan sistem.`;
@@ -274,7 +274,7 @@ export function PanelDomainsPage() {
       setConfirmPurgeTarget(null);
       toast.success(
         purgeFiles
-          ? `${domain.full_domain} dan file-nya dihapus`
+          ? `${domain.full_domain} dan file terkait dihapus`
           : `VirtualHost ${domain.full_domain} dihapus, file tetap tersimpan`,
       );
       await loadData(true);
@@ -315,7 +315,7 @@ export function PanelDomainsPage() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 className="text-[26px] sm:text-[28px] font-semibold leading-tight tracking-[-0.025em] text-text-primary">
-            Domains
+            Domain
           </h2>
           <p className="mt-1 text-[14px] text-text-secondary">
             Kelola subdomain, versi PHP per VirtualHost, dan status document root Anda.
@@ -330,7 +330,7 @@ export function PanelDomainsPage() {
       {/* Quota Warning / Full Banner */}
       {atQuota ? (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-status-suspended/30 bg-status-suspended/10 px-4 py-3 text-sm text-text-primary">
-          <span>
+          <span className="tabular-nums">
             Kuota domain penuh ({domains.length}/{maxDomains}). Hapus subdomain yang tidak terpakai
             atau tingkatkan paket hosting Anda.
           </span>
@@ -343,7 +343,7 @@ export function PanelDomainsPage() {
         </div>
       ) : nearQuota ? (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-status-pending/30 bg-status-pending/10 px-4 py-3 text-sm text-text-primary">
-          <span>
+          <span className="tabular-nums">
             Kuota domain hampir penuh ({domains.length}/{maxDomains}). Tersisa {remainingSlots} slot
             subdomain.
           </span>
@@ -390,7 +390,7 @@ export function PanelDomainsPage() {
               className="mt-2.5"
             />
           ) : null}
-          <p className="mt-1.5 text-[12.5px] text-text-secondary">{quotaHint}</p>
+          <p className="mt-1.5 text-[12.5px] text-text-secondary tabular-nums">{quotaHint}</p>
         </div>
 
         <div className="border-b border-border-hairline px-5 py-4 lg:border-b-0">
@@ -410,7 +410,7 @@ export function PanelDomainsPage() {
         </div>
 
         <div className="px-5 py-4">
-          <p className="text-[12.5px] font-medium text-text-muted">PHP dipakai</p>
+          <p className="text-[12.5px] font-medium text-text-muted">PHP digunakan</p>
           <p className="mt-1.5 truncate font-mono text-[24px] font-semibold tracking-tight text-text-primary tabular-nums">
             {phpInUse.length ? phpInUse.join(" · ") : "-"}
           </p>
@@ -447,7 +447,7 @@ export function PanelDomainsPage() {
               type="button"
               onClick={() => setQuery("")}
               aria-label="Bersihkan pencarian"
-              className="absolute right-2 top-1/2 inline-flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-[6px] text-text-muted hover:bg-surface-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent cursor-pointer"
+              className="absolute right-0 top-1/2 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-[6px] text-text-muted hover:bg-surface-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent cursor-pointer sm:right-2 sm:h-6 sm:w-6"
             >
               <X className="h-3.5 w-3.5" strokeWidth={1.5} />
             </button>
@@ -562,7 +562,8 @@ export function PanelDomainsPage() {
                             />
                             {isBusy ? (
                               <Loader2
-                                className="h-3.5 w-3.5 shrink-0 animate-spin text-text-muted"
+                                className="h-3.5 w-3.5 shrink-0 animate-spin motion-reduce:animate-none text-text-muted"
+                                strokeWidth={1.5}
                                 aria-label="Mengganti PHP"
                               />
                             ) : null}
@@ -656,7 +657,7 @@ export function PanelDomainsPage() {
                                   className="h-4 w-4 text-text-secondary"
                                   strokeWidth={1.5}
                                 />
-                                <span>Buka di Files</span>
+                                <span>Buka di File Manager</span>
                               </DropdownMenuItem>
                               <DropdownMenuSeparator />
                               <DropdownMenuItem

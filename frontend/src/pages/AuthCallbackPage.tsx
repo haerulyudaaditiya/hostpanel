@@ -14,10 +14,10 @@ function resolveCallbackError(raw: string | null): string | null {
     case "admin_oauth_forbidden":
       return "Akun administrator tidak dapat masuk dengan Google. Gunakan kredensial username dan password standar.";
     case "account_suspended":
-      return "Akun Anda sedang ditangguhkan oleh admin. Hubungi pengelola untuk mengaktifkan kembali.";
+      return "Akun Anda sedang ditangguhkan oleh administrator. Hubungi pengelola untuk mengaktifkan kembali.";
     case "disabled":
     case "oauth_disabled":
-      return "Login Google belum diaktifkan di server ini.";
+      return "Masuk dengan Google belum diaktifkan di server ini.";
     case "email_not_verified":
       return "Email pada akun Google Anda belum terverifikasi.";
     case "oauth_conflict":
@@ -77,14 +77,17 @@ export function AuthCallbackPage() {
           <AuthAlert tone="error" message={errorMessage} />
           <Link
             to="/login"
-            className={cn(buttonVariants({ variant: "primary" }), "h-10 w-full rounded-[10px]")}
+            className={cn(buttonVariants({ variant: "primary" }), "h-11 sm:h-10 w-full rounded-[10px]")}
           >
             Kembali ke halaman masuk
           </Link>
         </div>
       ) : (
         <div className="surface-card flex items-center gap-3 rounded-[14px] p-5 text-sm text-text-secondary">
-          <Loader2 className="h-4 w-4 shrink-0 animate-spin text-text-muted" strokeWidth={1.5} />
+          <Loader2
+            className="h-4 w-4 shrink-0 animate-spin motion-reduce:animate-none text-text-muted"
+            strokeWidth={1.5}
+          />
           <span>Menghubungkan sesi akun Anda...</span>
         </div>
       )}

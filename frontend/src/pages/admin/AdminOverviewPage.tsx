@@ -1,17 +1,11 @@
 import {
   ArrowRight,
-  Cloud,
-  Database,
-  Globe,
-  KeyRound,
   Megaphone,
   RefreshCw,
-  Terminal,
-  type LucideIcon,
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Badge, type BadgeTone } from "@/components/ui/badge";
+import { ServiceStatusIndicator } from "@/components/shared/status-indicator";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { QuotaMeter, quotaTone } from "@/components/ui/quota-meter";
 import { Skeleton, SkeletonCard } from "@/components/ui/skeleton";
@@ -30,31 +24,19 @@ function clampPercent(value: number): number {
 }
 
 function serviceState(status: string): {
-  tone: BadgeTone;
   healthy: boolean;
   optionalOff: boolean;
-  label: string;
 } {
   const normalized = status.trim().toLowerCase();
   if (normalized === "running" || normalized === "active") {
-    return { tone: "active", healthy: true, optionalOff: false, label: "Aktif" };
+    return { healthy: true, optionalOff: false };
   }
   if (normalized === "disabled") {
-    return { tone: "neutral", healthy: false, optionalOff: true, label: "Nonaktif" };
-  }
-  if (
-    normalized === "stopped" ||
-    normalized === "inactive" ||
-    normalized === "failed" ||
-    normalized === "error"
-  ) {
-    return { tone: "danger", healthy: false, optionalOff: false, label: "Berhenti" };
+    return { healthy: false, optionalOff: true };
   }
   return {
-    tone: "pending",
     healthy: false,
     optionalOff: false,
-    label: status.trim() || "Tidak diketahui",
   };
 }
 
@@ -84,32 +66,6 @@ function TelemetryCard({ label, primaryValue, percent, detail }: TelemetryCardPr
         <QuotaMeter used={clamped} max={100} label={label} />
       </div>
       <p className="mt-2 font-mono text-xs text-text-muted tabular-nums">{detail}</p>
-    </div>
-  );
-}
-
-interface ServiceRowProps {
-  name: string;
-  role: string;
-  status: string;
-  icon: LucideIcon;
-}
-
-function ServiceRow({ name, role, status, icon: Icon }: ServiceRowProps) {
-  const state = serviceState(status);
-
-  return (
-    <div className="flex items-center justify-between gap-3 rounded-[10px] border border-border-hairline bg-surface-inset p-3">
-      <div className="flex min-w-0 items-center gap-2.5">
-        <Icon className="h-4 w-4 shrink-0 text-text-muted" strokeWidth={1.5} />
-        <div className="min-w-0">
-          <p className="truncate font-mono text-[13px] font-medium text-text-primary">{name}</p>
-          <p className="truncate text-[11.5px] text-text-muted">{role}</p>
-        </div>
-      </div>
-      <Badge tone={state.tone} pulse={state.healthy} className="shrink-0 font-mono">
-        {state.label}
-      </Badge>
     </div>
   );
 }
@@ -192,31 +148,10 @@ export function AdminOverviewPage() {
         serviceState(overview.services.cloudflared),
       ].filter((s) => !s.optionalOff)
     : [];
-  const stackServices = overview
-    ? [
-        serviceState(overview.services.apache),
-        serviceState(overview.services.mariadb),
-        serviceState(overview.services.ssh),
-        serviceState(overview.services.web_terminal),
-        serviceState(overview.services.cloudflared),
-      ].filter((s) => !s.optionalOff)
-    : [];
   const healthyCount = monitoredServices.filter((s) => s.healthy).length;
-  const healthyStackCount = stackServices.filter((s) => s.healthy).length;
   const allServicesHealthy = overview !== null && healthyCount === monitoredServices.length;
-  const containerState = overview ? serviceState(overview.services.container) : null;
   const pendingCount = overview?.counts.users_pending ?? 0;
 
-  const heroBadgeTone: BadgeTone = !allServicesHealthy
-    ? "danger"
-    : pendingCount > 0
-      ? "pending"
-      : "active";
-  const heroBadgeLabel = !allServicesHealthy
-    ? "Perhatian Diperlukan"
-    : pendingCount > 0
-      ? "Antrean Persetujuan"
-      : "Semua Layanan Operasional";
   const heroTitle =
     pendingCount > 0
       ? `${pendingCount} Akun Menunggu Persetujuan`
@@ -244,12 +179,11 @@ export function AdminOverviewPage() {
         <Button
           type="button"
           variant="secondary"
-          size="sm"
           onClick={() => void loadData(true)}
           disabled={refreshing}
         >
           <RefreshCw
-            className={cn("h-3.5 w-3.5", refreshing && "animate-spin")}
+            className={cn("h-4 w-4", refreshing && "animate-spin motion-reduce:animate-none")}
             strokeWidth={1.5}
           />
           <span>{refreshing ? "Memuat..." : "Muat ulang"}</span>
@@ -290,10 +224,25 @@ export function AdminOverviewPage() {
                 className="pointer-events-none select-none absolute inset-0 hidden h-full w-full object-cover object-right opacity-75 dark:block"
                 style={{ maskImage: HERO_ARTWORK_MASK, WebkitMaskImage: HERO_ARTWORK_MASK }}
               />
-              <div className="relative z-10 flex h-full max-w-[78%] sm:max-w-[66%] flex-1 flex-col justify-between gap-6">
+              <div className="relative z-10 flex h-full sm:max-w-[78%] lg:max-w-[66%] flex-1 flex-col justify-between gap-6">
                 <div>
-                  <Badge tone={heroBadgeTone}>{heroBadgeLabel}</Badge>
-                  <h3 className="mt-3 text-[28px] sm:text-[32px] font-semibold leading-[1.1] tracking-[-0.03em] text-text-primary">
+                  <p className="inline-flex items-center gap-2 font-mono text-xs text-text-muted tabular-nums">
+                    <span
+                      aria-hidden="true"
+                      className={cn(
+                        "h-2 w-2 shrink-0 rounded-full",
+                        !allServicesHealthy
+                          ? "bg-status-suspended"
+                          : pendingCount > 0
+                            ? "bg-status-pending"
+                            : "bg-status-active",
+                      )}
+                    />
+                    <span>
+                      Status infrastruktur · {healthyCount}/{monitoredServices.length} layanan aktif
+                    </span>
+                  </p>
+                  <h3 className="mt-3 text-[28px] sm:text-[32px] font-semibold leading-[1.1] tracking-[-0.03em] text-text-primary tabular-nums">
                     {heroTitle}
                   </h3>
                   <p className="mt-2 max-w-md text-[14px] leading-relaxed text-text-secondary">
@@ -313,7 +262,7 @@ export function AdminOverviewPage() {
                     to={pendingCount > 0 ? "/admin/users?status=pending" : "/admin/users"}
                     className={cn(buttonVariants({ variant: "primary" }), "h-10 px-4")}
                   >
-                    <span>{pendingCount > 0 ? "Tinjau Pending" : "Kelola Pengguna"}</span>
+                    <span>{pendingCount > 0 ? "Tinjau Antrean" : "Kelola Pengguna"}</span>
                     <ArrowRight className="h-[15px] w-[15px]" strokeWidth={1.5} />
                   </Link>
                   <Link
@@ -327,55 +276,21 @@ export function AdminOverviewPage() {
             </section>
 
             <section className="surface-card flex h-full flex-col justify-between rounded-[14px] p-5 lg:col-span-4">
-              <div>
-                <div className="flex items-baseline justify-between gap-2">
-                  <h3 className="text-[15.5px] font-semibold tracking-[-0.015em] text-text-primary">
-                    Layanan Infrastruktur
-                  </h3>
-                  <span className="font-mono text-xs text-text-muted tabular-nums">
-                    {healthyStackCount}/{stackServices.length} aktif
-                  </span>
-                </div>
-                {containerState ? (
-                  <div className="mt-2 flex items-center justify-between gap-2 text-xs text-text-muted">
-                    <span className="font-mono">Container hosting-server</span>
-                    <Badge tone={containerState.tone} pulse={containerState.healthy} className="font-mono text-[11px]">
-                      {containerState.label}
-                    </Badge>
-                  </div>
-                ) : null}
+              <div className="flex items-baseline justify-between gap-2">
+                <h3 className="text-[15.5px] font-semibold tracking-[-0.015em] text-text-primary">
+                  Layanan Infrastruktur
+                </h3>
+                <span className="font-mono text-xs text-text-muted tabular-nums">
+                  {healthyCount}/{monitoredServices.length} aktif
+                </span>
               </div>
               <div className="mt-3.5 space-y-2">
-                <ServiceRow
-                  name="apache2"
-                  role="Web Server"
-                  status={overview.services.apache}
-                  icon={Globe}
-                />
-                <ServiceRow
-                  name="mariadb"
-                  role="Database Engine"
-                  status={overview.services.mariadb}
-                  icon={Database}
-                />
-                <ServiceRow
-                  name="ssh / sftp"
-                  role="Akses SFTP"
-                  status={overview.services.ssh}
-                  icon={KeyRound}
-                />
-                <ServiceRow
-                  name="ttyd"
-                  role="Web Terminal"
-                  status={overview.services.web_terminal}
-                  icon={Terminal}
-                />
-                <ServiceRow
-                  name="cloudflared"
-                  role="Cloudflare Tunnel"
-                  status={overview.services.cloudflared}
-                  icon={Cloud}
-                />
+                <ServiceStatusIndicator label="hosting-server" status={overview.services.container} />
+                <ServiceStatusIndicator label="apache2" status={overview.services.apache} />
+                <ServiceStatusIndicator label="mariadb" status={overview.services.mariadb} />
+                <ServiceStatusIndicator label="ssh / sftp" status={overview.services.ssh} />
+                <ServiceStatusIndicator label="ttyd" status={overview.services.web_terminal} />
+                <ServiceStatusIndicator label="cloudflared" status={overview.services.cloudflared} />
               </div>
             </section>
           </div>
@@ -404,7 +319,7 @@ export function AdminOverviewPage() {
                     to="/admin/users?status=pending"
                     className="font-medium text-status-pending hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent rounded-sm"
                   >
-                    {pendingCount} pending
+                    {pendingCount} menunggu
                   </Link>
                 ) : null}
                 {overview.counts.users_suspended > 0 ? (
@@ -489,12 +404,9 @@ export function AdminOverviewPage() {
                   strokeWidth={1.5}
                 />
                 <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="text-[15.5px] font-semibold tracking-[-0.015em] text-text-primary">
-                      Pengumuman Aktif
-                    </h3>
-                    <Badge tone="pending">Aktif</Badge>
-                  </div>
+                  <h3 className="text-[15.5px] font-semibold tracking-[-0.015em] text-text-primary">
+                    Pengumuman Aktif
+                  </h3>
                   <p className="mt-1.5 whitespace-pre-wrap text-sm leading-relaxed text-text-secondary">
                     {announcement}
                   </p>

@@ -66,14 +66,14 @@ export function PasswordStrength({ password }: { password: string }) {
           <div
             key={step}
             className={cn(
-              "h-1 rounded-full transition-colors duration-200",
+              "h-1 rounded-full transition-colors duration-200 ease-[var(--ease-out)]",
               step <= result.score ? result.barClass : "bg-surface-active",
             )}
           />
         ))}
       </div>
       <div className="flex items-center justify-between gap-2 text-[11.5px]">
-        <span className="text-text-muted">Min. 8 karakter (maks. 72 byte), huruf & angka/simbol</span>
+        <span className="text-text-muted">Minimal 8 karakter (maksimal 72 byte), huruf & angka/simbol</span>
         {result.label ? (
           <span className={cn("shrink-0 font-medium", result.textClass)}>{result.label}</span>
         ) : null}

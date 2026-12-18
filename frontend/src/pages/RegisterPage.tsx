@@ -102,7 +102,7 @@ export function RegisterPage() {
   return (
     <AuthShell
       title="Buat akun baru"
-      description="Daftar dalam satu langkah, lalu siapkan username SFTP dan paket hosting Anda."
+      description="Buat akun terlebih dahulu, lalu tentukan username SFTP dan paket hosting Anda."
       artworkTitle={["Ruang hosting siap pakai.", "Terisolasi per akun."]}
     >
       <AuthAlert tone="error" message={errorMessage} shakeKey={errorShakeKey} />
@@ -123,6 +123,7 @@ export function RegisterPage() {
             placeholder="Nama Anda"
             value={name}
             onChange={(e) => setName(e.target.value)}
+            disabled={submitting}
             className="h-11 sm:h-10 bg-white dark:bg-surface-inset"
             required
           />
@@ -140,6 +141,7 @@ export function RegisterPage() {
             placeholder="email@contoh.com"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
+            disabled={submitting}
             className="h-11 sm:h-10 bg-white dark:bg-surface-inset"
             required
           />
@@ -153,9 +155,10 @@ export function RegisterPage() {
               name="password"
               type={showPassword ? "text" : "password"}
               autoComplete="new-password"
-              placeholder="Min. 8 karakter"
+              placeholder="Minimal 8 karakter"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
+              disabled={submitting}
               className="h-11 sm:h-10 bg-white pr-12 sm:pr-11 dark:bg-surface-inset"
               required
             />
@@ -164,7 +167,7 @@ export function RegisterPage() {
               onClick={() => setShowPassword((prev) => !prev)}
               aria-label={showPassword ? "Sembunyikan password" : "Tampilkan password"}
               aria-pressed={showPassword}
-              className="absolute inset-y-0 right-0 flex min-h-11 min-w-11 sm:min-h-9 sm:min-w-9 items-center justify-center rounded-[8px] text-text-muted transition-colors duration-150 hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent/40 cursor-pointer"
+              className="absolute inset-y-0 right-0 flex h-11 w-11 sm:h-10 sm:w-10 items-center justify-center rounded-[10px] text-text-muted transition-[color,transform] duration-150 ease-[var(--ease-out)] [@media(hover:hover)]:hover:text-text-primary active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas cursor-pointer"
             >
               <Eye
                 strokeWidth={1.5}
@@ -195,6 +198,7 @@ export function RegisterPage() {
             placeholder="Ulangi password"
             value={confirmPassword}
             onChange={(e) => setConfirmPassword(e.target.value)}
+            disabled={submitting}
             className="h-11 sm:h-10 bg-white dark:bg-surface-inset"
             required
           />
@@ -205,17 +209,17 @@ export function RegisterPage() {
           resetSignal={turnstileResetSignal}
         />
 
-        <Button type="submit" className="h-10 w-full rounded-[10px]" loading={submitting}>
+        <Button type="submit" className="h-11 sm:h-10 w-full rounded-[10px]" loading={submitting}>
           {submitting ? "Membuat akun..." : "Lanjutkan"}
         </Button>
       </form>
 
       <div className="mt-6 space-y-3 text-left">
         <p className="text-[13px] text-text-secondary">
-          Sudah punya akun?{" "}
+          Sudah memiliki akun?{" "}
           <Link
             to="/login"
-            className="rounded-[4px] font-medium text-text-primary underline underline-offset-4 transition-opacity hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent/40 focus-visible:ring-offset-2"
+            className="rounded-[4px] font-medium text-text-primary underline underline-offset-4 transition-opacity duration-150 ease-[var(--ease-out)] [@media(hover:hover)]:hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
           >
             Masuk
           </Link>
@@ -225,14 +229,14 @@ export function RegisterPage() {
           Dengan melanjutkan, Anda menyetujui{" "}
           <Link
             to="/docs/terms"
-            className="rounded-[3px] underline underline-offset-2 transition-colors hover:text-text-secondary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent"
+            className="rounded-[3px] underline underline-offset-2 transition-colors duration-150 ease-[var(--ease-out)] [@media(hover:hover)]:hover:text-text-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
           >
             Ketentuan Layanan
           </Link>{" "}
           dan{" "}
           <Link
             to="/docs/privacy"
-            className="rounded-[3px] underline underline-offset-2 transition-colors hover:text-text-secondary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent"
+            className="rounded-[3px] underline underline-offset-2 transition-colors duration-150 ease-[var(--ease-out)] [@media(hover:hover)]:hover:text-text-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
           >
             Kebijakan Privasi
           </Link>{" "}

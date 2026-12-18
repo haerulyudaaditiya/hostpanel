@@ -15,20 +15,20 @@ import { api, type AdminOverview } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 const ADMIN_NAV_ITEMS: DashboardNavItem[] = [
-  { to: "/admin", label: "Overview", icon: LayoutDashboard, end: true },
-  { to: "/admin/users", label: "Users", icon: Users, group: "Manajemen" },
-  { to: "/admin/plans", label: "Plans", icon: Layers, group: "Manajemen" },
-  { to: "/admin/resources", label: "Resources", icon: Database, group: "Sistem" },
-  { to: "/admin/audit-logs", label: "Audit Logs", icon: ScrollText, group: "Sistem" },
+  { to: "/admin", label: "Ringkasan", icon: LayoutDashboard, end: true },
+  { to: "/admin/users", label: "Pengguna", icon: Users, group: "Manajemen" },
+  { to: "/admin/plans", label: "Paket", icon: Layers, group: "Manajemen" },
+  { to: "/admin/resources", label: "Sumber Daya", icon: Database, group: "Sistem" },
+  { to: "/admin/audit-logs", label: "Log Audit", icon: ScrollText, group: "Sistem" },
   { to: "/docs", label: "Dokumentasi", icon: BookOpen, group: "Bantuan", external: true },
 ];
 
 const PAGE_TITLES: Record<string, string> = {
-  "/admin": "Overview",
-  "/admin/users": "Users",
-  "/admin/plans": "Plans",
-  "/admin/resources": "Resources",
-  "/admin/audit-logs": "Audit Logs",
+  "/admin": "Ringkasan",
+  "/admin/users": "Pengguna",
+  "/admin/plans": "Paket",
+  "/admin/resources": "Sumber Daya",
+  "/admin/audit-logs": "Log Audit",
 };
 
 function isServiceHealthy(status: string): boolean {
@@ -58,7 +58,7 @@ function AdminFooterCard({ overview }: { overview: AdminOverview | null }) {
         <p className="text-[12px] font-medium text-text-muted">Status Infrastruktur</p>
         <p className="mt-1 truncate text-[18px] font-semibold leading-tight tracking-[-0.02em] text-text-primary tabular-nums">
           {pendingCount > 0
-            ? `${pendingCount} akun pending`
+            ? `${pendingCount} akun menunggu`
             : `${healthyCount}/${enabledServices.length} layanan aktif`}
         </p>
       </div>
@@ -71,7 +71,7 @@ function AdminFooterCard({ overview }: { overview: AdminOverview | null }) {
         to={pendingCount > 0 ? "/admin/users?status=pending" : "/admin/users"}
         className={cn(
           buttonVariants({ variant: "primary" }),
-          "min-h-9 h-9 w-full rounded-[8px] px-3 text-[13px]",
+          "h-11 sm:h-9 w-full rounded-[10px] px-3 text-[13px]",
         )}
       >
         {pendingCount > 0 ? (
@@ -79,7 +79,7 @@ function AdminFooterCard({ overview }: { overview: AdminOverview | null }) {
         ) : (
           <Users className="h-4 w-4" strokeWidth={1.5} />
         )}
-        <span>{pendingCount > 0 ? "Tinjau Pending" : "Kelola Pengguna"}</span>
+        <span>{pendingCount > 0 ? "Tinjau Antrean" : "Kelola Pengguna"}</span>
       </Link>
     </div>
   );
@@ -88,7 +88,7 @@ function AdminFooterCard({ overview }: { overview: AdminOverview | null }) {
 export function AdminLayout() {
   const location = useLocation();
   const [overview, setOverview] = useState<AdminOverview | null>(null);
-  const pageTitle = PAGE_TITLES[location.pathname] ?? "Overview";
+  const pageTitle = PAGE_TITLES[location.pathname] ?? "Ringkasan";
 
   useEffect(() => {
     let cancelled = false;

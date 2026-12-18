@@ -19,7 +19,7 @@ export function formatTimestamp(raw: string): string {
   if (Number.isNaN(parsed.getTime())) {
     return raw;
   }
-  return parsed.toLocaleString("en-GB", {
+  return parsed.toLocaleString("id-ID", {
     year: "numeric",
     month: "short",
     day: "2-digit",

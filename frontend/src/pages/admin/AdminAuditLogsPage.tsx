@@ -25,13 +25,13 @@ const PAGE_SIZE = 25;
 
 const AUDIT_ACTION_META: Record<string, { label: string; tone: BadgeTone }> = {
   "auth.register": { label: "Daftar Akun", tone: "info" },
-  "auth.onboarding_completed": { label: "Onboarding Selesai", tone: "active" },
+  "auth.onboarding_completed": { label: "Penyiapan Selesai", tone: "active" },
   "auth.email_verified": { label: "Email Terverifikasi", tone: "active" },
   "auth.password_reset": { label: "Reset Password", tone: "pending" },
   "auth.google_linked": { label: "Google Terhubung", tone: "info" },
   "auth.logout_all": { label: "Keluar Semua Sesi", tone: "pending" },
-  "admin.impersonate_start": { label: "Mulai Impersonate", tone: "pending" },
-  "admin.impersonate_stop": { label: "Selesai Impersonate", tone: "info" },
+  "admin.impersonate_start": { label: "Mulai Bantuan Admin", tone: "pending" },
+  "admin.impersonate_stop": { label: "Selesai Bantuan Admin", tone: "info" },
 };
 
 function auditActionMeta(action: string): { label: string; tone: BadgeTone } {
@@ -96,7 +96,7 @@ export function AdminAuditLogsPage() {
       hasLoadedRef.current = true;
       setHasLoaded(true);
     } catch (err) {
-      const message = err instanceof ApiError ? err.message : "Gagal memuat Audit Logs.";
+      const message = err instanceof ApiError ? err.message : "Gagal memuat Log Audit.";
       setError(message);
       if (silent) {
         toast.error(message);
@@ -141,7 +141,7 @@ export function AdminAuditLogsPage() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 className="text-[26px] sm:text-[28px] font-semibold leading-tight tracking-[-0.025em] text-text-primary">
-            Audit Logs
+            Log Audit
           </h2>
           <p className="mt-1 text-[14px] text-text-secondary">
             Catatan permanen aktivitas administratif, target, dan alamat IP sumber.
@@ -151,12 +151,11 @@ export function AdminAuditLogsPage() {
         <Button
           type="button"
           variant="secondary"
-          size="sm"
           onClick={() => void loadLogs(offset, true)}
           disabled={loading || refreshing}
         >
           <RefreshCw
-            className={cn("h-3.5 w-3.5", (loading || refreshing) && "animate-spin")}
+            className={cn("h-4 w-4", (loading || refreshing) && "animate-spin motion-reduce:animate-none")}
             strokeWidth={1.5}
           />
           <span>{refreshing ? "Memuat..." : "Muat ulang"}</span>
@@ -165,7 +164,7 @@ export function AdminAuditLogsPage() {
 
       <div className="relative w-full sm:max-w-sm">
         <Label htmlFor={searchId} className="sr-only">
-          Filter Audit Logs pada halaman aktif
+          Filter Log Audit pada halaman aktif
         </Label>
         <Search
           className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted"
@@ -186,7 +185,7 @@ export function AdminAuditLogsPage() {
             type="button"
             onClick={() => setQuery("")}
             aria-label="Bersihkan pencarian"
-            className="absolute right-2 top-1/2 inline-flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-[6px] text-text-muted hover:bg-surface-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent cursor-pointer"
+            className="absolute right-0 top-1/2 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-[6px] text-text-muted hover:bg-surface-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent cursor-pointer sm:right-2 sm:h-6 sm:w-6"
           >
             <X className="h-3.5 w-3.5" strokeWidth={1.5} />
           </button>
@@ -239,7 +238,7 @@ export function AdminAuditLogsPage() {
         <div
           tabIndex={0}
           role="region"
-          aria-label="Tabel Audit Logs"
+          aria-label="Tabel Log Audit"
           className={cn(
             "surface-card overflow-hidden rounded-[14px] transition-opacity duration-150",
             refreshing && "opacity-65",
@@ -286,7 +285,7 @@ export function AdminAuditLogsPage() {
                           showLabel={false}
                           label={`Salin target ${targetValue}`}
                           copiedMessage="Target disalin"
-                          className="h-6 w-6"
+                          className="h-11 w-11 sm:h-6 sm:w-6"
                         />
                       </div>
                     </TableCell>
@@ -315,7 +314,7 @@ export function AdminAuditLogsPage() {
                             showLabel={false}
                             label={`Salin IP ${entry.ip_address}`}
                             copiedMessage="Alamat IP disalin"
-                            className="h-6 w-6"
+                            className="h-11 w-11 sm:h-6 sm:w-6"
                           />
                         </div>
                       ) : (

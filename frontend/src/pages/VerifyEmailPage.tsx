@@ -169,7 +169,7 @@ export function VerifyEmailPage() {
           <div className="surface-card flex items-start gap-3 rounded-[14px] p-5 text-sm text-text-secondary">
             {tokenState === "verifying" ? (
               <RefreshCw
-                className="mt-0.5 h-5 w-5 shrink-0 animate-spin text-text-muted"
+                className="mt-0.5 h-5 w-5 shrink-0 animate-spin motion-reduce:animate-none text-text-muted"
                 strokeWidth={1.5}
               />
             ) : tokenState === "expired" ? (
@@ -189,7 +189,7 @@ export function VerifyEmailPage() {
                 : tokenState === "expired"
                   ? (tokenError ?? "Minta tautan verifikasi baru untuk melanjutkan aktivasi akun.")
                   : effectiveUser?.status === "pending"
-                    ? "Email sudah terkonfirmasi. Admin kini dapat meninjau dan menyetujui akun Anda."
+                    ? "Email sudah terkonfirmasi. Administrator kini dapat meninjau dan menyetujui akun Anda."
                     : "Status akun Anda kini dapat diperiksa langsung di konsol."}
             </p>
           </div>
@@ -199,20 +199,20 @@ export function VerifyEmailPage() {
           {tokenState === "verified" ? (
             <Link
               to={postVerifyRoute}
-              className={cn(buttonVariants({ variant: "primary" }), "h-10 w-full rounded-[10px]")}
+              className={cn(buttonVariants({ variant: "primary" }), "h-11 sm:h-10 w-full rounded-[10px]")}
             >
               {postVerifyLabel}
             </Link>
           ) : tokenState === "expired" && user ? (
             <Button
               type="button"
-              className="h-10 w-full rounded-[10px]"
+              className="h-11 sm:h-10 w-full rounded-[10px]"
               loading={resending}
               disabled={cooldown > 0}
               onClick={() => void handleResend()}
             >
               {cooldown > 0 ? (
-                <span className="tabular-nums">Kirim ulang ({cooldown} dtk)</span>
+                <span className="tabular-nums">Kirim ulang ({cooldown} detik)</span>
               ) : (
                 "Minta tautan baru"
               )}
@@ -220,7 +220,7 @@ export function VerifyEmailPage() {
           ) : tokenState === "expired" ? (
             <Link
               to="/login"
-              className={cn(buttonVariants({ variant: "primary" }), "h-10 w-full rounded-[10px]")}
+              className={cn(buttonVariants({ variant: "primary" }), "h-11 sm:h-10 w-full rounded-[10px]")}
             >
               Masuk untuk kirim ulang
             </Link>
@@ -229,7 +229,7 @@ export function VerifyEmailPage() {
           <p className="text-left text-[13px] text-text-secondary">
             <Link
               to={user ? getDefaultRouteForUser(user) : "/login"}
-              className="rounded-[4px] font-medium text-text-primary underline underline-offset-4 transition-opacity hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent/40 focus-visible:ring-offset-2"
+              className="rounded-[4px] font-medium text-text-primary underline underline-offset-4 transition-opacity duration-150 ease-[var(--ease-out)] [@media(hover:hover)]:hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
             >
               {user ? "Kembali ke akun" : "Kembali ke halaman masuk"}
             </Link>
@@ -258,7 +258,7 @@ export function VerifyEmailPage() {
             <p className="font-medium text-text-primary">Buka tautan di email Anda</p>
             <p>
               Jika email belum muncul dalam beberapa menit, periksa folder spam atau promosi.
-              Admin hanya dapat menyetujui akun setelah email Anda terverifikasi.
+              Administrator hanya dapat menyetujui akun setelah email Anda terverifikasi.
             </p>
           </div>
         </div>
@@ -275,7 +275,7 @@ export function VerifyEmailPage() {
                   ? getDefaultRouteForUser(user)
                   : "/login"
           }
-          className={cn(buttonVariants({ variant: "primary" }), "h-10 w-full rounded-[10px]")}
+          className={cn(buttonVariants({ variant: "primary" }), "h-11 sm:h-10 w-full rounded-[10px]")}
         >
           {user?.status === "pending"
             ? "Lanjut ke status persetujuan"
@@ -290,13 +290,13 @@ export function VerifyEmailPage() {
           <Button
             type="button"
             variant="secondary"
-            className="h-10 w-full rounded-[10px]"
+            className="h-11 sm:h-10 w-full rounded-[10px]"
             loading={resending}
             disabled={cooldown > 0}
             onClick={() => void handleResend()}
           >
             {cooldown > 0 ? (
-              <span className="tabular-nums">Kirim ulang email verifikasi ({cooldown} dtk)</span>
+              <span className="tabular-nums">Kirim ulang email verifikasi ({cooldown} detik)</span>
             ) : (
               "Kirim ulang email verifikasi"
             )}

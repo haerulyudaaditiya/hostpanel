@@ -9,8 +9,40 @@ import {
 } from "react";
 import { ApiError, api, type ImpersonatorInfo, type User } from "@/lib/api";
 
+export type AuthHint = "guest" | "user" | "admin";
+
+const AUTH_HINT_KEY = "hp_auth_hint";
+
+function readAuthHint(): AuthHint {
+  try {
+    const stored = sessionStorage.getItem(AUTH_HINT_KEY);
+    if (stored === "admin" || stored === "user" || stored === "guest") {
+      return stored;
+    }
+    return "guest";
+  } catch {
+    return "guest";
+  }
+}
+
+function writeAuthHint(hint: AuthHint): void {
+  try {
+    sessionStorage.setItem(AUTH_HINT_KEY, hint);
+  } catch {
+    // Ignore storage errors in restricted contexts.
+  }
+}
+
+function hintFromUser(user: User | null): AuthHint {
+  if (!user) {
+    return "guest";
+  }
+  return user.role === "admin" ? "admin" : "user";
+}
+
 interface AuthContextValue {
   user: User | null;
+  authHint: AuthHint;
   impersonatedBy: ImpersonatorInfo | null;
   loading: boolean;
   suspendedMessage: string | null;
@@ -37,19 +69,28 @@ export function getDefaultRouteForUser(user: User): string {
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUserState] = useState<User | null>(null);
+  const [authHint, setAuthHint] = useState<AuthHint>(() => readAuthHint());
   const [impersonatedBy, setImpersonatedBy] = useState<ImpersonatorInfo | null>(null);
   const [loading, setLoading] = useState(true);
   const [suspendedMessage, setSuspendedMessage] = useState<string | null>(null);
+
+  const syncAuthHint = useCallback((nextUser: User | null) => {
+    const hint = hintFromUser(nextUser);
+    setAuthHint(hint);
+    writeAuthHint(hint);
+  }, []);
 
   const refresh = useCallback(async (): Promise<User | null> => {
     try {
       const session = await api.me();
       setUserState(session.user);
+      syncAuthHint(session.user);
       setImpersonatedBy(session.impersonated_by);
       setSuspendedMessage(null);
       return session.user;
     } catch (err) {
       setUserState(null);
+      syncAuthHint(null);
       setImpersonatedBy(null);
       if (err instanceof ApiError && err.code === "ACCOUNT_SUSPENDED") {
         setSuspendedMessage(
@@ -58,7 +99,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       return null;
     }
-  }, []);
+  }, [syncAuthHint]);
 
   useEffect(() => {
     let active = true;
@@ -67,12 +108,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const session = await api.me();
         if (active) {
           setUserState(session.user);
+          syncAuthHint(session.user);
           setImpersonatedBy(session.impersonated_by);
           setSuspendedMessage(null);
         }
       } catch (err) {
         if (active) {
           setUserState(null);
+          syncAuthHint(null);
           setImpersonatedBy(null);
           if (err instanceof ApiError && err.code === "ACCOUNT_SUSPENDED") {
             setSuspendedMessage(
@@ -90,16 +133,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => {
       active = false;
     };
-  }, []);
+  }, [syncAuthHint]);
 
-  const setUser = useCallback((nextUser: User | null) => {
-    setUserState(nextUser);
-    if (!nextUser) {
-      setImpersonatedBy(null);
-    } else {
-      setSuspendedMessage(null);
-    }
-  }, []);
+  const setUser = useCallback(
+    (nextUser: User | null) => {
+      setUserState(nextUser);
+      syncAuthHint(nextUser);
+      if (!nextUser) {
+        setImpersonatedBy(null);
+      } else {
+        setSuspendedMessage(null);
+      }
+    },
+    [syncAuthHint],
+  );
 
   const clearSuspendedMessage = useCallback(() => {
     setSuspendedMessage(null);
@@ -112,13 +159,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // Session may already be expired; clear local state regardless.
     } finally {
       setUserState(null);
+      syncAuthHint(null);
       setImpersonatedBy(null);
     }
-  }, []);
+  }, [syncAuthHint]);
 
   const value = useMemo<AuthContextValue>(
     () => ({
       user,
+      authHint,
       impersonatedBy,
       loading,
       suspendedMessage,
@@ -127,7 +176,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       clearSuspendedMessage,
       logout,
     }),
-    [user, impersonatedBy, loading, suspendedMessage, refresh, setUser, clearSuspendedMessage, logout],
+    [
+      user,
+      authHint,
+      impersonatedBy,
+      loading,
+      suspendedMessage,
+      refresh,
+      setUser,
+      clearSuspendedMessage,
+      logout,
+    ],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

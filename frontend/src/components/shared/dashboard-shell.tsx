@@ -19,6 +19,8 @@ import { ChangePasswordModal } from "@/components/shared/change-password-modal";
 import { CommandPalette } from "@/components/shared/command-palette";
 import { NotificationMenu } from "@/components/shared/notification-menu";
 import { ThemeToggle } from "@/components/shared/theme-toggle";
+import { DialogTitle } from "@/components/ui/dialog";
+import { Drawer, DrawerContent } from "@/components/ui/drawer";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -130,7 +132,7 @@ export function DashboardShell({
 
   const navGroups = useMemo(() => groupNavItems(navItems), [navItems]);
   const shortcutLabel = useMemo(() => (isMacPlatform() ? "⌘K" : "Ctrl K"), []);
-  const panelSubtitle = sectionLabel === "Admin" ? "Admin Panel" : "Client Panel";
+  const panelSubtitle = sectionLabel === "Admin" ? "Panel Admin" : "Panel Klien";
 
   useEffect(() => {
     setDrawerOpen(false);
@@ -143,19 +145,6 @@ export function DashboardShell({
     return () => window.clearInterval(id);
   }, []);
 
-  useEffect(() => {
-    if (!drawerOpen) {
-      return;
-    }
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") {
-        setDrawerOpen(false);
-      }
-    }
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [drawerOpen]);
-
   async function handleSignOut() {
     await logout();
     navigate("/login", { replace: true });
@@ -165,7 +154,7 @@ export function DashboardShell({
     return (
       <Link
         to={navItems[0]?.to ?? "/"}
-        className="inline-flex min-w-0 items-center gap-2.5 rounded-md focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent"
+        className="inline-flex min-w-0 items-center gap-2.5 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
       >
         <HostpanelLogo size="md" showWordmark={false} />
         {showText ? (
@@ -209,13 +198,13 @@ export function DashboardShell({
                     title={rail ? item.label : undefined}
                     aria-label={rail ? item.label : undefined}
                     className={cn(
-                      "relative flex items-center gap-2.5 rounded-[10px] px-3 text-[13.5px] font-medium text-text-secondary transition-colors duration-150 hover:bg-surface-hover hover:text-text-primary focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent",
+                      "group relative flex items-center gap-2.5 rounded-[10px] px-3 text-[13.5px] font-medium text-text-secondary transition-colors duration-150 ease-[var(--ease-out)] [@media(hover:hover)]:hover:bg-surface-hover [@media(hover:hover)]:hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas",
                       mode === "mobile" ? "min-h-11" : "min-h-9",
                       rail && "justify-center px-0",
                     )}
                   >
                     <Icon
-                      className="relative z-10 h-[17px] w-[17px] shrink-0 text-text-muted"
+                      className="relative z-10 h-[17px] w-[17px] shrink-0 text-text-muted transition-colors duration-150 [@media(hover:hover)]:group-hover:text-text-primary"
                       strokeWidth={1.5}
                     />
                     {rail ? (
@@ -224,7 +213,7 @@ export function DashboardShell({
                       <>
                         <span className="relative z-10 truncate">{item.label}</span>
                         <ArrowUpRight
-                          className="relative z-10 ml-auto h-3.5 w-3.5 shrink-0 text-text-muted"
+                          className="relative z-10 ml-auto h-3.5 w-3.5 shrink-0 text-text-muted transition-colors duration-150 [@media(hover:hover)]:group-hover:text-text-primary"
                           strokeWidth={1.5}
                         />
                       </>
@@ -241,12 +230,12 @@ export function DashboardShell({
                   aria-label={rail ? item.label : undefined}
                   className={({ isActive }) =>
                     cn(
-                      "relative flex items-center gap-2.5 rounded-[10px] px-3 text-[13.5px] font-medium transition-colors duration-150 focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent",
+                      "group relative flex items-center gap-2.5 rounded-[10px] px-3 text-[13.5px] font-medium transition-colors duration-150 ease-[var(--ease-out)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas",
                       mode === "mobile" ? "min-h-11" : "min-h-9",
                       rail && "justify-center px-0",
                       isActive
                         ? "text-text-primary"
-                        : "text-text-secondary hover:bg-surface-hover hover:text-text-primary",
+                        : "text-text-secondary [@media(hover:hover)]:hover:bg-surface-hover [@media(hover:hover)]:hover:text-text-primary",
                     )
                   }
                 >
@@ -272,7 +261,9 @@ export function DashboardShell({
                       <Icon
                         className={cn(
                           "relative z-10 h-[17px] w-[17px] shrink-0 transition-colors duration-150",
-                          isActive ? "text-text-primary" : "text-text-muted",
+                          isActive
+                            ? "text-text-primary"
+                            : "text-text-muted [@media(hover:hover)]:group-hover:text-text-primary",
                         )}
                         strokeWidth={1.5}
                       />
@@ -303,7 +294,7 @@ export function DashboardShell({
                   type="button"
                   aria-label="Menu akun"
                   title={user?.username ?? "Akun"}
-                  className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-surface-active font-mono text-[13px] font-semibold text-text-primary uppercase transition-[background-color,transform] duration-150 hover:bg-surface-hover active:scale-[0.96] focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent cursor-pointer"
+                  className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-surface-active font-mono text-[13px] font-semibold text-text-primary uppercase transition-[background-color,transform] duration-150 ease-[var(--ease-out)] [@media(hover:hover)]:hover:bg-surface-hover active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas cursor-pointer"
                 >
                   {(user?.username ?? "u").slice(0, 1)}
                 </button>
@@ -339,22 +330,24 @@ export function DashboardShell({
                     }}
                   >
                     <Settings className="h-4 w-4 text-text-secondary" strokeWidth={1.5} />
-                    <span>Settings</span>
+                    <span>Pengaturan</span>
                   </DropdownMenuItem>
                 ) : null}
-                <DropdownMenuItem
-                  onPointerDown={() => {
-                    closedUserMenuByPointerRef.current = true;
-                  }}
-                  onSelect={() => {
-                    setDrawerOpen(false);
-                    pendingPasswordModalRef.current = true;
-                    setPasswordModalOpen(true);
-                  }}
-                >
-                  <KeyRound className="h-4 w-4 text-text-secondary" strokeWidth={1.5} />
-                  <span>Ubah Password</span>
-                </DropdownMenuItem>
+                {!impersonatedBy ? (
+                  <DropdownMenuItem
+                    onPointerDown={() => {
+                      closedUserMenuByPointerRef.current = true;
+                    }}
+                    onSelect={() => {
+                      setDrawerOpen(false);
+                      pendingPasswordModalRef.current = true;
+                      setPasswordModalOpen(true);
+                    }}
+                  >
+                    <KeyRound className="h-4 w-4 text-text-secondary" strokeWidth={1.5} />
+                    <span>Ubah Password</span>
+                  </DropdownMenuItem>
+                ) : null}
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
                   onPointerDown={() => {
@@ -381,7 +374,7 @@ export function DashboardShell({
               </span>
               <div className="min-w-0 flex-1 leading-tight">
                 <p className="truncate text-[13.5px] font-medium text-text-primary">
-                  {user?.username ?? "account"}
+                  {user?.username ?? "Akun"}
                 </p>
                 <p className="mt-0.5 truncate text-[12px] text-text-muted">{user?.email ?? ""}</p>
               </div>
@@ -390,7 +383,7 @@ export function DashboardShell({
                   <button
                     type="button"
                     aria-label="Menu akun"
-                    className="inline-flex h-11 w-11 sm:h-8 sm:w-8 shrink-0 items-center justify-center rounded-[8px] text-text-muted transition-colors hover:bg-surface-hover hover:text-text-primary focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent cursor-pointer"
+                    className="inline-flex h-11 w-11 sm:h-8 sm:w-8 shrink-0 items-center justify-center rounded-[8px] text-text-muted transition-[color,background-color,transform] duration-150 ease-[var(--ease-out)] [@media(hover:hover)]:hover:bg-surface-hover [@media(hover:hover)]:hover:text-text-primary active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas cursor-pointer"
                   >
                     <MoreHorizontal className="h-4 w-4" strokeWidth={1.5} />
                   </button>
@@ -426,7 +419,7 @@ export function DashboardShell({
                       }}
                     >
                       <Settings className="h-4 w-4 text-text-secondary" strokeWidth={1.5} />
-                      <span>Settings</span>
+                      <span>Pengaturan</span>
                     </DropdownMenuItem>
                   ) : null}
                   {!impersonatedBy ? (
@@ -490,7 +483,7 @@ export function DashboardShell({
               title="Ciutkan sidebar"
               aria-label="Ciutkan sidebar"
               aria-expanded={true}
-              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] text-text-muted transition-[color,background-color,transform] duration-150 hover:bg-surface-hover hover:text-text-primary active:scale-[0.96] focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent cursor-pointer"
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] text-text-muted transition-[color,background-color,transform] duration-150 ease-[var(--ease-out)] [@media(hover:hover)]:hover:bg-surface-hover [@media(hover:hover)]:hover:text-text-primary active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas cursor-pointer"
             >
               <PanelLeftClose className="h-4 w-4" strokeWidth={1.5} />
             </button>
@@ -504,7 +497,7 @@ export function DashboardShell({
               title="Lebarkan sidebar"
               aria-label="Lebarkan sidebar"
               aria-expanded={false}
-              className="inline-flex h-9 w-9 items-center justify-center rounded-[8px] border border-border-hairline bg-surface/70 text-text-secondary transition-[color,background-color,border-color,transform] duration-150 hover:border-border-strong hover:bg-surface-hover hover:text-text-primary active:scale-[0.96] focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent cursor-pointer"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-[8px] border border-border-hairline bg-surface/70 text-text-secondary transition-[color,background-color,border-color,transform] duration-150 ease-[var(--ease-out)] [@media(hover:hover)]:hover:border-border-strong [@media(hover:hover)]:hover:bg-surface-hover [@media(hover:hover)]:hover:text-text-primary active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas cursor-pointer"
             >
               <PanelLeftOpen className="h-4 w-4" strokeWidth={1.5} />
             </button>
@@ -521,32 +514,29 @@ export function DashboardShell({
         )}
       </aside>
 
-      {/* Mobile slide-over drawer */}
-      {drawerOpen ? (
-        <div className="fixed inset-0 z-40 flex lg:hidden">
-          <div
-            className="fixed inset-0 bg-black/45 backdrop-blur-[2px]"
-            aria-hidden="true"
-            onClick={() => setDrawerOpen(false)}
-          />
-          <aside className="relative z-50 flex w-64 max-w-[82vw] flex-col border-r border-border-hairline bg-sidebar shadow-xl">
-            <div className="flex h-14 items-center justify-between border-b border-border-hairline px-4">
-              {renderBrand(true)}
-              <button
-                type="button"
-                onClick={() => setDrawerOpen(false)}
-                aria-label="Tutup menu navigasi"
-                className="inline-flex h-11 w-11 items-center justify-center rounded-[10px] text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent cursor-pointer"
-              >
-                <X className="h-4 w-4" strokeWidth={1.5} />
-              </button>
-            </div>
-            {renderNavList("mobile")}
-            {sidebarFooter ? <div className="px-3 pb-3">{sidebarFooter}</div> : null}
-            {renderUserFooter()}
-          </aside>
-        </div>
-      ) : null}
+      <Drawer open={drawerOpen} onOpenChange={setDrawerOpen}>
+        <DrawerContent
+          side="left"
+          aria-describedby={undefined}
+          className="w-64 max-w-[82vw] bg-sidebar lg:hidden"
+        >
+          <DialogTitle className="sr-only">Menu navigasi {sectionLabel}</DialogTitle>
+          <div className="flex h-14 items-center justify-between border-b border-border-hairline px-4">
+            {renderBrand(true)}
+            <button
+              type="button"
+              onClick={() => setDrawerOpen(false)}
+              aria-label="Tutup menu navigasi"
+              className="inline-flex h-11 w-11 items-center justify-center rounded-[10px] text-text-secondary transition-[color,background-color,transform] duration-150 ease-[var(--ease-out)] [@media(hover:hover)]:hover:bg-surface-hover [@media(hover:hover)]:hover:text-text-primary active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas cursor-pointer"
+            >
+              <X className="h-4 w-4" strokeWidth={1.5} />
+            </button>
+          </div>
+          {renderNavList("mobile")}
+          {sidebarFooter ? <div className="px-3 pb-3">{sidebarFooter}</div> : null}
+          {renderUserFooter()}
+        </DrawerContent>
+      </Drawer>
 
       {/* Main area */}
       <div
@@ -561,7 +551,7 @@ export function DashboardShell({
               type="button"
               onClick={() => setDrawerOpen(true)}
               aria-label="Buka menu navigasi"
-              className="inline-flex h-11 w-11 items-center justify-center rounded-[10px] border border-border-hairline bg-surface text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent lg:hidden cursor-pointer"
+              className="inline-flex h-11 w-11 items-center justify-center rounded-[10px] border border-border-strong bg-transparent text-text-secondary transition-[color,background-color,transform] duration-150 ease-[var(--ease-out)] [@media(hover:hover)]:hover:bg-surface-hover [@media(hover:hover)]:hover:text-text-primary active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas lg:hidden cursor-pointer"
             >
               <Menu className="h-4 w-4" strokeWidth={1.5} />
             </button>
@@ -575,7 +565,7 @@ export function DashboardShell({
               type="button"
               onClick={() => setCommandOpen(true)}
               aria-label="Cari halaman atau aksi"
-              className="inline-flex h-11 w-11 justify-center sm:h-9 sm:w-auto sm:justify-start items-center gap-2 rounded-[10px] border border-border-hairline bg-white px-3 text-xs text-text-muted shadow-[0_1px_2px_rgba(16,24,20,0.03)] transition-[color,background-color,border-color] duration-150 hover:border-border-strong hover:text-text-primary focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent sm:min-w-52 dark:bg-surface-inset dark:shadow-none cursor-pointer"
+              className="inline-flex h-11 w-11 justify-center sm:h-9 sm:w-auto sm:justify-start items-center gap-2 rounded-[10px] border border-border-hairline bg-white px-3 text-xs text-text-muted shadow-[0_1px_2px_rgba(16,24,20,0.03)] transition-[color,background-color,border-color,transform] duration-150 ease-[var(--ease-out)] [@media(hover:hover)]:hover:border-border-strong [@media(hover:hover)]:hover:text-text-primary active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas sm:min-w-52 dark:bg-surface-inset dark:shadow-none cursor-pointer"
             >
               <Search className="h-3.5 w-3.5 shrink-0" strokeWidth={1.5} />
               <span className="hidden sm:inline">Cari halaman atau aksi...</span>
@@ -606,9 +596,11 @@ export function DashboardShell({
         <main className="flex-1">
           <m.div
             key={location.pathname}
-            initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 4 }}
+            initial={reduceMotion ? false : { opacity: 0, y: 4 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.15, ease: [0.23, 1, 0.32, 1] }}
+            transition={
+              reduceMotion ? { duration: 0 } : { duration: 0.15, ease: [0.23, 1, 0.32, 1] }
+            }
             className="w-full px-4 py-6 sm:px-6 lg:px-8 lg:py-8"
           >
             {children}

@@ -86,7 +86,7 @@ export function PanelTerminalPage() {
         >
           <span>{error}</span>
           <Button type="button" variant="secondary" size="sm" onClick={() => void loadOverview()}>
-            Coba Lagi
+            Coba lagi
           </Button>
         </div>
       ) : webTerminalUrl ? (
@@ -113,7 +113,7 @@ export function PanelTerminalPage() {
             </div>
 
             <p className="text-[13px] text-text-secondary">
-              Autentikasi terminal memakai Password SFTP/OS akun Anda.{" "}
+              Autentikasi terminal menggunakan Password SFTP/OS akun Anda.{" "}
               <Link
                 to="/panel/settings"
                 className="rounded-sm font-medium text-brand-accent hover:underline focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent"
@@ -169,7 +169,7 @@ export function PanelTerminalPage() {
         <EmptyState
           icon="logs"
           title="Web Terminal Belum Diaktifkan"
-          description="Layanan Web Terminal (ttyd) belum dikonfigurasi oleh administrator server. Anda tetap dapat mengelola berkas proyek melalui File Manager atau membaca panduan koneksi SFTP."
+          description="Layanan Web Terminal (ttyd) belum dikonfigurasi oleh administrator server. Anda tetap dapat mengelola file proyek melalui File Manager atau membaca panduan koneksi SFTP."
           className="surface-card rounded-[14px] border-solid border-border-hairline py-14"
           action={
             <div className="flex flex-wrap items-center justify-center gap-2.5">

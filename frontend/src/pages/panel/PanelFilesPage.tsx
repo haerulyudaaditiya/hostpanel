@@ -665,7 +665,7 @@ export function PanelFilesPage() {
       const result = await api.panelResetSFTPPassword();
       setSftpModal(result);
     } catch (err) {
-      const message = err instanceof ApiError ? err.message : "Gagal mereset password SFTP.";
+      const message = err instanceof ApiError ? err.message : "Gagal mengatur ulang password SFTP.";
       toast.error(message);
     } finally {
       setResettingSftp(false);
@@ -686,10 +686,10 @@ export function PanelFilesPage() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 className="text-[26px] sm:text-[28px] font-semibold leading-tight tracking-[-0.025em] text-text-primary">
-            Files
+            File Manager
           </h2>
           <p className="mt-1 text-[14px] text-text-secondary">
-            Kelola berkas website, unggah arsip ZIP, dan sunting kode langsung di browser.
+            Kelola file website, unggah arsip ZIP, dan sunting kode langsung di browser.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
@@ -869,9 +869,10 @@ export function PanelFilesPage() {
               size="sm"
               loading={resettingSftp}
               onClick={() => void handleResetSFTP()}
+              className="h-11 sm:h-8"
             >
               {resettingSftp ? null : <KeyRound className="h-3.5 w-3.5" strokeWidth={1.5} />}
-              <span>{resettingSftp ? "Mereset..." : "Reset Password SFTP"}</span>
+              <span>{resettingSftp ? "Mengatur ulang..." : "Reset Password SFTP"}</span>
             </Button>
           </div>
           <dl className="mt-3.5 grid gap-3 border-t border-border-hairline pt-3.5 text-xs sm:grid-cols-3">
@@ -1121,11 +1122,11 @@ export function PanelFilesPage() {
                   className="mt-1.5 font-mono"
                   autoFocus
                 />
-                <div className="mt-2.5 flex flex-wrap gap-1.5">
+                <div className="mt-2.5 flex flex-wrap gap-2 sm:gap-1.5">
                   <button
                     type="button"
                     onClick={() => setMoveDestDir("/")}
-                    className="rounded-[6px] border border-border-hairline bg-surface-inset px-2 py-1 font-mono text-[11px] text-text-secondary hover:text-text-primary cursor-pointer"
+                    className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-[8px] border border-border-hairline bg-surface-inset px-3 py-1 font-mono text-xs text-text-secondary transition-colors duration-150 ease-[var(--ease-out)] [@media(hover:hover)]:hover:border-border-strong [@media(hover:hover)]:hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas active:scale-[0.98] cursor-pointer sm:min-h-7 sm:min-w-0 sm:rounded-[6px] sm:px-2 sm:text-[11px]"
                   >
                     /
                   </button>
@@ -1136,7 +1137,7 @@ export function PanelFilesPage() {
                         key={dir.path}
                         type="button"
                         onClick={() => setMoveDestDir(dir.path)}
-                        className="rounded-[6px] border border-border-hairline bg-surface-inset px-2 py-1 font-mono text-[11px] text-text-secondary hover:text-text-primary cursor-pointer"
+                        className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-[8px] border border-border-hairline bg-surface-inset px-3 py-1 font-mono text-xs text-text-secondary transition-colors duration-150 ease-[var(--ease-out)] [@media(hover:hover)]:hover:border-border-strong [@media(hover:hover)]:hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas active:scale-[0.98] cursor-pointer sm:min-h-7 sm:min-w-0 sm:rounded-[6px] sm:px-2 sm:text-[11px]"
                       >
                         {dir.path}
                       </button>
@@ -1195,7 +1196,7 @@ export function PanelFilesPage() {
                   className="mt-1.5 font-mono"
                   autoFocus
                 />
-                <p className="mt-2 text-xs leading-relaxed text-text-muted">
+                <p className="mt-2 text-xs leading-relaxed text-text-muted tabular-nums">
                   Setiap entri arsip divalidasi terhadap Zip Slip, symlink, dan sisa kuota disk (
                   {remainingQuotaMB.toFixed(1)} MB tersedia).
                 </p>
@@ -1290,7 +1291,7 @@ export function PanelFilesPage() {
       {sftpModal ? (
         <OneTimePasswordModal
           open={true}
-          title="Password SFTP Direset"
+          title="Password SFTP Diatur Ulang"
           description="Gunakan kredensial ini di FileZilla atau klien SFTP pilihan Anda."
           extraFields={sftpExtraFields}
           passwordLabel="Password SFTP Baru"

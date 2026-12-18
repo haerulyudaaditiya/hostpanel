@@ -17,9 +17,9 @@ interface FaqItem {
 const FAQ_ITEMS: readonly FaqItem[] = [
   {
     id: "upgrade-plan",
-    question: "Bagaimana cara upgrade paket atau menambah kuota disk/domain?",
+    question: "Bagaimana cara meningkatkan paket atau menambah kuota disk/domain?",
     answer:
-      "Perubahan paket hosting dikelola oleh administrator server. Hubungi admin dan sertakan username akun Anda beserta paket tujuan. Setelah paket diperbarui, batas disk, domain, database, dan upload langsung berlaku tanpa menghapus file atau database Anda.",
+      "Perubahan paket hosting dikelola oleh administrator server. Hubungi administrator dan sertakan username akun Anda beserta paket tujuan. Setelah paket diperbarui, batas disk, domain, database, dan upload langsung berlaku tanpa menghapus file atau database Anda.",
   },
   {
     id: "upload-limit",
@@ -31,23 +31,23 @@ const FAQ_ITEMS: readonly FaqItem[] = [
     id: "switch-php",
     question: "Bagaimana cara mengganti versi PHP untuk subdomain tertentu?",
     answer:
-      "Buka menu Domains, cari baris subdomain yang ingin diubah, lalu pilih versi PHP 8.2, 8.3, atau 8.4 pada switcher inline. HostPanel akan memperbarui soket PHP-FPM untuk VirtualHost tersebut secara otomatis tanpa menghapus file Anda.",
+      "Buka menu Domain, cari baris subdomain yang ingin diubah, lalu pilih versi PHP 8.2, 8.3, atau 8.4 pada pilihan versi. HostPanel akan memperbarui soket PHP-FPM untuk VirtualHost tersebut secara otomatis tanpa menghapus file Anda.",
   },
   {
     id: "forgot-db-pass",
     question: "Bagaimana jika saya lupa password database MariaDB?",
     answer:
-      "Password database tidak disimpan dalam teks biasa sehingga tidak dapat dilihat kembali. Buka menu Databases, lalu gunakan aksi Reset Password pada database terkait untuk membuat password baru sekali tampil dan perbarui file konfigurasi aplikasi Anda.",
+      "Password database tidak disimpan dalam teks biasa sehingga tidak dapat dilihat kembali. Buka menu Database, lalu gunakan aksi Reset Password pada database terkait untuk membuat password baru sekali tampil dan perbarui file konfigurasi aplikasi Anda.",
   },
   {
     id: "error-500",
     question: "Bagaimana cara melihat penyebab halaman error 500 di aplikasi PHP saya?",
     answer:
-      "Buka menu Logs untuk membaca baris terbaru dari .logs/error.log (Apache dan PHP-FPM). Di sana Anda dapat memilih jumlah baris (50 sampai 500), mengaktifkan mode wrap, memfilter baris Error atau Warn, dan menyalin pesan log untuk debugging.",
+      "Buka menu Log untuk membaca baris terbaru dari .logs/error.log (Apache dan PHP-FPM). Di sana Anda dapat memilih jumlah baris (50 sampai 500), mengaktifkan mode wrap, memfilter baris Error atau Warning, dan menyalin pesan log untuk debugging.",
   },
   {
     id: "pending-account",
-    question: "Mengapa akun baru berstatus pending setelah mendaftar?",
+    question: "Mengapa akun baru berstatus menunggu setelah mendaftar?",
     answer:
       "Setiap pendaftaran baru ditinjau terlebih dahulu oleh administrator sebelum direktori hosting dan kuota diaktifkan. Setelah disetujui, status akun berubah menjadi aktif dan seluruh menu panel dapat langsung digunakan.",
   },
@@ -84,6 +84,15 @@ export function PanelSupportPage() {
 
   return (
     <div className="w-full space-y-5 pb-16">
+      <div>
+        <h2 className="text-[26px] sm:text-[28px] font-semibold leading-tight tracking-[-0.025em] text-text-primary">
+          Bantuan & Dukungan
+        </h2>
+        <p className="mt-1 text-[14px] text-text-secondary">
+          Panduan teknis, pintasan pengelolaan akun, dan jawaban kendala umum di HostPanel.
+        </p>
+      </div>
+
       {/* Banner */}
       <section className="surface-card relative overflow-hidden rounded-[14px] p-6 sm:p-8">
         <img
@@ -103,15 +112,12 @@ export function PanelSupportPage() {
           style={{ maskImage: HERO_ARTWORK_MASK, WebkitMaskImage: HERO_ARTWORK_MASK }}
         />
         <div className="relative z-10 max-w-xl">
-          <p className="font-mono text-[11px] font-medium uppercase tracking-[0.14em] text-text-muted">
-            Bantuan & Dukungan
-          </p>
-          <h2 className="mt-2 text-[26px] sm:text-[28px] font-semibold leading-tight tracking-[-0.025em] text-text-primary">
+          <h3 className="text-[22px] sm:text-[24px] font-semibold leading-tight tracking-[-0.025em] text-text-primary">
             Butuh bantuan mengelola hosting Anda?
-          </h2>
+          </h3>
           <p className="mt-1.5 text-[14px] text-text-secondary">
             Periksa panduan teknis dan FAQ di bawah terlebih dahulu. Untuk perubahan paket,
-            approval akun, atau kendala server, hubungi administrator hosting Anda dengan
+            persetujuan akun, atau kendala server, hubungi administrator hosting Anda dengan
             menyertakan username akun.
           </p>
           <div className="mt-4">
@@ -119,11 +125,11 @@ export function PanelSupportPage() {
               href="/docs"
               target="_blank"
               rel="noopener noreferrer"
-              className={buttonVariants({ variant: "secondary", size: "sm" })}
+              className={buttonVariants({ variant: "secondary" })}
             >
-              <BookOpen className="h-3.5 w-3.5" strokeWidth={1.5} />
-              <span>Buka Dokumentasi</span>
-              <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={1.5} />
+              <BookOpen className="h-4 w-4" strokeWidth={1.5} />
+              <span>Baca Dokumentasi</span>
+              <ArrowUpRight className="h-4 w-4" strokeWidth={1.5} />
             </a>
           </div>
         </div>
@@ -193,7 +199,7 @@ export function PanelSupportPage() {
       <section aria-labelledby="support-faq" className="space-y-3">
         <div>
           <h3 id="support-faq" className="text-[15.5px] font-semibold tracking-[-0.015em] text-text-primary">
-            Pertanyaan yang Sering Diajukan
+            Tanya Jawab
           </h3>
           <p className="mt-0.5 text-[13px] text-text-muted">
             Jawaban operasional untuk kendala umum di HostPanel.

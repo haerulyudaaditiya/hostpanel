@@ -1,9 +1,10 @@
 import { AlertTriangle, ArrowRight, Bell, Megaphone, Users } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { quotaPercent } from "@/components/ui/quota-meter";
@@ -66,7 +67,7 @@ function buildClientItems(overview: PanelOverview): NotificationItem[] {
       description: `Terpakai ${overview.disk_used_mb.toFixed(1)} MB dari ${overview.plan.disk_quota_mb} MB kapasitas paket Anda.`,
       meta: `Kuota ${diskPct.toFixed(0)}%`,
       href: "/panel/files",
-      linkLabel: "Buka Files",
+      linkLabel: "Buka File Manager",
       kind: "quota",
     });
   }
@@ -80,7 +81,7 @@ function buildClientItems(overview: PanelOverview): NotificationItem[] {
       description: `Terpakai ${overview.domains_count} dari ${overview.plan.max_domains} slot subdomain pada paket ${overview.plan.name}.`,
       meta: `Kuota ${domainPct.toFixed(0)}%`,
       href: "/panel/domains",
-      linkLabel: "Kelola Domains",
+      linkLabel: "Kelola Domain",
       kind: "quota",
     });
   }
@@ -94,7 +95,7 @@ function buildClientItems(overview: PanelOverview): NotificationItem[] {
       description: `Terpakai ${overview.databases_count} dari ${overview.plan.max_databases} slot database MariaDB pada paket ${overview.plan.name}.`,
       meta: `Kuota ${dbPct.toFixed(0)}%`,
       href: "/panel/databases",
-      linkLabel: "Kelola Databases",
+      linkLabel: "Kelola Database",
       kind: "quota",
     });
   }
@@ -123,9 +124,9 @@ function buildAdminItems(overview: AdminOverview | null, announcement: string): 
     next.push({
       id: `pending:${overview.counts.users_pending}`,
       tone: "pending",
-      title: "Akun Menunggu Approval",
-      description: `${overview.counts.users_pending} pendaftaran akun baru perlu ditinjau oleh admin.`,
-      meta: `${overview.counts.users_pending} pending`,
+      title: "Akun Menunggu Persetujuan",
+      description: `${overview.counts.users_pending} pendaftaran akun baru perlu ditinjau oleh administrator.`,
+      meta: `${overview.counts.users_pending} menunggu`,
       href: "/admin/users?status=pending",
       linkLabel: "Tinjau Akun",
       kind: "admin",
@@ -142,6 +143,7 @@ interface NotificationMenuProps {
 }
 
 export function NotificationMenu({ role, panelOverview, adminOverview }: NotificationMenuProps) {
+  const navigate = useNavigate();
   const [fetchedItems, setFetchedItems] = useState<NotificationItem[]>([]);
   const [adminAnnouncement, setAdminAnnouncement] = useState("");
   const [seenIds, setSeenIds] = useState<Set<string>>(() => readSeenIds());
@@ -217,16 +219,25 @@ export function NotificationMenu({ role, panelOverview, adminOverview }: Notific
   }
 
   return (
-    <DropdownMenu modal={false} open={open} onOpenChange={setOpen}>
+    <DropdownMenu
+      modal={false}
+      open={open}
+      onOpenChange={(nextOpen) => {
+        if (nextOpen) {
+          closedByPointerRef.current = false;
+        }
+        setOpen(nextOpen);
+      }}
+    >
       <DropdownMenuTrigger asChild>
         <button
           type="button"
           aria-label={unreadCount > 0 ? `Notifikasi (${unreadCount} baru)` : "Notifikasi"}
           className={cn(
-            "relative inline-flex h-11 w-11 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-[10px] border transition-[color,background-color,border-color,transform] duration-150 ease-out active:scale-[0.96] focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent cursor-pointer",
+            "relative inline-flex h-11 w-11 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-[10px] border transition-[color,background-color,border-color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas cursor-pointer",
             open
               ? "border-brand-accent/60 bg-surface-hover text-text-primary"
-              : "border-transparent text-text-secondary hover:bg-surface-hover hover:text-text-primary",
+              : "border-transparent text-text-secondary [@media(hover:hover)]:hover:bg-surface-hover [@media(hover:hover)]:hover:text-text-primary",
           )}
         >
           <Bell className="h-4 w-4" strokeWidth={1.5} />
@@ -257,11 +268,8 @@ export function NotificationMenu({ role, panelOverview, adminOverview }: Notific
             <button
               type="button"
               disabled={unreadCount === 0}
-              onPointerDown={() => {
-                closedByPointerRef.current = true;
-              }}
               onClick={markAllRead}
-              className="text-xs font-medium text-brand-accent transition-opacity hover:opacity-80 disabled:opacity-40 disabled:pointer-events-none focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent rounded-sm cursor-pointer"
+              className="rounded-sm text-xs font-medium text-brand-accent transition-opacity duration-150 hover:opacity-80 disabled:pointer-events-none disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas cursor-pointer"
             >
               Tandai semua dibaca
             </button>
@@ -291,14 +299,24 @@ export function NotificationMenu({ role, panelOverview, adminOverview }: Notific
                     : "bg-brand-accent/12 text-brand-accent";
 
               return (
-                <div
+                <DropdownMenuItem
                   key={item.id}
                   onPointerDown={() => {
-                    closedByPointerRef.current = true;
+                    if (item.href) {
+                      closedByPointerRef.current = true;
+                    }
                   }}
-                  onClick={() => markOneRead(item.id)}
+                  onSelect={(event) => {
+                    markOneRead(item.id);
+                    if (item.href) {
+                      setOpen(false);
+                      navigate(item.href);
+                      return;
+                    }
+                    event.preventDefault();
+                  }}
                   className={cn(
-                    "flex items-start gap-3 px-4 py-3.5 transition-colors duration-200",
+                    "flex items-start gap-3 rounded-none px-4 py-3.5 transition-colors duration-200 focus:bg-surface-hover data-[highlighted]:bg-surface-hover",
                     unread ? "bg-[#EEF7F3] dark:bg-[#172420]" : "bg-transparent",
                   )}
                 >
@@ -314,30 +332,20 @@ export function NotificationMenu({ role, panelOverview, adminOverview }: Notific
                     <p className="text-[13.5px] font-semibold leading-snug text-text-primary">
                       {item.title}
                     </p>
-                    <p className="mt-0.5 line-clamp-3 text-[13px] leading-relaxed text-text-secondary">
+                    <p className="mt-0.5 line-clamp-3 text-[13px] leading-relaxed text-text-secondary tabular-nums">
                       {item.description}
                     </p>
-                    <div className="mt-2 flex items-center justify-between gap-2 font-mono text-[11.5px] text-text-muted">
+                    <div className="mt-2 flex items-center justify-between gap-2 font-mono text-[11.5px] text-text-muted tabular-nums">
                       <span>{item.meta}</span>
                       {item.href && item.linkLabel ? (
-                        <Link
-                          to={item.href}
-                          onPointerDown={() => {
-                            closedByPointerRef.current = true;
-                          }}
-                          onClick={() => {
-                            markOneRead(item.id);
-                            setOpen(false);
-                          }}
-                          className="inline-flex items-center gap-1 font-sans text-xs font-medium text-brand-accent hover:opacity-80 focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent rounded-sm"
-                        >
+                        <span className="inline-flex items-center gap-1 font-sans text-xs font-medium text-brand-accent">
                           <span>{item.linkLabel}</span>
                           <ArrowRight className="h-3 w-3" strokeWidth={1.5} />
-                        </Link>
+                        </span>
                       ) : null}
                     </div>
                   </div>
-                </div>
+                </DropdownMenuItem>
               );
             })}
           </div>

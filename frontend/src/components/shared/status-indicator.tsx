@@ -15,11 +15,10 @@ const TONE_DOT: Record<StatusTone, string> = {
 interface StatusBadgeProps {
   tone: StatusTone;
   label: string;
-  pulse?: boolean;
   className?: string;
 }
 
-export function StatusBadge({ tone, label, pulse = false, className }: StatusBadgeProps) {
+export function StatusBadge({ tone, label, className }: StatusBadgeProps) {
   return (
     <span
       className={cn(
@@ -29,11 +28,7 @@ export function StatusBadge({ tone, label, pulse = false, className }: StatusBad
     >
       <span
         aria-hidden="true"
-        className={cn(
-          "h-1.5 w-1.5 shrink-0 rounded-full",
-          TONE_DOT[tone],
-          pulse && tone === "active" && "animate-status-breathe",
-        )}
+        className={cn("h-1.5 w-1.5 shrink-0 rounded-full", TONE_DOT[tone])}
       />
       <span>{label}</span>
     </span>
@@ -41,10 +36,19 @@ export function StatusBadge({ tone, label, pulse = false, className }: StatusBad
 }
 
 const USER_STATUS_MAP: Record<UserStatus, { tone: StatusTone; label: string }> = {
-  onboarding: { tone: "info", label: "Onboarding" },
+  onboarding: { tone: "info", label: "Penyiapan" },
   active: { tone: "active", label: "Aktif" },
-  pending: { tone: "pending", label: "Pending" },
+  pending: { tone: "pending", label: "Menunggu" },
   suspended: { tone: "danger", label: "Ditangguhkan" },
+};
+
+const SERVICE_STATUS_LABELS: Record<string, string> = {
+  running: "Aktif",
+  active: "Aktif",
+  stopped: "Berhenti",
+  inactive: "Tidak Aktif",
+  disabled: "Nonaktif",
+  unknown: "Tidak Diketahui",
 };
 
 export function UserStatusBadge({ status }: { status: UserStatus }) {
@@ -64,14 +68,14 @@ export function ServiceStatusIndicator({ label, status }: { label: string; statu
         : "pending";
 
   return (
-    <div className="surface-card flex items-center justify-between gap-3 rounded-xl px-4 py-3">
+    <div className="surface-card flex items-center justify-between gap-3 rounded-[14px] px-4 py-3">
       <span className="font-mono text-xs text-text-secondary">{label}</span>
       <span className="inline-flex items-center gap-1.5 font-mono text-xs font-medium text-text-primary">
         <span
-          className={cn("h-2 w-2 rounded-full", TONE_DOT[tone], isHealthy && "animate-status-breathe")}
+          className={cn("h-2 w-2 rounded-full", TONE_DOT[tone])}
           aria-hidden="true"
         />
-        <span>{status}</span>
+        <span>{SERVICE_STATUS_LABELS[normalized] ?? status}</span>
       </span>
     </div>
   );

@@ -110,10 +110,10 @@ export function AdminPlansPage() {
       return "Harga (IDR) harus 0 atau lebih.";
     }
     if (!Number.isInteger(input.max_domains) || input.max_domains < 1) {
-      return "Maks. domain minimal 1.";
+      return "Maksimal domain minimal 1.";
     }
     if (!Number.isInteger(input.max_databases) || input.max_databases < 1) {
-      return "Maks. database minimal 1.";
+      return "Maksimal database minimal 1.";
     }
     if (!Number.isInteger(input.disk_quota_mb) || input.disk_quota_mb < 10) {
       return "Kuota disk minimal 10 MB.";
@@ -123,7 +123,7 @@ export function AdminPlansPage() {
       input.max_upload_mb < 1 ||
       input.max_upload_mb > 95
     ) {
-      return "Batas upload harus bilangan bulat antara 1 dan 95 MB (batas aman Cloudflare Free 100 MB).";
+      return "Batas upload harus bilangan bulat antara 1 dan 95 MB (di bawah batas unggahan 100 MB Cloudflare Tunnel).";
     }
     return null;
   }
@@ -174,12 +174,11 @@ export function AdminPlansPage() {
           <Button
             type="button"
             variant="secondary"
-            size="sm"
             onClick={() => void loadPlans(true)}
             disabled={loading || refreshing}
           >
             <RefreshCw
-              className={cn("h-3.5 w-3.5", (loading || refreshing) && "animate-spin")}
+              className={cn("h-4 w-4", (loading || refreshing) && "animate-spin motion-reduce:animate-none")}
               strokeWidth={1.5}
             />
             <span>{refreshing ? "Memuat..." : "Muat ulang"}</span>
@@ -299,13 +298,13 @@ export function AdminPlansPage() {
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-text-muted">Maks. Domain</dt>
+                  <dt className="text-text-muted">Maksimal Domain</dt>
                   <dd className="mt-0.5 font-mono font-medium text-text-primary tabular-nums">
                     {p.max_domains}
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-text-muted">Maks. Database</dt>
+                  <dt className="text-text-muted">Maksimal Database</dt>
                   <dd className="mt-0.5 font-mono font-medium text-text-primary tabular-nums">
                     {p.max_databases}
                   </dd>
@@ -352,7 +351,7 @@ export function AdminPlansPage() {
                     id={nameId}
                     value={form.name}
                     onChange={(e) => setForm((prev) => ({ ...prev, name: e.target.value }))}
-                    placeholder="Contoh: Starter"
+                    placeholder="Contoh: Starter Mahasiswa"
                     maxLength={64}
                     required
                     disabled={saving}
@@ -362,7 +361,7 @@ export function AdminPlansPage() {
                 </div>
 
                 <div>
-                  <Label htmlFor={priceId}>Harga (IDR / bln)</Label>
+                  <Label htmlFor={priceId}>Harga (IDR / bulan)</Label>
                   <Input
                     id={priceId}
                     type="number"
@@ -396,7 +395,7 @@ export function AdminPlansPage() {
                 </div>
 
                 <div>
-                  <Label htmlFor={domainsId}>Maks. Domain</Label>
+                  <Label htmlFor={domainsId}>Maksimal Domain</Label>
                   <Input
                     id={domainsId}
                     type="number"
@@ -413,7 +412,7 @@ export function AdminPlansPage() {
                 </div>
 
                 <div>
-                  <Label htmlFor={dbsId}>Maks. Database</Label>
+                  <Label htmlFor={dbsId}>Maksimal Database</Label>
                   <Input
                     id={dbsId}
                     type="number"
@@ -454,7 +453,7 @@ export function AdminPlansPage() {
                   >
                     {uploadOutOfBounds
                       ? "Masukkan bilangan bulat antara 1 dan 95 MB."
-                      : "Dibatasi 1-95 MB agar tetap berada di bawah batas body request Cloudflare Free sebesar 100 MB."}
+                      : "Dibatasi 1-95 MB agar tetap berada di bawah batas unggahan 100 MB Cloudflare Tunnel."}
                   </p>
                 </div>
               </div>

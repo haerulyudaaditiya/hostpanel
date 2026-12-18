@@ -65,7 +65,7 @@ export function FileUploadPanel({
         <div className="border-b border-border-hairline bg-surface-inset/70 px-4 py-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="text-xs">
-              <span className="font-medium text-text-primary">
+              <span className="font-medium text-text-primary tabular-nums">
                 {uploading
                   ? `Mengunggah ${items.length} berkas...`
                   : errorCount > 0
@@ -99,7 +99,8 @@ export function FileUploadPanel({
                   <div className="flex min-w-0 items-center gap-2">
                     {item.status === "uploading" ? (
                       <Loader2
-                        className="h-3.5 w-3.5 shrink-0 animate-spin text-brand-accent"
+                        className="h-3.5 w-3.5 shrink-0 animate-spin motion-reduce:animate-none text-brand-accent"
+                        strokeWidth={1.5}
                         aria-hidden="true"
                       />
                     ) : item.status === "done" ? (

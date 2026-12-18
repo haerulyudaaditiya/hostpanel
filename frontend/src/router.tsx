@@ -1,35 +1,85 @@
-import { LogOut } from "lucide-react";
-import { useEffect, type ReactNode } from "react";
-import { Navigate, Outlet, createBrowserRouter, useLocation, useNavigate } from "react-router-dom";
+import { Suspense, lazy, useEffect, type ReactNode } from "react";
+import { Navigate, Outlet, createBrowserRouter, useLocation } from "react-router-dom";
 import { HostpanelLogo } from "@/components/brand/hostpanel-logo";
-import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getDefaultRouteForUser, useAuth } from "@/lib/auth";
-import { AuthCallbackPage } from "@/pages/AuthCallbackPage";
-import { DocsPage } from "@/pages/DocsPage";
-import { ForgotPasswordPage } from "@/pages/ForgotPasswordPage";
-import { LoginPage } from "@/pages/LoginPage";
-import { NotFoundPage } from "@/pages/NotFoundPage";
-import { OnboardingPage } from "@/pages/OnboardingPage";
-import { PendingPage } from "@/pages/PendingPage";
-import { RegisterPage } from "@/pages/RegisterPage";
-import { ResetPasswordPage } from "@/pages/ResetPasswordPage";
-import { VerifyEmailPage } from "@/pages/VerifyEmailPage";
-import { AdminAuditLogsPage } from "@/pages/admin/AdminAuditLogsPage";
-import { AdminLayout } from "@/pages/admin/AdminLayout";
-import { AdminOverviewPage } from "@/pages/admin/AdminOverviewPage";
-import { AdminPlansPage } from "@/pages/admin/AdminPlansPage";
-import { AdminResourcesPage } from "@/pages/admin/AdminResourcesPage";
-import { AdminUsersPage } from "@/pages/admin/AdminUsersPage";
-import { PanelDatabasesPage } from "@/pages/panel/PanelDatabasesPage";
-import { PanelDomainsPage } from "@/pages/panel/PanelDomainsPage";
-import { PanelFilesPage } from "@/pages/panel/PanelFilesPage";
-import { PanelLayout } from "@/pages/panel/PanelLayout";
-import { PanelLogsPage } from "@/pages/panel/PanelLogsPage";
-import { PanelOverviewPage } from "@/pages/panel/PanelOverviewPage";
-import { PanelSettingsPage } from "@/pages/panel/PanelSettingsPage";
-import { PanelSupportPage } from "@/pages/panel/PanelSupportPage";
-import { PanelTerminalPage } from "@/pages/panel/PanelTerminalPage";
+import { LandingPage } from "@/pages/LandingPage";
+
+const AuthCallbackPage = lazy(() =>
+  import("@/pages/AuthCallbackPage").then((m) => ({ default: m.AuthCallbackPage })),
+);
+const DocsPage = lazy(() => import("@/pages/DocsPage").then((m) => ({ default: m.DocsPage })));
+const ForgotPasswordPage = lazy(() =>
+  import("@/pages/ForgotPasswordPage").then((m) => ({ default: m.ForgotPasswordPage })),
+);
+const LoginPage = lazy(() => import("@/pages/LoginPage").then((m) => ({ default: m.LoginPage })));
+const NotFoundPage = lazy(() =>
+  import("@/pages/NotFoundPage").then((m) => ({ default: m.NotFoundPage })),
+);
+const OnboardingPage = lazy(() =>
+  import("@/pages/OnboardingPage").then((m) => ({ default: m.OnboardingPage })),
+);
+const PendingPage = lazy(() =>
+  import("@/pages/PendingPage").then((m) => ({ default: m.PendingPage })),
+);
+const RegisterPage = lazy(() =>
+  import("@/pages/RegisterPage").then((m) => ({ default: m.RegisterPage })),
+);
+const ResetPasswordPage = lazy(() =>
+  import("@/pages/ResetPasswordPage").then((m) => ({ default: m.ResetPasswordPage })),
+);
+const VerifyEmailPage = lazy(() =>
+  import("@/pages/VerifyEmailPage").then((m) => ({ default: m.VerifyEmailPage })),
+);
+const AdminAuditLogsPage = lazy(() =>
+  import("@/pages/admin/AdminAuditLogsPage").then((m) => ({ default: m.AdminAuditLogsPage })),
+);
+const AdminLayout = lazy(() =>
+  import("@/pages/admin/AdminLayout").then((m) => ({ default: m.AdminLayout })),
+);
+const AdminOverviewPage = lazy(() =>
+  import("@/pages/admin/AdminOverviewPage").then((m) => ({ default: m.AdminOverviewPage })),
+);
+const AdminPlansPage = lazy(() =>
+  import("@/pages/admin/AdminPlansPage").then((m) => ({ default: m.AdminPlansPage })),
+);
+const AdminResourcesPage = lazy(() =>
+  import("@/pages/admin/AdminResourcesPage").then((m) => ({ default: m.AdminResourcesPage })),
+);
+const AdminUsersPage = lazy(() =>
+  import("@/pages/admin/AdminUsersPage").then((m) => ({ default: m.AdminUsersPage })),
+);
+const PanelDatabasesPage = lazy(() =>
+  import("@/pages/panel/PanelDatabasesPage").then((m) => ({ default: m.PanelDatabasesPage })),
+);
+const PanelDomainsPage = lazy(() =>
+  import("@/pages/panel/PanelDomainsPage").then((m) => ({ default: m.PanelDomainsPage })),
+);
+const PanelFilesPage = lazy(() =>
+  import("@/pages/panel/PanelFilesPage").then((m) => ({ default: m.PanelFilesPage })),
+);
+const PanelLayout = lazy(() =>
+  import("@/pages/panel/PanelLayout").then((m) => ({ default: m.PanelLayout })),
+);
+const PanelLogsPage = lazy(() =>
+  import("@/pages/panel/PanelLogsPage").then((m) => ({ default: m.PanelLogsPage })),
+);
+const PanelOverviewPage = lazy(() =>
+  import("@/pages/panel/PanelOverviewPage").then((m) => ({ default: m.PanelOverviewPage })),
+);
+const PanelSettingsPage = lazy(() =>
+  import("@/pages/panel/PanelSettingsPage").then((m) => ({ default: m.PanelSettingsPage })),
+);
+const PanelSupportPage = lazy(() =>
+  import("@/pages/panel/PanelSupportPage").then((m) => ({ default: m.PanelSupportPage })),
+);
+const PanelTerminalPage = lazy(() =>
+  import("@/pages/panel/PanelTerminalPage").then((m) => ({ default: m.PanelTerminalPage })),
+);
+
+function withSuspense(node: ReactNode, variant: "shell" | "auth" = "auth") {
+  return <Suspense fallback={<AuthLoadingScreen variant={variant} />}>{node}</Suspense>;
+}
 
 function AuthLoadingScreen({ variant = "shell" }: { variant?: "shell" | "auth" }) {
   if (variant === "auth") {
@@ -184,48 +234,6 @@ function AdminRoute({ children }: { children: ReactNode }) {
   return <>{children}</>;
 }
 
-interface RoutePlaceholderProps {
-  title: string;
-  section: string;
-}
-
-function RoutePlaceholder({ title, section }: RoutePlaceholderProps) {
-  const location = useLocation();
-  const navigate = useNavigate();
-  const { user, logout } = useAuth();
-
-  async function handleSignOut() {
-    await logout();
-    navigate("/login", { replace: true });
-  }
-
-  return (
-    <main className="min-h-screen bg-canvas text-text-primary flex items-center justify-center p-6">
-      <div className="w-full max-w-md rounded-2xl border border-border-hairline bg-surface p-6">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5 text-text-secondary text-xs uppercase tracking-wider">
-            <HostpanelLogo size="sm" showWordmark={false} />
-            <span>{section}</span>
-          </div>
-          {user ? (
-            <Button type="button" variant="ghost" size="sm" onClick={() => void handleSignOut()}>
-              <LogOut className="h-3.5 w-3.5" strokeWidth={1.75} />
-              <span>Sign out</span>
-            </Button>
-          ) : null}
-        </div>
-        <h1 className="mt-3 text-lg font-semibold text-text-primary">{title}</h1>
-        <p className="mt-1 font-mono text-xs text-text-muted">{location.pathname}</p>
-        {user ? (
-          <p className="mt-3 font-mono text-xs text-text-secondary">
-            Signed in as {user.username} ({user.role})
-          </p>
-        ) : null}
-      </div>
-    </main>
-  );
-}
-
 function resolveDocumentTitle(pathname: string): string {
   const normalized = pathname === "/" ? "/" : pathname.replace(/\/+$/, "");
 
@@ -256,7 +264,7 @@ function resolveDocumentTitle(pathname: string): string {
     "/admin/users": "Pengguna · Panel Admin · HostPanel",
     "/admin/plans": "Paket · Panel Admin · HostPanel",
     "/admin/resources": "Sumber Daya · Panel Admin · HostPanel",
-    "/admin/audit-logs": "Audit Logs · Panel Admin · HostPanel",
+    "/admin/audit-logs": "Log Audit · Panel Admin · HostPanel",
   };
 
   if (exactTitles[normalized]) {
@@ -295,16 +303,16 @@ export const router = createBrowserRouter([
   {
     element: <RootRouteLayout />,
     children: [
-      { path: "/", element: <RoutePlaceholder section="Public" title="Landing" /> },
-      { path: "/docs", element: <DocsPage /> },
-      { path: "/docs/:slug", element: <DocsPage /> },
+      { path: "/", element: <LandingPage /> },
+      { path: "/docs", element: withSuspense(<DocsPage />) },
+      { path: "/docs/:slug", element: withSuspense(<DocsPage />) },
       { path: "/terms", element: <Navigate to="/docs/terms" replace /> },
       { path: "/privacy", element: <Navigate to="/docs/privacy" replace /> },
       {
         path: "/login",
         element: (
           <GuestOnlyRoute>
-            <LoginPage />
+            {withSuspense(<LoginPage />)}
           </GuestOnlyRoute>
         ),
       },
@@ -312,7 +320,7 @@ export const router = createBrowserRouter([
         path: "/register",
         element: (
           <GuestOnlyRoute>
-            <RegisterPage />
+            {withSuspense(<RegisterPage />)}
           </GuestOnlyRoute>
         ),
       },
@@ -320,7 +328,7 @@ export const router = createBrowserRouter([
         path: "/onboarding",
         element: (
           <OnboardingRoute>
-            <OnboardingPage />
+            {withSuspense(<OnboardingPage />)}
           </OnboardingRoute>
         ),
       },
@@ -328,7 +336,7 @@ export const router = createBrowserRouter([
         path: "/forgot-password",
         element: (
           <GuestOnlyRoute>
-            <ForgotPasswordPage />
+            {withSuspense(<ForgotPasswordPage />)}
           </GuestOnlyRoute>
         ),
       },
@@ -336,17 +344,17 @@ export const router = createBrowserRouter([
         path: "/reset-password",
         element: (
           <GuestOnlyRoute>
-            <ResetPasswordPage />
+            {withSuspense(<ResetPasswordPage />)}
           </GuestOnlyRoute>
         ),
       },
-      { path: "/verify-email", element: <VerifyEmailPage /> },
-      { path: "/auth/callback", element: <AuthCallbackPage /> },
+      { path: "/verify-email", element: withSuspense(<VerifyEmailPage />) },
+      { path: "/auth/callback", element: withSuspense(<AuthCallbackPage />) },
       {
         path: "/panel/pending",
         element: (
           <PendingRoute>
-            <PendingPage />
+            {withSuspense(<PendingPage />)}
           </PendingRoute>
         ),
       },
@@ -354,39 +362,39 @@ export const router = createBrowserRouter([
         path: "/panel",
         element: (
           <ActivePanelRoute>
-            <PanelLayout />
+            {withSuspense(<PanelLayout />, "shell")}
           </ActivePanelRoute>
         ),
         children: [
-          { index: true, element: <PanelOverviewPage /> },
-          { path: "domains", element: <PanelDomainsPage /> },
-          { path: "databases", element: <PanelDatabasesPage /> },
-          { path: "files", element: <PanelFilesPage /> },
-          { path: "terminal", element: <PanelTerminalPage /> },
-          { path: "logs", element: <PanelLogsPage /> },
+          { index: true, element: withSuspense(<PanelOverviewPage />, "shell") },
+          { path: "domains", element: withSuspense(<PanelDomainsPage />, "shell") },
+          { path: "databases", element: withSuspense(<PanelDatabasesPage />, "shell") },
+          { path: "files", element: withSuspense(<PanelFilesPage />, "shell") },
+          { path: "terminal", element: withSuspense(<PanelTerminalPage />, "shell") },
+          { path: "logs", element: withSuspense(<PanelLogsPage />, "shell") },
           { path: "usage", element: <Navigate to="/panel" replace /> },
           { path: "plan", element: <Navigate to="/panel/settings" replace /> },
           { path: "docs", element: <Navigate to="/docs" replace /> },
-          { path: "settings", element: <PanelSettingsPage /> },
-          { path: "support", element: <PanelSupportPage /> },
+          { path: "settings", element: withSuspense(<PanelSettingsPage />, "shell") },
+          { path: "support", element: withSuspense(<PanelSupportPage />, "shell") },
         ],
       },
       {
         path: "/admin",
         element: (
           <AdminRoute>
-            <AdminLayout />
+            {withSuspense(<AdminLayout />, "shell")}
           </AdminRoute>
         ),
         children: [
-          { index: true, element: <AdminOverviewPage /> },
-          { path: "users", element: <AdminUsersPage /> },
-          { path: "plans", element: <AdminPlansPage /> },
-          { path: "resources", element: <AdminResourcesPage /> },
-          { path: "audit-logs", element: <AdminAuditLogsPage /> },
+          { index: true, element: withSuspense(<AdminOverviewPage />, "shell") },
+          { path: "users", element: withSuspense(<AdminUsersPage />, "shell") },
+          { path: "plans", element: withSuspense(<AdminPlansPage />, "shell") },
+          { path: "resources", element: withSuspense(<AdminResourcesPage />, "shell") },
+          { path: "audit-logs", element: withSuspense(<AdminAuditLogsPage />, "shell") },
         ],
       },
-      { path: "*", element: <NotFoundPage /> },
+      { path: "*", element: withSuspense(<NotFoundPage />) },
     ],
   },
 ]);

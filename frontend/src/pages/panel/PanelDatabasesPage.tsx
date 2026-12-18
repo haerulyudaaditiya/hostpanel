@@ -17,7 +17,6 @@ import {
   OneTimePasswordModal,
   type OneTimeExtraField,
 } from "@/components/shared/one-time-password-modal";
-import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Drawer,
@@ -230,15 +229,15 @@ export function PanelDatabasesPage() {
     setError(null);
     try {
       const result = await api.panelResetDatabasePassword(db.id);
-      toast.success(`Password untuk ${db.db_name} berhasil direset`);
+      toast.success(`Password untuk ${db.db_name} berhasil diatur ulang`);
       setCredentialModal({
-        title: "Password Database Direset",
+        title: "Password Database Diatur Ulang",
         description: "Password MariaDB baru telah dibuat. Perbarui konfigurasi aplikasi Anda.",
         extraFields: buildCredentialFields(result.database, result.db_host),
         password: result.password,
       });
     } catch (err) {
-      const message = err instanceof ApiError ? err.message : "Gagal mereset password database.";
+      const message = err instanceof ApiError ? err.message : "Gagal mengatur ulang password database.";
       setError(message);
       toast.error(message);
     } finally {
@@ -281,7 +280,7 @@ export function PanelDatabasesPage() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 className="text-[26px] sm:text-[28px] font-semibold leading-tight tracking-[-0.025em] text-text-primary">
-            Databases
+            Database
           </h2>
           <p className="mt-1 text-[14px] text-text-secondary">
             Kelola database MariaDB, kredensial akses PHP, dan tautan phpMyAdmin.
@@ -309,7 +308,7 @@ export function PanelDatabasesPage() {
       {/* Quota Warning / Full Banner */}
       {atQuota ? (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-status-suspended/30 bg-status-suspended/10 px-4 py-3 text-sm text-text-primary">
-          <span>
+          <span className="tabular-nums">
             Kuota database penuh ({databases.length}/{maxDatabases}). Hapus database yang tidak
             terpakai atau tingkatkan paket hosting Anda.
           </span>
@@ -322,7 +321,7 @@ export function PanelDatabasesPage() {
         </div>
       ) : nearQuota ? (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-status-pending/30 bg-status-pending/10 px-4 py-3 text-sm text-text-primary">
-          <span>
+          <span className="tabular-nums">
             Kuota database hampir penuh ({databases.length}/{maxDatabases}). Tersisa{" "}
             {remainingSlots} slot database.
           </span>
@@ -369,7 +368,7 @@ export function PanelDatabasesPage() {
               className="mt-2.5"
             />
           ) : null}
-          <p className="mt-1.5 text-[12.5px] text-text-secondary">{quotaHint}</p>
+          <p className="mt-1.5 text-[12.5px] text-text-secondary tabular-nums">{quotaHint}</p>
         </div>
 
         <div className="px-5 py-4">
@@ -388,7 +387,7 @@ export function PanelDatabasesPage() {
               className="h-11 w-11 sm:h-7 sm:w-7 text-text-muted hover:text-text-primary"
             />
           </div>
-          <p className="mt-1 text-[12.5px] text-text-secondary">Port 3306 · MariaDB lokal</p>
+          <p className="mt-1 text-[12.5px] text-text-secondary tabular-nums">Port 3306 · MariaDB lokal</p>
         </div>
 
         <div className="px-5 py-4">
@@ -396,7 +395,7 @@ export function PanelDatabasesPage() {
           <p className="mt-1.5 truncate font-mono text-[24px] font-semibold tracking-tight text-text-primary">
             {username ? `${username}_` : "-"}
           </p>
-          <p className="mt-1 text-[12.5px] text-text-secondary">
+          <p className="mt-1 text-[12.5px] text-text-secondary tabular-nums">
             Maksimal {MAX_DB_IDENTIFIER_LENGTH} karakter total
           </p>
         </div>
@@ -426,7 +425,7 @@ export function PanelDatabasesPage() {
             type="button"
             onClick={() => setQuery("")}
             aria-label="Bersihkan pencarian"
-            className="absolute right-2 top-1/2 inline-flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-[6px] text-text-muted hover:bg-surface-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent cursor-pointer"
+            className="absolute right-0 top-1/2 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-[6px] text-text-muted hover:bg-surface-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent cursor-pointer sm:right-2 sm:h-6 sm:w-6"
           >
             <X className="h-3.5 w-3.5" strokeWidth={1.5} />
           </button>
@@ -441,7 +440,7 @@ export function PanelDatabasesPage() {
       <div className="surface-card overflow-hidden rounded-[14px]">
         {loading ? (
           <div aria-busy="true">
-            <SkeletonTableRows rows={3} cols={6} />
+            <SkeletonTableRows rows={3} cols={5} />
           </div>
         ) : (
           <>
@@ -451,7 +450,6 @@ export function PanelDatabasesPage() {
                   <TableHead>Database</TableHead>
                   <TableHead>Username</TableHead>
                   <TableHead>Host</TableHead>
-                  <TableHead>Status</TableHead>
                   <TableHead>Dibuat</TableHead>
                   <TableHead className="text-right">
                     <span className="sr-only">Aksi</span>
@@ -461,7 +459,7 @@ export function PanelDatabasesPage() {
               <TableBody>
                 {filtered.length === 0 ? (
                   <TableRow className="hover:bg-transparent">
-                    <TableCell colSpan={6} className="py-12 text-center">
+                    <TableCell colSpan={5} className="py-12 text-center">
                       <div className="mx-auto flex max-w-sm flex-col items-center">
                         <Database className="h-8 w-8 text-text-muted" strokeWidth={1.5} />
                         <p className="mt-3 text-sm font-semibold text-text-primary">
@@ -535,9 +533,6 @@ export function PanelDatabasesPage() {
                         </TableCell>
                         <TableCell className="whitespace-nowrap font-mono text-xs text-text-secondary tabular-nums">
                           {displayHost}
-                        </TableCell>
-                        <TableCell className="whitespace-nowrap">
-                          <Badge tone="active">Aktif</Badge>
                         </TableCell>
                         <TableCell className="whitespace-nowrap font-mono text-xs text-text-secondary tabular-nums">
                           {formatTimestamp(db.created_at)}

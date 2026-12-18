@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { AuthShell } from "@/components/auth/auth-shell";
-import { Badge } from "@/components/ui/badge";
+import { UserStatusBadge } from "@/components/shared/status-indicator";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { formatIDR } from "@/lib/api";
 import { getDefaultRouteForUser, useAuth } from "@/lib/auth";
@@ -33,7 +33,7 @@ export function PendingPage() {
         navigate(getDefaultRouteForUser(updated), { replace: true });
         return;
       }
-      const message = "Akun Anda masih menunggu persetujuan admin.";
+      const message = "Akun Anda masih menunggu persetujuan administrator.";
       setStatusNote(message);
       toast.info(message);
     } finally {
@@ -49,14 +49,14 @@ export function PendingPage() {
   return (
     <AuthShell
       title="Menunggu persetujuan"
-      description="Admin harus menyetujui akun Anda terlebih dahulu sebelum lingkungan hosting disiapkan."
-      artworkTitle={["Pendaftaran diterima.", "Sedang ditinjau admin."]}
+      description="Administrator harus menyetujui akun Anda terlebih dahulu sebelum lingkungan hosting disiapkan."
+      artworkTitle={["Pendaftaran diterima.", "Sedang ditinjau administrator."]}
     >
       <div className="space-y-4">
         <div className="surface-card space-y-3 rounded-[14px] p-5">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-medium text-text-secondary">Status Akun</span>
-            <Badge tone="pending">Menunggu Persetujuan</Badge>
+            <UserStatusBadge status={user.status} />
           </div>
 
           <dl className="space-y-2.5 border-t border-border-hairline pt-3 text-xs">
@@ -125,7 +125,7 @@ export function PendingPage() {
               to="/verify-email"
               className={cn(
                 buttonVariants({ variant: "secondary", size: "sm" }),
-                "w-full rounded-[8px] sm:w-auto",
+                "h-11 sm:h-9 w-full rounded-[10px] sm:w-auto",
               )}
             >
               Verifikasi / Kirim Ulang Email
@@ -142,17 +142,20 @@ export function PendingPage() {
         <div className="flex flex-col gap-2 sm:flex-row">
           <Button
             type="button"
-            className="h-10 flex-1 rounded-[10px]"
+            className="h-11 sm:h-10 flex-1 rounded-[10px]"
             onClick={() => void handleCheckStatus()}
             disabled={checking}
           >
-            <RefreshCw className={cn("h-4 w-4", checking && "animate-spin")} strokeWidth={1.5} />
+            <RefreshCw
+              className={cn("h-4 w-4", checking && "animate-spin motion-reduce:animate-none")}
+              strokeWidth={1.5}
+            />
             <span>{checking ? "Memeriksa..." : "Periksa Status"}</span>
           </Button>
           <Button
             type="button"
             variant="secondary"
-            className="h-10 rounded-[10px] sm:w-auto"
+            className="h-11 sm:h-10 rounded-[10px] sm:w-auto"
             onClick={() => void handleLogout()}
           >
             <LogOut className="h-4 w-4" strokeWidth={1.5} />
