@@ -129,3 +129,82 @@ func TestResendMailerAdminStatusTemplatesEscape(t *testing.T) {
 		t.Fatalf("reactivated text missing login URL: %s", payloads[2].Text)
 	}
 }
+
+func TestResendMailerAllTemplatesFormatAndInvariants(t *testing.T) {
+	t.Parallel()
+
+	var payloads []resendPayload
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var p resendPayload
+		if err := json.NewDecoder(r.Body).Decode(&p); err != nil {
+			t.Errorf("decode payload: %v", err)
+		}
+		payloads = append(payloads, p)
+		w.WriteHeader(http.StatusOK)
+		if _, err := w.Write([]byte(`{"id":"ok"}`)); err != nil {
+			t.Errorf("write response: %v", err)
+		}
+	}))
+	defer srv.Close()
+
+	m := NewResendMailer("re_test", "HostPanel <no-reply@example.test>", `<HostPanel>`, srv.URL)
+	ctx := context.Background()
+
+	if err := m.SendVerifyEmail(ctx, "u@example.test", `" onclick="alert(1)`, "https://hostp.my.id/verify-email?token=v123"); err != nil {
+		t.Fatalf("SendVerifyEmail() error = %v", err)
+	}
+	if err := m.SendPasswordReset(ctx, "u@example.test", "Siti", "https://hostp.my.id/reset-password?token=r456"); err != nil {
+		t.Fatalf("SendPasswordReset() error = %v", err)
+	}
+	if err := m.SendAccountApproved(ctx, "u@example.test", "Siti", "<siti01>", "Starter & Pro", "https://hostp.my.id/login"); err != nil {
+		t.Fatalf("SendAccountApproved() error = %v", err)
+	}
+	if err := m.SendAccountSuspended(ctx, "u@example.test", "Siti"); err != nil {
+		t.Fatalf("SendAccountSuspended() error = %v", err)
+	}
+	if err := m.SendAccountReactivated(ctx, "u@example.test", "Siti", "https://hostp.my.id/login"); err != nil {
+		t.Fatalf("SendAccountReactivated() error = %v", err)
+	}
+
+	if len(payloads) != 5 {
+		t.Fatalf("got %d payloads, want 5", len(payloads))
+	}
+
+	for i, p := range payloads {
+		lowerHTML := strings.ToLower(p.HTML)
+		if strings.Contains(lowerHTML, "<img") {
+			t.Fatalf("payload %d HTML must not contain <img> tags", i)
+		}
+		if strings.Contains(p.HTML, "ZgotmplZ") {
+			t.Fatalf("payload %d HTML contains ZgotmplZ", i)
+		}
+		if strings.Contains(p.HTML, "—") || strings.Contains(p.Text, "—") {
+			t.Fatalf("payload %d contains forbidden em dash", i)
+		}
+		if strings.Contains(p.HTML, "<HostPanel>") {
+			t.Fatalf("payload %d HTML did not escape brand name", i)
+		}
+	}
+
+	if !strings.Contains(payloads[0].HTML, "24 jam") || !strings.Contains(payloads[0].Text, "24 jam") {
+		t.Fatalf("verify email missing 24 jam expiry note")
+	}
+	if strings.Contains(payloads[0].HTML, `" onclick="alert(1)`) {
+		t.Fatalf("verify email HTML did not escape attribute quote in name")
+	}
+	if !strings.Contains(payloads[1].HTML, "30 menit") || !strings.Contains(payloads[1].Text, "30 menit") {
+		t.Fatalf("password reset missing 30 menit expiry note")
+	}
+	if strings.Contains(payloads[2].HTML, "<siti01>") || !strings.Contains(payloads[2].HTML, "Starter &amp; Pro") {
+		t.Fatalf("account approved HTML escaping check failed: %s", payloads[2].HTML)
+	}
+	if !strings.Contains(payloads[2].Text, "<siti01>") || !strings.Contains(payloads[2].Text, "Starter & Pro") {
+		t.Fatalf("account approved text missing fields: %s", payloads[2].Text)
+	}
+	if !strings.Contains(payloads[3].HTML, "Ditangguhkan sementara") || !strings.Contains(payloads[3].Text, "Ditangguhkan sementara") {
+		t.Fatalf("account suspended missing status callout")
+	}
+	if !strings.Contains(payloads[4].HTML, "Aktif kembali") || !strings.Contains(payloads[4].Text, "https://hostp.my.id/login") {
+		t.Fatalf("account reactivated missing expected content")
+	}
+}

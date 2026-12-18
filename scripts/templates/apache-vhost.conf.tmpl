@@ -6,6 +6,7 @@
 
     <Directory /home/hosting/{{USERNAME}}/{{SUBDOMAIN}}/public_html>
         Options -Indexes -ExecCGI +SymLinksIfOwnerMatch
+        DirectoryIndex index.php index.html
         AllowOverride None
         AllowOverrideList RewriteEngine RewriteBase RewriteCond RewriteRule RewriteOptions DirectoryIndex ErrorDocument Require
         Require all granted
