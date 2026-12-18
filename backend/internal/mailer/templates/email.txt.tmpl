@@ -1,0 +1,22 @@
+{{.BrandName}} | {{.Category}}
+
+{{.Title}}
+
+Halo {{.GreetingName}},
+
+{{.Intro}}
+{{if .Body}}
+{{.Body}}
+{{end}}{{if .StatusLabel}}
+Status: {{.StatusLabel}}
+{{end}}{{if .Username}}
+Username: {{.Username}}
+Paket Aktif: {{.PlanName}}
+{{end}}{{if .ActionURL}}
+{{.ActionLabel}}:
+{{.ActionURL}}
+{{end}}{{if .ExpiryNote}}
+{{.ExpiryNote}}
+{{end}}
+---
+Email otomatis dari {{.BrandName}}. Mohon tidak membalas langsung pesan ini.

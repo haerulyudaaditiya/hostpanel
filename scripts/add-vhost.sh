@@ -4,6 +4,7 @@ set -euo pipefail
 CONTAINER="${LXD_CONTAINER_NAME:-hosting-server}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TEMPLATE_FILE="${SCRIPT_DIR}/templates/apache-vhost.conf.tmpl"
+DEFAULT_INDEX_TEMPLATE="${SCRIPT_DIR}/templates/default-index.html.tmpl"
 
 err() {
   echo "add-vhost.sh: $*" >&2
@@ -65,13 +66,13 @@ validate_subdomain "$SUBDOMAIN"
 validate_base_domain "$BASE_DOMAIN"
 validate_php_version "$PHP_VERSION"
 [[ -f "$TEMPLATE_FILE" ]] || err "missing template: $TEMPLATE_FILE"
+[[ -f "$DEFAULT_INDEX_TEMPLATE" ]] || err "missing template: $DEFAULT_INDEX_TEMPLATE"
 
 lxc_run id -u "$USERNAME" >/dev/null 2>&1 || err "user not found in container: $USERNAME"
 
-lxc_pipe bash -euo pipefail -s -- "$USERNAME" "$SUBDOMAIN" "$BASE_DOMAIN" <<'EOF'
+lxc_pipe bash -euo pipefail -s -- "$USERNAME" "$SUBDOMAIN" <<'EOF'
 user="$1"
 sub="$2"
-base_domain="$3"
 site_dir="/home/hosting/${user}/${sub}"
 doc_root="${site_dir}/public_html"
 
@@ -79,26 +80,18 @@ mkdir -p "$doc_root"
 chown "${user}:hostpanel" "$site_dir" "$doc_root"
 chmod 2770 "$site_dir" "$doc_root"
 setfacl -m "u:${user}:rwx,g:hostpanel:rwx,o::---" -d -m "u:${user}:rwx,g:hostpanel:rwx,o::---" "$site_dir" "$doc_root"
-
-if [[ ! -f "${doc_root}/index.html" && ! -f "${doc_root}/index.php" ]]; then
-  cat >"${doc_root}/index.html" <<HTML
-<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>${sub}.${base_domain}</title>
-</head>
-<body>
-  <h1>${sub}.${base_domain}</h1>
-  <p>Document root is ready. Upload your PHP files to public_html.</p>
-</body>
-</html>
-HTML
-  chown "${user}:hostpanel" "${doc_root}/index.html"
-  chmod 0660 "${doc_root}/index.html"
-fi
 EOF
+
+doc_root="/home/hosting/${USERNAME}/${SUBDOMAIN}/public_html"
+if ! lxc_run test -f "${doc_root}/index.html" && ! lxc_run test -f "${doc_root}/index.php"; then
+  sed \
+    -e "s|{{DOMAIN}}|${SUBDOMAIN}.${BASE_DOMAIN}|g" \
+    -e "s|{{BASE_DOMAIN}}|${BASE_DOMAIN}|g" \
+    "$DEFAULT_INDEX_TEMPLATE" \
+    | lxc_pipe tee "${doc_root}/index.html" >/dev/null
+  lxc_run chown "${USERNAME}:hostpanel" "${doc_root}/index.html"
+  lxc_run chmod 0660 "${doc_root}/index.html"
+fi
 
 vhost_name="hp-${USERNAME}-${SUBDOMAIN}.conf"
 vhost_conf="/etc/apache2/sites-available/${vhost_name}"

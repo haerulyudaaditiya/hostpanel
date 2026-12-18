@@ -3,19 +3,29 @@ package mailer
 import (
 	"bytes"
 	"context"
+	"embed"
 	"encoding/json"
 	"fmt"
-	"html"
+	htmltmpl "html/template"
 	"io"
 	"log/slog"
 	"net/http"
 	"strings"
+	texttmpl "text/template"
 	"time"
 
 	"hostpanel/internal/config"
 )
 
 const defaultResendBaseURL = "https://api.resend.com"
+
+//go:embed templates/*.tmpl
+var templateFS embed.FS
+
+var (
+	emailHTMLTemplate = htmltmpl.Must(htmltmpl.ParseFS(templateFS, "templates/email.html.tmpl"))
+	emailTextTemplate = texttmpl.Must(texttmpl.ParseFS(templateFS, "templates/email.txt.tmpl"))
+)
 
 type Mailer interface {
 	SendVerifyEmail(ctx context.Context, toEmail, name, verifyURL string) error
@@ -61,90 +71,120 @@ type resendPayload struct {
 	Text    string   `json:"text"`
 }
 
+type emailData struct {
+	Subject      string
+	Preheader    string
+	BrandName    string
+	Category     string
+	Title        string
+	GreetingName string
+	Intro        string
+	Body         string
+	StatusTone   string
+	StatusLabel  string
+	Username     string
+	PlanName     string
+	ActionLabel  string
+	ActionURL    string
+	ExpiryNote   string
+}
+
 func (m *ResendMailer) SendVerifyEmail(ctx context.Context, toEmail, name, verifyURL string) error {
 	subject := fmt.Sprintf("Verifikasi Email %s", m.brandName)
-	safeName := html.EscapeString(displayName(name))
-	safeURL := html.EscapeString(verifyURL)
-	safeBrand := html.EscapeString(m.brandName)
-
-	htmlBody := fmt.Sprintf(
-		`<p>Halo %s,</p><p>Silakan verifikasi alamat email Anda untuk menyelesaikan pendaftaran di <strong>%s</strong>:</p><p><a href="%s">Verifikasi Email</a></p><p>Atau salin tautan berikut ke browser:</p><p>%s</p><p>Tautan berlaku selama 24 jam. Abaikan email ini jika Anda tidak merasa mendaftar.</p>`,
-		safeName, safeBrand, safeURL, safeURL,
-	)
-	textBody := fmt.Sprintf(
-		"Halo %s,\n\nSilakan verifikasi alamat email Anda di %s melalui tautan berikut:\n%s\n\nTautan berlaku selama 24 jam. Abaikan email ini jika Anda tidak merasa mendaftar.\n",
-		displayName(name), m.brandName, verifyURL,
-	)
-	return m.send(ctx, toEmail, subject, htmlBody, textBody)
+	return m.renderAndSend(ctx, toEmail, emailData{
+		Subject:      subject,
+		Preheader:    fmt.Sprintf("Verifikasi alamat email Anda untuk menyelesaikan pendaftaran di %s.", m.brandName),
+		BrandName:    m.brandName,
+		Category:     "Verifikasi Email",
+		Title:        "Verifikasi alamat email Anda",
+		GreetingName: displayName(name),
+		Intro:        fmt.Sprintf("Silakan verifikasi alamat email Anda untuk menyelesaikan pendaftaran akun di %s.", m.brandName),
+		ActionLabel:  "Verifikasi Email",
+		ActionURL:    verifyURL,
+		ExpiryNote:   "Tautan ini berlaku selama 24 jam. Abaikan email ini jika Anda tidak merasa mendaftar.",
+	})
 }
 
 func (m *ResendMailer) SendPasswordReset(ctx context.Context, toEmail, name, resetURL string) error {
 	subject := fmt.Sprintf("Atur Ulang Password %s", m.brandName)
-	safeName := html.EscapeString(displayName(name))
-	safeURL := html.EscapeString(resetURL)
-	safeBrand := html.EscapeString(m.brandName)
-
-	htmlBody := fmt.Sprintf(
-		`<p>Halo %s,</p><p>Kami menerima permintaan untuk mengatur ulang password akun <strong>%s</strong> Anda:</p><p><a href="%s">Atur Ulang Password</a></p><p>Atau salin tautan berikut ke browser:</p><p>%s</p><p>Tautan berlaku selama 30 menit. Abaikan email ini jika Anda tidak meminta perubahan password.</p>`,
-		safeName, safeBrand, safeURL, safeURL,
-	)
-	textBody := fmt.Sprintf(
-		"Halo %s,\n\nAtur ulang password akun %s Anda melalui tautan berikut:\n%s\n\nTautan berlaku selama 30 menit. Abaikan email ini jika Anda tidak meminta perubahan password.\n",
-		displayName(name), m.brandName, resetURL,
-	)
-	return m.send(ctx, toEmail, subject, htmlBody, textBody)
+	return m.renderAndSend(ctx, toEmail, emailData{
+		Subject:      subject,
+		Preheader:    fmt.Sprintf("Permintaan pengaturan ulang kata sandi untuk akun %s Anda.", m.brandName),
+		BrandName:    m.brandName,
+		Category:     "Reset Kata Sandi",
+		Title:        "Atur ulang kata sandi akun Anda",
+		GreetingName: displayName(name),
+		Intro:        fmt.Sprintf("Kami menerima permintaan untuk mengatur ulang kata sandi akun %s Anda.", m.brandName),
+		ActionLabel:  "Atur Ulang Kata Sandi",
+		ActionURL:    resetURL,
+		ExpiryNote:   "Tautan ini berlaku selama 30 menit. Abaikan email ini jika Anda tidak meminta perubahan kata sandi.",
+	})
 }
 
 func (m *ResendMailer) SendAccountApproved(ctx context.Context, toEmail, name, username, planName, loginURL string) error {
 	subject := fmt.Sprintf("Akun %s Anda Telah Disetujui", m.brandName)
-	safeName := html.EscapeString(displayName(name))
-	safeUsername := html.EscapeString(username)
-	safePlan := html.EscapeString(planName)
-	safeURL := html.EscapeString(loginURL)
-	safeBrand := html.EscapeString(m.brandName)
-
-	htmlBody := fmt.Sprintf(
-		`<p>Halo %s,</p><p>Akun hosting Anda di <strong>%s</strong> telah disetujui dan siap digunakan.</p><p>Username: <code>%s</code><br/>Paket: <strong>%s</strong></p><p><a href="%s">Masuk ke Konsol</a></p><p>Atau salin tautan berikut ke browser:</p><p>%s</p>`,
-		safeName, safeBrand, safeUsername, safePlan, safeURL, safeURL,
-	)
-	textBody := fmt.Sprintf(
-		"Halo %s,\n\nAkun hosting Anda di %s telah disetujui dan siap digunakan.\nUsername: %s\nPaket: %s\n\nMasuk ke konsol:\n%s\n",
-		displayName(name), m.brandName, username, planName, loginURL,
-	)
-	return m.send(ctx, toEmail, subject, htmlBody, textBody)
+	return m.renderAndSend(ctx, toEmail, emailData{
+		Subject:      subject,
+		Preheader:    fmt.Sprintf("Akun hosting %s Anda telah disetujui dan siap digunakan.", username),
+		BrandName:    m.brandName,
+		Category:     "Status Akun",
+		Title:        "Akun hosting Anda sudah aktif",
+		GreetingName: displayName(name),
+		Intro:        fmt.Sprintf("Akun hosting Anda di %s telah disetujui oleh administrator dan siap digunakan.", m.brandName),
+		StatusTone:   "active",
+		StatusLabel:  "Aktif",
+		Username:     username,
+		PlanName:     planName,
+		ActionLabel:  "Masuk ke Konsol",
+		ActionURL:    loginURL,
+	})
 }
 
 func (m *ResendMailer) SendAccountSuspended(ctx context.Context, toEmail, name string) error {
 	subject := fmt.Sprintf("Akun %s Anda Ditangguhkan", m.brandName)
-	safeName := html.EscapeString(displayName(name))
-	safeBrand := html.EscapeString(m.brandName)
-
-	htmlBody := fmt.Sprintf(
-		`<p>Halo %s,</p><p>Akun hosting Anda di <strong>%s</strong> sedang ditangguhkan sementara oleh administrator.</p><p>Akses panel, situs web, dan SFTP dihentikan sementara hingga akun diaktifkan kembali. Hubungi pengelola jika Anda memerlukan informasi lebih lanjut.</p>`,
-		safeName, safeBrand,
-	)
-	textBody := fmt.Sprintf(
-		"Halo %s,\n\nAkun hosting Anda di %s sedang ditangguhkan sementara oleh administrator.\nAkses panel, situs web, dan SFTP dihentikan sementara hingga akun diaktifkan kembali. Hubungi pengelola jika Anda memerlukan informasi lebih lanjut.\n",
-		displayName(name), m.brandName,
-	)
-	return m.send(ctx, toEmail, subject, htmlBody, textBody)
+	return m.renderAndSend(ctx, toEmail, emailData{
+		Subject:      subject,
+		Preheader:    fmt.Sprintf("Akun hosting Anda di %s sedang ditangguhkan sementara.", m.brandName),
+		BrandName:    m.brandName,
+		Category:     "Status Akun",
+		Title:        "Akun hosting Anda ditangguhkan sementara",
+		GreetingName: displayName(name),
+		Intro:        fmt.Sprintf("Akun hosting Anda di %s sedang ditangguhkan sementara oleh administrator.", m.brandName),
+		Body:         "Akses panel, situs web, dan SFTP dihentikan sementara hingga akun diaktifkan kembali. Hubungi pengelola jika Anda memerlukan informasi lebih lanjut.",
+		StatusTone:   "warning",
+		StatusLabel:  "Ditangguhkan sementara",
+	})
 }
 
 func (m *ResendMailer) SendAccountReactivated(ctx context.Context, toEmail, name, loginURL string) error {
 	subject := fmt.Sprintf("Akun %s Anda Diaktifkan Kembali", m.brandName)
-	safeName := html.EscapeString(displayName(name))
-	safeURL := html.EscapeString(loginURL)
-	safeBrand := html.EscapeString(m.brandName)
+	return m.renderAndSend(ctx, toEmail, emailData{
+		Subject:      subject,
+		Preheader:    fmt.Sprintf("Akun hosting Anda di %s telah diaktifkan kembali.", m.brandName),
+		BrandName:    m.brandName,
+		Category:     "Status Akun",
+		Title:        "Akun hosting Anda aktif kembali",
+		GreetingName: displayName(name),
+		Intro:        fmt.Sprintf("Akun hosting Anda di %s telah diaktifkan kembali. Akses panel, situs web, dan SFTP Anda sudah pulih.", m.brandName),
+		StatusTone:   "active",
+		StatusLabel:  "Aktif kembali",
+		ActionLabel:  "Masuk ke Konsol",
+		ActionURL:    loginURL,
+	})
+}
 
-	htmlBody := fmt.Sprintf(
-		`<p>Halo %s,</p><p>Akun hosting Anda di <strong>%s</strong> telah diaktifkan kembali. Akses panel, situs web, dan SFTP Anda sudah pulih.</p><p><a href="%s">Masuk ke Konsol</a></p><p>Atau salin tautan berikut ke browser:</p><p>%s</p>`,
-		safeName, safeBrand, safeURL, safeURL,
-	)
-	textBody := fmt.Sprintf(
-		"Halo %s,\n\nAkun hosting Anda di %s telah diaktifkan kembali. Akses panel, situs web, dan SFTP Anda sudah pulih.\n\nMasuk ke konsol:\n%s\n",
-		displayName(name), m.brandName, loginURL,
-	)
-	return m.send(ctx, toEmail, subject, htmlBody, textBody)
+func (m *ResendMailer) renderAndSend(ctx context.Context, toEmail string, data emailData) error {
+	var htmlBuf bytes.Buffer
+	if err := emailHTMLTemplate.Execute(&htmlBuf, data); err != nil {
+		return fmt.Errorf("render html email template: %w", err)
+	}
+
+	var textBuf bytes.Buffer
+	if err := emailTextTemplate.Execute(&textBuf, data); err != nil {
+		return fmt.Errorf("render text email template: %w", err)
+	}
+
+	return m.send(ctx, toEmail, data.Subject, htmlBuf.String(), textBuf.String())
 }
 
 func (m *ResendMailer) send(ctx context.Context, toEmail, subject, htmlBody, textBody string) (retErr error) {
