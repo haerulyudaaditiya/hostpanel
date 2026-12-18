@@ -114,13 +114,13 @@ export function ForgotPasswordPage() {
           <Button
             type="button"
             variant="secondary"
-            className="h-10 w-full rounded-[10px]"
+            className="h-11 sm:h-10 w-full rounded-[10px]"
             loading={submitting}
             disabled={cooldown > 0}
             onClick={() => void handleResend()}
           >
             {cooldown > 0 ? (
-              <span className="tabular-nums">Kirim ulang tautan ({cooldown} dtk)</span>
+              <span className="tabular-nums">Kirim ulang tautan ({cooldown} detik)</span>
             ) : (
               "Kirim ulang tautan"
             )}
@@ -154,7 +154,7 @@ export function ForgotPasswordPage() {
               resetSignal={turnstileResetSignal}
             />
 
-            <Button type="submit" className="h-10 w-full rounded-[10px]" loading={submitting}>
+            <Button type="submit" className="h-11 sm:h-10 w-full rounded-[10px]" loading={submitting}>
               {submitting ? "Mengirim..." : "Kirim tautan reset"}
             </Button>
           </form>
@@ -164,7 +164,7 @@ export function ForgotPasswordPage() {
       <p className="mt-6 text-left text-[13px] text-text-secondary">
         <Link
           to="/login"
-          className="rounded-[4px] font-medium text-text-primary underline underline-offset-4 transition-opacity hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent/40 focus-visible:ring-offset-2"
+          className="rounded-[4px] font-medium text-text-primary underline underline-offset-4 transition-opacity duration-150 ease-[var(--ease-out)] [@media(hover:hover)]:hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
         >
           Kembali ke halaman masuk
         </Link>

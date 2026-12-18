@@ -19,6 +19,7 @@ import {
   Users,
 } from "lucide-react";
 import { useEffect } from "react";
+import { flushSync } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import type { DashboardNavItem } from "@/components/shared/dashboard-shell";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
@@ -35,6 +36,9 @@ interface CommandPaletteProps {
   onSignOut: () => void;
 }
 
+const PALETTE_ITEM_CLASS =
+  "flex cursor-pointer items-center gap-2.5 rounded-[8px] px-2.5 py-2.5 text-sm text-text-primary outline-none transition-colors duration-100 data-[selected=true]:bg-surface-hover";
+
 export function CommandPalette({
   open,
   onOpenChange,
@@ -49,9 +53,9 @@ export function CommandPalette({
   const { theme, setTheme } = useTheme();
 
   const themeCommands: { value: Theme; label: string; icon: typeof Sun }[] = [
-    { value: "light", label: "Tema: Light", icon: Sun },
-    { value: "dark", label: "Tema: Dark", icon: Moon },
-    { value: "system", label: "Tema: System", icon: Monitor },
+    { value: "light", label: "Tema: Terang", icon: Sun },
+    { value: "dark", label: "Tema: Gelap", icon: Moon },
+    { value: "system", label: "Tema: Sistem", icon: Monitor },
   ];
 
   useEffect(() => {
@@ -88,7 +92,7 @@ export function CommandPalette({
       >
         <DialogTitle className="sr-only">Palet perintah</DialogTitle>
         <Command
-          label={`${sectionLabel} commands`}
+          label={`Perintah ${sectionLabel}`}
           className="bg-white text-text-primary dark:bg-surface-raised"
         >
           <div className="flex items-center gap-2.5 border-b border-border-hairline px-4">
@@ -128,7 +132,7 @@ export function CommandPalette({
                         }
                       })
                     }
-                    className="flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2.5 text-sm text-text-primary outline-none data-[selected=true]:bg-[#EEF2EE] dark:data-[selected=true]:bg-surface-hover"
+                    className={PALETTE_ITEM_CLASS}
                   >
                     <Icon className="h-4 w-4 shrink-0 text-text-secondary" strokeWidth={1.5} />
                     <span>{item.label}</span>
@@ -152,7 +156,7 @@ export function CommandPalette({
                   <Command.Item
                     value="buat subdomain baru create domain"
                     onSelect={() => runAndClose(() => navigate("/panel/domains?create=1"))}
-                    className="flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2.5 text-sm text-text-primary outline-none data-[selected=true]:bg-[#EEF2EE] dark:data-[selected=true]:bg-surface-hover"
+                    className={PALETTE_ITEM_CLASS}
                   >
                     <Plus className="h-4 w-4 shrink-0 text-text-secondary" strokeWidth={1.5} />
                     <span>Buat Subdomain Baru</span>
@@ -160,33 +164,33 @@ export function CommandPalette({
                   <Command.Item
                     value="buat database baru create mariadb"
                     onSelect={() => runAndClose(() => navigate("/panel/databases?create=1"))}
-                    className="flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2.5 text-sm text-text-primary outline-none data-[selected=true]:bg-[#EEF2EE] dark:data-[selected=true]:bg-surface-hover"
+                    className={PALETTE_ITEM_CLASS}
                   >
                     <Database className="h-4 w-4 shrink-0 text-text-secondary" strokeWidth={1.5} />
                     <span>Buat Database Baru</span>
                   </Command.Item>
                   <Command.Item
-                    value="buka dokumentasi docs panduan"
+                    value="baca buka dokumentasi docs panduan"
                     onSelect={() => runAndClose(() => openExternal("/docs"))}
-                    className="flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2.5 text-sm text-text-primary outline-none data-[selected=true]:bg-[#EEF2EE] dark:data-[selected=true]:bg-surface-hover"
+                    className={PALETTE_ITEM_CLASS}
                   >
                     <BookOpen className="h-4 w-4 shrink-0 text-text-secondary" strokeWidth={1.5} />
-                    <span>Buka Dokumentasi</span>
+                    <span>Baca Dokumentasi</span>
                     <ArrowUpRight className="ml-auto h-3.5 w-3.5 text-text-muted" strokeWidth={1.5} />
                   </Command.Item>
                   <Command.Item
                     value="buka support faq bantuan"
                     onSelect={() => runAndClose(() => navigate("/panel/support"))}
-                    className="flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2.5 text-sm text-text-primary outline-none data-[selected=true]:bg-[#EEF2EE] dark:data-[selected=true]:bg-surface-hover"
+                    className={PALETTE_ITEM_CLASS}
                   >
                     <LifeBuoy className="h-4 w-4 shrink-0 text-text-secondary" strokeWidth={1.5} />
-                    <span>Buka Support & FAQ</span>
+                    <span>Buka Bantuan & FAQ</span>
                   </Command.Item>
                   {trimmedTerminalUrl ? (
                     <Command.Item
                       value="buka web terminal shell console"
                       onSelect={() => runAndClose(() => openExternal(trimmedTerminalUrl))}
-                      className="flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2.5 text-sm text-text-primary outline-none data-[selected=true]:bg-[#EEF2EE] dark:data-[selected=true]:bg-surface-hover"
+                      className={PALETTE_ITEM_CLASS}
                     >
                       <Terminal className="h-4 w-4 shrink-0 text-text-secondary" strokeWidth={1.5} />
                       <span>Buka Web Terminal (Tab Baru)</span>
@@ -203,17 +207,17 @@ export function CommandPalette({
                   className="[&_[cmdk-group-heading]]:px-2.5 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-[11px] [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-text-muted"
                 >
                   <Command.Item
-                    value="tinjau akun pending users approval"
+                    value="tinjau akun menunggu pending users persetujuan"
                     onSelect={() => runAndClose(() => navigate("/admin/users?status=pending"))}
-                    className="flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2.5 text-sm text-text-primary outline-none data-[selected=true]:bg-[#EEF2EE] dark:data-[selected=true]:bg-surface-hover"
+                    className={PALETTE_ITEM_CLASS}
                   >
                     <Users className="h-4 w-4 shrink-0 text-text-secondary" strokeWidth={1.5} />
-                    <span>Tinjau Akun Pending</span>
+                    <span>Tinjau Akun Menunggu</span>
                   </Command.Item>
                   <Command.Item
                     value="kelola paket hosting plans kuota"
                     onSelect={() => runAndClose(() => navigate("/admin/plans"))}
-                    className="flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2.5 text-sm text-text-primary outline-none data-[selected=true]:bg-[#EEF2EE] dark:data-[selected=true]:bg-surface-hover"
+                    className={PALETTE_ITEM_CLASS}
                   >
                     <Layers className="h-4 w-4 shrink-0 text-text-secondary" strokeWidth={1.5} />
                     <span>Kelola Paket Hosting</span>
@@ -221,18 +225,18 @@ export function CommandPalette({
                   <Command.Item
                     value="edit pengumuman global announcement banner"
                     onSelect={() => runAndClose(() => navigate("/admin/resources#announcement"))}
-                    className="flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2.5 text-sm text-text-primary outline-none data-[selected=true]:bg-[#EEF2EE] dark:data-[selected=true]:bg-surface-hover"
+                    className={PALETTE_ITEM_CLASS}
                   >
                     <Megaphone className="h-4 w-4 shrink-0 text-text-secondary" strokeWidth={1.5} />
                     <span>Edit Pengumuman Global</span>
                   </Command.Item>
                   <Command.Item
-                    value="buka audit logs riwayat keamanan"
+                    value="buka log audit logs riwayat keamanan"
                     onSelect={() => runAndClose(() => navigate("/admin/audit-logs"))}
-                    className="flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2.5 text-sm text-text-primary outline-none data-[selected=true]:bg-[#EEF2EE] dark:data-[selected=true]:bg-surface-hover"
+                    className={PALETTE_ITEM_CLASS}
                   >
                     <ScrollText className="h-4 w-4 shrink-0 text-text-secondary" strokeWidth={1.5} />
-                    <span>Buka Audit Logs</span>
+                    <span>Buka Log Audit</span>
                   </Command.Item>
                 </Command.Group>
               </>
@@ -251,13 +255,16 @@ export function CommandPalette({
                   <Command.Item
                     key={cmd.value}
                     value={`${cmd.label} appearance mode`}
-                    onSelect={() => runAndClose(() => setTheme(cmd.value))}
-                    className="flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2.5 text-sm text-text-primary outline-none data-[selected=true]:bg-[#EEF2EE] dark:data-[selected=true]:bg-surface-hover"
+                    onSelect={() => {
+                      flushSync(() => onOpenChange(false));
+                      setTheme(cmd.value);
+                    }}
+                    className={PALETTE_ITEM_CLASS}
                   >
                     <Icon className="h-4 w-4 shrink-0 text-text-secondary" strokeWidth={1.5} />
                     <span>{cmd.label}</span>
                     {active ? (
-                      <Check className="ml-auto h-3.5 w-3.5 text-brand-accent" strokeWidth={1.75} />
+                      <Check className="ml-auto h-3.5 w-3.5 text-brand-accent" strokeWidth={1.5} />
                     ) : null}
                   </Command.Item>
                 );
@@ -267,7 +274,7 @@ export function CommandPalette({
                 <Command.Item
                   value="change password security ubah"
                   onSelect={() => runAndClose(onOpenPasswordModal)}
-                  className="flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2.5 text-sm text-text-primary outline-none data-[selected=true]:bg-[#EEF2EE] dark:data-[selected=true]:bg-surface-hover"
+                  className={PALETTE_ITEM_CLASS}
                 >
                   <KeyRound className="h-4 w-4 shrink-0 text-text-secondary" strokeWidth={1.5} />
                   <span>Ubah Password</span>
@@ -277,7 +284,7 @@ export function CommandPalette({
               <Command.Item
                 value="sign out logout keluar"
                 onSelect={() => runAndClose(onSignOut)}
-                className="flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2.5 text-sm text-destructive outline-none data-[selected=true]:bg-destructive/10"
+                className="flex cursor-pointer items-center gap-2.5 rounded-[8px] px-2.5 py-2.5 text-sm text-destructive outline-none transition-colors duration-100 data-[selected=true]:bg-destructive/10"
               >
                 <LogOut className="h-4 w-4 shrink-0" strokeWidth={1.5} />
                 <span>Keluar</span>

@@ -86,7 +86,7 @@ export function DestructiveConfirmModal({
           <Button type="button" variant="secondary" onClick={onClose} disabled={submitting}>
             Batal
           </Button>
-          <Button type="submit" variant="destructive" disabled={!matches || submitting}>
+          <Button type="submit" variant="destructive" loading={submitting} disabled={!matches || submitting}>
             {submitting ? "Menghapus..." : confirmLabel}
           </Button>
         </div>

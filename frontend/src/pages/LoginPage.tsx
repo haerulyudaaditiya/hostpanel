@@ -36,11 +36,11 @@ function resolveOAuthErrorMessage(code: string | null): string | null {
   switch (code) {
     case "disabled":
     case "oauth_disabled":
-      return "Login Google belum diaktifkan di server ini.";
+      return "Masuk dengan Google belum diaktifkan di server ini.";
     case "admin_oauth_forbidden":
       return "Akun administrator tidak dapat masuk dengan Google. Gunakan username dan password.";
     case "account_suspended":
-      return "Akun Anda sedang ditangguhkan oleh admin. Hubungi pengelola untuk mengaktifkan kembali.";
+      return "Akun Anda sedang ditangguhkan oleh administrator. Hubungi pengelola untuk mengaktifkan kembali.";
     case "email_not_verified":
       return "Email pada akun Google Anda belum terverifikasi.";
     case "oauth_conflict":
@@ -142,7 +142,7 @@ export function LoginPage() {
   return (
     <AuthShell
       title="Masuk ke konsol"
-      description="Kelola domain, database, dan berkas hosting Anda."
+      description="Kelola domain, database, dan file hosting Anda."
     >
       <AuthAlert tone={alertTone} message={alertMessage} shakeKey={errorShakeKey} />
 
@@ -178,7 +178,7 @@ export function LoginPage() {
             <Label htmlFor="login-password">Password</Label>
             <Link
               to="/forgot-password"
-              className="rounded-[4px] text-xs font-medium text-text-secondary transition-colors hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent/40 focus-visible:ring-offset-2"
+              className="rounded-[4px] text-xs font-medium text-text-secondary transition-colors duration-150 ease-[var(--ease-out)] [@media(hover:hover)]:hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
             >
               Lupa password?
             </Link>
@@ -203,7 +203,7 @@ export function LoginPage() {
               onClick={() => setShowPassword((prev) => !prev)}
               aria-label={showPassword ? "Sembunyikan password" : "Tampilkan password"}
               aria-pressed={showPassword}
-              className="absolute inset-y-0 right-0 flex min-h-11 min-w-11 sm:min-h-9 sm:min-w-9 items-center justify-center rounded-[8px] text-text-muted transition-colors duration-150 hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent/40 cursor-pointer"
+              className="absolute inset-y-0 right-0 flex h-11 w-11 sm:h-10 sm:w-10 items-center justify-center rounded-[10px] text-text-muted transition-[color,transform] duration-150 ease-[var(--ease-out)] [@media(hover:hover)]:hover:text-text-primary active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas cursor-pointer"
             >
               <Eye
                 strokeWidth={1.5}
@@ -228,17 +228,17 @@ export function LoginPage() {
           resetSignal={turnstileResetSignal}
         />
 
-        <Button type="submit" className="h-10 w-full rounded-[10px]" loading={submitting}>
+        <Button type="submit" className="h-11 sm:h-10 w-full rounded-[10px]" loading={submitting}>
           {submitting ? "Memproses..." : "Masuk"}
         </Button>
       </form>
 
       <div className="mt-6 space-y-3 text-left">
         <p className="text-[13px] text-text-secondary">
-          Belum punya akun?{" "}
+          Belum memiliki akun?{" "}
           <Link
             to="/register"
-            className="rounded-[4px] font-medium text-text-primary underline underline-offset-4 transition-opacity hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent/40 focus-visible:ring-offset-2"
+            className="rounded-[4px] font-medium text-text-primary underline underline-offset-4 transition-opacity duration-150 ease-[var(--ease-out)] [@media(hover:hover)]:hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
           >
             Buat akun baru
           </Link>
@@ -248,14 +248,14 @@ export function LoginPage() {
           Dengan melanjutkan, Anda menyetujui{" "}
           <Link
             to="/docs/terms"
-            className="rounded-[3px] underline underline-offset-2 transition-colors hover:text-text-secondary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent"
+            className="rounded-[3px] underline underline-offset-2 transition-colors duration-150 ease-[var(--ease-out)] [@media(hover:hover)]:hover:text-text-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
           >
             Ketentuan Layanan
           </Link>{" "}
           dan{" "}
           <Link
             to="/docs/privacy"
-            className="rounded-[3px] underline underline-offset-2 transition-colors hover:text-text-secondary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent"
+            className="rounded-[3px] underline underline-offset-2 transition-colors duration-150 ease-[var(--ease-out)] [@media(hover:hover)]:hover:text-text-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
           >
             Kebijakan Privasi
           </Link>{" "}

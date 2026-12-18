@@ -27,6 +27,18 @@
         root.classList.add(resolved);
         var bg = resolved === "dark" ? "#0E1110" : "#F2F4F2";
         root.style.backgroundColor = bg;
+        if (location.pathname === "/") {
+          var preload = document.createElement("link");
+          preload.rel = "preload";
+          preload.as = "image";
+          preload.type = "image/webp";
+          preload.href =
+            resolved === "dark"
+              ? "/assets/landing-hero-dark.webp"
+              : "/assets/landing-hero-light.webp";
+          preload.fetchPriority = "high";
+          document.head.appendChild(preload);
+        }
         var scheme = document.querySelector('meta[name="color-scheme"]');
         if (scheme) scheme.setAttribute("content", pref === "system" ? "light dark" : resolved);
         var tc = document.querySelector('meta[name="theme-color"]');

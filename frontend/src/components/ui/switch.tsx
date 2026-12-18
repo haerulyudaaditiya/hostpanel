@@ -27,7 +27,7 @@ export function Switch({
       disabled={disabled}
       onClick={() => onCheckedChange(!checked)}
       className={cn(
-        "relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border border-transparent transition-colors duration-150 ease-[var(--ease-out)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas disabled:cursor-not-allowed disabled:opacity-50",
+        "relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border border-transparent transition-[background-color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.98] before:absolute before:-inset-2.5 before:content-[''] sm:before:hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas disabled:cursor-not-allowed disabled:opacity-50",
         checked ? "bg-primary" : "bg-surface-active",
         className,
       )}
@@ -35,7 +35,7 @@ export function Switch({
       <span
         aria-hidden="true"
         className={cn(
-          "pointer-events-none block h-4 w-4 rounded-full transition-transform duration-150 ease-[var(--ease-out)]",
+          "pointer-events-none block h-4 w-4 rounded-full transition-[transform,background-color] duration-150 ease-[var(--ease-out)]",
           checked
             ? "translate-x-4 bg-primary-foreground"
             : "translate-x-0.5 bg-text-secondary",

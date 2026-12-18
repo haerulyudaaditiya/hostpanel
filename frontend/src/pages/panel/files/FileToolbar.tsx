@@ -136,7 +136,7 @@ export function FileToolbar({
               type="button"
               onClick={() => onQueryChange("")}
               aria-label="Bersihkan pencarian"
-              className="absolute right-2 top-1/2 inline-flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-[6px] text-text-muted hover:bg-surface-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent cursor-pointer"
+              className="absolute right-0 top-1/2 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-[6px] text-text-muted hover:bg-surface-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent cursor-pointer sm:right-2 sm:h-6 sm:w-6"
             >
               <X className="h-3.5 w-3.5" strokeWidth={1.5} />
             </button>
@@ -165,7 +165,7 @@ export function FileToolbar({
             aria-label="Muat ulang direktori"
           >
             <RefreshCw
-              className={cn("h-3.5 w-3.5", (loading || refreshing) && "animate-spin")}
+              className={cn("h-3.5 w-3.5", (loading || refreshing) && "animate-spin motion-reduce:animate-none")}
               strokeWidth={1.5}
             />
             <span className="hidden sm:inline">Muat ulang</span>

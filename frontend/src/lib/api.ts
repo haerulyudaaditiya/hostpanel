@@ -336,22 +336,22 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
       parsed = JSON.parse(text) as unknown;
     } catch {
       if (!response.ok) {
-        throw new ApiError(response.status, "HTTP_ERROR", response.statusText || "Request failed");
+        throw new ApiError(response.status, "HTTP_ERROR", response.statusText || "Permintaan gagal");
       }
-      throw new ApiError(response.status, "INVALID_RESPONSE", "Invalid JSON response from server");
+      throw new ApiError(response.status, "INVALID_RESPONSE", "Respons server tidak valid");
     }
   }
 
   if (!response.ok) {
     const errPayload = parsed as ApiErrorEnvelope | null;
     const code = errPayload?.error?.code ?? "HTTP_ERROR";
-    const message = errPayload?.error?.message ?? (response.statusText || "Request failed");
+    const message = errPayload?.error?.message ?? (response.statusText || "Permintaan gagal");
     throw new ApiError(response.status, code, message);
   }
 
   const successPayload = parsed as ApiSuccessEnvelope<T> | null;
   if (!successPayload || !("data" in successPayload)) {
-    throw new ApiError(response.status, "INVALID_RESPONSE", "Malformed API response");
+    throw new ApiError(response.status, "INVALID_RESPONSE", "Format respons API tidak valid");
   }
 
   return successPayload.data;
@@ -678,7 +678,7 @@ export const api = {
       };
       if (signal) {
         if (signal.aborted) {
-          reject(new ApiError(0, "UPLOAD_ABORTED", "Upload cancelled."));
+          reject(new ApiError(0, "UPLOAD_ABORTED", "Unggahan dibatalkan."));
           return;
         }
         signal.addEventListener("abort", handleAbort, { once: true });
@@ -707,10 +707,10 @@ export const api = {
             parsed = JSON.parse(text) as unknown;
           } catch {
             if (xhr.status < 200 || xhr.status >= 300) {
-              reject(new ApiError(xhr.status, "HTTP_ERROR", xhr.statusText || "Upload failed"));
+              reject(new ApiError(xhr.status, "HTTP_ERROR", xhr.statusText || "Unggahan gagal"));
               return;
             }
-            reject(new ApiError(xhr.status, "INVALID_RESPONSE", "Invalid JSON response from server"));
+            reject(new ApiError(xhr.status, "INVALID_RESPONSE", "Respons server tidak valid"));
             return;
           }
         }
@@ -718,14 +718,14 @@ export const api = {
         if (xhr.status < 200 || xhr.status >= 300) {
           const errPayload = parsed as ApiErrorEnvelope | null;
           const code = errPayload?.error?.code ?? "HTTP_ERROR";
-          const message = errPayload?.error?.message ?? (xhr.statusText || "Upload failed");
+          const message = errPayload?.error?.message ?? (xhr.statusText || "Unggahan gagal");
           reject(new ApiError(xhr.status, code, message));
           return;
         }
 
         const successPayload = parsed as ApiSuccessEnvelope<UploadResult> | null;
         if (!successPayload || !("data" in successPayload)) {
-          reject(new ApiError(xhr.status, "INVALID_RESPONSE", "Malformed API response"));
+          reject(new ApiError(xhr.status, "INVALID_RESPONSE", "Format respons API tidak valid"));
           return;
         }
         resolve(successPayload.data);
@@ -733,12 +733,12 @@ export const api = {
 
       xhr.onerror = () => {
         cleanup();
-        reject(new ApiError(0, "NETWORK_ERROR", "Network error while uploading files."));
+        reject(new ApiError(0, "NETWORK_ERROR", "Gangguan jaringan saat mengunggah berkas."));
       };
 
       xhr.onabort = () => {
         cleanup();
-        reject(new ApiError(0, "UPLOAD_ABORTED", "Upload cancelled."));
+        reject(new ApiError(0, "UPLOAD_ABORTED", "Unggahan dibatalkan."));
       };
 
       xhr.send(form);
@@ -772,7 +772,7 @@ const idrFormatter = new Intl.NumberFormat("id-ID");
 
 export function formatIDR(priceIDR: number): string {
   if (priceIDR <= 0) {
-    return "Gratis";
+    return "Rp0/bulan";
   }
-  return `Rp ${idrFormatter.format(priceIDR)}/bln`;
+  return `Rp${idrFormatter.format(priceIDR)}/bulan`;
 }

@@ -87,14 +87,14 @@ export function ResetPasswordPage() {
           </div>
           <Link
             to="/forgot-password"
-            className={cn(buttonVariants({ variant: "primary" }), "h-10 w-full rounded-[10px]")}
+            className={cn(buttonVariants({ variant: "primary" }), "h-11 sm:h-10 w-full rounded-[10px]")}
           >
             Minta tautan baru
           </Link>
           <p className="text-left text-[13px] text-text-secondary">
             <Link
               to="/login"
-              className="rounded-[4px] font-medium text-text-primary underline underline-offset-4 transition-opacity hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent/40 focus-visible:ring-offset-2"
+              className="rounded-[4px] font-medium text-text-primary underline underline-offset-4 transition-opacity duration-150 ease-[var(--ease-out)] [@media(hover:hover)]:hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
             >
               Kembali ke halaman masuk
             </Link>
@@ -122,9 +122,10 @@ export function ResetPasswordPage() {
               type={showPassword ? "text" : "password"}
               autoComplete="new-password"
               autoFocus
-              placeholder="Min. 8 karakter"
+              placeholder="Minimal 8 karakter"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
+              disabled={submitting}
               className="h-11 sm:h-10 bg-white pr-12 sm:pr-11 dark:bg-surface-inset"
               required
             />
@@ -133,7 +134,7 @@ export function ResetPasswordPage() {
               onClick={() => setShowPassword((prev) => !prev)}
               aria-label={showPassword ? "Sembunyikan password" : "Tampilkan password"}
               aria-pressed={showPassword}
-              className="absolute inset-y-0 right-0 flex min-h-11 min-w-11 sm:min-h-9 sm:min-w-9 items-center justify-center rounded-[8px] text-text-muted transition-colors duration-150 hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent/40 cursor-pointer"
+              className="absolute inset-y-0 right-0 flex h-11 w-11 sm:h-10 sm:w-10 items-center justify-center rounded-[10px] text-text-muted transition-[color,transform] duration-150 ease-[var(--ease-out)] [@media(hover:hover)]:hover:text-text-primary active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas cursor-pointer"
             >
               <Eye
                 strokeWidth={1.5}
@@ -164,12 +165,13 @@ export function ResetPasswordPage() {
             placeholder="Ulangi password baru"
             value={confirmPassword}
             onChange={(e) => setConfirmPassword(e.target.value)}
+            disabled={submitting}
             className="h-11 sm:h-10 bg-white dark:bg-surface-inset"
             required
           />
         </div>
 
-        <Button type="submit" className="h-10 w-full rounded-[10px]" loading={submitting}>
+        <Button type="submit" className="h-11 sm:h-10 w-full rounded-[10px]" loading={submitting}>
           {submitting ? "Menyimpan..." : "Simpan password baru"}
         </Button>
       </form>
@@ -177,7 +179,7 @@ export function ResetPasswordPage() {
       <p className="mt-6 text-left text-[13px] text-text-secondary">
         <Link
           to="/login"
-          className="rounded-[4px] font-medium text-text-primary underline underline-offset-4 transition-opacity hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent/40 focus-visible:ring-offset-2"
+          className="rounded-[4px] font-medium text-text-primary underline underline-offset-4 transition-opacity duration-150 ease-[var(--ease-out)] [@media(hover:hover)]:hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
         >
           Kembali ke halaman masuk
         </Link>

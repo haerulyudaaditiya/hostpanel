@@ -26,7 +26,7 @@ export function TabsTrigger({
   return (
     <TabsPrimitive.Trigger
       className={cn(
-        "inline-flex min-h-10 sm:min-h-8 items-center justify-center whitespace-nowrap rounded-[8px] px-3 py-1 text-xs font-medium text-text-secondary transition-[color,background-color] duration-150 hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring data-[state=active]:bg-surface-active data-[state=active]:text-text-primary cursor-pointer",
+        "inline-flex min-h-10 sm:min-h-8 items-center justify-center whitespace-nowrap rounded-[8px] px-3 py-1 text-xs font-medium text-text-secondary transition-[color,background-color] duration-150 ease-[var(--ease-out)] [@media(hover:hover)]:hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas data-[state=active]:bg-surface-active data-[state=active]:text-text-primary cursor-pointer",
         className,
       )}
       {...props}
@@ -40,7 +40,10 @@ export function TabsContent({
 }: ComponentPropsWithoutRef<typeof TabsPrimitive.Content>) {
   return (
     <TabsPrimitive.Content
-      className={cn("mt-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", className)}
+      className={cn(
+        "panel-tab-enter mt-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas",
+        className,
+      )}
       {...props}
     />
   );

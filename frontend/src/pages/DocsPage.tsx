@@ -18,6 +18,8 @@ import { Link, useParams } from "react-router-dom";
 import { HostpanelLogo } from "@/components/brand/hostpanel-logo";
 import { PublicShell } from "@/components/public/public-shell";
 import { CopyButton } from "@/components/shared/copy-button";
+import { Badge } from "@/components/ui/badge";
+import { buttonVariants } from "@/components/ui/button";
 import {
   DOCS_GROUP_ORDER,
   buildDocsArticles,
@@ -64,17 +66,20 @@ function StackedConfigBox({ items }: { items: readonly DocConfigItem[] }) {
             className="flex items-center justify-between gap-3 px-4 py-3"
           >
             <div className="flex min-w-0 flex-1 items-center gap-3">
-              <span
-                className={cn(
-                  "inline-flex w-[84px] shrink-0 items-center justify-center rounded-[6px] py-0.5 font-mono text-[10.5px] uppercase tracking-[0.06em]",
-                  isTeal
-                    ? "bg-[#E3F5EE] text-[#18634E] dark:bg-[#152E28] dark:text-[#74E3BE]"
-                    : "bg-black/[0.05] text-text-secondary dark:bg-white/[0.06]",
-                )}
-              >
-                {item.badge}
-              </span>
-              <code className="min-w-0 truncate font-mono text-[13px] text-text-primary">
+              {isTeal ? (
+                <Badge
+                  tone="active"
+                  dot={false}
+                  className="w-[84px] shrink-0 justify-center py-0.5 font-mono text-[10.5px] uppercase tracking-[0.06em]"
+                >
+                  {item.badge}
+                </Badge>
+              ) : (
+                <span className="inline-flex w-[84px] shrink-0 items-center justify-center rounded-[6px] bg-black/[0.05] py-0.5 font-mono text-[10.5px] uppercase tracking-[0.06em] text-text-secondary dark:bg-white/[0.06]">
+                  {item.badge}
+                </span>
+              )}
+              <code className="min-w-0 truncate font-mono text-[13px] text-text-primary tabular-nums">
                 {item.prefix ? (
                   <span className="mr-1.5 text-text-muted">{item.prefix}</span>
                 ) : null}
@@ -155,9 +160,13 @@ function CodeBlock({
     <div className="overflow-hidden rounded-[12px] border border-border-hairline bg-surface-inset">
       <div className="flex items-center justify-between gap-2 border-b border-border-hairline px-4 py-2">
         <div className="flex min-w-0 items-center gap-2">
-          <span className="shrink-0 rounded-[6px] bg-[#E3F5EE] px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-[0.06em] text-[#18634E] dark:bg-[#152E28] dark:text-[#74E3BE]">
+          <Badge
+            tone="active"
+            dot={false}
+            className="shrink-0 px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-[0.06em]"
+          >
             {lang}
-          </span>
+          </Badge>
           <span className="truncate font-mono text-[12px] text-text-muted">{filename}</span>
         </div>
         <CopyButton
@@ -238,7 +247,7 @@ function renderDocBlock(block: DocBlock, index: number): ReactNode {
               key={i}
               className="flex gap-3.5 rounded-[12px] border border-border-hairline bg-surface p-4"
             >
-              <span className="mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px] bg-[#E3F5EE] font-mono text-[11px] font-semibold text-[#18634E] dark:bg-[#152E28] dark:text-[#74E3BE]">
+              <span className="mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px] bg-[#E3F5EE] font-mono text-[11px] font-semibold text-[#18634E] tabular-nums dark:bg-[#152E28] dark:text-[#74E3BE]">
                 {i + 1}
               </span>
               <div className="min-w-0 flex-1 space-y-1">
@@ -302,7 +311,7 @@ export function DocsPage() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [activeAnchor, setActiveAnchor] = useState("");
-  const [baseDomain, setBaseDomain] = useState("example.my.id");
+  const [baseDomain, setBaseDomain] = useState("hostp.my.id");
   const [announcement, setAnnouncement] = useState("");
   const [announcementDismissed, setAnnouncementDismissed] = useState(false);
   const [supportWhatsAppUrl, setSupportWhatsAppUrl] = useState("");
@@ -315,7 +324,9 @@ export function DocsPage() {
       .publicStatus()
       .then((status) => {
         if (!cancelled) {
-          if (status.base_domain) setBaseDomain(status.base_domain);
+          if (status.base_domain && status.base_domain !== "example.my.id") {
+            setBaseDomain(status.base_domain);
+          }
           setAnnouncement(status.announcement.trim());
           setSupportWhatsAppUrl(status.support_whatsapp_url.trim());
           setSupportEmail(status.support_email.trim());
@@ -331,7 +342,9 @@ export function DocsPage() {
         .then((ov) => {
           if (!cancelled) {
             setOverview(ov);
-            if (ov.base_domain) setBaseDomain(ov.base_domain);
+            if (ov.base_domain && ov.base_domain !== "example.my.id") {
+              setBaseDomain(ov.base_domain);
+            }
           }
         })
         .catch(() => {
@@ -350,10 +363,10 @@ export function DocsPage() {
         baseDomain,
         username: user?.username ?? "username",
         phpVersions: overview?.enabled_php_versions ?? ["8.2", "8.3", "8.4"],
-        maxUploadMb: overview?.plan.max_upload_mb ?? 95,
+        maxUploadMb: overview ? overview.plan.max_upload_mb : null,
         sftpEnabled: overview?.sftp_enabled ?? false,
         sftpHost: overview?.sftp_host ?? baseDomain,
-        sftpPort: overview?.sftp_port ?? 22,
+        sftpPort: overview?.sftp_port ?? 2222,
         sftpUsername: overview?.sftp_username ?? user?.username ?? "username",
         webTerminalUrl: overview?.web_terminal_url.trim() ?? "",
         pmaUrl: overview?.pma_url.trim() ?? "",
@@ -459,14 +472,14 @@ export function DocsPage() {
             onChange={(event) => setQuery(event.target.value)}
             placeholder="Cari dokumentasi..."
             aria-label="Cari dokumentasi"
-            className="h-9 w-full rounded-[10px] border border-border-hairline bg-surface pl-8 pr-9 text-[13px] text-text-primary placeholder:text-text-muted transition-[border-color,box-shadow] duration-150 hover:border-border-strong focus:outline-none focus-visible:outline-none focus-visible:border-brand-accent focus-visible:ring-1 focus-visible:ring-brand-accent"
+            className="h-11 sm:h-9 w-full rounded-[10px] border border-border-hairline bg-surface pl-8 pr-11 sm:pr-9 text-[13px] text-text-primary placeholder:text-text-muted transition-[border-color,box-shadow] duration-150 hover:border-border-strong focus:outline-none focus-visible:outline-none focus-visible:border-brand-accent focus-visible:ring-1 focus-visible:ring-brand-accent"
           />
           {query ? (
             <button
               type="button"
               onClick={() => setQuery("")}
               aria-label="Bersihkan pencarian"
-              className="absolute right-2 top-1/2 inline-flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-[6px] text-text-muted hover:bg-surface-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent cursor-pointer"
+              className="absolute right-0 top-1/2 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-[6px] text-text-muted hover:bg-surface-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent cursor-pointer sm:right-2 sm:h-6 sm:w-6"
             >
               <X className="h-3.5 w-3.5" strokeWidth={1.5} />
             </button>
@@ -505,7 +518,7 @@ export function DocsPage() {
                       >
                         <span className="truncate">{article.title}</span>
                         {article.duration ? (
-                          <span className="shrink-0 font-mono text-[11px] text-text-muted">
+                          <span className="shrink-0 font-mono text-[11px] text-text-muted tabular-nums">
                             {article.duration}
                           </span>
                         ) : null}
@@ -525,10 +538,14 @@ export function DocsPage() {
     <PublicShell
       topBanner={
         showAnnouncement ? (
-          <div className="relative flex h-9 items-center justify-center gap-3 border-b border-border-hairline bg-surface px-10 text-xs">
-            <span className="shrink-0 rounded-[6px] bg-[#E3F5EE] px-1.5 py-0.5 font-mono text-[10px] font-medium uppercase tracking-[0.06em] text-[#18634E] dark:bg-[#152E28] dark:text-[#74E3BE]">
-              INFO
-            </span>
+          <div className="relative flex min-h-11 sm:min-h-0 sm:h-9 items-center justify-center gap-3 border-b border-border-hairline bg-surface px-12 text-xs">
+            <Badge
+              tone="active"
+              dot={false}
+              className="shrink-0 px-1.5 py-0.5 font-mono text-[10px] font-medium uppercase tracking-[0.06em]"
+            >
+              INFORMASI
+            </Badge>
             <span className="truncate text-text-secondary">{announcement}</span>
             <Link
               to="/panel"
@@ -541,7 +558,7 @@ export function DocsPage() {
               type="button"
               onClick={() => setAnnouncementDismissed(true)}
               aria-label="Tutup pengumuman"
-              className="absolute right-2.5 inline-flex h-9 w-9 sm:h-6 sm:w-6 items-center justify-center rounded-md text-text-muted hover:bg-surface-hover hover:text-text-primary focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent cursor-pointer"
+              className="absolute right-1.5 inline-flex h-11 w-11 sm:right-2.5 sm:h-7 sm:w-7 items-center justify-center rounded-md text-text-muted hover:bg-surface-hover hover:text-text-primary focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent cursor-pointer"
             >
               <X className="h-3.5 w-3.5" strokeWidth={1.5} />
             </button>
@@ -553,7 +570,7 @@ export function DocsPage() {
           type="button"
           onClick={() => setDrawerOpen(true)}
           aria-label="Buka daftar dokumentasi"
-          className="inline-flex min-h-11 min-w-11 sm:min-h-9 sm:min-w-9 items-center justify-center rounded-[10px] border border-border-hairline bg-surface text-text-secondary hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent lg:hidden cursor-pointer"
+          className="inline-flex min-h-11 min-w-11 sm:min-h-9 sm:min-w-9 items-center justify-center rounded-[10px] border border-border-strong bg-transparent text-text-secondary hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent lg:hidden cursor-pointer"
         >
           <PanelLeft className="h-4 w-4" strokeWidth={1.5} />
         </button>
@@ -587,9 +604,9 @@ export function DocsPage() {
       ) : null}
 
       {/* 3-Column Editorial Layout */}
-      <div className="mx-auto flex min-h-[calc(100vh-4rem)] w-full max-w-[1260px] flex-1 items-start px-6 lg:px-8">
+      <div className="mx-auto flex min-h-[calc(100vh-5rem)] w-full max-w-[1380px] flex-1 items-start px-5 sm:px-8 lg:px-10">
         {/* Left Sticky Sidebar */}
-        <aside className="sticky top-16 hidden h-[calc(100vh-4rem)] w-[252px] shrink-0 overflow-y-auto border-r border-border-hairline py-7 pr-6 lg:block">
+        <aside className="sticky top-20 hidden h-[calc(100vh-5rem)] w-[252px] shrink-0 overflow-y-auto border-r border-border-hairline py-7 pr-6 lg:block">
           {renderSidebarBody()}
         </aside>
 
@@ -597,11 +614,11 @@ export function DocsPage() {
         <main className="mx-auto min-w-0 max-w-[668px] flex-1 px-0 py-8 pb-16 sm:pb-20 lg:px-10">
           <nav
             aria-label="Breadcrumb"
-            className="flex items-center gap-2 font-mono text-[12.5px]"
+            className="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[12.5px]"
           >
-            <span className="text-text-muted">{formatBreadcrumbGroup(activeArticle.group)}</span>
+            <span className="shrink-0 text-text-muted">{formatBreadcrumbGroup(activeArticle.group)}</span>
             <ChevronRight className="h-3.5 w-3.5 shrink-0 text-text-muted" strokeWidth={1.5} />
-            <span className="text-text-primary">{activeArticle.title}</span>
+            <span className="min-w-0 truncate text-text-primary">{activeArticle.title}</span>
           </nav>
 
           {/* Editorial Dither Hero Banner */}
@@ -637,14 +654,14 @@ export function DocsPage() {
             transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
           >
             <header>
-              <h1 className="text-[32px] font-medium leading-[1.15] tracking-[-0.03em] text-text-primary sm:text-[36px]">
+              <h1 className="text-[32px] font-semibold leading-[1.15] tracking-[-0.03em] text-text-primary sm:text-[36px]">
                 {activeArticle.showFullHero ? "Dokumentasi HostPanel" : activeArticle.title}
               </h1>
               <p className="mt-3.5 text-[15.5px] leading-[1.68] text-text-secondary">
                 {activeArticle.description}
               </p>
               {activeArticle.updatedAt ? (
-                <p className="mt-3 font-mono text-[12px] text-text-muted">
+                <p className="mt-3 font-mono text-[12px] text-text-muted tabular-nums">
                   Terakhir diperbarui {activeArticle.updatedAt}
                 </p>
               ) : null}
@@ -688,16 +705,22 @@ export function DocsPage() {
                       href={supportWhatsAppUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex h-9 items-center gap-2 rounded-[10px] border border-border-hairline bg-surface-inset px-3.5 text-[13px] font-medium text-text-primary transition-colors hover:border-border-strong hover:bg-surface-hover focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent"
+                      className={cn(
+                        buttonVariants({ variant: "outline" }),
+                        "rounded-[10px] px-3.5 text-[13px]",
+                      )}
                     >
                       <MessageCircle className="h-4 w-4 text-brand-accent" strokeWidth={1.5} />
-                      <span>WhatsApp Admin</span>
+                      <span>WhatsApp Administrator</span>
                     </a>
                   ) : null}
                   {supportEmail ? (
                     <a
                       href={`mailto:${supportEmail}`}
-                      className="inline-flex h-9 items-center gap-2 rounded-[10px] border border-border-hairline bg-surface-inset px-3.5 font-mono text-[12.5px] text-text-primary transition-colors hover:border-border-strong hover:bg-surface-hover focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent"
+                      className={cn(
+                        buttonVariants({ variant: "outline" }),
+                        "rounded-[10px] px-3.5 font-mono text-[12.5px]",
+                      )}
                     >
                       <Mail className="h-4 w-4 shrink-0 text-text-muted" strokeWidth={1.5} />
                       <span>{supportEmail}</span>
@@ -750,7 +773,7 @@ export function DocsPage() {
         </main>
 
         {/* Right Sticky TOC Rail */}
-        <aside className="sticky top-16 hidden h-[calc(100vh-4rem)] w-[228px] shrink-0 overflow-y-auto py-8 pl-2 xl:block">
+        <aside className="sticky top-20 hidden h-[calc(100vh-5rem)] w-[228px] shrink-0 overflow-y-auto py-8 pl-2 xl:block">
           <p className="mb-3 font-mono text-[10.5px] uppercase tracking-[0.12em] text-text-muted">
             DI HALAMAN INI
           </p>
@@ -796,7 +819,7 @@ export function DocsPage() {
           <div className="mt-7 w-full rounded-[12px] border border-border-hairline bg-surface p-4">
             <p className="text-[13.5px] font-semibold text-text-primary">Butuh bantuan?</p>
             <p className="mt-1.5 text-[12.5px] leading-relaxed text-text-secondary">
-              Kendala kuota, subdomain, atau akun? Cek panduan bantuan atau hubungi admin.
+              Kendala kuota, subdomain, atau akun? Periksa panduan bantuan atau hubungi administrator.
             </p>
             <div className="mt-3 flex flex-col gap-2">
               <Link
@@ -804,7 +827,7 @@ export function DocsPage() {
                 className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-brand-accent hover:opacity-80"
               >
                 <LifeBuoy className="h-3.5 w-3.5" strokeWidth={1.5} />
-                <span>Buka Support & FAQ</span>
+                <span>Buka Bantuan & FAQ</span>
               </Link>
               {supportWhatsAppUrl ? (
                 <a
@@ -814,7 +837,7 @@ export function DocsPage() {
                   className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-text-secondary hover:text-text-primary"
                 >
                   <MessageCircle className="h-3.5 w-3.5" strokeWidth={1.5} />
-                  <span>WhatsApp Admin</span>
+                  <span>WhatsApp Administrator</span>
                 </a>
               ) : null}
               {supportEmail ? (

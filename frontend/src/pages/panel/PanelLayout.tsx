@@ -22,14 +22,14 @@ import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 
 const PAGE_TITLES: Record<string, string> = {
-  "/panel": "Overview",
-  "/panel/domains": "Domains",
-  "/panel/databases": "Databases",
-  "/panel/files": "Files",
+  "/panel": "Ringkasan",
+  "/panel/domains": "Domain",
+  "/panel/databases": "Database",
+  "/panel/files": "File Manager",
   "/panel/terminal": "Web Terminal",
-  "/panel/logs": "Logs",
-  "/panel/support": "Support",
-  "/panel/settings": "Settings",
+  "/panel/logs": "Log",
+  "/panel/support": "Bantuan",
+  "/panel/settings": "Pengaturan",
 };
 
 function PlanFooterCard({ overview }: { overview: PanelOverview | null }) {
@@ -62,7 +62,7 @@ function PlanFooterCard({ overview }: { overview: PanelOverview | null }) {
         to="/panel/domains?create=1"
         className={cn(
           buttonVariants({ variant: "primary" }),
-          "min-h-9 h-9 w-full rounded-[8px] px-3 text-[13px]",
+          "h-11 sm:h-9 w-full rounded-[10px] px-3 text-[13px]",
         )}
       >
         <Plus className="h-4 w-4" strokeWidth={1.5} />
@@ -100,15 +100,15 @@ export function PanelLayout() {
 
   const navItems = useMemo<DashboardNavItem[]>(() => {
     return [
-      { to: "/panel", label: "Overview", icon: LayoutDashboard, end: true },
-      { to: "/panel/domains", label: "Domains", icon: Globe, group: "Hosting" },
-      { to: "/panel/databases", label: "Databases", icon: Database, group: "Hosting" },
-      { to: "/panel/files", label: "Files", icon: FolderOpen, group: "Hosting" },
+      { to: "/panel", label: "Ringkasan", icon: LayoutDashboard, end: true },
+      { to: "/panel/domains", label: "Domain", icon: Globe, group: "Hosting" },
+      { to: "/panel/databases", label: "Database", icon: Database, group: "Hosting" },
+      { to: "/panel/files", label: "File Manager", icon: FolderOpen, group: "Hosting" },
       { to: "/panel/terminal", label: "Web Terminal", icon: Terminal, group: "Hosting" },
-      { to: "/panel/logs", label: "Logs", icon: FileText, group: "Monitor" },
+      { to: "/panel/logs", label: "Log", icon: FileText, group: "Pemantauan" },
       { to: "/docs", label: "Dokumentasi", icon: BookOpen, group: "Akun", external: true },
-      { to: "/panel/support", label: "Support", icon: LifeBuoy, group: "Akun" },
-      { to: "/panel/settings", label: "Settings", icon: Settings, group: "Akun" },
+      { to: "/panel/support", label: "Bantuan", icon: LifeBuoy, group: "Akun" },
+      { to: "/panel/settings", label: "Pengaturan", icon: Settings, group: "Akun" },
     ];
   }, []);
 
@@ -147,12 +147,12 @@ export function PanelLayout() {
         loading={stoppingImpersonation}
         onClick={() => void handleStopImpersonation()}
       >
-        Kembali ke Admin
+        Selesai Bantuan Admin
       </Button>
     </div>
   ) : null;
 
-  const pageTitle = PAGE_TITLES[location.pathname] ?? "Overview";
+  const pageTitle = PAGE_TITLES[location.pathname] ?? "Ringkasan";
 
   return (
     <DashboardShell

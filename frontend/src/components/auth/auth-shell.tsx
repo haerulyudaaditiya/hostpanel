@@ -21,7 +21,7 @@ export function AuthShell({
   description,
   contentMaxWidth = "max-w-[380px]",
   artworkTitle = ["Satu panel.", "Kendali penuh server."],
-  artworkDescription = "Kelola domain, database MariaDB, berkas web, dan akses SFTP dalam ruang hosting terisolasi tanpa kerumitan.",
+  artworkDescription = "Kelola domain, database MariaDB, file web, dan akses SFTP dalam ruang hosting terisolasi.",
   children,
 }: AuthShellProps) {
   const location = useLocation();
@@ -52,7 +52,7 @@ export function AuthShell({
         <div className="relative z-10 p-7">
           <Link
             to="/"
-            className="inline-flex items-center gap-2.5 rounded-[10px] border border-[rgba(16,26,23,0.10)] bg-white/92 px-3.5 py-2 shadow-[0_2px_10px_rgba(16,24,20,0.06)] backdrop-blur-md transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent/40 focus-visible:ring-offset-2 dark:border-white/10 dark:bg-[#141A18]/85 dark:shadow-none"
+            className="inline-flex items-center gap-2.5 rounded-[10px] border border-[rgba(16,26,23,0.10)] bg-white/92 px-3.5 py-2 shadow-[0_2px_10px_rgba(16,24,20,0.06)] backdrop-blur-md transition-[opacity,transform] duration-150 ease-[var(--ease-out)] [@media(hover:hover)]:hover:opacity-90 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas dark:border-white/10 dark:bg-[#141A18]/85 dark:shadow-none"
           >
             <HostpanelLogo size="sm" />
           </Link>
@@ -73,7 +73,7 @@ export function AuthShell({
         <div className="px-5 pt-5 lg:hidden">
           <Link
             to="/"
-            className="inline-flex items-center rounded-[6px] px-1 py-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-accent/40 focus-visible:ring-offset-2"
+            className="inline-flex min-h-11 items-center rounded-[8px] px-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
           >
             <HostpanelLogo size="sm" />
           </Link>
@@ -82,9 +82,9 @@ export function AuthShell({
         <main className="flex flex-1 items-center justify-center px-5 py-10 sm:px-10">
           <m.section
             key={location.pathname}
-            initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 6 }}
+            initial={reduceMotion ? false : { opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.16, ease: EASE_OUT }}
+            transition={reduceMotion ? { duration: 0 } : { duration: 0.16, ease: EASE_OUT }}
             className={cn("w-full", contentMaxWidth)}
           >
             <div className="mb-6">
@@ -122,10 +122,10 @@ export function AuthAlert({
       {message ? (
         <m.div
           key="auth-alert"
-          initial={reduceMotion ? { opacity: 0 } : { opacity: 0, height: 0 }}
+          initial={reduceMotion ? false : { opacity: 0, height: 0 }}
           animate={reduceMotion ? { opacity: 1 } : { opacity: 1, height: "auto" }}
           exit={reduceMotion ? { opacity: 0 } : { opacity: 0, height: 0 }}
-          transition={{ duration: 0.16, ease: EASE_OUT }}
+          transition={reduceMotion ? { duration: 0 } : { duration: 0.16, ease: EASE_OUT }}
           className={cn("overflow-hidden", className)}
         >
           <m.div
@@ -137,7 +137,7 @@ export function AuthAlert({
                 ? { x: [0, -4, 4, -3, 2, 0] }
                 : { x: 0 }
             }
-            transition={{ duration: 0.26, ease: EASE_OUT }}
+            transition={reduceMotion ? { duration: 0 } : { duration: 0.26, ease: EASE_OUT }}
             className={cn(
               "mb-4 flex items-start gap-2.5 rounded-[10px] border px-3.5 py-3 text-sm text-text-primary",
               isError

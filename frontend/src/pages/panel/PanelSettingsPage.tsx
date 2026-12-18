@@ -13,11 +13,12 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError, api, formatIDR, type PanelOverview, type SFTPResetResult } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useTheme, type Theme } from "@/lib/theme";
+import { cn } from "@/lib/utils";
 
 const THEME_OPTIONS: { value: Theme; label: string }[] = [
-  { value: "light", label: "Light" },
-  { value: "dark", label: "Dark" },
-  { value: "system", label: "System" },
+  { value: "light", label: "Terang" },
+  { value: "dark", label: "Gelap" },
+  { value: "system", label: "Sistem" },
 ];
 
 export function PanelSettingsPage() {
@@ -67,9 +68,9 @@ export function PanelSettingsPage() {
     try {
       const res = await api.panelResetSFTPPassword();
       setSftpResult(res);
-      toast.success("Password SFTP berhasil direset");
+      toast.success("Password SFTP berhasil diatur ulang");
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Gagal mereset password SFTP.");
+      toast.error(err instanceof ApiError ? err.message : "Gagal mengatur ulang password SFTP.");
     } finally {
       setResettingSftp(false);
     }
@@ -101,10 +102,10 @@ export function PanelSettingsPage() {
   }
 
   return (
-    <div className="w-full pb-16">
-      <div className="border-b border-border-hairline pb-5">
+    <div className="w-full space-y-5 pb-16">
+      <div>
         <h2 className="text-[26px] sm:text-[28px] font-semibold leading-tight tracking-[-0.025em] text-text-primary">
-          Settings
+          Pengaturan
         </h2>
         <p className="mt-1 text-[14px] text-text-secondary">
           Profil akun, keamanan login, akses SFTP, dan preferensi tampilan panel.
@@ -114,25 +115,31 @@ export function PanelSettingsPage() {
       {error ? (
         <div
           role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 border-b border-border-hairline py-4 text-sm text-destructive"
+          className="surface-card flex flex-wrap items-center justify-between gap-3 rounded-[14px] border-destructive/35 bg-destructive/10 px-4 py-3 text-sm text-text-primary"
         >
           <span>{error}</span>
-          <Button type="button" variant="secondary" size="sm" onClick={() => void loadOverview()}>
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={() => void loadOverview()}
+            className="h-11 sm:h-9"
+          >
             Coba lagi
           </Button>
         </div>
       ) : null}
 
       {/* Section: Profil & Paket */}
-      <section aria-labelledby="settings-profile" className="border-b border-border-hairline py-6">
+      <section aria-labelledby="settings-profile" className="surface-card rounded-[14px] p-5">
         <h3
           id="settings-profile"
-          className="text-xs font-medium uppercase tracking-[0.08em] text-text-muted"
+          className="text-[15.5px] font-semibold tracking-[-0.015em] text-text-primary"
         >
           Profil & Paket
         </h3>
-        <div className="mt-3 divide-y divide-border-hairline/70">
-          <div className="flex flex-col gap-2 py-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="mt-3 divide-y divide-border-hairline">
+          <div className="flex flex-col gap-2 py-3.5 first:pt-1 last:pb-0 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <p className="text-sm font-medium text-text-primary">Username</p>
               <p className="text-[13px] text-text-muted">Digunakan untuk login dan direktori hosting.</p>
@@ -147,13 +154,13 @@ export function PanelSettingsPage() {
                   showLabel={false}
                   label="Salin username"
                   copiedMessage="Username disalin"
-                  className="h-10 w-10 sm:h-8 sm:w-8"
+                  className="h-11 w-11 sm:h-8 sm:w-8"
                 />
               ) : null}
             </div>
           </div>
 
-          <div className="flex flex-col gap-2 py-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-col gap-2 py-3.5 first:pt-1 last:pb-0 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <p className="text-sm font-medium text-text-primary">Email</p>
               <p className="text-[13px] text-text-muted">Alamat email terdaftar untuk akun ini.</p>
@@ -168,32 +175,39 @@ export function PanelSettingsPage() {
             </div>
           </div>
 
-          <div className="flex flex-col gap-2 py-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-col gap-2 py-3.5 first:pt-1 last:pb-0 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <p className="text-sm font-medium text-text-primary">Metode Masuk</p>
               <p className="text-[13px] text-text-muted">
                 Penyedia identitas yang aktif pada akun Anda.
               </p>
             </div>
-            <div className="flex flex-wrap items-center gap-2 sm:justify-end">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-xs text-text-secondary sm:justify-end">
               {user?.google_linked ? (
-                <Badge tone="info" dot={false}>
-                  Google Terhubung
-                </Badge>
+                <span className="inline-flex items-center gap-1.5 text-text-primary">
+                  <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-brand-accent" />
+                  <span>Google Terhubung</span>
+                </span>
+              ) : null}
+              {user?.google_linked && user?.has_password ? (
+                <span aria-hidden="true" className="text-text-muted">
+                  ·
+                </span>
               ) : null}
               {user?.has_password ? (
-                <Badge tone="neutral" dot={false}>
-                  Password Lokal
-                </Badge>
+                <span className="text-text-secondary">Password Lokal</span>
+              ) : null}
+              {!user?.google_linked && !user?.has_password ? (
+                <span className="text-text-muted">-</span>
               ) : null}
             </div>
           </div>
 
-          <div className="flex flex-col gap-2 py-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-col gap-2 py-3.5 first:pt-1 last:pb-0 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <p className="text-sm font-medium text-text-primary">Paket Aktif</p>
               <p className="text-[13px] text-text-muted">
-                Perubahan paket atau perpanjangan dilakukan melalui admin.
+                Perubahan paket atau perpanjangan dilakukan melalui administrator.
               </p>
             </div>
             {loading && !overview ? (
@@ -217,15 +231,15 @@ export function PanelSettingsPage() {
       </section>
 
       {/* Section: Keamanan & Akses */}
-      <section aria-labelledby="settings-security" className="border-b border-border-hairline py-6">
+      <section aria-labelledby="settings-security" className="surface-card rounded-[14px] p-5">
         <h3
           id="settings-security"
-          className="text-xs font-medium uppercase tracking-[0.08em] text-text-muted"
+          className="text-[15.5px] font-semibold tracking-[-0.015em] text-text-primary"
         >
           Keamanan & Akses
         </h3>
-        <div className="mt-3 divide-y divide-border-hairline/70">
-          <div className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="mt-3 divide-y divide-border-hairline">
+          <div className="flex flex-col gap-3 py-3.5 first:pt-1 last:pb-0 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <p className="text-sm font-medium text-text-primary">Password Panel</p>
               <p className="text-[13px] text-text-muted">
@@ -242,13 +256,14 @@ export function PanelSettingsPage() {
               size="sm"
               disabled={impersonatedBy !== null}
               onClick={() => setPasswordModalOpen(true)}
+              className="h-11 sm:h-9"
             >
               <KeyRound className="h-3.5 w-3.5" strokeWidth={1.5} />
               <span>{user?.has_password ? "Ubah Password" : "Atur Password"}</span>
             </Button>
           </div>
 
-          <div className="flex flex-col gap-3 py-4 sm:flex-row sm:items-start sm:justify-between">
+          <div className="flex flex-col gap-3 py-3.5 first:pt-1 last:pb-0 sm:flex-row sm:items-start sm:justify-between">
             <div>
               <p className="text-sm font-medium text-text-primary">Akses SFTP</p>
               <p className="text-[13px] text-text-muted">
@@ -266,12 +281,12 @@ export function PanelSettingsPage() {
                         showLabel={false}
                         label="Salin host SFTP"
                         copiedMessage="Host SFTP disalin"
-                        className="h-9 w-9 sm:h-6 sm:w-6"
+                        className="h-11 w-11 sm:h-7 sm:w-7"
                       />
                     ) : null}
                   </span>
                   <span>
-                    port: <span className="text-text-primary">{overview.sftp_port ?? 22}</span>
+                    port: <span className="text-text-primary">{overview.sftp_port ?? 2222}</span>
                   </span>
                   <span className="inline-flex items-center gap-1">
                     user:{" "}
@@ -286,7 +301,7 @@ export function PanelSettingsPage() {
                         showLabel={false}
                         label="Salin username SFTP"
                         copiedMessage="Username SFTP disalin"
-                        className="h-9 w-9 sm:h-6 sm:w-6"
+                        className="h-11 w-11 sm:h-7 sm:w-7"
                       />
                     ) : null}
                   </span>
@@ -303,6 +318,7 @@ export function PanelSettingsPage() {
                 size="sm"
                 loading={resettingSftp}
                 onClick={() => void handleResetSftp()}
+                className="h-11 sm:h-9"
               >
                 Reset Password SFTP
               </Button>
@@ -314,14 +330,14 @@ export function PanelSettingsPage() {
       </section>
 
       {/* Section: Preferensi */}
-      <section aria-labelledby="settings-preferences" className="border-b border-border-hairline py-6">
+      <section aria-labelledby="settings-preferences" className="surface-card rounded-[14px] p-5">
         <h3
           id="settings-preferences"
-          className="text-xs font-medium uppercase tracking-[0.08em] text-text-muted"
+          className="text-[15.5px] font-semibold tracking-[-0.015em] text-text-primary"
         >
           Preferensi
         </h3>
-        <div className="mt-3 flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="mt-3 flex flex-col gap-3 pt-1 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <p className="text-sm font-medium text-text-primary">Tema Tampilan</p>
             <p className="text-[13px] text-text-muted">
@@ -340,18 +356,18 @@ export function PanelSettingsPage() {
 
       {/* Section: Kontak Bantuan (optional from .env) */}
       {supportWhatsAppUrl || supportEmail ? (
-        <section aria-labelledby="settings-support-contact" className="border-b border-border-hairline py-6">
+        <section aria-labelledby="settings-support-contact" className="surface-card rounded-[14px] p-5">
           <h3
             id="settings-support-contact"
-            className="text-xs font-medium uppercase tracking-[0.08em] text-text-muted"
+            className="text-[15.5px] font-semibold tracking-[-0.015em] text-text-primary"
           >
             Kontak Bantuan
           </h3>
-          <div className="mt-3 divide-y divide-border-hairline/70">
+          <div className="mt-3 divide-y divide-border-hairline">
             {supportWhatsAppUrl ? (
-              <div className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex flex-col gap-3 py-3.5 first:pt-1 last:pb-0 sm:flex-row sm:items-center sm:justify-between">
                 <div>
-                  <p className="text-sm font-medium text-text-primary">WhatsApp Admin</p>
+                  <p className="text-sm font-medium text-text-primary">WhatsApp Administrator</p>
                   <p className="text-[13px] text-text-muted">
                     Hubungi pengelola server untuk kendala akun, kuota, atau subdomain.
                   </p>
@@ -360,18 +376,18 @@ export function PanelSettingsPage() {
                   href={supportWhatsAppUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className={buttonVariants({ variant: "secondary", size: "sm" })}
+                  className={cn(buttonVariants({ variant: "secondary", size: "sm" }), "h-11 sm:h-9")}
                 >
                   <MessageCircle className="h-3.5 w-3.5" strokeWidth={1.5} />
-                  <span>Hubungi via WhatsApp</span>
+                  <span>Hubungi melalui WhatsApp</span>
                 </a>
               </div>
             ) : null}
 
             {supportEmail ? (
-              <div className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex flex-col gap-3 py-3.5 first:pt-1 last:pb-0 sm:flex-row sm:items-center sm:justify-between">
                 <div className="min-w-0">
-                  <p className="text-sm font-medium text-text-primary">Email Admin</p>
+                  <p className="text-sm font-medium text-text-primary">Email Administrator</p>
                   <div className="mt-0.5 flex items-center gap-1.5">
                     <span className="truncate font-mono text-[13px] text-text-secondary">
                       {supportEmail}
@@ -383,13 +399,13 @@ export function PanelSettingsPage() {
                       showLabel={false}
                       label="Salin email bantuan"
                       copiedMessage="Email bantuan disalin"
-                      className="h-9 w-9 sm:h-6 sm:w-6"
+                      className="h-11 w-11 sm:h-7 sm:w-7"
                     />
                   </div>
                 </div>
                 <a
                   href={`mailto:${supportEmail}`}
-                  className={buttonVariants({ variant: "secondary", size: "sm" })}
+                  className={cn(buttonVariants({ variant: "secondary", size: "sm" }), "h-11 sm:h-9")}
                 >
                   <Mail className="h-3.5 w-3.5" strokeWidth={1.5} />
                   <span>Kirim Email</span>
@@ -401,15 +417,15 @@ export function PanelSettingsPage() {
       ) : null}
 
       {/* Section: Sesi */}
-      <section aria-labelledby="settings-session" className="py-6">
+      <section aria-labelledby="settings-session" className="surface-card rounded-[14px] p-5">
         <h3
           id="settings-session"
-          className="text-xs font-medium uppercase tracking-[0.08em] text-text-muted"
+          className="text-[15.5px] font-semibold tracking-[-0.015em] text-text-primary"
         >
           Sesi
         </h3>
-        <div className="mt-3 divide-y divide-border-hairline/70">
-          <div className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="mt-3 divide-y divide-border-hairline">
+          <div className="flex flex-col gap-3 py-3.5 first:pt-1 last:pb-0 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <p className="text-sm font-medium text-text-primary">Keluar dari Panel</p>
               <p className="text-[13px] text-text-muted">
@@ -422,13 +438,14 @@ export function PanelSettingsPage() {
               size="sm"
               loading={signingOut}
               onClick={() => void handleSignOut()}
+              className="h-11 sm:h-9"
             >
               {!signingOut ? <LogOut className="h-3.5 w-3.5" strokeWidth={1.5} /> : null}
               <span>Keluar dari Panel</span>
             </Button>
           </div>
 
-          <div className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-col gap-3 py-3.5 first:pt-1 last:pb-0 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <p className="text-sm font-medium text-text-primary">Keluar dari semua perangkat</p>
               <p className="text-[13px] text-text-muted">
@@ -439,11 +456,11 @@ export function PanelSettingsPage() {
             </div>
             <Button
               type="button"
-              variant="secondary"
+              variant="destructive-outline"
               size="sm"
               disabled={impersonatedBy !== null}
               onClick={() => setLogoutAllOpen(true)}
-              className="text-destructive hover:border-destructive/40 hover:bg-destructive/10"
+              className="h-11 sm:h-9"
             >
               <LogOut className="h-3.5 w-3.5" strokeWidth={1.5} />
               <span>Keluar Semua Perangkat</span>
@@ -487,7 +504,7 @@ export function PanelSettingsPage() {
 
       <OneTimePasswordModal
         open={sftpResult !== null}
-        title="Password SFTP Direset"
+        title="Password SFTP Diatur Ulang"
         description="Simpan kredensial SFTP baru ini sebelum menutup dialog."
         usernameLabel="SFTP Username"
         username={sftpResult?.username}

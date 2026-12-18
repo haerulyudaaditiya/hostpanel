@@ -20,7 +20,6 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { Modal } from "@/components/shared/modal";
 import { OneTimePasswordModal } from "@/components/shared/one-time-password-modal";
 import { UserStatusBadge } from "@/components/shared/status-indicator";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Drawer,
@@ -73,8 +72,8 @@ interface OtpModalState {
 
 const FILTER_OPTIONS: SegmentedOption<StatusFilter>[] = [
   { value: "all", label: "Semua" },
-  { value: "onboarding", label: "Onboarding" },
-  { value: "pending", label: "Pending" },
+  { value: "onboarding", label: "Penyiapan" },
+  { value: "pending", label: "Menunggu" },
   { value: "active", label: "Aktif" },
   { value: "suspended", label: "Ditangguhkan" },
 ];
@@ -278,10 +277,10 @@ export function AdminUsersPage() {
     try {
       await api.adminImpersonateUser(target.id);
       await refreshAuth();
-      toast.success(`Masuk sebagai ${userDisplayHandle(target)}`);
+      toast.success(`Mode Bantuan Admin aktif untuk ${userDisplayHandle(target)}`);
       navigate("/panel", { replace: true });
     } catch (err) {
-      const message = err instanceof ApiError ? err.message : "Gagal masuk sebagai klien.";
+      const message = err instanceof ApiError ? err.message : "Gagal memulai Bantuan Admin.";
       setError(message);
       toast.error(message);
     } finally {
@@ -294,7 +293,7 @@ export function AdminUsersPage() {
     setError(null);
     try {
       const res = await api.adminResetUserPassword(target.id);
-      toast.success(`Password panel ${res.username} berhasil direset`);
+      toast.success(`Password panel ${res.username} berhasil diatur ulang`);
       setOtpModal({
         title: "Reset Password Panel",
         description: `Password login sementara telah dibuat untuk ${res.username}. Seluruh sesi sebelumnya telah dicabut.`,
@@ -303,7 +302,7 @@ export function AdminUsersPage() {
         password: res.temporary_password,
       });
     } catch (err) {
-      const message = err instanceof ApiError ? err.message : "Gagal mereset password.";
+      const message = err instanceof ApiError ? err.message : "Gagal mengatur ulang password.";
       setError(message);
       toast.error(message);
     } finally {
@@ -373,12 +372,11 @@ export function AdminUsersPage() {
         <Button
           type="button"
           variant="secondary"
-          size="sm"
           onClick={() => void loadUsers(true)}
           disabled={loading || refreshing}
         >
           <RefreshCw
-            className={cn("h-3.5 w-3.5", (loading || refreshing) && "animate-spin")}
+            className={cn("h-4 w-4", (loading || refreshing) && "animate-spin motion-reduce:animate-none")}
             strokeWidth={1.5}
           />
           <span>{refreshing ? "Memuat..." : "Muat ulang"}</span>
@@ -421,13 +419,16 @@ export function AdminUsersPage() {
       </section>
 
       <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
-        <SegmentedControl
-          ariaLabel="Filter status pengguna"
-          size="sm"
-          value={filter}
-          onChange={handleSelectFilter}
-          options={FILTER_OPTIONS}
-        />
+        <div className="min-w-0 max-w-full overflow-x-auto pb-0.5">
+          <SegmentedControl
+            ariaLabel="Filter status pengguna"
+            size="sm"
+            value={filter}
+            onChange={handleSelectFilter}
+            options={FILTER_OPTIONS}
+            className="w-max"
+          />
+        </div>
 
         <div className="relative w-full sm:max-w-xs">
           <Label htmlFor={searchInputId} className="sr-only">
@@ -452,7 +453,7 @@ export function AdminUsersPage() {
               type="button"
               onClick={() => setSearchQuery("")}
               aria-label="Bersihkan pencarian"
-              className="absolute right-2 top-1/2 inline-flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-[6px] text-text-muted hover:bg-surface-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent cursor-pointer"
+              className="absolute right-0 top-1/2 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-[6px] text-text-muted hover:bg-surface-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent cursor-pointer sm:right-2 sm:h-6 sm:w-6"
             >
               <X className="h-3.5 w-3.5" strokeWidth={1.5} />
             </button>
@@ -501,7 +502,6 @@ export function AdminUsersPage() {
         />
       ) : (
         <div
-          tabIndex={0}
           role="region"
           aria-label="Tabel pengguna"
           className={cn(
@@ -525,21 +525,20 @@ export function AdminUsersPage() {
                 const isAdmin = u.role === "admin";
                 const isBusy = busyState?.userId === u.id;
                 const isApproving = isBusy && busyState.action === "approve";
+                const isMenuBusy = isBusy && !isApproving;
 
                 return (
                   <TableRow key={u.id}>
                     <TableCell className="align-top">
-                      <div className="flex flex-wrap items-center gap-1.5">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                         <span className="font-medium text-text-primary">{u.name}</span>
                         {isAdmin ? (
-                          <Badge tone="active" dot={false} className="font-mono text-[11px]">
-                            admin
-                          </Badge>
+                          <span className="font-mono text-[11px] font-medium text-brand-accent">
+                            · admin
+                          </span>
                         ) : null}
                         {u.google_linked ? (
-                          <Badge tone="info" dot={false} className="text-[10.5px] py-0.5 px-1.5">
-                            Google
-                          </Badge>
+                          <span className="font-mono text-[11px] text-text-muted">· Google</span>
                         ) : null}
                       </div>
                       <div className="mt-0.5 flex items-center gap-1">
@@ -555,7 +554,7 @@ export function AdminUsersPage() {
                               showLabel={false}
                               label={`Salin ${u.username}`}
                               copiedMessage="Username disalin"
-                              className="h-6 w-6"
+                              className="h-11 w-11 sm:h-6 sm:w-6"
                             />
                           </>
                         ) : (
@@ -577,10 +576,10 @@ export function AdminUsersPage() {
                     <TableCell className="align-top">
                       {u.plan ? (
                         <div>
-                          <Badge tone="neutral" dot={false}>
+                          <p className="font-mono text-xs font-medium text-text-primary">
                             {u.plan.name}
-                          </Badge>
-                          <p className="mt-1.5 font-mono text-xs text-text-muted tabular-nums">
+                          </p>
+                          <p className="mt-1 font-mono text-xs text-text-muted tabular-nums">
                             {u.plan.max_domains} domain · {u.plan.max_databases} database ·{" "}
                             {u.plan.disk_quota_mb} MB
                           </p>
@@ -635,6 +634,7 @@ export function AdminUsersPage() {
                               type="button"
                               variant="ghost"
                               size="icon"
+                              loading={isMenuBusy}
                               disabled={isBusy}
                               aria-label={`Aksi untuk ${userDisplayHandle(u)}`}
                               onPointerDown={() => {
@@ -642,7 +642,9 @@ export function AdminUsersPage() {
                               }}
                               className="h-11 w-11 sm:h-8 sm:w-8 focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent"
                             >
-                              <MoreHorizontal className="h-4 w-4" strokeWidth={1.5} />
+                              {isMenuBusy ? null : (
+                                <MoreHorizontal className="h-4 w-4" strokeWidth={1.5} />
+                              )}
                             </Button>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent
@@ -690,7 +692,7 @@ export function AdminUsersPage() {
                                   }}
                                 >
                                   <LogIn className="h-4 w-4 text-brand-accent" strokeWidth={1.5} />
-                                  <span>Masuk sebagai Klien</span>
+                                  <span>Mulai Bantuan Admin</span>
                                 </DropdownMenuItem>
                                 <DropdownMenuItem
                                   onPointerDown={() => {
@@ -918,7 +920,7 @@ export function AdminUsersPage() {
         title="Hapus Akun Pengguna"
         description={
           deleteTarget && (deleteTarget.status === "onboarding" || deleteTarget.status === "pending")
-            ? "Akun ini belum diprovision ke container Linux. Tindakan ini akan menghapus permanen data akun dan token verifikasi dari database panel."
+            ? "Akun ini belum disiapkan di container Linux. Tindakan ini akan menghapus permanen data akun dan token verifikasi dari database panel."
             : "Tindakan ini akan menghapus permanen seluruh database MariaDB, Apache VirtualHost, akun SFTP Linux, file, dan data SQLite milik pengguna ini."
         }
         targetLabel={deleteTarget?.username ? "username" : "email"}

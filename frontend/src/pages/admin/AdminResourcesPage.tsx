@@ -248,12 +248,11 @@ export function AdminResourcesPage() {
         <Button
           type="button"
           variant="secondary"
-          size="sm"
           onClick={() => void loadData(true)}
           disabled={loading || refreshing}
         >
           <RefreshCw
-            className={cn("h-3.5 w-3.5", (loading || refreshing) && "animate-spin")}
+            className={cn("h-4 w-4", (loading || refreshing) && "animate-spin motion-reduce:animate-none")}
             strokeWidth={1.5}
           />
           <span>{refreshing ? "Memuat..." : "Muat ulang"}</span>
@@ -328,7 +327,7 @@ export function AdminResourcesPage() {
               type="button"
               onClick={() => setQuery("")}
               aria-label="Bersihkan pencarian"
-              className="absolute right-2 top-1/2 inline-flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-[6px] text-text-muted hover:bg-surface-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent cursor-pointer"
+              className="absolute right-0 top-1/2 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-[6px] text-text-muted hover:bg-surface-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent cursor-pointer sm:right-2 sm:h-6 sm:w-6"
             >
               <X className="h-3.5 w-3.5" strokeWidth={1.5} />
             </button>
@@ -364,7 +363,6 @@ export function AdminResourcesPage() {
           />
         ) : (
           <div
-            tabIndex={0}
             role="region"
             aria-label="Tabel kuota pengguna"
             className={cn(
@@ -396,9 +394,9 @@ export function AdminResourcesPage() {
                     </TableCell>
                     <TableCell>
                       {row.user.plan ? (
-                        <Badge tone="neutral" dot={false}>
+                        <span className="font-mono text-xs font-medium text-text-primary">
                           {row.user.plan.name}
-                        </Badge>
+                        </span>
                       ) : (
                         <span className="font-mono text-xs text-text-muted">-</span>
                       )}
@@ -446,7 +444,6 @@ export function AdminResourcesPage() {
           />
         ) : (
           <div
-            tabIndex={0}
             role="region"
             aria-label="Tabel domain global"
             className={cn(
@@ -478,14 +475,14 @@ export function AdminResourcesPage() {
                           showLabel={false}
                           label={`Salin ${d.full_domain}`}
                           copiedMessage="Domain disalin"
-                          className="h-6 w-6"
+                          className="h-11 w-11 sm:h-7 sm:w-7"
                         />
                         <a
                           href={`https://${d.full_domain}`}
                           target="_blank"
                           rel="noopener noreferrer"
                           aria-label={`Buka ${d.full_domain}`}
-                          className="inline-flex h-6 w-6 items-center justify-center rounded-[6px] text-text-muted transition-colors hover:bg-surface-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent"
+                          className="inline-flex h-11 w-11 sm:h-6 sm:w-6 items-center justify-center rounded-[6px] text-text-muted transition-colors hover:bg-surface-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent"
                         >
                           <ExternalLink className="h-3 w-3" strokeWidth={1.5} />
                         </a>
@@ -494,10 +491,8 @@ export function AdminResourcesPage() {
                     <TableCell className="font-mono text-xs text-text-secondary">
                       {d.username}
                     </TableCell>
-                    <TableCell>
-                      <Badge tone="neutral" dot={false} className="font-mono tabular-nums">
-                        PHP {d.php_version}
-                      </Badge>
+                    <TableCell className="whitespace-nowrap font-mono text-xs text-text-secondary tabular-nums">
+                      PHP {d.php_version}
                     </TableCell>
                     <TableCell className="font-mono text-xs text-text-muted tabular-nums whitespace-nowrap">
                       {formatTimestamp(d.created_at)}
@@ -527,7 +522,6 @@ export function AdminResourcesPage() {
         />
       ) : (
         <div
-          tabIndex={0}
           role="region"
           aria-label="Tabel database global"
           className={cn(
@@ -559,7 +553,7 @@ export function AdminResourcesPage() {
                         showLabel={false}
                         label={`Salin ${db.db_name}`}
                         copiedMessage="Nama database disalin"
-                        className="h-6 w-6"
+                        className="h-11 w-11 sm:h-7 sm:w-7"
                       />
                     </div>
                   </TableCell>
@@ -586,7 +580,7 @@ export function AdminResourcesPage() {
             <h3 className="text-[15.5px] font-semibold tracking-[-0.015em] text-text-primary">
               Pengumuman Global
             </h3>
-            <Badge tone={savedAnnouncement ? "pending" : "neutral"}>
+            <Badge tone={savedAnnouncement ? "active" : "neutral"}>
               {savedAnnouncement ? "Aktif" : "Nonaktif"}
             </Badge>
           </div>

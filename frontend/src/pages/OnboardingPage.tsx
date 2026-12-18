@@ -143,9 +143,9 @@ export function OnboardingPage() {
   return (
     <AuthShell
       title="Siapkan ruang hosting Anda"
-      description="Tentukan username SFTP dan pilih paket untuk mulai membangun."
+      description="Tentukan username SFTP dan pilih paket sebelum pengajuan ditinjau administrator."
       contentMaxWidth="max-w-[440px]"
-      artworkTitle={["Konfigurasi awal.", "Siap dalam hitungan detik."]}
+      artworkTitle={["Konfigurasi awal.", "Ditinjau sebelum aktif."]}
     >
       <AuthAlert tone="error" message={errorMessage} shakeKey={errorShakeKey} />
 
@@ -168,7 +168,7 @@ export function OnboardingPage() {
             className="h-11 sm:h-10 bg-white font-mono dark:bg-surface-inset"
             required
           />
-          <p className="font-mono text-[11px] text-text-muted">
+          <p className="min-w-0 break-all font-mono text-[11px] text-text-muted">
             SFTP: {previewHandle} · Home: /home/{previewHandle}
           </p>
           <p className="text-[11.5px] text-text-muted">
@@ -202,6 +202,7 @@ export function OnboardingPage() {
                 variant="secondary"
                 size="sm"
                 onClick={() => void loadPlans()}
+                className="h-11 sm:h-9"
               >
                 <RefreshCw className="h-3.5 w-3.5" strokeWidth={1.5} />
                 <span>Coba lagi</span>
@@ -219,10 +220,10 @@ export function OnboardingPage() {
                   <label
                     key={plan.id}
                     className={cn(
-                      "block cursor-pointer rounded-[14px] border p-4 transition-[border-color,background-color,box-shadow] duration-150 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-brand-accent/40 has-[:focus-visible]:ring-offset-2 has-[:focus-visible]:ring-offset-canvas",
+                      "block cursor-pointer rounded-[14px] border p-4 transition-[border-color,background-color,box-shadow,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.99] has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring has-[:focus-visible]:ring-offset-2 has-[:focus-visible]:ring-offset-canvas",
                       selected
                         ? "border-brand-accent bg-brand-accent/8 dark:bg-brand-accent/10"
-                        : "border-border-hairline bg-white hover:border-border-strong dark:bg-surface",
+                        : "border-border-hairline bg-white [@media(hover:hover)]:hover:border-border-strong dark:bg-surface",
                     )}
                   >
                     <input
@@ -263,7 +264,7 @@ export function OnboardingPage() {
 
         <Button
           type="submit"
-          className="h-10 w-full rounded-[10px]"
+          className="h-11 sm:h-10 w-full rounded-[10px]"
           loading={submitting}
           disabled={plansLoading || plans.length === 0}
         >
@@ -281,7 +282,7 @@ export function OnboardingPage() {
           size="sm"
           loading={signingOut}
           onClick={() => void handleSignOut()}
-          className="h-8 px-2 text-xs text-text-secondary hover:text-text-primary"
+          className="min-h-11 px-2.5 text-xs text-text-secondary [@media(hover:hover)]:hover:text-text-primary sm:min-h-8 sm:h-8 sm:px-2"
         >
           {!signingOut ? <LogOut className="h-3.5 w-3.5" strokeWidth={1.5} /> : null}
           <span>Keluar</span>

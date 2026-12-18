@@ -26,14 +26,12 @@ const DOT: Record<BadgeTone, string> = {
 export interface BadgeProps extends HTMLAttributes<HTMLSpanElement> {
   tone?: BadgeTone;
   dot?: boolean;
-  pulse?: boolean;
 }
 
 /** Status badge: button-corner radius, dot plus text, never colour alone. */
 export function Badge({
   tone = "neutral",
   dot = true,
-  pulse = false,
   className,
   children,
   ...props
@@ -50,11 +48,7 @@ export function Badge({
       {dot ? (
         <span
           aria-hidden="true"
-          className={cn(
-            "h-1.5 w-1.5 shrink-0 rounded-full",
-            DOT[tone],
-            pulse && tone === "active" && "animate-status-breathe",
-          )}
+          className={cn("h-1.5 w-1.5 shrink-0 rounded-full", DOT[tone])}
         />
       ) : null}
       {children}

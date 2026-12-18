@@ -25,7 +25,6 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { ApiError, api, formatIDR, type PanelDomain, type PanelOverview } from "@/lib/api";
-import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 
 const HERO_ARTWORK_MASK =
@@ -59,7 +58,7 @@ function QuotaRow({
       </div>
       <QuotaMeter used={used} max={max} label={label} />
       <div className="flex items-center justify-between gap-2 text-xs">
-        <span className="text-text-muted">{note}</span>
+        <span className="text-text-muted tabular-nums">{note}</span>
         {showManageLink ? (
           <Link
             to={manageTo}
@@ -112,7 +111,6 @@ function OverviewSkeleton() {
 }
 
 export function PanelOverviewPage() {
-  const { user } = useAuth();
   const [overview, setOverview] = useState<PanelOverview | null>(null);
   const [domains, setDomains] = useState<PanelDomain[]>([]);
   const [apiOnline, setApiOnline] = useState<boolean>(true);
@@ -180,7 +178,7 @@ export function PanelOverviewPage() {
     <div className="space-y-5">
       <div>
         <h2 className="text-[26px] sm:text-[28px] font-semibold leading-tight tracking-[-0.025em] text-text-primary">
-          Selamat datang, {user?.username ?? "pengguna"}
+          Ringkasan Akun
         </h2>
         <p className="mt-1 text-[14px] text-text-secondary">
           Kelola subdomain, kuota disk, database, dan status layanan hosting Anda.
@@ -244,11 +242,11 @@ export function PanelOverviewPage() {
                     <span>{overview.base_domain}</span>
                     <span className="mx-2 text-text-muted">·</span>
                     <span>
-                      {overview.domains_count}/{overview.plan.max_domains} domains
+                      {overview.domains_count}/{overview.plan.max_domains} domain
                     </span>
                     <span className="mx-2 text-text-muted">·</span>
                     <span>
-                      {overview.databases_count}/{overview.plan.max_databases} databases
+                      {overview.databases_count}/{overview.plan.max_databases} database
                     </span>
                   </p>
                   <div className="mt-3 flex flex-wrap items-center gap-2.5">
@@ -280,7 +278,7 @@ export function PanelOverviewPage() {
                     className={cn(buttonVariants({ variant: "secondary" }), "h-10 px-4")}
                   >
                     <FolderOpen className="h-[15px] w-[15px]" strokeWidth={1.5} />
-                    <span>Kelola Files</span>
+                    <span>Buka File Manager</span>
                   </Link>
                 </div>
               </div>
@@ -298,7 +296,7 @@ export function PanelOverviewPage() {
                       <p className="truncate text-sm font-medium text-text-primary">
                         Layanan Server
                       </p>
-                      <p className="truncate font-mono text-[11px] text-text-muted">
+                      <p className="truncate font-mono text-[11px] text-text-muted tabular-nums">
                         PHP {overview.enabled_php_versions.join(" · ")}
                       </p>
                     </div>
@@ -384,7 +382,7 @@ export function PanelOverviewPage() {
             </div>
 
             <div className="border-b border-border-hairline px-5 py-4 lg:border-b-0">
-              <p className="text-[12.5px] font-medium text-text-muted">Domains</p>
+              <p className="text-[12.5px] font-medium text-text-muted">Domain</p>
               <p className="mt-1.5 font-mono text-[24px] font-semibold tracking-tight text-text-primary tabular-nums">
                 <span>{overview.domains_count}</span>
                 <span className="ml-1 text-sm font-normal text-text-muted">
@@ -397,14 +395,22 @@ export function PanelOverviewPage() {
             </div>
 
             <div className="border-r border-border-hairline px-5 py-4 lg:border-r-0">
-              <p className="text-[12.5px] font-medium text-text-muted">Databases</p>
+              <p className="text-[12.5px] font-medium text-text-muted">Database</p>
               <p className="mt-1.5 font-mono text-[24px] font-semibold tracking-tight text-text-primary tabular-nums">
                 <span>{overview.databases_count}</span>
                 <span className="ml-1 text-sm font-normal text-text-muted">
                   / {overview.plan.max_databases}
                 </span>
               </p>
-              <p className="mt-1 text-[12.5px] text-text-secondary">MariaDB aktif</p>
+              <p className="mt-1 text-[12.5px] text-text-secondary tabular-nums">
+                {!apiOnline
+                  ? "Layanan server sedang gangguan"
+                  : overview.databases_count === 0
+                    ? "Belum ada database MariaDB"
+                    : dbRemaining === 0
+                      ? "Kuota MariaDB penuh"
+                      : `MariaDB · sisa ${dbRemaining} slot`}
+              </p>
             </div>
 
             <div className="px-5 py-4">
@@ -422,7 +428,7 @@ export function PanelOverviewPage() {
             <section className="surface-card rounded-[14px] p-5 lg:col-span-7">
               <div className="flex items-center justify-between gap-3">
                 <h3 className="text-[15.5px] font-semibold tracking-[-0.015em] text-text-primary">
-                  Domains aktif
+                  Domain aktif
                 </h3>
                 <Link
                   to="/panel/domains"
@@ -497,7 +503,7 @@ export function PanelOverviewPage() {
                   showManageLink={diskPct >= 90}
                 />
                 <QuotaRow
-                  label="Domains"
+                  label="Domain"
                   used={overview.domains_count}
                   max={overview.plan.max_domains}
                   valueLabel={`${overview.domains_count} / ${overview.plan.max_domains}`}
@@ -506,7 +512,7 @@ export function PanelOverviewPage() {
                   showManageLink={domainPct >= 90}
                 />
                 <QuotaRow
-                  label="Databases"
+                  label="Database"
                   used={overview.databases_count}
                   max={overview.plan.max_databases}
                   valueLabel={`${overview.databases_count} / ${overview.plan.max_databases}`}

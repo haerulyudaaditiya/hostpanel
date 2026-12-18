@@ -101,7 +101,7 @@ function buildEditorTheme(isDark: boolean): Extension {
         backgroundColor: "rgba(35, 107, 88, 0.18)",
       },
       ".cm-cursor, .cm-dropCursor": {
-        borderLeftColor: "#236B58",
+        borderLeftColor: "#1D6F5A",
       },
       ".cm-matchingBracket": {
         backgroundColor: "rgba(35, 107, 88, 0.16)",
