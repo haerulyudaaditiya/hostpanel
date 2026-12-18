@@ -587,23 +587,23 @@ export function FaqAndCtaSection({
 
       <section className="mx-auto flex w-full max-w-[1380px] items-center px-5 py-20 sm:px-8 sm:py-24 lg:min-h-[calc(100dvh-5.5rem)] lg:px-10 lg:py-28">
         <Reveal y={16} duration={0.55} className="w-full">
-          <div className="relative flex min-h-[440px] w-full items-start overflow-hidden rounded-[24px] border-[1.5px] border-brand-accent/45 bg-white shadow-[0_24px_60px_-20px_rgba(16,59,46,0.16)] sm:min-h-[500px] sm:rounded-[28px] md:items-center lg:min-h-[560px] dark:border-brand-accent/35 dark:bg-[#111514] dark:shadow-[0_28px_70px_-20px_rgba(0,0,0,0.7)]">
+          <div className="relative flex min-h-[440px] w-full items-start overflow-hidden rounded-[24px] border-[1.5px] border-brand-accent/45 bg-white shadow-[0_24px_60px_-20px_rgba(16,59,46,0.16)] sm:min-h-[460px] sm:rounded-[28px] md:items-center lg:min-h-[445px] xl:min-h-[560px] dark:border-brand-accent/35 dark:bg-[#111514] dark:shadow-[0_28px_70px_-20px_rgba(0,0,0,0.7)]">
           <img
             src="/assets/landing-cta-light.webp"
             alt=""
             aria-hidden="true"
             decoding="sync"
-            className="cta-artwork-mask pointer-events-none select-none absolute inset-0 h-full w-full object-cover object-right dark:hidden"
+            className="cta-artwork-mask pointer-events-none select-none absolute inset-0 h-full w-full object-cover object-right-bottom md:object-right lg:object-contain lg:object-right dark:hidden"
           />
           <img
             src="/assets/landing-cta-dark.webp"
             alt=""
             aria-hidden="true"
             decoding="sync"
-            className="cta-artwork-mask pointer-events-none select-none absolute inset-0 hidden h-full w-full object-cover object-right dark:block"
+            className="cta-artwork-mask pointer-events-none select-none absolute inset-0 hidden h-full w-full object-cover object-right-bottom md:object-right lg:object-contain lg:object-right dark:block"
           />
 
-          <div className="relative z-10 w-full max-w-[36rem] p-8 sm:p-14 lg:p-20">
+          <div className="relative z-10 w-full max-w-[36rem] p-8 sm:p-14 lg:p-16 xl:p-20">
             <h2 className="text-3xl font-semibold leading-[1.04] tracking-[-0.03em] sm:text-4xl lg:text-[3.25rem] xl:text-[3.75rem]">
               <span className="block text-text-primary">Mulai kelola website</span>
               <span className="block text-text-muted">Anda sekarang.</span>
