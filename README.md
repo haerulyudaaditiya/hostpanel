@@ -4,6 +4,16 @@ HostPanel is a self-hosted shared hosting control panel for native PHP projects:
 
 **Status:** `v1.0.0` (SemVer), running in production at `https://hostp.my.id`, hardened through an internal security audit (no independent third-party audit yet). See [SECURITY.md](SECURITY.md) and [CHANGELOG.md](CHANGELOG.md).
 
+| | |
+| :---: | :---: |
+| ![Landing page](docs/screenshots/landing.png) | ![Client dashboard](docs/screenshots/panel-overview.png) |
+| *Public landing page with live plans and status* | *Client overview: disk, domain, and database quotas* |
+| ![File manager](docs/screenshots/panel-files.png) | ![Web terminal](docs/screenshots/panel-terminal.png) |
+| *Web File Manager with upload, ZIP extract, and code editor* | *Authenticated Web Terminal behind `/terminal/` proxy* |
+
+![Admin dashboard](docs/screenshots/admin-dashboard.png)
+*Admin dashboard: host telemetry and 6-service health monitoring*
+
 ## Who it is for
 
 HostPanel is built for campus labs, academic shared hosting, and small teams migrating native PHP projects (for example, from XAMPP) onto an Ubuntu Server + LXD host behind Cloudflare Tunnel.
