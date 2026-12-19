@@ -485,25 +485,30 @@ func (s *Store) ListAuditLogs(ctx context.Context, limit, offset int) ([]AuditLo
 func (s *Store) ListAuditLogsFiltered(ctx context.Context, filter AuditLogFilter) (logs []AuditLog, total int, retErr error) {
 	whereClause, args := buildAdminAuditWhere(filter)
 
-	countQuery := `
+	var countBuilder strings.Builder
+	countBuilder.WriteString(`
 		SELECT COUNT(*)
 		FROM audit_logs a
 		LEFT JOIN users au ON au.id = a.actor_user_id
-		LEFT JOIN users tu ON tu.id = a.target_user_id` + whereClause
-	if err := s.db.QueryRowContext(ctx, countQuery, args...).Scan(&total); err != nil {
+		LEFT JOIN users tu ON tu.id = a.target_user_id`)
+	countBuilder.WriteString(whereClause)
+	if err := s.db.QueryRowContext(ctx, countBuilder.String(), args...).Scan(&total); err != nil {
 		return nil, 0, fmt.Errorf("count audit logs: %w", err)
 	}
 
-	query := `
+	var queryBuilder strings.Builder
+	queryBuilder.WriteString(`
 		SELECT a.id, a.actor_user_id, au.username, a.target_user_id, tu.username, a.action, a.target_type, a.target_id, a.details, a.ip_address, a.created_at
 		FROM audit_logs a
 		LEFT JOIN users au ON au.id = a.actor_user_id
-		LEFT JOIN users tu ON tu.id = a.target_user_id` + whereClause + `
+		LEFT JOIN users tu ON tu.id = a.target_user_id`)
+	queryBuilder.WriteString(whereClause)
+	queryBuilder.WriteString(`
 		ORDER BY a.created_at DESC, a.id DESC
-		LIMIT ? OFFSET ?`
+		LIMIT ? OFFSET ?`)
 
 	queryArgs := append(append([]any{}, args...), filter.Limit, filter.Offset)
-	rows, err := s.db.QueryContext(ctx, query, queryArgs...)
+	rows, err := s.db.QueryContext(ctx, queryBuilder.String(), queryArgs...)
 	if err != nil {
 		return nil, 0, fmt.Errorf("query audit logs: %w", err)
 	}
@@ -564,20 +569,25 @@ func (s *Store) ListClientActivity(ctx context.Context, filter ClientActivityFil
 	}
 	whereClause := " WHERE " + strings.Join(conditions, " AND ")
 
-	countQuery := `SELECT COUNT(*) FROM audit_logs a` + whereClause
-	if err := s.db.QueryRowContext(ctx, countQuery, args...).Scan(&total); err != nil {
+	var countBuilder strings.Builder
+	countBuilder.WriteString(`SELECT COUNT(*) FROM audit_logs a`)
+	countBuilder.WriteString(whereClause)
+	if err := s.db.QueryRowContext(ctx, countBuilder.String(), args...).Scan(&total); err != nil {
 		return nil, 0, fmt.Errorf("count client activity: %w", err)
 	}
 
-	query := `
+	var queryBuilder strings.Builder
+	queryBuilder.WriteString(`
 		SELECT a.id, a.actor_user_id, au.role, a.target_user_id, a.action, a.target_type, a.target_id, a.details, a.ip_address, a.created_at
 		FROM audit_logs a
-		LEFT JOIN users au ON au.id = a.actor_user_id` + whereClause + `
+		LEFT JOIN users au ON au.id = a.actor_user_id`)
+	queryBuilder.WriteString(whereClause)
+	queryBuilder.WriteString(`
 		ORDER BY a.created_at DESC, a.id DESC
-		LIMIT ? OFFSET ?`
+		LIMIT ? OFFSET ?`)
 
 	queryArgs := append(append([]any{}, args...), filter.Limit, filter.Offset)
-	rows, err := s.db.QueryContext(ctx, query, queryArgs...)
+	rows, err := s.db.QueryContext(ctx, queryBuilder.String(), queryArgs...)
 	if err != nil {
 		return nil, 0, fmt.Errorf("query client activity: %w", err)
 	}
