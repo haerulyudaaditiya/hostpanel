@@ -198,32 +198,32 @@ func TestSecurityHeadersCSP(t *testing.T) {
 		{
 			name:           "empty url uses base frame-src",
 			webTerminalURL: "",
-			wantCSP:        "frame-ancestors 'none'; frame-src 'self' https://challenges.cloudflare.com",
+			wantCSP:        "base-uri 'self'; object-src 'none'; form-action 'self'; frame-ancestors 'none'; frame-src 'self' https://challenges.cloudflare.com",
 		},
 		{
 			name:           "https url strips path and query to pure origin",
 			webTerminalURL: "https://term.domainanda.my.id/shell?x=1",
-			wantCSP:        "frame-ancestors 'none'; frame-src 'self' https://challenges.cloudflare.com https://term.domainanda.my.id",
+			wantCSP:        "base-uri 'self'; object-src 'none'; form-action 'self'; frame-ancestors 'none'; frame-src 'self' https://challenges.cloudflare.com https://term.domainanda.my.id",
 		},
 		{
 			name:           "http url keeps port in origin",
 			webTerminalURL: "http://localhost:7681/",
-			wantCSP:        "frame-ancestors 'none'; frame-src 'self' https://challenges.cloudflare.com http://localhost:7681",
+			wantCSP:        "base-uri 'self'; object-src 'none'; form-action 'self'; frame-ancestors 'none'; frame-src 'self' https://challenges.cloudflare.com http://localhost:7681",
 		},
 		{
 			name:           "javascript scheme ignored",
 			webTerminalURL: "javascript:alert(1)",
-			wantCSP:        "frame-ancestors 'none'; frame-src 'self' https://challenges.cloudflare.com",
+			wantCSP:        "base-uri 'self'; object-src 'none'; form-action 'self'; frame-ancestors 'none'; frame-src 'self' https://challenges.cloudflare.com",
 		},
 		{
 			name:           "ftp scheme ignored",
 			webTerminalURL: "ftp://term.example.test",
-			wantCSP:        "frame-ancestors 'none'; frame-src 'self' https://challenges.cloudflare.com",
+			wantCSP:        "base-uri 'self'; object-src 'none'; form-action 'self'; frame-ancestors 'none'; frame-src 'self' https://challenges.cloudflare.com",
 		},
 		{
 			name:           "host with whitespace ignored",
 			webTerminalURL: "https://bad host/",
-			wantCSP:        "frame-ancestors 'none'; frame-src 'self' https://challenges.cloudflare.com",
+			wantCSP:        "base-uri 'self'; object-src 'none'; form-action 'self'; frame-ancestors 'none'; frame-src 'self' https://challenges.cloudflare.com",
 		},
 	}
 
@@ -251,6 +251,9 @@ func TestSecurityHeadersCSP(t *testing.T) {
 			}
 			if got := rec.Header().Get("Referrer-Policy"); got != "strict-origin-when-cross-origin" {
 				t.Errorf("Referrer-Policy = %q, want strict-origin-when-cross-origin", got)
+			}
+			if got := rec.Header().Get("Permissions-Policy"); got != "camera=(), microphone=(), geolocation=()" {
+				t.Errorf("Permissions-Policy = %q, want camera=(), microphone=(), geolocation=()", got)
 			}
 			if got := rec.Header().Get("Content-Security-Policy"); got != tc.wantCSP {
 				t.Errorf("Content-Security-Policy = %q, want %q", got, tc.wantCSP)

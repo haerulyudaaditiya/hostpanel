@@ -13,7 +13,7 @@ func SecurityHeaders(webTerminalURL string) echo.MiddlewareFunc {
 	if origin := extractFrameOrigin(webTerminalURL); origin != "" && !slices.Contains(frameSources, origin) {
 		frameSources = append(frameSources, origin)
 	}
-	csp := "frame-ancestors 'none'; frame-src " + strings.Join(frameSources, " ")
+	csp := "base-uri 'self'; object-src 'none'; form-action 'self'; frame-ancestors 'none'; frame-src " + strings.Join(frameSources, " ")
 
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c echo.Context) error {
@@ -21,6 +21,7 @@ func SecurityHeaders(webTerminalURL string) echo.MiddlewareFunc {
 			h.Set("X-Content-Type-Options", "nosniff")
 			h.Set("X-Frame-Options", "DENY")
 			h.Set("Referrer-Policy", "strict-origin-when-cross-origin")
+			h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
 			h.Set("Content-Security-Policy", csp)
 			return next(c)
 		}

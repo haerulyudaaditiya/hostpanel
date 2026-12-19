@@ -186,10 +186,14 @@ func TestPublicStatusEndpoint(t *testing.T) {
 func TestWebUIStaticAssetsAndSPAFallback(t *testing.T) {
 	t.Parallel()
 	env := newTestEnv(t, false, WithWebUIFS(fstest.MapFS{
-		"index.html":    &fstest.MapFile{Data: []byte("<!doctype html><html><body>hostpanel-spa</body></html>")},
-		"favicon.svg":   &fstest.MapFile{Data: []byte(`<svg xmlns="http://www.w3.org/2000/svg"></svg>`)},
-		"assets/app.js": &fstest.MapFile{Data: []byte("console.log('hostpanel');")},
-		".gitkeep":      &fstest.MapFile{Data: []byte("secret-keep")},
+		"index.html":                   &fstest.MapFile{Data: []byte("<!doctype html><html><body>hostpanel-spa</body></html>")},
+		"favicon.svg":                  &fstest.MapFile{Data: []byte(`<svg xmlns="http://www.w3.org/2000/svg"></svg>`)},
+		"og-image.jpg":                 &fstest.MapFile{Data: []byte("jpgdata")},
+		"assets/app.js":                &fstest.MapFile{Data: []byte("console.log('hostpanel');")},
+		"assets/app.css":               &fstest.MapFile{Data: []byte("body{margin:0}")},
+		"assets/font.woff2":            &fstest.MapFile{Data: []byte("woff2data")},
+		"assets/landing-hero-light.webp": &fstest.MapFile{Data: []byte("webpdata")},
+		".gitkeep":                     &fstest.MapFile{Data: []byte("secret-keep")},
 	}))
 
 	for _, spaPath := range []string{"/", "/panel/domains", "/docs/mulai-cepat", "/.gitkeep"} {
@@ -205,17 +209,30 @@ func TestWebUIStaticAssetsAndSPAFallback(t *testing.T) {
 		}
 	}
 
-	assetRec := doAPIRequest(t, env.server, http.MethodGet, "/assets/app.js", nil)
-	if assetRec.Code != http.StatusOK || !strings.Contains(assetRec.Body.String(), "console.log") {
-		t.Fatalf("GET /assets/app.js = %d (%q)", assetRec.Code, assetRec.Body.String())
-	}
-	if !strings.Contains(assetRec.Header().Get("Cache-Control"), "immutable") {
-		t.Fatalf("GET /assets/app.js Cache-Control = %q, want immutable", assetRec.Header().Get("Cache-Control"))
+	const wantImmutable = "public, max-age=31536000, immutable"
+	for _, assetPath := range []string{"/assets/app.js", "/assets/app.css", "/assets/font.woff2"} {
+		assetRec := doAPIRequest(t, env.server, http.MethodGet, assetPath, nil)
+		if assetRec.Code != http.StatusOK {
+			t.Fatalf("GET %s = %d, want 200", assetPath, assetRec.Code)
+		}
+		if cc := assetRec.Header().Get("Cache-Control"); cc != wantImmutable {
+			t.Fatalf("GET %s Cache-Control = %q, want %q", assetPath, cc, wantImmutable)
+		}
 	}
 
-	favRec := doAPIRequest(t, env.server, http.MethodGet, "/favicon.svg", nil)
-	if favRec.Code != http.StatusOK || !strings.Contains(favRec.Body.String(), "<svg") {
-		t.Fatalf("GET /favicon.svg = %d (%q)", favRec.Code, favRec.Body.String())
+	const wantRevalidate = "public, max-age=3600, must-revalidate"
+	for _, staticPath := range []string{"/assets/landing-hero-light.webp", "/favicon.svg", "/og-image.jpg"} {
+		staticRec := doAPIRequest(t, env.server, http.MethodGet, staticPath, nil)
+		if staticRec.Code != http.StatusOK {
+			t.Fatalf("GET %s = %d, want 200", staticPath, staticRec.Code)
+		}
+		cc := staticRec.Header().Get("Cache-Control")
+		if cc != wantRevalidate {
+			t.Fatalf("GET %s Cache-Control = %q, want %q", staticPath, cc, wantRevalidate)
+		}
+		if strings.Contains(cc, "immutable") {
+			t.Fatalf("GET %s Cache-Control = %q, must not be immutable", staticPath, cc)
+		}
 	}
 
 	for _, apiPath := range []string{"/api/tidak-ada", "/api"} {
