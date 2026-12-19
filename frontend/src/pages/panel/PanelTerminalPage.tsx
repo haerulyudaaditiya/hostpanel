@@ -9,6 +9,25 @@ import { ApiError, api, type PanelOverview } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 
+function resolveWebTerminalUrl(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return "";
+  }
+  if (trimmed.startsWith("/") && !trimmed.startsWith("//")) {
+    return trimmed === "/terminal" ? "/terminal/" : trimmed;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+      return parsed.toString();
+    }
+    return "";
+  } catch {
+    return "";
+  }
+}
+
 export function PanelTerminalPage() {
   const { user } = useAuth();
   const [overview, setOverview] = useState<PanelOverview | null>(null);
@@ -34,7 +53,7 @@ export function PanelTerminalPage() {
     void loadOverview();
   }, [loadOverview]);
 
-  const webTerminalUrl = overview?.web_terminal_url.trim() ?? "";
+  const webTerminalUrl = resolveWebTerminalUrl(overview?.web_terminal_url ?? "");
   const username = overview?.sftp_username || user?.username || "";
 
   function handleReloadSession() {

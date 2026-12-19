@@ -121,9 +121,8 @@ sed \
   -e "s/{{BASE_DOMAIN}}/${BASE_DOMAIN}/g" \
   -e "s/{{PHP_VERSION}}/${PHP_VERSION}/g" \
   "$TEMPLATE_FILE" \
-  | lxc_pipe tee "$vhost_conf" >/dev/null
+  | lxc_pipe bash -euo pipefail -c 'umask 0027; cat > "$1"; chown root:root "$1"; chmod 0640 "$1"' _ "$vhost_conf"
 
-lxc_run chmod 0644 "$vhost_conf"
 lxc_run a2ensite -q "$vhost_name"
 lxc_run apache2ctl configtest
 lxc_run systemctl reload apache2

@@ -201,6 +201,11 @@ func TestSecurityHeadersCSP(t *testing.T) {
 			wantCSP:        "base-uri 'self'; object-src 'none'; form-action 'self'; frame-ancestors 'none'; frame-src 'self' https://challenges.cloudflare.com",
 		},
 		{
+			name:           "relative /terminal/ path keeps base frame-src",
+			webTerminalURL: "/terminal/",
+			wantCSP:        "base-uri 'self'; object-src 'none'; form-action 'self'; frame-ancestors 'none'; frame-src 'self' https://challenges.cloudflare.com",
+		},
+		{
 			name:           "https url strips path and query to pure origin",
 			webTerminalURL: "https://term.domainanda.my.id/shell?x=1",
 			wantCSP:        "base-uri 'self'; object-src 'none'; form-action 'self'; frame-ancestors 'none'; frame-src 'self' https://challenges.cloudflare.com https://term.domainanda.my.id",

@@ -75,7 +75,7 @@ func NewLinuxExecutor(cfg config.Config) (*LinuxExecutor, error) {
 		containerName:      cfg.LXDContainerName,
 		enabledPHPVersions: slices.Clone(cfg.EnabledPHPVersions),
 		sftpEnabled:        cfg.SFTPEnabled,
-		webTerminalEnabled: strings.TrimSpace(cfg.WebTerminalURL) != "",
+		webTerminalEnabled: cfg.EffectiveWebTerminalURL() != "",
 		run:                defaultCommandRunner,
 		db:                 db,
 	}, nil

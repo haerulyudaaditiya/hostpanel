@@ -42,6 +42,7 @@ type Config struct {
 	BaseDomain           string
 	PMAURL               string
 	WebTerminalURL       string
+	WebTerminalUpstream  string
 	SFTPEnabled          bool
 	SFTPHost             string
 	SFTPPort             int
@@ -195,6 +196,7 @@ func Load(paths ...string) (Config, error) {
 		BaseDomain:           baseDomain,
 		PMAURL:               strOr("PMA_URL", "https://pma."+baseDomain),
 		WebTerminalURL:       strOr("WEB_TERMINAL_URL", ""),
+		WebTerminalUpstream:  strOr("WEB_TERMINAL_UPSTREAM", ""),
 		SFTPEnabled:          sftpEnabled,
 		SFTPHost:             strOr("SFTP_HOST", "sftp."+baseDomain),
 		SFTPPort:             sftpPort,
@@ -318,6 +320,14 @@ func (c Config) ResendEnabled() bool {
 	return strings.TrimSpace(c.ResendAPIKey) != ""
 }
 
+func (c Config) EffectiveWebTerminalURL() string {
+	trimmedURL := strings.TrimSpace(c.WebTerminalURL)
+	if strings.TrimSpace(c.WebTerminalUpstream) != "" && (trimmedURL == "" || trimmedURL == "/terminal" || trimmedURL == "/terminal/") {
+		return "/terminal/"
+	}
+	return trimmedURL
+}
+
 func (c Config) Validate() error {
 	if c.AppEnv != EnvDev && c.AppEnv != EnvProd {
 		return fmt.Errorf("APP_ENV must be %q or %q, got %q", EnvDev, EnvProd, c.AppEnv)
@@ -343,8 +353,17 @@ func (c Config) Validate() error {
 	if err := validateHTTPURL("PMA_URL", c.PMAURL); err != nil {
 		return err
 	}
+	if c.WebTerminalUpstream != "" {
+		if err := validateHTTPURL("WEB_TERMINAL_UPSTREAM", c.WebTerminalUpstream); err != nil {
+			return err
+		}
+	}
 	if c.WebTerminalURL != "" {
-		if err := validateHTTPURL("WEB_TERMINAL_URL", c.WebTerminalURL); err != nil {
+		if c.WebTerminalURL == "/terminal" || c.WebTerminalURL == "/terminal/" {
+			if strings.TrimSpace(c.WebTerminalUpstream) == "" {
+				return errors.New("WEB_TERMINAL_UPSTREAM must be set when WEB_TERMINAL_URL uses /terminal/")
+			}
+		} else if err := validateHTTPURL("WEB_TERMINAL_URL", c.WebTerminalURL); err != nil {
 			return err
 		}
 	}

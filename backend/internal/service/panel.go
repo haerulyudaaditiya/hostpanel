@@ -113,7 +113,7 @@ func (s *PanelService) GetOverview(ctx context.Context, user store.User) (PanelO
 		DatabasesCount:     counts.DatabasesCount,
 		SFTPEnabled:        s.cfg.SFTPEnabled,
 		PMAURL:             s.cfg.PMAURL,
-		WebTerminalURL:     s.cfg.WebTerminalURL,
+		WebTerminalURL:     s.cfg.EffectiveWebTerminalURL(),
 		BaseDomain:         s.cfg.BaseDomain,
 		EnabledPHPVersions: slices.Clone(s.cfg.EnabledPHPVersions),
 		DefaultPHPVersion:  s.cfg.DefaultPHPVersion,
@@ -482,7 +482,7 @@ func (s *PanelService) isReservedServiceSubdomain(subdomain string) bool {
 		return false
 	}
 	suffix := "." + baseDomain
-	for _, rawURL := range []string{s.cfg.WebTerminalURL, s.cfg.PMAURL} {
+	for _, rawURL := range []string{s.cfg.EffectiveWebTerminalURL(), s.cfg.PMAURL} {
 		trimmed := strings.TrimSpace(rawURL)
 		if trimmed == "" {
 			continue

@@ -104,8 +104,7 @@ EOF
 for ver in 8.2 8.3 8.4; do
   pool_conf="/etc/php/${ver}/fpm/pool.d/hp-${USERNAME}.conf"
   sed -e "s/{{USERNAME}}/${USERNAME}/g" -e "s/{{PHP_VERSION}}/${ver}/g" "$TEMPLATE_FILE" \
-    | lxc_pipe tee "$pool_conf" >/dev/null
-  lxc_run chmod 0644 "$pool_conf"
+    | lxc_pipe bash -euo pipefail -c 'umask 0027; cat > "$1"; chown root:root "$1"; chmod 0640 "$1"' _ "$pool_conf"
   lxc_run "php-fpm${ver}" -t >/dev/null
   lxc_run systemctl reload "php${ver}-fpm"
 done

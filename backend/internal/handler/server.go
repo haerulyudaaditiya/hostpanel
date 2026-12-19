@@ -96,7 +96,7 @@ func NewServer(cfg config.Config, st *store.Store, exec executor.Executor, opts 
 
 	e.Use(echomw.Recover())
 	e.Use(echomw.RequestLogger())
-	e.Use(middleware.SecurityHeaders(cfg.WebTerminalURL))
+	e.Use(middleware.SecurityHeaders(cfg.EffectiveWebTerminalURL()))
 
 	if sc.Mailer == nil {
 		sc.Mailer = mailer.New(cfg)
@@ -200,6 +200,20 @@ func NewServer(cfg config.Config, st *store.Store, exec executor.Executor, opts 
 	adminGroup.PUT("/announcement", adminHandler.UpdateAnnouncement)
 	adminGroup.GET("/audit-logs", adminHandler.ListAuditLogs)
 
+	if strings.TrimSpace(cfg.WebTerminalUpstream) != "" {
+		terminalHandler, err := NewTerminalProxyHandler(cfg.WebTerminalUpstream, cfg.AppOrigin)
+		if err != nil {
+			slog.Error("init terminal reverse proxy", "error", err)
+		} else {
+			terminalAuth := middleware.RequireAuthWithRedirect(authSvc, cfg.SessionCookieName(), "/login", isTerminalHTMLNavigation)
+			terminalGroup := e.Group("/terminal", terminalAuth, middleware.RequireActiveUser())
+			terminalGroup.GET("", terminalHandler.RedirectToSlash)
+			terminalGroup.HEAD("", terminalHandler.RedirectToSlash)
+			terminalGroup.Any("/", terminalHandler.Proxy)
+			terminalGroup.Any("/*", terminalHandler.Proxy)
+		}
+	}
+
 	distFS := sc.WebUIFS
 	if distFS == nil {
 		var err error
@@ -234,7 +248,7 @@ func registerWebUI(e *echo.Echo, distFS fs.FS) {
 	fileServer := http.FileServer(http.FS(distFS))
 	handler := func(c echo.Context) error {
 		reqPath := c.Request().URL.Path
-		if reqPath == "/api" || strings.HasPrefix(reqPath, "/api/") {
+		if reqPath == "/api" || strings.HasPrefix(reqPath, "/api/") || reqPath == "/terminal" || strings.HasPrefix(reqPath, "/terminal/") {
 			return echo.NewHTTPError(http.StatusNotFound, "Not Found")
 		}
 
