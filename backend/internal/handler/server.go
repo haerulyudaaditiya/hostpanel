@@ -242,8 +242,10 @@ func registerWebUI(e *echo.Echo, distFS fs.FS) {
 		relPath := strings.TrimPrefix(cleanPath, "/")
 		if relPath != "" && relPath != "index.html" && !hasDotSegment(relPath) {
 			if info, statErr := fs.Stat(distFS, relPath); statErr == nil && !info.IsDir() {
-				if strings.HasPrefix(relPath, "assets/") {
+				if strings.HasPrefix(relPath, "assets/") && isImmutableAssetExt(path.Ext(relPath)) {
 					c.Response().Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+				} else {
+					c.Response().Header().Set("Cache-Control", "public, max-age=3600, must-revalidate")
 				}
 				fileServer.ServeHTTP(c.Response(), c.Request())
 				return nil
@@ -267,6 +269,15 @@ func hasDotSegment(relPath string) bool {
 		}
 	}
 	return false
+}
+
+func isImmutableAssetExt(ext string) bool {
+	switch strings.ToLower(ext) {
+	case ".js", ".mjs", ".css", ".woff", ".woff2":
+		return true
+	default:
+		return false
+	}
 }
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {

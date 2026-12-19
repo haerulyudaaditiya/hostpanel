@@ -4,6 +4,10 @@
 
     SetEnvIfNoCase ^Authorization$ "(.+)" HTTP_AUTHORIZATION=$1
 
+    <IfModule mod_headers.c>
+        Header always set X-Content-Type-Options "nosniff"
+    </IfModule>
+
     <Directory /home/hosting/{{USERNAME}}/{{SUBDOMAIN}}/public_html>
         Options -Indexes -ExecCGI +SymLinksIfOwnerMatch
         DirectoryIndex index.php index.html
