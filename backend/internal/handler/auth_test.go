@@ -748,23 +748,56 @@ func TestGoogleOAuthCallbackFlowsAndLogoutAll(t *testing.T) {
 		t.Fatalf("admin oauth redirect = %d loc=%q, want error=admin_oauth_forbidden", cbAdmin.Code, cbAdmin.Header().Get("Location"))
 	}
 
-	// 3. Existing regular user without google_sub gets linked.
+	// 3. Pre-registered unverified onboarding user gets linked via Google: password & old session MUST be invalidated.
 	reg := doAPIRequest(t, env.server, http.MethodPost, "/api/auth/register", map[string]any{
-		"name":     "Existing User",
+		"name":     "Attacker PreReg",
 		"email":    "existing@example.test",
 		"password": "Password123!",
 	})
 	if reg.Code != http.StatusCreated {
 		t.Fatalf("register existing = %d", reg.Code)
 	}
-	currentUserJSON = `{"sub":"sub-existing","email":"existing@example.test","email_verified":true,"name":"Existing User"}`
+	attackerCookie := findCookie(reg, "hp_session")
+	if attackerCookie == nil {
+		t.Fatal("expected hp_session cookie from register")
+	}
+	currentUserJSON = `{"sub":"sub-existing","email":"existing@example.test","email_verified":true,"name":"Victim Google"}`
 	cbLink := startAndCallback("", "code-3")
 	if cbLink.Code != http.StatusFound || !strings.HasSuffix(cbLink.Header().Get("Location"), "/auth/callback") {
 		t.Fatalf("existing user link redirect = %d loc=%q", cbLink.Code, cbLink.Header().Get("Location"))
 	}
+	victimCookie := findCookie(cbLink, "hp_session")
+	if victimCookie == nil {
+		t.Fatal("expected hp_session cookie for victim Google login")
+	}
 	linked, err := env.store.GetUserByEmail(context.Background(), "existing@example.test")
-	if err != nil || !linked.GoogleLinked || !linked.EmailVerified {
-		t.Fatalf("expected linked & verified user, got %+v err=%v", linked, err)
+	if err != nil || !linked.GoogleLinked || !linked.EmailVerified || linked.HasPassword {
+		t.Fatalf("expected linked, verified, passwordless user, got %+v err=%v", linked, err)
+	}
+	if staleMe := doAPIRequest(t, env.server, http.MethodGet, "/api/auth/me", nil, attackerCookie); staleMe.Code != http.StatusUnauthorized {
+		t.Fatalf("attacker pre-reg cookie /api/auth/me = %d, want 401", staleMe.Code)
+	}
+	if attackerLogin := doAPIRequest(t, env.server, http.MethodPost, "/api/auth/login", map[string]string{
+		"identifier": "existing@example.test",
+		"password":   "Password123!",
+	}); attackerLogin.Code != http.StatusUnauthorized {
+		t.Fatalf("attacker pre-reg password login = %d, want 401", attackerLogin.Code)
+	}
+	if victimMe := doAPIRequest(t, env.server, http.MethodGet, "/api/auth/me", nil, victimCookie); victimMe.Code != http.StatusOK {
+		t.Fatalf("victim Google cookie /api/auth/me = %d, want 200", victimMe.Code)
+	}
+
+	// 4. Pre-registered unverified user who already completed onboarding (status=pending) is blocked from auto-linking.
+	planID := firstPlanID(t, env.store)
+	_ = registerUser(t, env.server, "Attacker Onboarded", "victim01", "onboarded-unverified@example.test", planID)
+	currentUserJSON = `{"sub":"sub-onboarded-unverified","email":"onboarded-unverified@example.test","email_verified":true,"name":"Victim Two"}`
+	cbConflict := startAndCallback("", "code-4")
+	if cbConflict.Code != http.StatusFound || !strings.Contains(cbConflict.Header().Get("Location"), "error=oauth_conflict") {
+		t.Fatalf("unverified onboarded auto-link = %d loc=%q, want error=oauth_conflict", cbConflict.Code, cbConflict.Header().Get("Location"))
+	}
+	conflictUser, err := env.store.GetUserByEmail(context.Background(), "onboarded-unverified@example.test")
+	if err != nil || conflictUser.GoogleLinked || conflictUser.EmailVerified {
+		t.Fatalf("expected conflict user to remain unlinked and unverified, got %+v err=%v", conflictUser, err)
 	}
 }
 

@@ -22,7 +22,10 @@ import (
 	"hostpanel/internal/store"
 )
 
-func doMultipartUpload(t *testing.T, srv *Server, dirPath string, files map[string][]byte, cookies ...*http.Cookie) *httptest.ResponseRecorder {
+func doMultipartUploadParts(t *testing.T, srv *Server, dirPath string, parts []struct {
+	name    string
+	content []byte
+}, cookies ...*http.Cookie) *httptest.ResponseRecorder {
 	t.Helper()
 	var body bytes.Buffer
 	writer := multipart.NewWriter(&body)
@@ -31,13 +34,13 @@ func doMultipartUpload(t *testing.T, srv *Server, dirPath string, files map[stri
 			t.Fatalf("write path field: %v", err)
 		}
 	}
-	for name, content := range files {
-		part, err := writer.CreateFormFile("files", name)
+	for _, item := range parts {
+		part, err := writer.CreateFormFile("files", item.name)
 		if err != nil {
-			t.Fatalf("create form file %s: %v", name, err)
+			t.Fatalf("create form file %s: %v", item.name, err)
 		}
-		if _, err := part.Write(content); err != nil {
-			t.Fatalf("write form file %s: %v", name, err)
+		if _, err := part.Write(item.content); err != nil {
+			t.Fatalf("write form file %s: %v", item.name, err)
 		}
 	}
 	if err := writer.Close(); err != nil {
@@ -56,6 +59,21 @@ func doMultipartUpload(t *testing.T, srv *Server, dirPath string, files map[stri
 	rec := httptest.NewRecorder()
 	srv.ServeHTTP(rec, req)
 	return rec
+}
+
+func doMultipartUpload(t *testing.T, srv *Server, dirPath string, files map[string][]byte, cookies ...*http.Cookie) *httptest.ResponseRecorder {
+	t.Helper()
+	parts := make([]struct {
+		name    string
+		content []byte
+	}, 0, len(files))
+	for name, content := range files {
+		parts = append(parts, struct {
+			name    string
+			content []byte
+		}{name: name, content: content})
+	}
+	return doMultipartUploadParts(t, srv, dirPath, parts, cookies...)
 }
 
 func buildZipBytes(t *testing.T, entries []struct {
@@ -445,6 +463,22 @@ func TestUploadAndZipSecurityLimits(t *testing.T) {
 	rQuota := doMultipartUpload(t, env.server, "/", map[string][]byte{"p3.bin": chunk400}, aliceCookie)
 	if rQuota.Code != http.StatusForbidden || decodeErrorCode(t, rQuota) != "QUOTA_EXCEEDED" {
 		t.Fatalf("upload exceeding disk_quota_mb = %d (%s), want 403 QUOTA_EXCEEDED", rQuota.Code, rQuota.Body.String())
+	}
+
+	// Duplicate filename in a single multipart batch must be rejected (prevents double-counting existingReclaimed).
+	rDup := doMultipartUploadParts(t, env.server, "/", []struct {
+		name    string
+		content []byte
+	}{
+		{name: "seed.bin", content: []byte("x")},
+		{name: "seed.bin", content: []byte("y")},
+		{name: "bypass.bin", content: chunk400},
+	}, aliceCookie)
+	if rDup.Code != http.StatusBadRequest || decodeErrorCode(t, rDup) != "VALIDATION_ERROR" {
+		t.Fatalf("duplicate upload filename = %d (%s), want 400 VALIDATION_ERROR", rDup.Code, rDup.Body.String())
+	}
+	if _, err := os.Lstat(filepath.Join(aliceRoot, "bypass.bin")); !os.IsNotExist(err) {
+		t.Fatalf("duplicate filename upload wrote bypass.bin despite rejection")
 	}
 
 	// Clear uploads for ZIP extraction tests (~2 MiB quota remaining).

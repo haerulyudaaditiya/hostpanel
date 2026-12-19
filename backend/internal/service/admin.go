@@ -257,6 +257,11 @@ func (s *AdminService) SuspendUser(ctx context.Context, actor store.User, target
 	if err != nil {
 		return store.User{}, err
 	}
+	newVersion, err := s.store.BumpTokenVersion(ctx, target.ID)
+	if err != nil {
+		return store.User{}, err
+	}
+	updated.TokenVersion = newVersion
 
 	if err := s.recordAudit(ctx, actor, "user.suspend", "user", target.ID, "username="+target.Username, ip); err != nil {
 		return store.User{}, err

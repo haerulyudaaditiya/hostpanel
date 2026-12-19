@@ -51,6 +51,7 @@ var (
 		"mail":       {},
 		"ftp":        {},
 		"sftp":       {},
+		"terminal":   {},
 	}
 
 	reservedDBIdentifiers = map[string]struct{}{

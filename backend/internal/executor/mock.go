@@ -209,6 +209,26 @@ func (m *MockExecutor) AddVhost(ctx context.Context, username, subdomain, phpVer
 	return nil
 }
 
+func (m *MockExecutor) SwitchVhostPHP(ctx context.Context, username, subdomain, phpVersion string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if err := ValidateUsername(username); err != nil {
+		return err
+	}
+	if err := ValidateSubdomain(subdomain); err != nil {
+		return err
+	}
+	if err := ValidatePHPVersion(phpVersion, m.enabledPHPVersions); err != nil {
+		return err
+	}
+
+	m.mu.Lock()
+	m.vhosts[username+":"+subdomain] = phpVersion
+	m.mu.Unlock()
+	return nil
+}
+
 func (m *MockExecutor) DeleteVhost(ctx context.Context, username, subdomain string, deleteFiles bool) error {
 	if err := ctx.Err(); err != nil {
 		return err

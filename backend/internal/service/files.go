@@ -828,6 +828,7 @@ func (s *PanelService) UploadFiles(ctx context.Context, user store.User, rawDir 
 		existed  bool
 	}
 	targets := make([]uploadTarget, 0, len(fileHeaders))
+	seenTargets := make(map[string]struct{}, len(fileHeaders))
 	var declaredTotal int64
 	var existingReclaimed int64
 
@@ -844,6 +845,10 @@ func (s *PanelService) UploadFiles(ctx context.Context, user store.User, rawDir 
 		if rerr != nil {
 			return UploadResult{}, rerr
 		}
+		if _, dup := seenTargets[targetRes.relSlash]; dup {
+			return UploadResult{}, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", fmt.Sprintf("Duplicate upload target %q", apiDisplayPath(targetRes.relSlash)))
+		}
+		seenTargets[targetRes.relSlash] = struct{}{}
 
 		var oldSize int64
 		var existed bool

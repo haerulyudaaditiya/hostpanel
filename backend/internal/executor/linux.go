@@ -159,6 +159,24 @@ func (l *LinuxExecutor) AddVhost(ctx context.Context, username, subdomain, phpVe
 	return nil
 }
 
+func (l *LinuxExecutor) SwitchVhostPHP(ctx context.Context, username, subdomain, phpVersion string) error {
+	if err := ValidateUsername(username); err != nil {
+		return err
+	}
+	if err := ValidateSubdomain(subdomain); err != nil {
+		return err
+	}
+	if err := ValidatePHPVersion(phpVersion, l.enabledPHPVersions); err != nil {
+		return err
+	}
+	script := filepath.Join(l.scriptsDir, "add-vhost.sh")
+	out, err := l.run(ctx, "", "sudo", script, username, subdomain, l.baseDomain, phpVersion, "--php-only")
+	if err != nil {
+		return fmt.Errorf("add-vhost.sh --php-only for %s/%s failed: %w (%s)", username, subdomain, err, strings.TrimSpace(string(out)))
+	}
+	return nil
+}
+
 func (l *LinuxExecutor) DeleteVhost(ctx context.Context, username, subdomain string, deleteFiles bool) error {
 	if err := ValidateUsername(username); err != nil {
 		return err
@@ -231,8 +249,9 @@ func (l *LinuxExecutor) CreateDatabase(ctx context.Context, dbName, dbUser, pass
 			return cleanup(fmt.Errorf("create mariadb user %q@%s: %w", dbUser, host, err))
 		}
 
+		escapedDBName := strings.ReplaceAll(dbName, "_", `\_`)
 		// #nosec G201 -- dbName and dbUser validated against ^[a-z0-9_]{1,32}$
-		grantQuery := fmt.Sprintf("GRANT ALL PRIVILEGES ON `%s`.* TO '%s'@'%s'", dbName, dbUser, host)
+		grantQuery := fmt.Sprintf("GRANT ALL PRIVILEGES ON `%s`.* TO '%s'@'%s'", escapedDBName, dbUser, host)
 		if _, err := l.db.ExecContext(ctx, grantQuery); err != nil {
 			return cleanup(fmt.Errorf("grant privileges on %q to %q@%s: %w", dbName, dbUser, host, err))
 		}

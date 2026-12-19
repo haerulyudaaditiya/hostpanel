@@ -59,6 +59,11 @@ func (s *spyExecutor) AddVhost(_ context.Context, username, subdomain, phpVersio
 	return nil
 }
 
+func (s *spyExecutor) SwitchVhostPHP(_ context.Context, username, subdomain, phpVersion string) error {
+	s.calls = append(s.calls, "switch_vhost_php:"+username+":"+subdomain+":"+phpVersion)
+	return nil
+}
+
 func (s *spyExecutor) DeleteVhost(_ context.Context, username, subdomain string, _ bool) error {
 	s.calls = append(s.calls, "delete_vhost:"+username+":"+subdomain)
 	return nil
@@ -287,19 +292,23 @@ func TestAdminOverviewUsersAndAuditLogs(t *testing.T) {
 		t.Fatalf("self-suspend = %d, want 400", selfSusp.Code)
 	}
 
-	// Alice logs in, then gets suspended -> active JWT immediately blocked; unsuspend restores access.
+	// Alice logs in, then gets suspended -> active JWT is immediately revoked (401) and stays revoked after unsuspend.
 	aliceCookie := loginCookie(t, env.server, "alice01", "Password123!")
 	if suspRec := doAPIRequest(t, env.server, http.MethodPost, "/api/admin/users/"+aliceIDStr+"/suspend", map[string]any{}, adminCookie); suspRec.Code != http.StatusOK {
 		t.Fatalf("suspend user = %d (%s)", suspRec.Code, suspRec.Body.String())
 	}
-	if panelRec := doAPIRequest(t, env.server, http.MethodGet, "/api/panel/ping", nil, aliceCookie); panelRec.Code != http.StatusForbidden || decodeErrorCode(t, panelRec) != "ACCOUNT_SUSPENDED" {
-		t.Fatalf("suspended alice /api/panel/ping = %d (%s)", panelRec.Code, panelRec.Body.String())
+	if panelRec := doAPIRequest(t, env.server, http.MethodGet, "/api/panel/ping", nil, aliceCookie); panelRec.Code != http.StatusUnauthorized {
+		t.Fatalf("suspended alice old JWT /api/panel/ping = %d (%s), want 401", panelRec.Code, panelRec.Body.String())
 	}
 	if unsuspRec := doAPIRequest(t, env.server, http.MethodPost, "/api/admin/users/"+aliceIDStr+"/unsuspend", map[string]any{}, adminCookie); unsuspRec.Code != http.StatusOK {
 		t.Fatalf("unsuspend user = %d (%s)", unsuspRec.Code, unsuspRec.Body.String())
 	}
+	if staleAfterUnsusp := doAPIRequest(t, env.server, http.MethodGet, "/api/panel/ping", nil, aliceCookie); staleAfterUnsusp.Code != http.StatusUnauthorized {
+		t.Fatalf("pre-suspend JWT after unsuspend = %d, want 401", staleAfterUnsusp.Code)
+	}
+	aliceCookie = loginCookie(t, env.server, "alice01", "Password123!")
 	if panelRec := doAPIRequest(t, env.server, http.MethodGet, "/api/panel/ping", nil, aliceCookie); panelRec.Code != http.StatusOK {
-		t.Fatalf("unsuspended alice /api/panel/ping = %d, want 200", panelRec.Code)
+		t.Fatalf("unsuspended alice fresh login /api/panel/ping = %d, want 200", panelRec.Code)
 	}
 
 	// Update user plan.

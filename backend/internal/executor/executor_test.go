@@ -128,6 +128,9 @@ func TestValidateRejectsUnsafeInputsBeforeExecution(t *testing.T) {
 			if err := ex.AddVhost(ctx, uname, "app", "8.3"); !errors.Is(err, ErrInvalidInput) {
 				t.Fatalf("AddVhost(%q) err = %v, want ErrInvalidInput", uname, err)
 			}
+			if err := ex.SwitchVhostPHP(ctx, uname, "app", "8.3"); !errors.Is(err, ErrInvalidInput) {
+				t.Fatalf("SwitchVhostPHP(%q) err = %v, want ErrInvalidInput", uname, err)
+			}
 			if err := ex.DeleteVhost(ctx, uname, "app", true); !errors.Is(err, ErrInvalidInput) {
 				t.Fatalf("DeleteVhost(%q) err = %v, want ErrInvalidInput", uname, err)
 			}
@@ -146,12 +149,16 @@ func TestValidateRejectsUnsafeInputsBeforeExecution(t *testing.T) {
 		"pma",
 		"admin",
 		"api",
+		"terminal",
 		"Sub",
 	}
 	for _, sub := range badSubdomains {
 		for _, ex := range []Executor{mockExec, linuxExec} {
 			if err := ex.AddVhost(ctx, "alice01", sub, "8.3"); !errors.Is(err, ErrInvalidInput) {
 				t.Fatalf("AddVhost(sub=%q) err = %v, want ErrInvalidInput", sub, err)
+			}
+			if err := ex.SwitchVhostPHP(ctx, "alice01", sub, "8.3"); !errors.Is(err, ErrInvalidInput) {
+				t.Fatalf("SwitchVhostPHP(sub=%q) err = %v, want ErrInvalidInput", sub, err)
 			}
 			if err := ex.DeleteVhost(ctx, "alice01", sub, false); !errors.Is(err, ErrInvalidInput) {
 				t.Fatalf("DeleteVhost(sub=%q) err = %v, want ErrInvalidInput", sub, err)
@@ -257,7 +264,7 @@ func TestMockExecutorLifecycle(t *testing.T) {
 		t.Fatalf("ResetSFTPPassword(disabled) err = %v, want ErrFeatureDisabled", err)
 	}
 
-	// AddVhost creates starter index.html and preserves custom edits on PHP switch.
+	// SwitchVhostPHP preserves custom edits and does not recreate deleted starter index.html.
 	if err := ex.AddVhost(ctx, "alice01", "blog", "8.2"); err != nil {
 		t.Fatalf("AddVhost() error = %v", err)
 	}
@@ -265,8 +272,8 @@ func TestMockExecutorLifecycle(t *testing.T) {
 	if err := os.WriteFile(indexPath, []byte("custom"), 0o600); err != nil {
 		t.Fatalf("write custom index.html: %v", err)
 	}
-	if err := ex.AddVhost(ctx, "alice01", "blog", "8.3"); err != nil {
-		t.Fatalf("AddVhost(switch php) error = %v", err)
+	if err := ex.SwitchVhostPHP(ctx, "alice01", "blog", "8.3"); err != nil {
+		t.Fatalf("SwitchVhostPHP() error = %v", err)
 	}
 	gotIndex, err := os.ReadFile(indexPath)
 	if err != nil || string(gotIndex) != "custom" {
@@ -342,8 +349,8 @@ func TestLinuxExecutorScriptArgsAndStdin(t *testing.T) {
 	if err := exec.AddVhost(ctx, "alice01", "shop", "8.3"); err != nil {
 		t.Fatalf("AddVhost() error = %v", err)
 	}
-	if err := exec.AddVhost(ctx, "alice01", "shop", "8.4"); err != nil {
-		t.Fatalf("AddVhost(switch) error = %v", err)
+	if err := exec.SwitchVhostPHP(ctx, "alice01", "shop", "8.4"); err != nil {
+		t.Fatalf("SwitchVhostPHP() error = %v", err)
 	}
 	if err := exec.DeleteVhost(ctx, "alice01", "shop", true); err != nil {
 		t.Fatalf("DeleteVhost() error = %v", err)
@@ -360,7 +367,7 @@ func TestLinuxExecutorScriptArgsAndStdin(t *testing.T) {
 		{stdin: "", name: "sudo", args: []string{"/usr/local/sbin/panel-scripts/suspend-user.sh", "alice01", "suspend"}},
 		{stdin: "", name: "sudo", args: []string{"/usr/local/sbin/panel-scripts/suspend-user.sh", "alice01", "unsuspend"}},
 		{stdin: "", name: "sudo", args: []string{"/usr/local/sbin/panel-scripts/add-vhost.sh", "alice01", "shop", "example.my.id", "8.3"}},
-		{stdin: "", name: "sudo", args: []string{"/usr/local/sbin/panel-scripts/add-vhost.sh", "alice01", "shop", "example.my.id", "8.4"}},
+		{stdin: "", name: "sudo", args: []string{"/usr/local/sbin/panel-scripts/add-vhost.sh", "alice01", "shop", "example.my.id", "8.4", "--php-only"}},
 		{stdin: "", name: "sudo", args: []string{"/usr/local/sbin/panel-scripts/delete-vhost.sh", "alice01", "shop", "true"}},
 		{stdin: sftpSecret + "\n", name: "sudo", args: []string{"/usr/local/sbin/panel-scripts/reset-sftp-pass.sh", "alice01"}},
 		{stdin: "", name: "sudo", args: []string{"/usr/local/sbin/panel-scripts/delete-user.sh", "alice01"}},
@@ -394,9 +401,9 @@ func TestLinuxExecutorMariaDBDDLAndRollback(t *testing.T) {
 	wantQueries := []string{
 		"CREATE DATABASE `alice01_app` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci",
 		"CREATE USER 'alice01_app'@'localhost' IDENTIFIED BY ? WITH MAX_USER_CONNECTIONS 15 MAX_QUERIES_PER_HOUR 5000 MAX_UPDATES_PER_HOUR 1000 MAX_CONNECTIONS_PER_HOUR 500",
-		"GRANT ALL PRIVILEGES ON `alice01_app`.* TO 'alice01_app'@'localhost'",
+		"GRANT ALL PRIVILEGES ON `alice01\\_app`.* TO 'alice01_app'@'localhost'",
 		"CREATE USER 'alice01_app'@'127.0.0.1' IDENTIFIED BY ? WITH MAX_USER_CONNECTIONS 15 MAX_QUERIES_PER_HOUR 5000 MAX_UPDATES_PER_HOUR 1000 MAX_CONNECTIONS_PER_HOUR 500",
-		"GRANT ALL PRIVILEGES ON `alice01_app`.* TO 'alice01_app'@'127.0.0.1'",
+		"GRANT ALL PRIVILEGES ON `alice01\\_app`.* TO 'alice01_app'@'127.0.0.1'",
 		"FLUSH PRIVILEGES",
 	}
 	if len(sqlFake.execs) != len(wantQueries) {
@@ -442,6 +449,19 @@ func TestLinuxExecutorMariaDBDDLAndRollback(t *testing.T) {
 		sqlFake.execs[1].query != "DROP USER IF EXISTS 'alice01_app'@'127.0.0.1'" ||
 		sqlFake.execs[2].query != "DROP DATABASE IF EXISTS `alice01_app`" {
 		t.Fatalf("unexpected DeleteDatabase queries: %+v", sqlFake.execs)
+	}
+
+	// Multi-underscore DB names escape every '_' in GRANT while keeping CREATE/DROP DATABASE raw.
+	sqlFake.execs = nil
+	if err := exec.CreateDatabase(ctx, "hae_ul_app", "hae_ul_app", "DBSecret123!"); err != nil {
+		t.Fatalf("CreateDatabase(hae_ul_app) error = %v", err)
+	}
+	if sqlFake.execs[0].query != "CREATE DATABASE `hae_ul_app` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci" {
+		t.Fatalf("unexpected CREATE DATABASE query: %q", sqlFake.execs[0].query)
+	}
+	if sqlFake.execs[2].query != "GRANT ALL PRIVILEGES ON `hae\\_ul\\_app`.* TO 'hae_ul_app'@'localhost'" ||
+		sqlFake.execs[4].query != "GRANT ALL PRIVILEGES ON `hae\\_ul\\_app`.* TO 'hae_ul_app'@'127.0.0.1'" {
+		t.Fatalf("expected escaped underscores in GRANT queries, got %q and %q", sqlFake.execs[2].query, sqlFake.execs[4].query)
 	}
 }
 
