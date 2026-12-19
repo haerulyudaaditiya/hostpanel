@@ -349,8 +349,8 @@ func TestAdminOverviewUsersAndAuditLogs(t *testing.T) {
 	if err := json.Unmarshal(logRec.Body.Bytes(), &logPayload); err != nil {
 		t.Fatalf("unmarshal audit logs: %v", err)
 	}
-	if logPayload.Data.Total != 7 || len(logPayload.Data.Items) != 7 {
-		t.Fatalf("expected 7 audit logs, got total=%d items=%d", logPayload.Data.Total, len(logPayload.Data.Items))
+	if logPayload.Data.Total != 11 || len(logPayload.Data.Items) != 11 {
+		t.Fatalf("expected 11 audit logs, got total=%d items=%d", logPayload.Data.Total, len(logPayload.Data.Items))
 	}
 	rawLogs := logRec.Body.String()
 	if strings.Contains(rawLogs, appPayload.Data.SFTPPassword) || strings.Contains(rawLogs, resetPayload.Data.TemporaryPassword) {
@@ -864,5 +864,86 @@ func TestAdminImpersonationFlowAndGuards(t *testing.T) {
 	}
 	if rec := doAPIRequest(t, env.server, http.MethodGet, "/api/panel/overview", nil, impCookie2); rec.Code != http.StatusUnauthorized {
 		t.Fatalf("impersonated /panel/overview after admin token bump = %d, want 401", rec.Code)
+	}
+}
+
+func TestAdminAuditLogFiltersAndWildcardEscaping(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	env := newTestEnv(t, false, WithRateLimits(50, 50, time.Minute))
+
+	adminCookie := loginCookie(t, env.server, "admin", "AdminPassword123!")
+	adminUser, err := env.store.GetUserByEmail(ctx, "admin@example.my.id")
+	if err != nil {
+		t.Fatalf("get admin user: %v", err)
+	}
+
+	// Insert targeted audit rows including LIKE wildcard characters and old timestamps.
+	if err := env.store.InsertAuditLog(ctx, store.AuditLogWrite{
+		ActorUserID: &adminUser.ID,
+		Action:      "domain.create",
+		TargetType:  "domain",
+		TargetID:    "10",
+		Details:     "subdomain=toko_batik_100%",
+		IPAddress:   "203.0.113.10",
+	}); err != nil {
+		t.Fatalf("insert domain audit: %v", err)
+	}
+	if err := env.store.InsertAuditLog(ctx, store.AuditLogWrite{
+		ActorUserID: &adminUser.ID,
+		Action:      "database.create",
+		TargetType:  "database",
+		TargetID:    "11",
+		Details:     "db_name=kantin_db",
+		IPAddress:   "203.0.113.20",
+	}); err != nil {
+		t.Fatalf("insert db audit: %v", err)
+	}
+	if _, err := env.store.DB().ExecContext(ctx, `INSERT INTO audit_logs (actor_user_id, action, target_type, target_id, details, ip_address, created_at) VALUES (?, 'plan.create', 'plan', '99', 'name=Legacy', '198.51.100.9', datetime('now', '-10 days'))`, adminUser.ID); err != nil {
+		t.Fatalf("insert old plan audit: %v", err)
+	}
+
+	// Wildcard '%' must match literally, not every row.
+	pctRec := doAPIRequest(t, env.server, http.MethodGet, "/api/admin/audit-logs?q=100%25", nil, adminCookie)
+	if pctRec.Code != http.StatusOK {
+		t.Fatalf("GET /api/admin/audit-logs?q=100%% = %d (%s)", pctRec.Code, pctRec.Body.String())
+	}
+	var pagePayload struct {
+		Data service.AuditLogPage `json:"data"`
+	}
+	if err := json.Unmarshal(pctRec.Body.Bytes(), &pagePayload); err != nil {
+		t.Fatalf("unmarshal pct page: %v", err)
+	}
+	if pagePayload.Data.Total != 1 || len(pagePayload.Data.Items) != 1 || pagePayload.Data.Items[0].Action != "domain.create" {
+		t.Fatalf("expected 1 literal %% match, got %+v", pagePayload.Data)
+	}
+
+	// Category filter: database.
+	dbRec := doAPIRequest(t, env.server, http.MethodGet, "/api/admin/audit-logs?category=database", nil, adminCookie)
+	if dbRec.Code != http.StatusOK {
+		t.Fatalf("category=database = %d", dbRec.Code)
+	}
+	if err := json.Unmarshal(dbRec.Body.Bytes(), &pagePayload); err != nil {
+		t.Fatalf("unmarshal db page: %v", err)
+	}
+	if pagePayload.Data.Total != 1 || pagePayload.Data.Items[0].Action != "database.create" {
+		t.Fatalf("expected 1 database audit, got %+v", pagePayload.Data)
+	}
+
+	// Range filter: 24h excludes the 10-day-old plan.create row; 30d includes it.
+	r24 := doAPIRequest(t, env.server, http.MethodGet, "/api/admin/audit-logs?category=admin&range=24h", nil, adminCookie)
+	if err := json.Unmarshal(r24.Body.Bytes(), &pagePayload); err != nil {
+		t.Fatalf("unmarshal 24h page: %v", err)
+	}
+	if pagePayload.Data.Total != 0 {
+		t.Fatalf("expected 0 admin rows in 24h, got %d", pagePayload.Data.Total)
+	}
+
+	r30 := doAPIRequest(t, env.server, http.MethodGet, "/api/admin/audit-logs?category=admin&range=30d&page=1&limit=10", nil, adminCookie)
+	if err := json.Unmarshal(r30.Body.Bytes(), &pagePayload); err != nil {
+		t.Fatalf("unmarshal 30d page: %v", err)
+	}
+	if pagePayload.Data.Total != 1 || pagePayload.Data.Page != 1 {
+		t.Fatalf("expected 1 admin row in 30d on page 1, got %+v", pagePayload.Data)
 	}
 }

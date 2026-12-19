@@ -315,13 +315,15 @@ func (s *AuthService) StartImpersonation(ctx context.Context, actor store.User, 
 		return store.User{}, "", err
 	}
 	actorID := actor.ID
+	targetUserID := target.ID
 	if err := s.store.InsertAuditLog(ctx, store.AuditLogWrite{
-		ActorUserID: &actorID,
-		Action:      "admin.impersonate_start",
-		TargetType:  "user",
-		TargetID:    strconv.FormatInt(target.ID, 10),
-		Details:     "target_username=" + target.Username,
-		IPAddress:   ip,
+		ActorUserID:  &actorID,
+		TargetUserID: &targetUserID,
+		Action:       "admin.impersonate_start",
+		TargetType:   "user",
+		TargetID:     strconv.FormatInt(target.ID, 10),
+		Details:      "target_username=" + target.Username,
+		IPAddress:    ip,
 	}); err != nil {
 		return store.User{}, "", err
 	}
@@ -345,13 +347,15 @@ func (s *AuthService) StopImpersonation(ctx context.Context, impersonatorID int6
 		return store.User{}, "", err
 	}
 	actorID := admin.ID
+	targetUserID := target.ID
 	if err := s.store.InsertAuditLog(ctx, store.AuditLogWrite{
-		ActorUserID: &actorID,
-		Action:      "admin.impersonate_stop",
-		TargetType:  "user",
-		TargetID:    strconv.FormatInt(target.ID, 10),
-		Details:     "target_username=" + target.Username,
-		IPAddress:   ip,
+		ActorUserID:  &actorID,
+		TargetUserID: &targetUserID,
+		Action:       "admin.impersonate_stop",
+		TargetType:   "user",
+		TargetID:     strconv.FormatInt(target.ID, 10),
+		Details:      "target_username=" + target.Username,
+		IPAddress:    ip,
 	}); err != nil {
 		return store.User{}, "", err
 	}
@@ -565,8 +569,10 @@ func (s *AuthService) Login(ctx context.Context, input LoginInput, ip string) (s
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
 			if cmpErr := bcrypt.CompareHashAndPassword(dummyBcryptHash, []byte(input.Password)); cmpErr != nil {
+				s.recordFailedLoginAudit(ctx, nil, "invalid_credentials", ip)
 				return store.User{}, "", newAuthError(http.StatusUnauthorized, "INVALID_CREDENTIALS", "Invalid credentials")
 			}
+			s.recordFailedLoginAudit(ctx, nil, "invalid_credentials", ip)
 			return store.User{}, "", newAuthError(http.StatusUnauthorized, "INVALID_CREDENTIALS", "Invalid credentials")
 		}
 		return store.User{}, "", err
@@ -574,16 +580,20 @@ func (s *AuthService) Login(ctx context.Context, input LoginInput, ip string) (s
 
 	if !user.HasPassword {
 		if cmpErr := bcrypt.CompareHashAndPassword(dummyBcryptHash, []byte(input.Password)); cmpErr != nil {
+			s.recordFailedLoginAudit(ctx, &user.ID, "invalid_credentials", ip)
 			return store.User{}, "", newAuthError(http.StatusUnauthorized, "INVALID_CREDENTIALS", "Invalid credentials")
 		}
+		s.recordFailedLoginAudit(ctx, &user.ID, "invalid_credentials", ip)
 		return store.User{}, "", newAuthError(http.StatusUnauthorized, "INVALID_CREDENTIALS", "Invalid credentials")
 	}
 
 	if err := bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(input.Password)); err != nil {
+		s.recordFailedLoginAudit(ctx, &user.ID, "invalid_credentials", ip)
 		return store.User{}, "", newAuthError(http.StatusUnauthorized, "INVALID_CREDENTIALS", "Invalid credentials")
 	}
 
 	if user.Status == store.UserStatusSuspended {
+		s.recordFailedLoginAudit(ctx, &user.ID, "account_suspended", ip)
 		return store.User{}, "", newAuthError(http.StatusForbidden, "ACCOUNT_SUSPENDED", "Account is suspended. Contact an administrator.")
 	}
 
@@ -591,10 +601,13 @@ func (s *AuthService) Login(ctx context.Context, input LoginInput, ip string) (s
 	if err != nil {
 		return store.User{}, "", err
 	}
+	if err := s.recordAuthAudit(ctx, user.ID, "auth.login", "method=password", ip); err != nil {
+		return store.User{}, "", err
+	}
 	return user, token, nil
 }
 
-func (s *AuthService) ChangePassword(ctx context.Context, user store.User, input ChangePasswordInput) (string, error) {
+func (s *AuthService) ChangePassword(ctx context.Context, user store.User, input ChangePasswordInput, ip string) (string, error) {
 	if err := validatePassword(input.NewPassword); err != nil {
 		return "", err
 	}
@@ -627,6 +640,9 @@ func (s *AuthService) ChangePassword(ctx context.Context, user store.User, input
 	user.TokenVersion = newVersion
 	token, err := s.SignToken(user)
 	if err != nil {
+		return "", err
+	}
+	if err := s.recordAuthAudit(ctx, user.ID, "auth.password_change", "", ip); err != nil {
 		return "", err
 	}
 	return token, nil
@@ -722,6 +738,9 @@ func (s *AuthService) HandleGoogleCallback(ctx context.Context, code, codeVerifi
 	if err != nil {
 		return store.User{}, "", "oauth_failed", err
 	}
+	if auditErr := s.recordAuthAudit(ctx, user.ID, "auth.login", "method=google", ip); auditErr != nil {
+		return store.User{}, "", "oauth_failed", auditErr
+	}
 	return user, token, "", nil
 }
 
@@ -761,14 +780,36 @@ func (s *AuthService) verifyTurnstile(ctx context.Context, token, remoteIP strin
 
 func (s *AuthService) recordAuthAudit(ctx context.Context, userID int64, action, details, ip string) error {
 	actorID := userID
+	targetUserID := userID
 	return s.store.InsertAuditLog(ctx, store.AuditLogWrite{
-		ActorUserID: &actorID,
-		Action:      action,
-		TargetType:  "user",
-		TargetID:    strconv.FormatInt(userID, 10),
-		Details:     details,
-		IPAddress:   ip,
+		ActorUserID:  &actorID,
+		TargetUserID: &targetUserID,
+		Action:       action,
+		TargetType:   "user",
+		TargetID:     strconv.FormatInt(userID, 10),
+		Details:      details,
+		IPAddress:    ip,
 	})
+}
+
+func (s *AuthService) recordFailedLoginAudit(ctx context.Context, targetUserID *int64, reason, ip string) {
+	targetType := "auth"
+	targetID := "unknown"
+	if targetUserID != nil {
+		targetType = "user"
+		targetID = strconv.FormatInt(*targetUserID, 10)
+	}
+	if err := s.store.InsertAuditLog(ctx, store.AuditLogWrite{
+		ActorUserID:  nil,
+		TargetUserID: targetUserID,
+		Action:       "auth.login_failed",
+		TargetType:   targetType,
+		TargetID:     targetID,
+		Details:      "reason=" + reason,
+		IPAddress:    ip,
+	}); err != nil {
+		slog.Warn("record failed login audit", "error", err)
+	}
 }
 
 func (s *AuthService) buildFrontendURL(path, rawToken string) string {

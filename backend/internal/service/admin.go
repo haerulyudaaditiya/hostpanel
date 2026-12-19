@@ -86,8 +86,17 @@ type UpdateAnnouncementInput struct {
 type AuditLogPage struct {
 	Items  []store.AuditLog `json:"items"`
 	Total  int              `json:"total"`
+	Page   int              `json:"page"`
 	Limit  int              `json:"limit"`
 	Offset int              `json:"offset"`
+}
+
+type AdminAuditLogQuery struct {
+	Query    string
+	Category string
+	Range    string
+	Limit    int
+	Offset   int
 }
 
 type AdminService struct {
@@ -517,24 +526,46 @@ func (s *AdminService) UpdateAnnouncement(ctx context.Context, actor store.User,
 	return trimmed, nil
 }
 
-func (s *AdminService) ListAuditLogs(ctx context.Context, limit, offset int) (AuditLogPage, error) {
-	if limit < 1 || limit > maxAuditLogLimit {
+func (s *AdminService) ListAuditLogs(ctx context.Context, query AdminAuditLogQuery) (AuditLogPage, error) {
+	if query.Limit < 1 || query.Limit > maxAuditLogLimit {
 		return AuditLogPage{}, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "limit must be between 1 and 200")
 	}
-	if offset < 0 {
+	if query.Offset < 0 {
 		return AuditLogPage{}, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "offset must be 0 or greater")
 	}
 
-	items, total, err := s.store.ListAuditLogs(ctx, limit, offset)
+	category := strings.ToLower(strings.TrimSpace(query.Category))
+	switch category {
+	case "", "all", "auth", "domain", "database", "admin", "impersonation":
+	default:
+		return AuditLogPage{}, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "invalid category filter")
+	}
+
+	rng := strings.ToLower(strings.TrimSpace(query.Range))
+	switch rng {
+	case "", "all", "24h", "7d", "30d":
+	default:
+		return AuditLogPage{}, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "invalid range filter")
+	}
+
+	items, total, err := s.store.ListAuditLogsFiltered(ctx, store.AuditLogFilter{
+		Query:    strings.TrimSpace(query.Query),
+		Category: category,
+		Range:    rng,
+		Limit:    query.Limit,
+		Offset:   query.Offset,
+	})
 	if err != nil {
 		return AuditLogPage{}, err
 	}
 
+	page := (query.Offset / query.Limit) + 1
 	return AuditLogPage{
 		Items:  items,
 		Total:  total,
-		Limit:  limit,
-		Offset: offset,
+		Page:   page,
+		Limit:  query.Limit,
+		Offset: query.Offset,
 	}, nil
 }
 
@@ -566,13 +597,20 @@ func (s *AdminService) recordAudit(ctx context.Context, actor store.User, action
 
 func (s *AdminService) recordAuditStringTarget(ctx context.Context, actor store.User, action, targetType, targetID, details, ip string) error {
 	actorID := actor.ID
+	var targetUserID *int64
+	if targetType == "user" && action != "user.delete" {
+		if parsed, err := strconv.ParseInt(targetID, 10, 64); err == nil && parsed > 0 {
+			targetUserID = &parsed
+		}
+	}
 	return s.store.InsertAuditLog(ctx, store.AuditLogWrite{
-		ActorUserID: &actorID,
-		Action:      action,
-		TargetType:  targetType,
-		TargetID:    targetID,
-		Details:     details,
-		IPAddress:   ip,
+		ActorUserID:  &actorID,
+		TargetUserID: targetUserID,
+		Action:       action,
+		TargetType:   targetType,
+		TargetID:     targetID,
+		Details:      details,
+		IPAddress:    ip,
 	})
 }
 

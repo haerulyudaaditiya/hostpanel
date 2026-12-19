@@ -57,6 +57,31 @@ type PanelDatabasesResponse struct {
 	DBHost    string                 `json:"db_host"`
 }
 
+type PanelActivityItem struct {
+	ID          int64  `json:"id"`
+	Category    string `json:"category"`
+	Action      string `json:"action"`
+	Description string `json:"description"`
+	ActorLabel  string `json:"actor_label"`
+	ByAdmin     bool   `json:"by_admin"`
+	IPAddress   string `json:"ip_address"`
+	CreatedAt   string `json:"created_at"`
+}
+
+type PanelActivityPage struct {
+	Items  []PanelActivityItem `json:"items"`
+	Total  int                 `json:"total"`
+	Page   int                 `json:"page"`
+	Limit  int                 `json:"limit"`
+	Offset int                 `json:"offset"`
+}
+
+type PanelActivityQuery struct {
+	Category string
+	Page     int
+	Limit    int
+}
+
 type CreateDatabaseResult struct {
 	Database store.ClientDatabase `json:"database"`
 	Password string               `json:"password"`
@@ -509,11 +534,177 @@ func (s *PanelService) recordAudit(ctx context.Context, actorID int64, action, t
 
 func (s *PanelService) recordAuditWithType(ctx context.Context, actorID int64, action, targetType, targetID, details, ip string) error {
 	return s.store.InsertAuditLog(ctx, store.AuditLogWrite{
-		ActorUserID: &actorID,
-		Action:      action,
-		TargetType:  targetType,
-		TargetID:    targetID,
-		Details:     details,
-		IPAddress:   ip,
+		ActorUserID:  &actorID,
+		TargetUserID: &actorID,
+		Action:       action,
+		TargetType:   targetType,
+		TargetID:     targetID,
+		Details:      details,
+		IPAddress:    ip,
 	})
+}
+
+func (s *PanelService) ListActivity(ctx context.Context, user store.User, query PanelActivityQuery) (PanelActivityPage, error) {
+	limit := query.Limit
+	if limit <= 0 {
+		limit = 15
+	}
+	if limit > 50 {
+		return PanelActivityPage{}, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "limit must be between 1 and 50")
+	}
+	page := query.Page
+	if page <= 0 {
+		page = 1
+	}
+	category := strings.ToLower(strings.TrimSpace(query.Category))
+	switch category {
+	case "", "all", "auth", "domain", "database", "admin", "impersonation":
+	default:
+		return PanelActivityPage{}, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "invalid category filter")
+	}
+
+	offset := (page - 1) * limit
+	rows, total, err := s.store.ListClientActivity(ctx, store.ClientActivityFilter{
+		UserID:   user.ID,
+		Category: category,
+		Limit:    limit,
+		Offset:   offset,
+	})
+	if err != nil {
+		return PanelActivityPage{}, err
+	}
+
+	items := make([]PanelActivityItem, 0, len(rows))
+	for _, row := range rows {
+		byAdmin := isAdminInitiatedActivity(row, user.ID)
+		actorLabel := "Anda"
+		if byAdmin {
+			actorLabel = "Admin HostPanel"
+		} else if row.Action == "auth.login_failed" && row.ActorUserID == nil {
+			actorLabel = "Percobaan Masuk"
+		}
+		items = append(items, PanelActivityItem{
+			ID:          row.ID,
+			Category:    row.Category,
+			Action:      row.Action,
+			Description: formatClientActivityDescription(row.Action, row.Details),
+			ActorLabel:  actorLabel,
+			ByAdmin:     byAdmin,
+			IPAddress:   row.IPAddress,
+			CreatedAt:   row.CreatedAt,
+		})
+	}
+
+	return PanelActivityPage{
+		Items:  items,
+		Total:  total,
+		Page:   page,
+		Limit:  limit,
+		Offset: offset,
+	}, nil
+}
+
+func isAdminInitiatedActivity(row store.ClientActivityRow, userID int64) bool {
+	if strings.HasPrefix(row.Action, "user.") || strings.HasPrefix(row.Action, "admin.impersonate") {
+		return true
+	}
+	if row.ActorRole != nil && *row.ActorRole == store.UserRoleAdmin {
+		return true
+	}
+	if row.ActorUserID != nil && *row.ActorUserID != userID {
+		return true
+	}
+	return false
+}
+
+func formatClientActivityDescription(action, details string) string {
+	meta := parseAuditDetails(details)
+	switch action {
+	case "auth.register":
+		if meta["method"] == "google" {
+			return "Akun didaftarkan melalui Google"
+		}
+		return "Akun didaftarkan"
+	case "auth.onboarding_completed":
+		return "Penyiapan akun selesai"
+	case "auth.email_verified":
+		return "Email berhasil diverifikasi"
+	case "auth.login":
+		if meta["method"] == "google" {
+			return "Berhasil masuk melalui Google"
+		}
+		return "Berhasil masuk ke panel"
+	case "auth.login_failed":
+		return "Percobaan masuk gagal"
+	case "auth.password_change":
+		return "Kata sandi panel diperbarui"
+	case "auth.password_reset":
+		return "Kata sandi panel direset melalui tautan pemulihan"
+	case "auth.google_linked":
+		return "Akun Google ditautkan"
+	case "auth.logout_all":
+		return "Keluar dari semua perangkat"
+	case "sftp.reset_password":
+		return "Kata sandi SFTP diatur ulang"
+	case "domain.create":
+		if sub := meta["subdomain"]; sub != "" {
+			return "Menambahkan subdomain " + sub
+		}
+		return "Menambahkan subdomain"
+	case "domain.switch_php":
+		sub := meta["subdomain"]
+		php := meta["php_version"]
+		if sub != "" && php != "" {
+			return fmt.Sprintf("Mengubah versi PHP %s ke %s", sub, php)
+		}
+		return "Mengubah versi PHP domain"
+	case "domain.delete":
+		if sub := meta["subdomain"]; sub != "" {
+			return "Menghapus subdomain " + sub
+		}
+		return "Menghapus subdomain"
+	case "database.create":
+		if db := meta["db_name"]; db != "" {
+			return "Membuat database " + db
+		}
+		return "Membuat database"
+	case "database.reset_password":
+		if db := meta["db_name"]; db != "" {
+			return "Mengatur ulang kata sandi database " + db
+		}
+		return "Mengatur ulang kata sandi database"
+	case "database.delete":
+		if db := meta["db_name"]; db != "" {
+			return "Menghapus database " + db
+		}
+		return "Menghapus database"
+	case "user.approve":
+		return "Akun disetujui dan diaktifkan"
+	case "user.suspend":
+		return "Akun ditangguhkan"
+	case "user.unsuspend":
+		return "Penangguhan akun dicabut"
+	case "user.update_plan":
+		return "Paket hosting diperbarui"
+	case "user.reset_password":
+		return "Kata sandi panel direset oleh admin"
+	case "admin.impersonate_start":
+		return "Sesi Mode Bantuan Admin dimulai"
+	case "admin.impersonate_stop":
+		return "Sesi Mode Bantuan Admin berakhir"
+	default:
+		return "Aktivitas akun tercatat"
+	}
+}
+
+func parseAuditDetails(details string) map[string]string {
+	out := make(map[string]string)
+	for _, token := range strings.Fields(details) {
+		k, v, ok := strings.Cut(token, "=")
+		if !ok || k == "" || v == "" {
+			continue
+		}
+		out[k] = v
+	}
+	return out
 }

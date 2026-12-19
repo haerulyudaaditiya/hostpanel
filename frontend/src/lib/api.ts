@@ -167,10 +167,16 @@ export interface AdminResources {
   databases: AdminDatabase[];
 }
 
+export type AuditLogCategory = "all" | "auth" | "domain" | "database" | "admin" | "impersonation";
+export type AuditLogRange = "24h" | "7d" | "30d" | "all";
+
 export interface AuditLog {
   id: number;
   actor_user_id: number | null;
   actor_username: string | null;
+  target_user_id: number | null;
+  target_username: string | null;
+  category: string;
   action: string;
   target_type: string;
   target_id: string;
@@ -182,8 +188,43 @@ export interface AuditLog {
 export interface AuditLogPage {
   items: AuditLog[];
   total: number;
+  page: number;
   limit: number;
   offset: number;
+}
+
+export interface AuditLogQuery {
+  limit?: number;
+  offset?: number;
+  page?: number;
+  q?: string;
+  category?: AuditLogCategory;
+  range?: AuditLogRange;
+}
+
+export interface PanelActivityItem {
+  id: number;
+  category: string;
+  action: string;
+  description: string;
+  actor_label: string;
+  by_admin: boolean;
+  ip_address: string;
+  created_at: string;
+}
+
+export interface PanelActivityPage {
+  items: PanelActivityItem[];
+  total: number;
+  page: number;
+  limit: number;
+  offset: number;
+}
+
+export interface PanelActivityQuery {
+  page?: number;
+  limit?: number;
+  category?: AuditLogCategory;
 }
 
 export interface PanelOverview {
@@ -552,10 +593,45 @@ export const api = {
       body: JSON.stringify({ message }),
     }),
 
-  adminListAuditLogs: (limit: number, offset: number): Promise<AuditLogPage> =>
-    request<AuditLogPage>(`/api/admin/audit-logs?limit=${limit}&offset=${offset}`),
+  adminListAuditLogs: (query: AuditLogQuery = {}): Promise<AuditLogPage> => {
+    const params = new URLSearchParams();
+    if (query.limit !== undefined) {
+      params.set("limit", String(query.limit));
+    }
+    if (query.offset !== undefined) {
+      params.set("offset", String(query.offset));
+    } else if (query.page !== undefined) {
+      params.set("page", String(query.page));
+    }
+    if (query.q && query.q.trim() !== "") {
+      params.set("q", query.q.trim());
+    }
+    if (query.category && query.category !== "all") {
+      params.set("category", query.category);
+    }
+    if (query.range && query.range !== "all") {
+      params.set("range", query.range);
+    }
+    const qs = params.toString();
+    return request<AuditLogPage>(`/api/admin/audit-logs${qs ? `?${qs}` : ""}`);
+  },
 
   panelOverview: (): Promise<PanelOverview> => request<PanelOverview>("/api/panel/overview"),
+
+  panelListActivity: (query: PanelActivityQuery = {}): Promise<PanelActivityPage> => {
+    const params = new URLSearchParams();
+    if (query.page !== undefined) {
+      params.set("page", String(query.page));
+    }
+    if (query.limit !== undefined) {
+      params.set("limit", String(query.limit));
+    }
+    if (query.category && query.category !== "all") {
+      params.set("category", query.category);
+    }
+    const qs = params.toString();
+    return request<PanelActivityPage>(`/api/panel/activity${qs ? `?${qs}` : ""}`);
+  },
 
   panelListDomains: (): Promise<PanelDomain[]> => request<PanelDomain[]>("/api/panel/domains"),
 

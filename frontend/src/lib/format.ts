@@ -29,3 +29,31 @@ export function formatTimestamp(raw: string): string {
     hour12: false,
   });
 }
+
+export function formatRelativeTime(raw: string): string {
+  if (!raw) {
+    return "-";
+  }
+  const iso = raw.includes("T") ? raw : `${raw.replace(" ", "T")}Z`;
+  const parsed = new Date(iso);
+  if (Number.isNaN(parsed.getTime())) {
+    return raw;
+  }
+  const diffSec = Math.floor((Date.now() - parsed.getTime()) / 1000);
+  if (diffSec < 60) {
+    return "Baru saja";
+  }
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) {
+    return `${diffMin} menit lalu`;
+  }
+  const diffHours = Math.floor(diffMin / 60);
+  if (diffHours < 24) {
+    return `${diffHours} jam lalu`;
+  }
+  const diffDays = Math.floor(diffHours / 24);
+  if (diffDays < 30) {
+    return `${diffDays} hari lalu`;
+  }
+  return formatTimestamp(raw);
+}

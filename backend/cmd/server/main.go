@@ -61,6 +61,7 @@ func run() error {
 	}()
 
 	srv := handler.NewServer(cfg, st, exec)
+	startAuditRetentionWorker(ctx, st, cfg.AuditRetentionDays)
 	httpServer := &http.Server{
 		Addr:              fmt.Sprintf("127.0.0.1:%d", cfg.AppPort),
 		Handler:           srv.Echo,
@@ -97,4 +98,43 @@ func run() error {
 		}
 		return nil
 	}
+}
+
+func startAuditRetentionWorker(ctx context.Context, st *store.Store, retentionDays int) {
+	go func() {
+		startupTimer := time.NewTimer(15 * time.Second)
+		defer startupTimer.Stop()
+
+		select {
+		case <-ctx.Done():
+			return
+		case <-startupTimer.C:
+		}
+
+		pruneOnce := func() {
+			pruneCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+			defer cancel()
+			deleted, err := st.PruneAuditLogs(pruneCtx, retentionDays)
+			if err != nil && !errors.Is(err, context.Canceled) {
+				slog.Warn("audit log retention cleanup failed", "error", err)
+				return
+			}
+			if deleted > 0 {
+				slog.Info("pruned expired audit logs", "deleted", deleted, "retention_days", retentionDays)
+			}
+		}
+
+		pruneOnce()
+
+		ticker := time.NewTicker(24 * time.Hour)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				pruneOnce()
+			}
+		}
+	}()
 }

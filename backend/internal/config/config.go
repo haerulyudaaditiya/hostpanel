@@ -64,6 +64,7 @@ type Config struct {
 	SupportWhatsAppURL   string
 	SupportEmail         string
 	SQLitePath           string
+	AuditRetentionDays   int
 	DataDir              string
 	ScriptsDir           string
 	LXDContainerName     string
@@ -151,6 +152,10 @@ func Load(paths ...string) (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
+	auditRetentionDays, err := intOr("AUDIT_RETENTION_DAYS", 90)
+	if err != nil {
+		return Config{}, err
+	}
 
 	sftpEnabled, err := boolOr("SFTP_ENABLED", false)
 	if err != nil {
@@ -218,6 +223,7 @@ func Load(paths ...string) (Config, error) {
 		SupportWhatsAppURL:   strOr("SUPPORT_WHATSAPP_URL", ""),
 		SupportEmail:         strOr("SUPPORT_EMAIL", ""),
 		SQLitePath:           strOr("SQLITE_PATH", "./data/hostpanel.db"),
+		AuditRetentionDays:   auditRetentionDays,
 		DataDir:              strOr("DATA_DIR", ""),
 		ScriptsDir:           strOr("SCRIPTS_DIR", "/usr/local/sbin/panel-scripts"),
 		LXDContainerName:     strOr("LXD_CONTAINER_NAME", "hosting-server"),
@@ -448,6 +454,9 @@ func (c Config) Validate() error {
 
 	if strings.TrimSpace(c.SQLitePath) == "" {
 		return errors.New("SQLITE_PATH must not be empty")
+	}
+	if c.AuditRetentionDays < 7 {
+		return fmt.Errorf("AUDIT_RETENTION_DAYS must be at least 7, got %d", c.AuditRetentionDays)
 	}
 	dataDir := c.HostingDataDir()
 	if strings.TrimSpace(dataDir) == "" {

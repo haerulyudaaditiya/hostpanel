@@ -159,6 +159,7 @@ func NewServer(cfg config.Config, st *store.Store, exec executor.Executor, opts 
 
 	panelGroup := api.Group("/panel", requireAuth, middleware.RequireActiveUser())
 	panelGroup.GET("/overview", panelHandler.Overview)
+	panelGroup.GET("/activity", panelHandler.ListActivity)
 	panelGroup.GET("/domains", panelHandler.ListDomains)
 	panelGroup.POST("/domains", panelHandler.CreateDomain)
 	panelGroup.PATCH("/domains/:id/php", panelHandler.SwitchDomainPHP)

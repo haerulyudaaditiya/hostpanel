@@ -72,7 +72,7 @@ func (s *Store) DB() *sql.DB {
 	return s.db
 }
 
-const currentSchemaVersion = 2
+const currentSchemaVersion = 3
 
 func (s *Store) Migrate(ctx context.Context) error {
 	var userVersion int
@@ -100,7 +100,17 @@ func (s *Store) Migrate(ctx context.Context) error {
 		return nil
 	}
 
-	return s.migrateV1ToV2(ctx)
+	if userVersion < 2 {
+		if err := s.migrateV1ToV2(ctx); err != nil {
+			return err
+		}
+	}
+	if userVersion < 3 {
+		if err := s.migrateV2ToV3(ctx); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *Store) migrateV1ToV2(ctx context.Context) (retErr error) {
@@ -168,7 +178,7 @@ func (s *Store) migrateV1ToV2(ctx context.Context) (retErr error) {
 		)`,
 		`CREATE INDEX IF NOT EXISTS idx_auth_tokens_user_purpose ON auth_tokens(user_id, purpose)`,
 		`CREATE INDEX IF NOT EXISTS idx_auth_tokens_expires_at ON auth_tokens(expires_at)`,
-		fmt.Sprintf(`PRAGMA user_version = %d`, currentSchemaVersion),
+		`PRAGMA user_version = 2`,
 	}
 
 	for _, stmt := range stmts {
@@ -200,4 +210,102 @@ func (s *Store) migrateV1ToV2(ctx context.Context) (retErr error) {
 		return fmt.Errorf("iterate foreign_key_check rows: %w", err)
 	}
 	return nil
+}
+
+func (s *Store) migrateV2ToV3(ctx context.Context) (retErr error) {
+	if _, err := s.db.ExecContext(ctx, `
+		CREATE TABLE IF NOT EXISTS audit_logs (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			actor_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+			target_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+			action TEXT NOT NULL,
+			target_type TEXT NOT NULL,
+			target_id TEXT NOT NULL,
+			details TEXT NOT NULL DEFAULT '',
+			ip_address TEXT NOT NULL DEFAULT '',
+			created_at TEXT NOT NULL DEFAULT (datetime('now'))
+		)`); err != nil {
+		return fmt.Errorf("ensure audit_logs table in v3 migration: %w", err)
+	}
+
+	hasTargetCol, err := s.hasColumn(ctx, "audit_logs", "target_user_id")
+	if err != nil {
+		return err
+	}
+
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin v3 migration tx: %w", err)
+	}
+	defer func() {
+		if rbErr := tx.Rollback(); rbErr != nil && !errors.Is(rbErr, sql.ErrTxDone) && retErr == nil {
+			retErr = fmt.Errorf("rollback v3 migration tx: %w", rbErr)
+		}
+	}()
+
+	if !hasTargetCol {
+		if _, err := tx.ExecContext(ctx, `ALTER TABLE audit_logs ADD COLUMN target_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL`); err != nil {
+			return fmt.Errorf("add target_user_id to audit_logs: %w", err)
+		}
+		if _, err := tx.ExecContext(ctx, `
+			UPDATE audit_logs
+			SET target_user_id = CAST(target_id AS INTEGER)
+			WHERE target_user_id IS NULL
+			  AND target_type = 'user'
+			  AND target_id GLOB '[0-9]*'
+			  AND CAST(target_id AS INTEGER) IN (SELECT id FROM users)`); err != nil {
+			return fmt.Errorf("backfill audit_logs target_user_id: %w", err)
+		}
+	}
+
+	indexStmts := []string{
+		`CREATE INDEX IF NOT EXISTS idx_audit_logs_created_at ON audit_logs(created_at DESC)`,
+		`CREATE INDEX IF NOT EXISTS idx_audit_logs_target_user_created ON audit_logs(target_user_id, created_at DESC)`,
+		`CREATE INDEX IF NOT EXISTS idx_audit_logs_actor_user_created ON audit_logs(actor_user_id, created_at DESC)`,
+		`CREATE INDEX IF NOT EXISTS idx_audit_logs_action_created ON audit_logs(action, created_at DESC)`,
+		fmt.Sprintf(`PRAGMA user_version = %d`, currentSchemaVersion),
+	}
+	for _, stmt := range indexStmts {
+		if _, err := tx.ExecContext(ctx, stmt); err != nil {
+			return fmt.Errorf("v3 migration stmt failed: %w", err)
+		}
+	}
+
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit v3 migration tx: %w", err)
+	}
+	return nil
+}
+
+func (s *Store) hasColumn(ctx context.Context, table, column string) (hasCol bool, retErr error) {
+	rows, err := s.db.QueryContext(ctx, fmt.Sprintf(`PRAGMA table_info(%s)`, table))
+	if err != nil {
+		return false, fmt.Errorf("inspect %s columns: %w", table, err)
+	}
+	defer func() {
+		if closeErr := rows.Close(); closeErr != nil && retErr == nil {
+			retErr = fmt.Errorf("close pragma table_info rows: %w", closeErr)
+		}
+	}()
+
+	for rows.Next() {
+		var (
+			cid     int
+			name    string
+			colType string
+			notNull int
+			dflt    sql.NullString
+			pk      int
+		)
+		if err := rows.Scan(&cid, &name, &colType, &notNull, &dflt, &pk); err != nil {
+			return false, fmt.Errorf("scan table_info row: %w", err)
+		}
+		if name == column {
+			return true, nil
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return false, fmt.Errorf("iterate table_info rows: %w", err)
+	}
+	return false, nil
 }

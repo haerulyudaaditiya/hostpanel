@@ -232,7 +232,7 @@ func (h *AuthHandler) ChangePassword(c echo.Context) error {
 		return err
 	}
 
-	newToken, err := h.auth.ChangePassword(c.Request().Context(), user, input)
+	newToken, err := h.auth.ChangePassword(c.Request().Context(), user, input, middleware.ClientIP(c.Request()))
 	if err != nil {
 		return HandleServiceError(c, err)
 	}

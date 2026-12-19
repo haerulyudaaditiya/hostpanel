@@ -490,9 +490,6 @@ func (s *PanelService) SaveFileContent(ctx context.Context, user store.User, inp
 	}
 
 	displayPath := apiDisplayPath(res.relSlash)
-	if err := s.recordAuditWithType(ctx, user.ID, "file.edit", "file", displayPath, fmt.Sprintf("bytes=%d", len(input.Content)), ip); err != nil {
-		return 0, "", err
-	}
 	return len(input.Content), displayPath, nil
 }
 

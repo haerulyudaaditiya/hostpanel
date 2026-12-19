@@ -40,15 +40,47 @@ type ClientDatabase struct {
 }
 
 type AuditLog struct {
-	ID            int64   `json:"id"`
-	ActorUserID   *int64  `json:"actor_user_id"`
-	ActorUsername *string `json:"actor_username"`
-	Action        string  `json:"action"`
-	TargetType    string  `json:"target_type"`
-	TargetID      string  `json:"target_id"`
-	Details       string  `json:"details"`
-	IPAddress     string  `json:"ip_address"`
-	CreatedAt     string  `json:"created_at"`
+	ID             int64   `json:"id"`
+	ActorUserID    *int64  `json:"actor_user_id"`
+	ActorUsername  *string `json:"actor_username"`
+	TargetUserID   *int64  `json:"target_user_id"`
+	TargetUsername *string `json:"target_username"`
+	Category       string  `json:"category"`
+	Action         string  `json:"action"`
+	TargetType     string  `json:"target_type"`
+	TargetID       string  `json:"target_id"`
+	Details        string  `json:"details"`
+	IPAddress      string  `json:"ip_address"`
+	CreatedAt      string  `json:"created_at"`
+}
+
+type AuditLogFilter struct {
+	Query    string
+	Category string
+	Range    string
+	Limit    int
+	Offset   int
+}
+
+type ClientActivityFilter struct {
+	UserID   int64
+	Category string
+	Limit    int
+	Offset   int
+}
+
+type ClientActivityRow struct {
+	ID           int64
+	ActorUserID  *int64
+	ActorRole    *string
+	TargetUserID *int64
+	Category     string
+	Action       string
+	TargetType   string
+	TargetID     string
+	Details      string
+	IPAddress    string
+	CreatedAt    string
 }
 
 type PlanWrite struct {
@@ -62,7 +94,8 @@ type PlanWrite struct {
 }
 
 type AuditLogWrite struct {
-	ActorUserID *int64
+	ActorUserID  *int64
+	TargetUserID *int64
 	Action      string
 	TargetType  string
 	TargetID    string
@@ -412,32 +445,65 @@ func (s *Store) SetSetting(ctx context.Context, key, value string) error {
 	return nil
 }
 
+func AuditCategory(action string) string {
+	switch {
+	case strings.HasPrefix(action, "admin.impersonate"):
+		return "impersonation"
+	case strings.HasPrefix(action, "auth."), action == "sftp.reset_password":
+		return "auth"
+	case strings.HasPrefix(action, "domain."):
+		return "domain"
+	case strings.HasPrefix(action, "database."):
+		return "database"
+	case strings.HasPrefix(action, "user."), strings.HasPrefix(action, "plan."), strings.HasPrefix(action, "announcement."):
+		return "admin"
+	default:
+		return "other"
+	}
+}
+
 func (s *Store) InsertAuditLog(ctx context.Context, entry AuditLogWrite) error {
 	const query = `
-		INSERT INTO audit_logs (actor_user_id, action, target_type, target_id, details, ip_address)
-		VALUES (?, ?, ?, ?, ?, ?)`
+		INSERT INTO audit_logs (actor_user_id, target_user_id, action, target_type, target_id, details, ip_address)
+		VALUES (?, ?, ?, ?, ?, ?, ?)`
 
 	if _, err := s.db.ExecContext(ctx, query,
-		entry.ActorUserID, entry.Action, entry.TargetType, entry.TargetID, entry.Details, entry.IPAddress,
+		entry.ActorUserID, entry.TargetUserID, entry.Action, entry.TargetType, entry.TargetID, entry.Details, entry.IPAddress,
 	); err != nil {
 		return fmt.Errorf("insert audit log: %w", err)
 	}
 	return nil
 }
 
-func (s *Store) ListAuditLogs(ctx context.Context, limit, offset int) (logs []AuditLog, total int, retErr error) {
-	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM audit_logs`).Scan(&total); err != nil {
+func (s *Store) ListAuditLogs(ctx context.Context, limit, offset int) ([]AuditLog, int, error) {
+	return s.ListAuditLogsFiltered(ctx, AuditLogFilter{
+		Limit:  limit,
+		Offset: offset,
+	})
+}
+
+func (s *Store) ListAuditLogsFiltered(ctx context.Context, filter AuditLogFilter) (logs []AuditLog, total int, retErr error) {
+	whereClause, args := buildAdminAuditWhere(filter)
+
+	countQuery := `
+		SELECT COUNT(*)
+		FROM audit_logs a
+		LEFT JOIN users au ON au.id = a.actor_user_id
+		LEFT JOIN users tu ON tu.id = a.target_user_id` + whereClause
+	if err := s.db.QueryRowContext(ctx, countQuery, args...).Scan(&total); err != nil {
 		return nil, 0, fmt.Errorf("count audit logs: %w", err)
 	}
 
-	const query = `
-		SELECT a.id, a.actor_user_id, u.username, a.action, a.target_type, a.target_id, a.details, a.ip_address, a.created_at
+	query := `
+		SELECT a.id, a.actor_user_id, au.username, a.target_user_id, tu.username, a.action, a.target_type, a.target_id, a.details, a.ip_address, a.created_at
 		FROM audit_logs a
-		LEFT JOIN users u ON u.id = a.actor_user_id
+		LEFT JOIN users au ON au.id = a.actor_user_id
+		LEFT JOIN users tu ON tu.id = a.target_user_id` + whereClause + `
 		ORDER BY a.created_at DESC, a.id DESC
 		LIMIT ? OFFSET ?`
 
-	rows, err := s.db.QueryContext(ctx, query, limit, offset)
+	queryArgs := append(append([]any{}, args...), filter.Limit, filter.Offset)
+	rows, err := s.db.QueryContext(ctx, query, queryArgs...)
 	if err != nil {
 		return nil, 0, fmt.Errorf("query audit logs: %w", err)
 	}
@@ -450,12 +516,15 @@ func (s *Store) ListAuditLogs(ctx context.Context, limit, offset int) (logs []Au
 	logs = make([]AuditLog, 0)
 	for rows.Next() {
 		var (
-			l             AuditLog
-			actorID       sql.NullInt64
-			actorUsername sql.NullString
+			l              AuditLog
+			actorID        sql.NullInt64
+			actorUsername  sql.NullString
+			targetUserID   sql.NullInt64
+			targetUsername sql.NullString
 		)
 		if err := rows.Scan(
-			&l.ID, &actorID, &actorUsername, &l.Action, &l.TargetType, &l.TargetID, &l.Details, &l.IPAddress, &l.CreatedAt,
+			&l.ID, &actorID, &actorUsername, &targetUserID, &targetUsername,
+			&l.Action, &l.TargetType, &l.TargetID, &l.Details, &l.IPAddress, &l.CreatedAt,
 		); err != nil {
 			return nil, 0, fmt.Errorf("scan audit log: %w", err)
 		}
@@ -467,12 +536,168 @@ func (s *Store) ListAuditLogs(ctx context.Context, limit, offset int) (logs []Au
 			v := actorUsername.String
 			l.ActorUsername = &v
 		}
+		if targetUserID.Valid {
+			v := targetUserID.Int64
+			l.TargetUserID = &v
+		}
+		if targetUsername.Valid {
+			v := targetUsername.String
+			l.TargetUsername = &v
+		}
+		l.Category = AuditCategory(l.Action)
 		logs = append(logs, l)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, 0, fmt.Errorf("iterate audit logs: %w", err)
 	}
 	return logs, total, nil
+}
+
+func (s *Store) ListClientActivity(ctx context.Context, filter ClientActivityFilter) (items []ClientActivityRow, total int, retErr error) {
+	conditions := []string{
+		`(a.target_user_id = ? OR (a.actor_user_id = ? AND a.target_user_id IS NULL))`,
+		`(a.action LIKE 'auth.%' OR a.action = 'sftp.reset_password' OR a.action LIKE 'domain.%' OR a.action LIKE 'database.%' OR a.action LIKE 'user.%' OR a.action LIKE 'admin.impersonate%')`,
+	}
+	args := []any{filter.UserID, filter.UserID}
+	if clause := categorySQLClause(filter.Category); clause != "" {
+		conditions = append(conditions, clause)
+	}
+	whereClause := " WHERE " + strings.Join(conditions, " AND ")
+
+	countQuery := `SELECT COUNT(*) FROM audit_logs a` + whereClause
+	if err := s.db.QueryRowContext(ctx, countQuery, args...).Scan(&total); err != nil {
+		return nil, 0, fmt.Errorf("count client activity: %w", err)
+	}
+
+	query := `
+		SELECT a.id, a.actor_user_id, au.role, a.target_user_id, a.action, a.target_type, a.target_id, a.details, a.ip_address, a.created_at
+		FROM audit_logs a
+		LEFT JOIN users au ON au.id = a.actor_user_id` + whereClause + `
+		ORDER BY a.created_at DESC, a.id DESC
+		LIMIT ? OFFSET ?`
+
+	queryArgs := append(append([]any{}, args...), filter.Limit, filter.Offset)
+	rows, err := s.db.QueryContext(ctx, query, queryArgs...)
+	if err != nil {
+		return nil, 0, fmt.Errorf("query client activity: %w", err)
+	}
+	defer func() {
+		if closeErr := rows.Close(); closeErr != nil && retErr == nil {
+			retErr = fmt.Errorf("close client activity rows: %w", closeErr)
+		}
+	}()
+
+	items = make([]ClientActivityRow, 0)
+	for rows.Next() {
+		var (
+			row          ClientActivityRow
+			actorID      sql.NullInt64
+			actorRole    sql.NullString
+			targetUserID sql.NullInt64
+		)
+		if err := rows.Scan(
+			&row.ID, &actorID, &actorRole, &targetUserID,
+			&row.Action, &row.TargetType, &row.TargetID, &row.Details, &row.IPAddress, &row.CreatedAt,
+		); err != nil {
+			return nil, 0, fmt.Errorf("scan client activity: %w", err)
+		}
+		if actorID.Valid {
+			v := actorID.Int64
+			row.ActorUserID = &v
+		}
+		if actorRole.Valid {
+			v := actorRole.String
+			row.ActorRole = &v
+		}
+		if targetUserID.Valid {
+			v := targetUserID.Int64
+			row.TargetUserID = &v
+		}
+		row.Category = AuditCategory(row.Action)
+		items = append(items, row)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, 0, fmt.Errorf("iterate client activity: %w", err)
+	}
+	return items, total, nil
+}
+
+func (s *Store) PruneAuditLogs(ctx context.Context, retentionDays int) (int64, error) {
+	if retentionDays < 7 {
+		return 0, fmt.Errorf("audit retention days must be at least 7, got %d", retentionDays)
+	}
+	res, err := s.db.ExecContext(ctx, `DELETE FROM audit_logs WHERE created_at < datetime('now', ?)`, fmt.Sprintf("-%d days", retentionDays))
+	if err != nil {
+		return 0, fmt.Errorf("prune audit logs: %w", err)
+	}
+	deleted, err := res.RowsAffected()
+	if err != nil {
+		return 0, fmt.Errorf("audit prune rows affected: %w", err)
+	}
+	return deleted, nil
+}
+
+func buildAdminAuditWhere(filter AuditLogFilter) (string, []any) {
+	var conditions []string
+	var args []any
+
+	if trimmed := strings.TrimSpace(filter.Query); trimmed != "" {
+		pattern := "%" + escapeLikePattern(strings.ToLower(trimmed)) + "%"
+		conditions = append(conditions, `(
+			LOWER(COALESCE(au.username, '')) LIKE ? ESCAPE '\' OR
+			LOWER(COALESCE(au.email, '')) LIKE ? ESCAPE '\' OR
+			LOWER(COALESCE(tu.username, '')) LIKE ? ESCAPE '\' OR
+			LOWER(COALESCE(tu.email, '')) LIKE ? ESCAPE '\' OR
+			LOWER(a.ip_address) LIKE ? ESCAPE '\' OR
+			LOWER(a.action) LIKE ? ESCAPE '\' OR
+			LOWER(a.target_type) LIKE ? ESCAPE '\' OR
+			LOWER(a.target_id) LIKE ? ESCAPE '\' OR
+			LOWER(a.details) LIKE ? ESCAPE '\'
+		)`)
+		for range 9 {
+			args = append(args, pattern)
+		}
+	}
+
+	if clause := categorySQLClause(filter.Category); clause != "" {
+		conditions = append(conditions, clause)
+	}
+
+	switch strings.ToLower(strings.TrimSpace(filter.Range)) {
+	case "24h":
+		conditions = append(conditions, `a.created_at >= datetime('now', '-24 hours')`)
+	case "7d":
+		conditions = append(conditions, `a.created_at >= datetime('now', '-7 days')`)
+	case "30d":
+		conditions = append(conditions, `a.created_at >= datetime('now', '-30 days')`)
+	}
+
+	if len(conditions) == 0 {
+		return "", nil
+	}
+	return " WHERE " + strings.Join(conditions, " AND "), args
+}
+
+func categorySQLClause(category string) string {
+	switch strings.ToLower(strings.TrimSpace(category)) {
+	case "auth":
+		return `(a.action LIKE 'auth.%' OR a.action = 'sftp.reset_password')`
+	case "domain":
+		return `a.action LIKE 'domain.%'`
+	case "database":
+		return `a.action LIKE 'database.%'`
+	case "admin":
+		return `(a.action LIKE 'user.%' OR a.action LIKE 'plan.%' OR a.action LIKE 'announcement.%')`
+	case "impersonation":
+		return `a.action LIKE 'admin.impersonate%'`
+	default:
+		return ""
+	}
+}
+
+func escapeLikePattern(raw string) string {
+	r := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
+	return r.Replace(raw)
 }
 
 func boolToInt(b bool) int {

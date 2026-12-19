@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -630,5 +631,96 @@ func TestPanelDatabasesNegativeSecurity(t *testing.T) {
 
 	if len(spy.calls) != 0 {
 		t.Fatalf("expected 0 executor calls on conflict/quota/IDOR checks, got %v", spy.calls)
+	}
+}
+
+func TestPanelActivityIsolationRedactionAndFailedLogin(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	env := newTestEnv(t, false, WithRateLimits(50, 50, time.Minute))
+	planID := firstPlanID(t, env.store)
+
+	alice, aliceCookie := createActivePanelUser(t, env, "alice02", "alice02@example.test", planID)
+	bob, bobCookie := createActivePanelUser(t, env, "bob02", "bob02@example.test", planID)
+	adminCookie := loginCookie(t, env.server, "admin", "AdminPassword123!")
+
+	// Admin updates Alice's plan and starts impersonation.
+	if rec := doAPIRequest(t, env.server, http.MethodPatch, "/api/admin/users/"+strconv.FormatInt(alice.ID, 10)+"/plan", map[string]int64{"plan_id": planID}, adminCookie); rec.Code != http.StatusOK {
+		t.Fatalf("admin update plan = %d (%s)", rec.Code, rec.Body.String())
+	}
+	if rec := doAPIRequest(t, env.server, http.MethodPost, "/api/admin/users/"+strconv.FormatInt(alice.ID, 10)+"/impersonate", map[string]any{}, adminCookie); rec.Code != http.StatusOK {
+		t.Fatalf("admin impersonate = %d (%s)", rec.Code, rec.Body.String())
+	}
+
+	// Bob creates a domain (must never appear in Alice's activity).
+	if rec := doAPIRequest(t, env.server, http.MethodPost, "/api/panel/domains", map[string]string{
+		"subdomain":   "bobsite",
+		"php_version": "8.3",
+	}, bobCookie); rec.Code != http.StatusCreated {
+		t.Fatalf("bob create domain = %d (%s)", rec.Code, rec.Body.String())
+	}
+
+	// Failed login attempt against Alice must never store the wrong password secret.
+	const wrongSecret = "SuperSecretWrongPass!99"
+	if rec := doAPIRequest(t, env.server, http.MethodPost, "/api/auth/login", map[string]string{
+		"identifier": "alice02",
+		"password":   wrongSecret,
+	}); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("wrong login = %d, want 401", rec.Code)
+	}
+
+	// Alice cannot hijack Bob's activity via ?user_id=.
+	actRec := doAPIRequest(t, env.server, http.MethodGet, "/api/panel/activity?user_id="+strconv.FormatInt(bob.ID, 10)+"&limit=50", nil, aliceCookie)
+	if actRec.Code != http.StatusOK {
+		t.Fatalf("GET /api/panel/activity = %d (%s)", actRec.Code, actRec.Body.String())
+	}
+
+	rawBody := actRec.Body.String()
+	if strings.Contains(rawBody, "bobsite") || strings.Contains(rawBody, "bob02") {
+		t.Fatalf("IDOR leak in /api/panel/activity: %s", rawBody)
+	}
+	if strings.Contains(rawBody, "admin@example.my.id") || strings.Contains(rawBody, "actor_username") || strings.Contains(rawBody, `"actor_label":"admin"`) {
+		t.Fatalf("admin identity leaked in /api/panel/activity: %s", rawBody)
+	}
+	if strings.Contains(rawBody, wrongSecret) {
+		t.Fatalf("failed login secret leaked in /api/panel/activity: %s", rawBody)
+	}
+
+	var actPayload struct {
+		Data service.PanelActivityPage `json:"data"`
+	}
+	if err := json.Unmarshal(actRec.Body.Bytes(), &actPayload); err != nil {
+		t.Fatalf("unmarshal activity: %v", err)
+	}
+
+	var sawFailedLogin, sawAdminPlan, sawImpersonate bool
+	for _, item := range actPayload.Data.Items {
+		if item.Action == "auth.login_failed" {
+			sawFailedLogin = true
+		}
+		if item.Action == "user.update_plan" {
+			sawAdminPlan = true
+			if !item.ByAdmin || item.ActorLabel != "Admin HostPanel" {
+				t.Fatalf("expected redacted Admin HostPanel label, got %+v", item)
+			}
+		}
+		if item.Action == "admin.impersonate_start" {
+			sawImpersonate = true
+			if !item.ByAdmin || item.ActorLabel != "Admin HostPanel" {
+				t.Fatalf("expected redacted Admin HostPanel label for impersonate, got %+v", item)
+			}
+		}
+	}
+	if !sawFailedLogin || !sawAdminPlan || !sawImpersonate {
+		t.Fatalf("missing expected activity items: failed=%v adminPlan=%v imp=%v", sawFailedLogin, sawAdminPlan, sawImpersonate)
+	}
+
+	// Verify raw audit_logs table never stored wrongSecret.
+	var leakCount int
+	if err := env.store.DB().QueryRowContext(ctx, `SELECT COUNT(*) FROM audit_logs WHERE details LIKE ? OR target_id LIKE ?`, "%"+wrongSecret+"%", "%"+wrongSecret+"%").Scan(&leakCount); err != nil {
+		t.Fatalf("query audit_logs secret check: %v", err)
+	}
+	if leakCount != 0 {
+		t.Fatalf("expected 0 secret leaks in audit_logs, got %d", leakCount)
 	}
 }
