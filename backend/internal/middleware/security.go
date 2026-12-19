@@ -30,7 +30,7 @@ func SecurityHeaders(webTerminalURL string) echo.MiddlewareFunc {
 
 func extractFrameOrigin(raw string) string {
 	trimmed := strings.TrimSpace(raw)
-	if trimmed == "" {
+	if trimmed == "" || strings.HasPrefix(trimmed, "/") {
 		return ""
 	}
 	u, err := url.Parse(trimmed)

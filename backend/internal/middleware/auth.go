@@ -39,26 +39,44 @@ func IsImpersonating(c echo.Context) bool {
 }
 
 func RequireAuth(authSvc *service.AuthService, cookieName string) echo.MiddlewareFunc {
+	return RequireAuthWithRedirect(authSvc, cookieName, "", nil)
+}
+
+func RequireAuthWithRedirect(authSvc *service.AuthService, cookieName, redirectPath string, shouldRedirect func(*http.Request) bool) echo.MiddlewareFunc {
+	unauthorizedOrRedirect := func(c echo.Context, code, message string) error {
+		if redirectPath != "" && shouldRedirect != nil && shouldRedirect(c.Request()) {
+			c.Response().Header().Set("Cache-Control", "no-store")
+			return c.Redirect(http.StatusFound, redirectPath)
+		}
+		return writeError(c, http.StatusUnauthorized, code, message)
+	}
+
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c echo.Context) error {
 			cookie, err := c.Cookie(cookieName)
 			if err != nil || cookie.Value == "" {
-				return writeError(c, http.StatusUnauthorized, "UNAUTHORIZED", "Authentication required")
+				return unauthorizedOrRedirect(c, "UNAUTHORIZED", "Authentication required")
 			}
 
 			claims, err := authSvc.ParseToken(cookie.Value)
 			if err != nil {
 				var authErr *service.AuthError
 				if errors.As(err, &authErr) {
+					if authErr.Status == http.StatusUnauthorized {
+						return unauthorizedOrRedirect(c, authErr.Code, authErr.Message)
+					}
 					return writeError(c, authErr.Status, authErr.Code, authErr.Message)
 				}
-				return writeError(c, http.StatusUnauthorized, "UNAUTHORIZED", "Invalid or expired session")
+				return unauthorizedOrRedirect(c, "UNAUTHORIZED", "Invalid or expired session")
 			}
 
 			user, impersonator, err := authSvc.AuthenticateSession(c.Request().Context(), claims)
 			if err != nil {
 				var authErr *service.AuthError
 				if errors.As(err, &authErr) {
+					if authErr.Status == http.StatusUnauthorized {
+						return unauthorizedOrRedirect(c, authErr.Code, authErr.Message)
+					}
 					return writeError(c, authErr.Status, authErr.Code, authErr.Message)
 				}
 				return writeError(c, http.StatusInternalServerError, "INTERNAL_ERROR", "Internal server error")

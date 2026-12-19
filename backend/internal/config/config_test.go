@@ -226,6 +226,26 @@ func TestValidateRejections(t *testing.T) {
 			wantErr: "WEB_TERMINAL_URL",
 		},
 		{
+			name:    "WEB_TERMINAL_URL /terminal/ without upstream",
+			mutate:  func(c *Config) { c.WebTerminalURL = "/terminal/" },
+			wantErr: "WEB_TERMINAL_UPSTREAM",
+		},
+		{
+			name:    "invalid WEB_TERMINAL_UPSTREAM ftp scheme",
+			mutate:  func(c *Config) { c.WebTerminalUpstream = "ftp://127.0.0.1:7681" },
+			wantErr: "WEB_TERMINAL_UPSTREAM",
+		},
+		{
+			name:    "invalid WEB_TERMINAL_UPSTREAM bare text",
+			mutate:  func(c *Config) { c.WebTerminalUpstream = "127.0.0.1:7681" },
+			wantErr: "WEB_TERMINAL_UPSTREAM",
+		},
+		{
+			name:    "invalid WEB_TERMINAL_UPSTREAM javascript scheme",
+			mutate:  func(c *Config) { c.WebTerminalUpstream = "javascript:alert(1)" },
+			wantErr: "WEB_TERMINAL_UPSTREAM",
+		},
+		{
 			name:    "invalid SUPPORT_WHATSAPP_URL http scheme",
 			mutate:  func(c *Config) { c.SupportWhatsAppURL = "http://wa.me/123" },
 			wantErr: "SUPPORT_WHATSAPP_URL",
@@ -289,6 +309,37 @@ func TestValidateRejections(t *testing.T) {
 			}
 			if !strings.Contains(err.Error(), tc.wantErr) {
 				t.Fatalf("error = %q, want substring %q", err.Error(), tc.wantErr)
+			}
+		})
+	}
+}
+
+func TestEffectiveWebTerminalURL(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name     string
+		upstream string
+		url      string
+		want     string
+	}{
+		{name: "both empty", upstream: "", url: "", want: ""},
+		{name: "upstream only", upstream: "http://127.0.0.1:7681", url: "", want: "/terminal/"},
+		{name: "upstream with /terminal", upstream: "http://127.0.0.1:7681", url: "/terminal", want: "/terminal/"},
+		{name: "upstream with /terminal/", upstream: "http://127.0.0.1:7681", url: "/terminal/", want: "/terminal/"},
+		{name: "explicit external url wins", upstream: "http://127.0.0.1:7681", url: "https://term.example.test", want: "https://term.example.test"},
+		{name: "external url without upstream", upstream: "", url: "https://term.example.test", want: "https://term.example.test"},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			cfg := Config{
+				WebTerminalUpstream: tc.upstream,
+				WebTerminalURL:      tc.url,
+			}
+			if got := cfg.EffectiveWebTerminalURL(); got != tc.want {
+				t.Fatalf("EffectiveWebTerminalURL() = %q, want %q", got, tc.want)
 			}
 		})
 	}

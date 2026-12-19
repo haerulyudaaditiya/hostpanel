@@ -46,7 +46,7 @@ func NewMockExecutor(cfg config.Config) (*MockExecutor, error) {
 		baseDomain:         cfg.BaseDomain,
 		enabledPHPVersions: slices.Clone(cfg.EnabledPHPVersions),
 		sftpEnabled:        cfg.SFTPEnabled,
-		webTerminalEnabled: strings.TrimSpace(cfg.WebTerminalURL) != "",
+		webTerminalEnabled: cfg.EffectiveWebTerminalURL() != "",
 		suspended:          make(map[string]bool),
 		vhosts:             make(map[string]string),
 		databases:          make(map[string]string),
