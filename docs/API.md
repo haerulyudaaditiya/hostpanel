@@ -41,7 +41,7 @@ All API routes are prefixed with `/api` and exchange `application/json` (except 
 | `POST` | `/api/auth/forgot-password` | Body: `{email, turnstile_token?}`. Sends reset token email if account has password. Rate-limited. |
 | `POST` | `/api/auth/reset-password` | Body: `{token, new_password}`. Resets password and increments `token_version`. Rate-limited. |
 | `GET` | `/api/auth/google/start` | Redirects to Google OAuth 2.0 consent screen with CSRF `state` cookie. Rate-limited. |
-| `GET` | `/api/auth/google/callback` | Handles Google OAuth callback; creates `onboarding` user (if new) and sets session cookie. Rate-limited. |
+| `GET` | `/api/auth/google/callback` | Handles Google OAuth callback; creates `onboarding` user (if new), blocks auto-linking to unverified local accounts past `onboarding` (and clears `password_hash` + bumps `token_version` if linking during `onboarding`), and sets session cookie. Rate-limited. |
 
 ---
 
@@ -68,7 +68,7 @@ All API routes are prefixed with `/api` and exchange `application/json` (except 
 | `GET` | `/api/admin/overview` | Host CPU %, RAM bytes, Disk bytes, 6-field `ServiceStatus` (`container`, `apache`, `mariadb`, `ssh`, `web_terminal`, `cloudflared`), counts. |
 | `GET` | `/api/admin/users` | List users with plan details (`?status=onboarding\|pending\|active\|suspended`). |
 | `POST` | `/api/admin/users/:id/approve` | Provisions OS user + SFTP chroot, sets `status = 'active'`, sends best-effort email, returns one-time initial SFTP password. |
-| `POST` | `/api/admin/users/:id/suspend` | Locks SFTP + disables vhosts, sets `status = 'suspended'`, sends best-effort email. |
+| `POST` | `/api/admin/users/:id/suspend` | Locks SFTP + terminates active user processes (`pkill -u`), disables vhosts, bumps `token_version` for instant session revocation, sets `status = 'suspended'`, and sends best-effort email. |
 | `POST` | `/api/admin/users/:id/unsuspend` | Unlocks SFTP + re-enables vhosts, sets `status = 'active'`, sends best-effort email. |
 | `PATCH` | `/api/admin/users/:id/plan` | Body: `{plan_id}`. Updates user's assigned plan. |
 | `POST` | `/api/admin/users/:id/reset-password` | Generates temporary panel login password (returned once) and increments `token_version` to revoke old sessions. |
@@ -87,7 +87,7 @@ All API routes are prefixed with `/api` and exchange `application/json` (except 
 
 | Method | Path | Description |
 | :--- | :--- | :--- |
-| `GET` | `/api/panel/overview` | Plan quotas, `disk_used_bytes`, `disk_used_mb`, `domains_count`, `databases_count`, `sftp_enabled` (plus `sftp_host`, `sftp_port`, `sftp_username` when enabled), `pma_url`, optional `web_terminal_url` (empty string when unconfigured), `base_domain`, `enabled_php_versions`, `default_php_version`, `announcement`. |
+| `GET` | `/api/panel/overview` | Plan quotas, `disk_used_bytes`, `disk_used_mb`, `domains_count`, `databases_count`, `sftp_enabled` (plus `sftp_host`, `sftp_port`, `sftp_username` when enabled), `pma_url`, optional `web_terminal_url` (defaults to `/terminal/` when `WEB_TERMINAL_UPSTREAM` is set and `WEB_TERMINAL_URL` is empty; empty string when unconfigured), `base_domain`, `enabled_php_versions`, `default_php_version`, `announcement`. |
 | `GET` | `/api/panel/domains` | User's domains (`full_domain`, `php_version`, `has_index`). |
 | `POST` | `/api/panel/domains` | Body: `{subdomain, php_version}`. Checks `max_domains`, creates vhost + starter `index.html`. |
 | `PATCH` | `/api/panel/domains/:id/php` | Body: `{php_version}`. Re-runs idempotent `add-vhost.sh` with new PHP-FPM socket and reloads Apache. |
@@ -110,3 +110,17 @@ All API routes are prefixed with `/api` and exchange `application/json` (except 
 | `POST` | `/api/panel/sftp/reset-password` | Rotates SFTP password in container via stdin and returns it once (`403 FEATURE_DISABLED` when `SFTP_ENABLED=false`). |
 | `GET` | `/api/panel/logs` | Returns last 50 lines of `<DATA_DIR>/<username>/.logs/error.log` (alias: `GET /api/panel/logs/error`). |
 | `DELETE` | `/api/panel/logs` | Truncates `<DATA_DIR>/<username>/.logs/error.log`. |
+
+---
+
+## 6. Web Terminal Reverse Proxy (`/terminal` and `/terminal/*`)
+
+Registered only when `WEB_TERMINAL_UPSTREAM` is configured (returns `404` otherwise, even with embedded SPA fallback enabled).
+
+- **Routing & Prefix Stripping:** `GET`/`HEAD /terminal` redirects `302` to `/terminal/`. Requests under `/terminal/` and `/terminal/*` strip the `/terminal` prefix before proxying to `WEB_TERMINAL_UPSTREAM` (`httputil.ReverseProxy` with `FlushInterval: -1`).
+- **Authentication & Authorization (`RequireAuthWithRedirect` + `RequireActiveUser`):**
+  - Unauthenticated HTML browser navigation (`GET`/`HEAD` to `/terminal` or `/terminal/` with `Accept: text/html` or `Sec-Fetch-Mode: navigate`) redirects `302` to `/login` with `Cache-Control: no-store`.
+  - Unauthenticated WebSocket or non-HTML requests return `401 UNAUTHORIZED`.
+  - Authenticated users whose status is not `active` (`onboarding`, `pending`, `suspended`) receive `403`.
+- **Anti-CSWSH Origin Enforcement:** WebSocket upgrade requests (`Upgrade: websocket`) require an exact single `Origin` header matching `APP_ORIGIN` (`403 CSRF_FAILED` if missing or mismatched). Non-WebSocket `/terminal/*` requests that include an `Origin` header must also match `APP_ORIGIN`.
+- **Header & Connection Hygiene:** Upstream `Cookie` headers are stripped so `__Host-hp_session` is never forwarded to `ttyd`. Responses set `Cache-Control: no-store`, remove `X-Frame-Options`, override `Content-Security-Policy` to `base-uri 'self'; object-src 'none'; form-action 'self'; frame-ancestors 'self'`, clear per-connection read/write deadlines via `http.NewResponseController` for long-lived WebSocket sessions, and return a generic `502 BAD_GATEWAY` JSON error if the upstream is unreachable.

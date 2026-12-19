@@ -1,0 +1,27 @@
+# Changelog
+
+All notable changes to HostPanel are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [1.0.0] - 2026-12-19
+
+### Added
+- **Public & Documentation Portal:** 6-section Landing Page (`/`), live system announcement banner, `/docs` and `/docs/:slug` documentation portal (including terms and privacy), and 404 handling.
+- **Authentication & Onboarding (Auth v2):** Email/password registration and Google OAuth 2.0 flow with `onboarding` completion (`POST /api/auth/onboarding`), optional Cloudflare Turnstile bot protection, Resend transactional email templates (`html/template` + plain-text fallback) with `slog` dev fallback, email verification/resend, forgot/reset password, and `POST /api/auth/logout-all`.
+- **Admin Dashboard (`/admin/*`):** Host CPU/RAM/Disk telemetry via `gopsutil`, 6-target `ServiceStatus` monitoring (`container`, `apache`, `mariadb`, `ssh`, `web_terminal`, `cloudflared`), user lifecycle management (approve, suspend, unsuspend, plan change, password reset, delete), audited Admin Impersonation (`Mode Bantuan Admin`), Plans CRUD (`max_upload_mb <= 95`), global Domains/Databases view, system announcement editor, and paginated Audit Logs.
+- **Client Panel (`/panel/*`):** Overview with disk/domain/database quota bars, Domains & Multi-PHP (`8.2`/`8.3`/`8.4`) management with starter `index.html`, MariaDB `<username>_<suffix>` database provisioning and phpMyAdmin integration, Web File Manager (multi-file upload, ZIP extraction, bulk move/delete, download, CodeMirror 6 editor), optional SFTP info card (`SFTP_ENABLED`), combined Apache + PHP-FPM Error Logs viewer, and Web Terminal integration.
+- **Host & LXD Provisioning:** 6 static Bash scripts in `scripts/` (`provision-user.sh`, `suspend-user.sh`, `delete-user.sh`, `add-vhost.sh`, `delete-vhost.sh`, `reset-sftp-pass.sh`) managing LXD container `hosting-server` with `shift=true`, shared `hostpanel` group, POSIX ACLs, `logrotate` (`5M`), and PHP-FPM `ondemand` pools.
+- **Single-Binary Build & CI/CD:** Embedded React/Vite frontend via `go:embed` (`CGO_ENABLED=0`), pure-Go SQLite (`modernc.org/sqlite`), and automated GitHub Actions build/test/deploy workflow over ephemeral Tailscale OAuth.
+
+### Security
+- **Symlink privilege escalation guard (`add-vhost.sh`):** Added `--php-only` mode for PHP version switches without touching user-owned paths; rejected symlinks (`-L`) on home, site, document root, and default index paths; used `chown -h`; and created starter `index.html` as the unprivileged tenant user via `runuser`.
+- **MariaDB wildcard grant escaping:** Escaped `_` as `\_` in `GRANT ALL PRIVILEGES` queries (`backend/internal/executor/linux.go`) while keeping raw identifiers for `CREATE DATABASE` and `DROP DATABASE`.
+- **Google OAuth pre-account takeover guard:** Blocked auto-linking to unverified local email accounts past `onboarding`, and cleared `password_hash` plus incremented `token_version` when linking during `onboarding`.
+- **Multipart upload quota bypass fix:** Rejected duplicate target file paths within a single multipart upload batch in `UploadFiles` to prevent double-counting reclaimed bytes.
+- **Instant suspend revocation & process termination:** Incremented `token_version` on `AdminService.SuspendUser` and terminated lingering user processes (`pkill -u`) in `scripts/suspend-user.sh`.
+- **Subdomain reservation:** Added `terminal` to reserved subdomains and dynamically blocked subdomains matching configured `WEB_TERMINAL_URL` or `PMA_URL` hostnames.
+- **Authenticated `/terminal/` reverse proxy:** Replaced public external `ttyd` exposure with `WEB_TERMINAL_UPSTREAM` proxied behind `RequireAuth` + `RequireActiveUser`, strict `Origin == APP_ORIGIN` anti-CSWSH checks, upstream `Cookie` header stripping, `Cache-Control: no-store`, `frame-ancestors 'self'`, generic `502` error responses, and per-connection deadline clearing via `http.NewResponseController`.
+- **Tenant config isolation:** Tightened Apache vhost (`/etc/apache2/sites-available/hp-*.conf`) and PHP-FPM pool (`/etc/php/*/fpm/pool.d/hp-*.conf`) permissions to `0640` (`root:root`) to prevent cross-tenant enumeration.
+- **PAM login hardening for `ttyd`:** Documented and enforced `pam_succeed_if.so uid >= 1001` (blocking `root`, `ubuntu`, and system accounts) and `pam_faillock.so` brute-force lockout in `/etc/pam.d/login` inside `hosting-server`.
+- **HTTP headers, caching & dependencies:** Added strict CSP directives (`base-uri 'self'`, `object-src 'none'`, `form-action 'self'`, `Permissions-Policy`), split `Cache-Control` for hashed vs unhashed static assets, added Apache `X-Content-Type-Options: nosniff`, and upgraded `golang.org/x/net` to `v0.64.0` (`GO-2026-7051`).

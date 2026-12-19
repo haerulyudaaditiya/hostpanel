@@ -8,7 +8,7 @@
 ## 2. Infrastructure Topology (Host + LXD)
 
 - **Host (Dual Boot Ubuntu Server 24.04 LTS):**
-  - Runs **LXD**, **Tailscale** (team SSH on port 22), **Cloudflare Tunnel (`cloudflared`)**, and the **hostpanel** Go binary (`127.0.0.1:8080`).
+  - Runs **LXD**, **Tailscale** (team SSH on port 22), **Cloudflare Tunnel (`cloudflared`)**, and the **hostpanel** Go binary (bound to `127.0.0.1:<APP_PORT>` via `APP_PORT`, default `127.0.0.1:8080`, production example `APP_PORT=3000` -> `127.0.0.1:3000`).
   - Does not install Apache, PHP, or MariaDB directly on the host OS.
   - Stores client web roots on Host at `/srv/hostpanel/clients` (`DATA_DIR`), mounted into LXD container `hosting-server` at `/home/hosting` with `shift=true` and shared group `hostpanel` (identical GID on Host & container) + POSIX default ACLs (`setfacl`).
 - **LXD Container `hosting-server` (Ubuntu 24.04 LTS, CPU/RAM limited):**
@@ -20,10 +20,10 @@
     - `/home/hosting/<username>/.tmp` — `<username>:<username>`, `0700` (isolated PHP upload/session temp dir).
     - `/home/hosting/<username>/<subdomain>/public_html` — `<username>:hostpanel`, `2770` (`setgid`) + access & default POSIX ACL (`u:<username>:rwx,g:hostpanel:rwx,o::---`, blocking cross-user reads in Web Terminal).
 - **Cloudflare Tunnel Ingress (on Host):**
-  - `BASE_DOMAIN` -> `http://127.0.0.1:8080` (Landing Page + Go Panel, protected with `__Host-` cookie, strict `Origin`/CSRF check, and `SecurityHeaders` dynamic CSP `frame-src`)
+  - `BASE_DOMAIN` -> `http://127.0.0.1:<APP_PORT>` (Landing Page, Go Panel, and authenticated `/terminal/` reverse proxy; protected with `__Host-` cookie, strict `Origin`/CSRF checks, and `SecurityHeaders` CSP)
   - `pma.BASE_DOMAIN` -> `http://<LXD_CONTAINER_IP>:80` (phpMyAdmin)
   - `*.BASE_DOMAIN` -> `http://<LXD_CONTAINER_IP>:80` (Client Apache VirtualHosts)
-  - Optional external `ttyd` (`WEB_TERMINAL_URL`) -> embedded in `/panel/terminal` iframe when configured, and monitored alongside `cloudflared` in `CheckServices`.
+  - Internal `ttyd` (`WEB_TERMINAL_UPSTREAM`, optional `WEB_TERMINAL_URL=/terminal/`) -> proxied behind `/terminal/` with session auth, strict `Origin == APP_ORIGIN` anti-CSWSH checks, and PAM `faillock` + UID `>= 1001` hardening, and monitored alongside `cloudflared` in `CheckServices`.
 - **Optional `.env` Integrations:** Google OAuth 2.0, Cloudflare Turnstile, Resend transactional email (falling back to `slog` in dev), and admin support contacts (`SUPPORT_WHATSAPP_URL`, `SUPPORT_EMAIL`).
 
 ---
@@ -56,11 +56,11 @@
    - **Domains:** Create/delete `<subdomain>.BASE_DOMAIN`, switch PHP version (`8.2`/`8.3`/`8.4`), auto-create starter `index.html`, open external URL.
    - **Databases:** Create/delete `<username>_<suffix>` MariaDB DB + user, one-time password modal, reset DB password, link to phpMyAdmin.
    - **File Manager & SFTP:** Browse `<subdomain>/...`, multi-file drag-and-drop upload, ZIP upload + safe extract, bulk delete & move, single file download, CodeMirror 6 text editor, plus optional SFTP (FileZilla) info card & Reset SFTP Password (shown only when `SFTP_ENABLED=true`).
-   - **Web Terminal (`/panel/terminal`):** Optional iframe integration to external `ttyd` when `WEB_TERMINAL_URL` is configured.
+   - **Web Terminal (`/panel/terminal`):** Optional iframe integration backed by the authenticated `/terminal/` reverse proxy to internal `ttyd` when `WEB_TERMINAL_UPSTREAM` (or explicit `WEB_TERMINAL_URL`) is configured.
    - **Error Log, Settings & Support:** View/search/clear last 50 lines of combined PHP-FPM + Apache error log, security/password settings, and optional admin support contacts.
 
 ### Out-of-Scope (Deferred / Excluded)
-- In-browser SSH daemon or `XTerm.js` emulator (optional external `ttyd` URL via `WEB_TERMINAL_URL` is used instead).
+- In-browser SSH daemon or `XTerm.js` emulator (internal `ttyd` behind `/terminal/` reverse proxy via `WEB_TERMINAL_UPSTREAM` is used instead).
 - Classic FTP port 21 (`vsftpd`).
 - Custom external domains / DNS / ACME management.
 - Billing / payment gateway integration.
