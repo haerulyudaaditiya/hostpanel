@@ -26,7 +26,7 @@ validate_subdomain() {
   local sub="$1"
   [[ "$sub" =~ ^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$ ]] || err "invalid subdomain format"
   case "$sub" in
-    www|pma|phpmyadmin|admin|panel|api|mail|ftp|sftp)
+    www|pma|phpmyadmin|admin|panel|api|mail|ftp|sftp|terminal)
       err "reserved subdomain: $sub"
       ;;
   esac

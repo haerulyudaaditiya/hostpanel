@@ -247,13 +247,19 @@ func TestPanelDomainsCRUDWithMockExecutor(t *testing.T) {
 		t.Fatalf("unexpected domain list: %+v", listPayload.Data)
 	}
 
-	// Switch PHP 8.3 -> 8.4.
+	// Switch PHP 8.3 -> 8.4 must not recreate a deleted starter index.html.
+	if rmErr := os.Remove(indexPath); rmErr != nil {
+		t.Fatalf("remove starter index.html: %v", rmErr)
+	}
 	domIDStr := strconv.FormatInt(dom.ID, 10)
 	phpRec := doAPIRequest(t, env.server, http.MethodPatch, "/api/panel/domains/"+domIDStr+"/php", map[string]string{
 		"php_version": "8.4",
 	}, aliceCookie)
 	if phpRec.Code != http.StatusOK {
 		t.Fatalf("PATCH /api/panel/domains/%s/php = %d (%s)", domIDStr, phpRec.Code, phpRec.Body.String())
+	}
+	if _, statErr := os.Stat(indexPath); !os.IsNotExist(statErr) {
+		t.Fatalf("expected SwitchDomainPHP not to recreate index.html, statErr=%v", statErr)
 	}
 	var phpPayload struct {
 		Data struct {
@@ -265,6 +271,11 @@ func TestPanelDomainsCRUDWithMockExecutor(t *testing.T) {
 	}
 	if phpPayload.Data.Domain.PHPVersion != "8.4" {
 		t.Fatalf("expected php_version=8.4, got %s", phpPayload.Data.Domain.PHPVersion)
+	}
+
+	// Restore starter index.html for delete_files=false preservation assertion below.
+	if writeErr := os.WriteFile(indexPath, []byte("custom"), 0o600); writeErr != nil {
+		t.Fatalf("restore index.html: %v", writeErr)
 	}
 
 	// Delete with delete_files=false preserves files.
@@ -324,7 +335,7 @@ func TestPanelDomainsNegativeSecurityAndIDOR(t *testing.T) {
 	}
 
 	// Reserved subdomains rejected before Executor.
-	reserved := []string{"www", "pma", "phpmyadmin", "admin", "panel", "api", "mail", "ftp", "sftp"}
+	reserved := []string{"www", "pma", "phpmyadmin", "admin", "panel", "api", "mail", "ftp", "sftp", "terminal"}
 	for _, sub := range reserved {
 		rec := doAPIRequest(t, env.server, http.MethodPost, "/api/panel/domains", map[string]string{
 			"subdomain":   sub,
@@ -406,6 +417,26 @@ func TestPanelDomainsNegativeSecurityAndIDOR(t *testing.T) {
 
 	if len(spy.calls) != 0 {
 		t.Fatalf("expected 0 executor calls on quota/IDOR/conflict checks, got %v", spy.calls)
+	}
+
+	// Dynamic service hosts configured via WEB_TERMINAL_URL / PMA_URL are also reserved.
+	customSpy := newSpyExecutor(t)
+	customEnv := newTestEnvWithExecutor(t, false, customSpy, WithRateLimits(50, 50, time.Minute))
+	customEnv.cfg.WebTerminalURL = "https://shell.example.my.id"
+	customEnv.cfg.PMAURL = "https://dbadmin.example.my.id"
+	customEnv.server = NewServer(customEnv.cfg, customEnv.store, customSpy, WithRateLimits(50, 50, time.Minute))
+	_, carolCookie := createActivePanelUser(t, customEnv, "carol03", "carol03@example.test", starterPlanID)
+	for _, sub := range []string{"shell", "dbadmin"} {
+		rec := doAPIRequest(t, customEnv.server, http.MethodPost, "/api/panel/domains", map[string]string{
+			"subdomain":   sub,
+			"php_version": "8.3",
+		}, carolCookie)
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("dynamic reserved subdomain %q = %d (%s), want 400", sub, rec.Code, rec.Body.String())
+		}
+	}
+	if len(customSpy.calls) != 0 {
+		t.Fatalf("expected 0 executor calls for dynamic reserved subdomains, got %v", customSpy.calls)
 	}
 }
 

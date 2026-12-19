@@ -52,6 +52,13 @@ fi
 lxc_pipe bash -euo pipefail -s -- "$USERNAME" "$ACTION" <<'EOF'
 user="$1"
 action="$2"
+if [[ "$action" == "suspend" ]]; then
+  pkill -u "$user" || true
+  if pgrep -u "$user" >/dev/null 2>&1; then
+    sleep 0.2
+    pkill -9 -u "$user" || true
+  fi
+fi
 shopt -s nullglob
 confs=(/etc/apache2/sites-available/hp-"${user}"-*.conf)
 if [[ ${#confs[@]} -gt 0 ]]; then

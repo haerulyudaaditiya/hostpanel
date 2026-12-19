@@ -29,7 +29,7 @@ validate_subdomain() {
   local sub="$1"
   [[ "$sub" =~ ^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$ ]] || err "invalid subdomain format"
   case "$sub" in
-    www|pma|phpmyadmin|admin|panel|api|mail|ftp|sftp)
+    www|pma|phpmyadmin|admin|panel|api|mail|ftp|sftp|terminal)
       err "reserved subdomain: $sub"
       ;;
   esac
@@ -54,7 +54,12 @@ lxc_pipe() {
   lxc exec -T "$CONTAINER" -- "$@"
 }
 
-[[ $# -eq 4 ]] || err "usage: $0 <username> <subdomain> <base_domain> <php_version>"
+PHP_ONLY=0
+if [[ $# -eq 5 && "$5" == "--php-only" ]]; then
+  PHP_ONLY=1
+elif [[ $# -ne 4 ]]; then
+  err "usage: $0 <username> <subdomain> <base_domain> <php_version> [--php-only]"
+fi
 USERNAME="$1"
 SUBDOMAIN="$2"
 BASE_DOMAIN="$3"
@@ -70,27 +75,42 @@ validate_php_version "$PHP_VERSION"
 
 lxc_run id -u "$USERNAME" >/dev/null 2>&1 || err "user not found in container: $USERNAME"
 
-lxc_pipe bash -euo pipefail -s -- "$USERNAME" "$SUBDOMAIN" <<'EOF'
+if [[ "$PHP_ONLY" -eq 0 ]]; then
+  lxc_pipe bash -euo pipefail -s -- "$USERNAME" "$SUBDOMAIN" <<'EOF'
 user="$1"
 sub="$2"
-site_dir="/home/hosting/${user}/${sub}"
+home_dir="/home/hosting/${user}"
+site_dir="${home_dir}/${sub}"
 doc_root="${site_dir}/public_html"
 
+[[ ! -L "$home_dir" ]] || { echo "home directory cannot be a symlink: $home_dir" >&2; exit 1; }
+if [[ -L "$site_dir" || ( -e "$site_dir" && ! -d "$site_dir" ) ]]; then
+  echo "invalid site directory: $site_dir" >&2
+  exit 1
+fi
+if [[ -L "$doc_root" || ( -e "$doc_root" && ! -d "$doc_root" ) ]]; then
+  echo "invalid document root: $doc_root" >&2
+  exit 1
+fi
+
 mkdir -p "$doc_root"
-chown "${user}:hostpanel" "$site_dir" "$doc_root"
+[[ ! -L "$site_dir" && ! -L "$doc_root" ]] || { echo "symlink detected after mkdir" >&2; exit 1; }
+chown -h "${user}:hostpanel" "$site_dir" "$doc_root"
 chmod 2770 "$site_dir" "$doc_root"
 setfacl -m "u:${user}:rwx,g:hostpanel:rwx,o::---" -d -m "u:${user}:rwx,g:hostpanel:rwx,o::---" "$site_dir" "$doc_root"
 EOF
 
-doc_root="/home/hosting/${USERNAME}/${SUBDOMAIN}/public_html"
-if ! lxc_run test -f "${doc_root}/index.html" && ! lxc_run test -f "${doc_root}/index.php"; then
-  sed \
-    -e "s|{{DOMAIN}}|${SUBDOMAIN}.${BASE_DOMAIN}|g" \
-    -e "s|{{BASE_DOMAIN}}|${BASE_DOMAIN}|g" \
-    "$DEFAULT_INDEX_TEMPLATE" \
-    | lxc_pipe tee "${doc_root}/index.html" >/dev/null
-  lxc_run chown "${USERNAME}:hostpanel" "${doc_root}/index.html"
-  lxc_run chmod 0660 "${doc_root}/index.html"
+  doc_root="/home/hosting/${USERNAME}/${SUBDOMAIN}/public_html"
+  if lxc_run test -L "${doc_root}/index.html" || lxc_run test -L "${doc_root}/index.php"; then
+    err "symlink detected at default index path"
+  fi
+  if ! lxc_run test -e "${doc_root}/index.html" && ! lxc_run test -e "${doc_root}/index.php"; then
+    sed \
+      -e "s|{{DOMAIN}}|${SUBDOMAIN}.${BASE_DOMAIN}|g" \
+      -e "s|{{BASE_DOMAIN}}|${BASE_DOMAIN}|g" \
+      "$DEFAULT_INDEX_TEMPLATE" \
+      | lxc_pipe runuser -u "$USERNAME" -- bash -euo pipefail -c 'set -C; umask 0007; target="$1"; [[ ! -L "$target" ]] || exit 1; cat > "$target"' _ "${doc_root}/index.html"
+  fi
 fi
 
 vhost_name="hp-${USERNAME}-${SUBDOMAIN}.conf"

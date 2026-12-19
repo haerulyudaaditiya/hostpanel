@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"math"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -147,6 +148,9 @@ func (s *PanelService) CreateDomain(ctx context.Context, user store.User, input 
 	if err := executor.ValidateSubdomain(subdomain); err != nil {
 		return store.Domain{}, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", strings.TrimPrefix(err.Error(), executor.ErrInvalidInput.Error()+": "))
 	}
+	if s.isReservedServiceSubdomain(subdomain) {
+		return store.Domain{}, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", fmt.Sprintf("subdomain %q is reserved", subdomain))
+	}
 
 	phpVersion := strings.TrimSpace(input.PHPVersion)
 	if phpVersion == "" {
@@ -214,7 +218,7 @@ func (s *PanelService) SwitchDomainPHP(ctx context.Context, user store.User, dom
 		return store.Domain{}, err
 	}
 
-	if err := s.exec.AddVhost(ctx, user.Username, domain.Subdomain, trimmedPHP); err != nil {
+	if err := s.exec.SwitchVhostPHP(ctx, user.Username, domain.Subdomain, trimmedPHP); err != nil {
 		return store.Domain{}, fmt.Errorf("switch php for %s/%s: %w", user.Username, domain.Subdomain, err)
 	}
 
@@ -466,6 +470,33 @@ func (s *PanelService) domainHasIndex(username, subdomain string) bool {
 		candidate := filepath.Join(pubDir, name)
 		info, statErr := os.Lstat(candidate)
 		if statErr == nil && info.Mode().IsRegular() {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *PanelService) isReservedServiceSubdomain(subdomain string) bool {
+	baseDomain := strings.ToLower(strings.TrimSpace(s.cfg.BaseDomain))
+	if baseDomain == "" {
+		return false
+	}
+	suffix := "." + baseDomain
+	for _, rawURL := range []string{s.cfg.WebTerminalURL, s.cfg.PMAURL} {
+		trimmed := strings.TrimSpace(rawURL)
+		if trimmed == "" {
+			continue
+		}
+		u, err := url.Parse(trimmed)
+		if err != nil {
+			continue
+		}
+		host := strings.ToLower(strings.TrimSpace(u.Hostname()))
+		if !strings.HasSuffix(host, suffix) {
+			continue
+		}
+		sub := strings.TrimSuffix(host, suffix)
+		if sub == strings.ToLower(subdomain) {
 			return true
 		}
 	}

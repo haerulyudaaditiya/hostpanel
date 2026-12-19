@@ -247,6 +247,30 @@ func (s *Store) LinkGoogleAccount(ctx context.Context, userID int64, googleSub s
 	return s.GetUserByID(ctx, userID)
 }
 
+func (s *Store) LinkGoogleAccountUnverified(ctx context.Context, userID int64, googleSub string) (User, error) {
+	const query = `
+		UPDATE users
+		SET google_sub = ?,
+		    password_hash = NULL,
+		    token_version = token_version + 1,
+		    email_verified_at = datetime('now'),
+		    updated_at = datetime('now')
+		WHERE id = ? AND status = 'onboarding' AND email_verified_at IS NULL`
+
+	res, err := s.db.ExecContext(ctx, query, googleSub, userID)
+	if err != nil {
+		return User{}, mapUserWriteError(err)
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return User{}, fmt.Errorf("rows affected linking unverified google account for user %d: %w", userID, err)
+	}
+	if affected == 0 {
+		return User{}, ErrInvalidState
+	}
+	return s.GetUserByID(ctx, userID)
+}
+
 func (s *Store) MarkEmailVerified(ctx context.Context, userID int64) (User, error) {
 	const query = `
 		UPDATE users

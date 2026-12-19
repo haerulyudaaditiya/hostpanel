@@ -29,6 +29,7 @@ type Executor interface {
 	UnsuspendUser(ctx context.Context, username string) error
 	DeleteUser(ctx context.Context, username string) error
 	AddVhost(ctx context.Context, username, subdomain, phpVersion string) error
+	SwitchVhostPHP(ctx context.Context, username, subdomain, phpVersion string) error
 	DeleteVhost(ctx context.Context, username, subdomain string, deleteFiles bool) error
 	ResetSFTPPassword(ctx context.Context, username, newPassword string) error
 	CreateDatabase(ctx context.Context, dbName, dbUser, password string) error

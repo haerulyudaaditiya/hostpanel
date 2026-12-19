@@ -667,11 +667,26 @@ func (s *AuthService) HandleGoogleCallback(ctx context.Context, code, codeVerifi
 			if existing.GoogleLinked && existing.GoogleSub != gUser.Sub {
 				return store.User{}, "", "oauth_conflict", errors.New("email linked to another google account")
 			}
-			user, err = s.store.LinkGoogleAccount(ctx, existing.ID, gUser.Sub)
-			if err != nil {
-				return store.User{}, "", "oauth_failed", err
+			var auditDetails string
+			if !existing.EmailVerified {
+				if existing.Status != store.UserStatusOnboarding {
+					return store.User{}, "", "oauth_conflict", errors.New("unverified account already completed onboarding")
+				}
+				user, err = s.store.LinkGoogleAccountUnverified(ctx, existing.ID, gUser.Sub)
+				if err != nil {
+					if errors.Is(err, store.ErrInvalidState) {
+						return store.User{}, "", "oauth_conflict", err
+					}
+					return store.User{}, "", "oauth_failed", err
+				}
+				auditDetails = "reset_unverified=true"
+			} else {
+				user, err = s.store.LinkGoogleAccount(ctx, existing.ID, gUser.Sub)
+				if err != nil {
+					return store.User{}, "", "oauth_failed", err
+				}
 			}
-			if auditErr := s.recordAuthAudit(ctx, user.ID, "auth.google_linked", "", ip); auditErr != nil {
+			if auditErr := s.recordAuthAudit(ctx, user.ID, "auth.google_linked", auditDetails, ip); auditErr != nil {
 				return store.User{}, "", "oauth_failed", auditErr
 			}
 		case errors.Is(emailErr, store.ErrNotFound):
