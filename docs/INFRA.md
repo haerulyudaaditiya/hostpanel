@@ -8,11 +8,11 @@ To allow the Go File Manager and Error Log reader on the Host to access client f
   ```bash
   lxc config device add hosting-server clients disk source=/srv/hostpanel/clients path=/home/hosting shift=true
   ```
-- **Shared Group & POSIX ACLs:** Create group `hostpanel` with an **identical GID** on both the Host (the `hostpanel` service user's group) and inside `hosting-server`, add `www-data` to `hostpanel` inside `hosting-server` (`usermod -aG hostpanel www-data`) so Apache can read client web roots, and install `acl` (`setfacl`) in `hosting-server`. Client `public_html` uses `<username>:hostpanel 2770` (`setgid`) with access & default POSIX ACLs (`u:<username>:rwx,g:hostpanel:rwx,o::---`) so files created by Go, PHP-FPM, or SFTP remain mutually readable/writable while blocking cross-user reads in Web Terminal. Actual `shift=true` + POSIX ACL behavior is verified in Phase 9.
+- **Shared Group & POSIX ACLs:** Create group `hostpanel` with an **identical GID** on both the Host (the `hostpanel` service user's group) and inside `hosting-server`, add `www-data` to `hostpanel` inside `hosting-server` (`usermod -aG hostpanel www-data`) so Apache can read client web roots, and install `acl` (`setfacl`) in `hosting-server`. Client `public_html` uses `<username>:hostpanel 2770` (`setgid`) with access & default POSIX ACLs (`u:<username>:rwx,g:hostpanel:rwx,o::---`) so files created by Go, PHP-FPM, or SFTP remain mutually readable/writable while blocking cross-user reads in Web Terminal. Verified in production with `shift=true` + POSIX ACLs inside Ubuntu 24.04 LXD.
 
 ### LXD Networking & MariaDB Access
-- Pin a static IP for `hosting-server` on `lxdbr0` (e.g. `lxc config device override hosting-server eth0 ipv4.address=10.x.x.x`), or configure LXD `proxy` devices for Apache (`80`) and MariaDB (`listen=tcp:127.0.0.1:3306 connect=tcp:127.0.0.1:3306`).
-- Provision client MariaDB users consistently for both `localhost` and `127.0.0.1` with per-user anti-abuse resource limits (`WITH MAX_USER_CONNECTIONS 15 MAX_QUERIES_PER_HOUR 5000 MAX_UPDATES_PER_HOUR 1000 MAX_CONNECTIONS_PER_HOUR 500`).
+- Pin a static IP for `hosting-server` on `lxdbr0` (e.g. `lxc config device override hosting-server eth0 ipv4.address=10.x.x.x`), or configure LXD `proxy` devices for Apache (`80`), MariaDB (`listen=tcp:127.0.0.1:3306 connect=tcp:127.0.0.1:3306`), and internal `ttyd` (`listen=tcp:127.0.0.1:7681 connect=tcp:127.0.0.1:7681`).
+- Provision client MariaDB users consistently for both `localhost` and `127.0.0.1` with per-user anti-abuse resource limits (`WITH MAX_USER_CONNECTIONS 15 MAX_QUERIES_PER_HOUR 5000 MAX_UPDATES_PER_HOUR 1000 MAX_CONNECTIONS_PER_HOUR 500`), and escape `_` as `\_` in `GRANT ALL PRIVILEGES` queries so database names cannot act as single-character SQL wildcards across tenant databases.
 
 ### Service Health Monitoring (`CheckServices`)
 `LinuxExecutor.CheckServices` checks 6 targets (`ServiceStatus`: `container`, `apache`, `mariadb`, `ssh`, `web_terminal`, `cloudflared`):
@@ -27,6 +27,7 @@ To allow the Go File Manager and Error Log reader on the Host to access client f
 ### Web Terminal Reverse Proxy (`ttyd`)
 - Bind `ttyd` strictly to loopback/internal LXD IP (never expose a public `terminal.<BASE_DOMAIN>` Cloudflare Tunnel route).
 - Set `WEB_TERMINAL_UPSTREAM` (e.g. `http://127.0.0.1:7681`) and leave `WEB_TERMINAL_URL` empty (or `/terminal/`) so HostPanel exposes `/terminal/` behind `RequireAuth` + `RequireActiveUser` + strict `Origin == APP_ORIGIN` anti-CSWSH checks, `frame-ancestors 'self'`, and `Cache-Control: no-store`.
+- Harden `/etc/pam.d/login` inside `hosting-server` for `ttyd` (`/bin/login`): enforce `pam_succeed_if.so uid >= 1001` (blocking `root`, `ubuntu`, and system accounts) and `pam_faillock.so` brute-force lockout.
 
 ## 2. Container Directory & SFTP Layout (Inside `hosting-server`)
 
@@ -72,7 +73,7 @@ Every script must:
    - Renders PHP-FPM pool configs for `8.2`, `8.3`, and `8.4` (`root:root`, `0640`) from `scripts/templates/php-fpm-pool.conf.tmpl` and reloads `php8.2-fpm`, `php8.3-fpm`, `php8.4-fpm`.
 
 2. **`suspend-user.sh <username> <suspend|unsuspend>`**
-   - `suspend`: locks account (`usermod -L`), runs `a2dissite` on all `hp-<username>-*.conf`, runs `apache2ctl configtest`, reloads `apache2`.
+   - `suspend`: locks account (`usermod -L`), terminates active user processes (`pkill -u <username> || true` with `pkill -9` fallback), runs `a2dissite` on all `hp-<username>-*.conf`, runs `apache2ctl configtest`, reloads `apache2`.
    - `unsuspend`: unlocks account (`usermod -U`), runs `a2ensite` on all `hp-<username>-*.conf`, runs `apache2ctl configtest`, reloads `apache2`.
 
 3. **`delete-user.sh <username>`**
@@ -81,7 +82,8 @@ Every script must:
    - Removes PHP-FPM pool configs for `8.2`, `8.3`, `8.4` and reloads PHP-FPM services.
    - Kills lingering user processes (`pkill -u <username> || true`) **before** deleting the Linux user (`userdel <username>`) and removing `/home/hosting/<username>`.
 
-4. **`add-vhost.sh <username> <subdomain> <base_domain> <php_version>`** *(idempotent; also used by `PATCH /api/panel/domains/:id/php`)*
+4. **`add-vhost.sh <username> <subdomain> <base_domain> <php_version> [--php-only]`** *(idempotent; `--php-only` is used by `PATCH /api/panel/domains/:id/php`)*
+   - Rejects symlinks (`-L`) on home, site, document root, and default index paths; uses `chown -h` and creates starter `index.html` as unprivileged `<username>` via `runuser` (skipped when `--php-only` is passed so PHP switches only update vhost config and reload Apache).
    - Creates `/home/hosting/<username>/<subdomain>` and `public_html` (`<username>:hostpanel`, `2770` + access & default POSIX ACL `u:<username>:rwx,g:hostpanel:rwx,o::---`, blocking cross-user reads in Web Terminal).
    - Writes starter `index.html` only if neither `index.html` nor `index.php` exists.
    - Renders `/etc/apache2/sites-available/hp-<username>-<subdomain>.conf` (`root:root`, `0640`) from `scripts/templates/apache-vhost.conf.tmpl`.
