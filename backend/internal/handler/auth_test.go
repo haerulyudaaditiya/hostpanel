@@ -302,7 +302,7 @@ func TestRegisterValidationAndConflicts(t *testing.T) {
 	wantDetail := "username=" + onbPayload.Data.User.Username + " plan_id=" + strconv.FormatInt(planID, 10)
 	foundOnbAudit := false
 	for _, entry := range logs {
-		if entry.Action == "auth.onboarding_completed" && entry.Details == wantDetail {
+		if entry.Action == "auth.onboarding_completed" && strings.Contains(entry.Details, wantDetail) {
 			foundOnbAudit = true
 			break
 		}
@@ -537,10 +537,12 @@ type captureMailer struct {
 	resetCount       int
 	approvedCount    int
 	suspendedCount   int
-	reactivatedCount int
-	lastApproved     string
-	lastLoginURL     string
-	returnErr        error
+	reactivatedCount      int
+	paymentConfirmedCount int
+	lastApproved          string
+	lastLoginURL          string
+	lastPaymentInvoice    string
+	returnErr             error
 }
 
 func (m *captureMailer) SendVerifyEmail(_ context.Context, _, _, verifyURL string) error {
@@ -583,6 +585,15 @@ func (m *captureMailer) SendAccountReactivated(_ context.Context, _, _, loginURL
 	m.mu.Lock()
 	m.reactivatedCount++
 	m.lastLoginURL = loginURL
+	err := m.returnErr
+	m.mu.Unlock()
+	return err
+}
+
+func (m *captureMailer) SendPaymentConfirmed(_ context.Context, _, _, invoiceNumber, _ string, _, _ int, _, _ string) error {
+	m.mu.Lock()
+	m.paymentConfirmedCount++
+	m.lastPaymentInvoice = invoiceNumber
 	err := m.returnErr
 	m.mu.Unlock()
 	return err

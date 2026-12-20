@@ -165,12 +165,21 @@ func (s *Store) ListUsers(ctx context.Context, status string) (users []User, ret
 }
 
 func (s *Store) UpdateUserStatus(ctx context.Context, userID int64, status string) (User, error) {
+	return s.UpdateUserStatusAndReason(ctx, userID, status, nil)
+}
+
+func (s *Store) UpdateUserStatusAndReason(ctx context.Context, userID int64, status string, suspendReason *string) (User, error) {
+	var reasonArg any
+	if status == UserStatusSuspended && suspendReason != nil && strings.TrimSpace(*suspendReason) != "" {
+		reasonArg = strings.TrimSpace(*suspendReason)
+	}
+
 	const query = `
 		UPDATE users
-		SET status = ?, updated_at = datetime('now')
+		SET status = ?, suspend_reason = ?, updated_at = datetime('now')
 		WHERE id = ?`
 
-	res, err := s.db.ExecContext(ctx, query, status, userID)
+	res, err := s.db.ExecContext(ctx, query, status, reasonArg, userID)
 	if err != nil {
 		return User{}, fmt.Errorf("update status for user %d: %w", userID, err)
 	}
@@ -455,7 +464,7 @@ func AuditCategory(action string) string {
 		return "domain"
 	case strings.HasPrefix(action, "database."):
 		return "database"
-	case strings.HasPrefix(action, "user."), strings.HasPrefix(action, "plan."), strings.HasPrefix(action, "announcement."), strings.HasPrefix(action, "service."):
+	case strings.HasPrefix(action, "user."), strings.HasPrefix(action, "plan."), strings.HasPrefix(action, "announcement."), strings.HasPrefix(action, "service."), strings.HasPrefix(action, "billing."):
 		return "admin"
 	default:
 		return "other"
@@ -561,7 +570,7 @@ func (s *Store) ListAuditLogsFiltered(ctx context.Context, filter AuditLogFilter
 func (s *Store) ListClientActivity(ctx context.Context, filter ClientActivityFilter) (items []ClientActivityRow, total int, retErr error) {
 	conditions := []string{
 		`(a.target_user_id = ? OR (a.actor_user_id = ? AND a.target_user_id IS NULL))`,
-		`(a.action LIKE 'auth.%' OR a.action = 'sftp.reset_password' OR a.action LIKE 'domain.%' OR a.action LIKE 'database.%' OR a.action LIKE 'user.%' OR a.action LIKE 'admin.impersonate%')`,
+		`(a.action LIKE 'auth.%' OR a.action = 'sftp.reset_password' OR a.action LIKE 'domain.%' OR a.action LIKE 'database.%' OR a.action LIKE 'user.%' OR a.action LIKE 'admin.impersonate%' OR a.action LIKE 'billing.invoice_%')`,
 	}
 	args := []any{filter.UserID, filter.UserID}
 	if clause := categorySQLClause(filter.Category); clause != "" {
@@ -697,7 +706,7 @@ func categorySQLClause(category string) string {
 	case "database":
 		return `a.action LIKE 'database.%'`
 	case "admin":
-		return `(a.action LIKE 'user.%' OR a.action LIKE 'plan.%' OR a.action LIKE 'announcement.%' OR a.action LIKE 'service.%')`
+		return `(a.action LIKE 'user.%' OR a.action LIKE 'plan.%' OR a.action LIKE 'announcement.%' OR a.action LIKE 'service.%' OR a.action LIKE 'billing.%')`
 	case "impersonation":
 		return `a.action LIKE 'admin.impersonate%'`
 	default:

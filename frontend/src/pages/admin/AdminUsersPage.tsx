@@ -50,6 +50,7 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { ApiError, api, formatIDR, type Plan, type User, type UserStatus } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { formatDateID } from "@/lib/billing";
 import { formatTimestamp } from "@/lib/format";
 import { useSlashFocus } from "@/lib/use-slash-focus";
 import { cn } from "@/lib/utils";
@@ -609,6 +610,16 @@ export function AdminUsersPage() {
                     </TableCell>
                     <TableCell className="align-top">
                       <UserStatusBadge status={u.status} />
+                      {u.status === "suspended" && u.suspend_reason ? (
+                        <p className="mt-1 text-[11px] text-text-muted">
+                          Alasan: {u.suspend_reason === "billing" ? "Tagihan" : "Admin"}
+                        </p>
+                      ) : null}
+                      {u.expires_at ? (
+                        <p className="mt-1 font-mono text-[11px] text-text-muted tabular-nums">
+                          Aktif s.d. {formatDateID(u.expires_at)}
+                        </p>
+                      ) : null}
                     </TableCell>
                     <TableCell className="align-top">
                       {u.plan ? (

@@ -53,6 +53,36 @@ func decodeJSON(c echo.Context, dst any) error {
 	return decodeJSONWithLimit(c, dst, maxJSONBodyBytes)
 }
 
+func decodeOptionalJSON(c echo.Context, dst any) error {
+	if c.Request().Body == nil || c.Request().ContentLength == 0 {
+		return nil
+	}
+	dec := json.NewDecoder(io.LimitReader(c.Request().Body, maxJSONBodyBytes))
+	dec.DisallowUnknownFields()
+
+	if err := dec.Decode(dst); err != nil {
+		if errors.Is(err, io.EOF) {
+			return nil
+		}
+		if writeErr := WriteError(c, http.StatusBadRequest, "VALIDATION_ERROR", "Invalid JSON request body"); writeErr != nil {
+			return writeErr
+		}
+		return err
+	}
+
+	var extra any
+	if err := dec.Decode(&extra); err != io.EOF {
+		if writeErr := WriteError(c, http.StatusBadRequest, "VALIDATION_ERROR", "Request body must contain a single JSON object"); writeErr != nil {
+			return writeErr
+		}
+		if err != nil {
+			return err
+		}
+		return errors.New("trailing JSON data")
+	}
+	return nil
+}
+
 func decodeJSONWithLimit(c echo.Context, dst any, maxBytes int64) error {
 	dec := json.NewDecoder(io.LimitReader(c.Request().Body, maxBytes))
 	dec.DisallowUnknownFields()

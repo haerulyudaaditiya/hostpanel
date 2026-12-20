@@ -72,7 +72,7 @@ func TestMigrateAndIdempotency(t *testing.T) {
 		t.Fatalf("second Migrate() error = %v", err)
 	}
 
-	tables := []string{"plans", "users", "auth_tokens", "domains", "client_databases", "audit_logs", "settings"}
+	tables := []string{"plans", "users", "auth_tokens", "domains", "client_databases", "audit_logs", "settings", "invoices"}
 	for _, table := range tables {
 		var name string
 		err := st.DB().QueryRowContext(ctx,
@@ -87,8 +87,8 @@ func TestMigrateAndIdempotency(t *testing.T) {
 	if err := st.DB().QueryRowContext(ctx, `PRAGMA user_version;`).Scan(&uv); err != nil {
 		t.Fatalf("read user_version: %v", err)
 	}
-	if uv != 3 {
-		t.Fatalf("user_version = %d, want 3", uv)
+	if uv != 4 {
+		t.Fatalf("user_version = %d, want 4", uv)
 	}
 }
 
@@ -481,8 +481,8 @@ func TestMigrateV2ToV3AuditLogsAndIndexes(t *testing.T) {
 	if err := st.DB().QueryRowContext(ctx, `PRAGMA user_version`).Scan(&version); err != nil {
 		t.Fatalf("read user_version: %v", err)
 	}
-	if version != 3 {
-		t.Fatalf("user_version = %d, want 3", version)
+	if version != 4 {
+		t.Fatalf("user_version = %d, want 4", version)
 	}
 
 	var targetUserID sql.NullInt64
@@ -589,5 +589,156 @@ func TestListAuditLogsFilteredAdminIncludesServiceActions(t *testing.T) {
 		if entry.Category != "admin" {
 			t.Fatalf("expected category admin for %q, got %q", entry.Action, entry.Category)
 		}
+	}
+}
+
+func TestMigrateV3ToV4PreservesDataAndIdempotency(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	st := openTestStore(t)
+
+	v3Schema := []string{
+		`CREATE TABLE plans (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			name TEXT NOT NULL UNIQUE,
+			price_idr INTEGER NOT NULL DEFAULT 20000,
+			max_domains INTEGER NOT NULL DEFAULT 2,
+			max_databases INTEGER NOT NULL DEFAULT 2,
+			disk_quota_mb INTEGER NOT NULL DEFAULT 150,
+			max_upload_mb INTEGER NOT NULL DEFAULT 30,
+			is_active INTEGER NOT NULL DEFAULT 1,
+			created_at TEXT NOT NULL DEFAULT (datetime('now')),
+			updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+		)`,
+		`CREATE TABLE users (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			name TEXT NOT NULL,
+			username TEXT UNIQUE,
+			email TEXT NOT NULL UNIQUE,
+			password_hash TEXT,
+			google_sub TEXT UNIQUE,
+			email_verified_at TEXT,
+			role TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('admin', 'user')),
+			status TEXT NOT NULL DEFAULT 'onboarding' CHECK (status IN ('onboarding', 'pending', 'active', 'suspended')),
+			plan_id INTEGER REFERENCES plans(id) ON DELETE RESTRICT,
+			token_version INTEGER NOT NULL DEFAULT 1,
+			created_at TEXT NOT NULL DEFAULT (datetime('now')),
+			updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+		)`,
+		`CREATE TABLE audit_logs (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			actor_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+			target_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+			action TEXT NOT NULL,
+			target_type TEXT NOT NULL,
+			target_id TEXT NOT NULL,
+			details TEXT NOT NULL DEFAULT '',
+			ip_address TEXT NOT NULL DEFAULT '',
+			created_at TEXT NOT NULL DEFAULT (datetime('now'))
+		)`,
+		`INSERT INTO plans (name, price_idr) VALUES ('Starter', 20000)`,
+		`INSERT INTO users (name, username, email, role, status, plan_id) VALUES ('Alice', 'hp12345', 'alice@example.test', 'user', 'active', 1)`,
+		`PRAGMA user_version = 3`,
+	}
+	for _, stmt := range v3Schema {
+		if _, err := st.DB().ExecContext(ctx, stmt); err != nil {
+			t.Fatalf("seed v3 stmt error = %v", err)
+		}
+	}
+
+	if err := st.Migrate(ctx); err != nil {
+		t.Fatalf("Migrate() v3->v4 error = %v", err)
+	}
+	if err := st.Migrate(ctx); err != nil {
+		t.Fatalf("second Migrate() error = %v", err)
+	}
+
+	var version int
+	if err := st.DB().QueryRowContext(ctx, `PRAGMA user_version`).Scan(&version); err != nil {
+		t.Fatalf("read user_version: %v", err)
+	}
+	if version != 4 {
+		t.Fatalf("user_version = %d, want 4", version)
+	}
+
+	u, err := st.GetUserByEmail(ctx, "alice@example.test")
+	if err != nil {
+		t.Fatalf("GetUserByEmail() after v4 migration error = %v", err)
+	}
+	if u.Username != "hp12345" || u.ExpiresAt != nil || u.SuspendReason != nil {
+		t.Fatalf("unexpected migrated user: %+v", u)
+	}
+
+	for _, idx := range []string{"idx_invoices_user_created", "idx_invoices_status_created"} {
+		var name string
+		if err := st.DB().QueryRowContext(ctx, `SELECT name FROM sqlite_master WHERE type='index' AND name=?`, idx).Scan(&name); err != nil {
+			t.Fatalf("expected index %s to exist: %v", idx, err)
+		}
+	}
+}
+
+func TestInvoicesConstraintsAndSuspendReasonCheck(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	st := openTestStore(t)
+	if err := st.Migrate(ctx); err != nil {
+		t.Fatalf("Migrate() error = %v", err)
+	}
+	if err := st.Seed(ctx, testConfig()); err != nil {
+		t.Fatalf("Seed() error = %v", err)
+	}
+
+	plans, err := st.ListActivePlans(ctx)
+	if err != nil || len(plans) == 0 {
+		t.Fatalf("ListActivePlans() len=%d err=%v", len(plans), err)
+	}
+	planID := plans[0].ID
+
+	user, err := st.CreateOnboardingUser(ctx, "Budi", "budi@example.test", "hash")
+	if err != nil {
+		t.Fatalf("CreateOnboardingUser() error = %v", err)
+	}
+
+	// Invalid suspend_reason must be rejected by CHECK constraint.
+	if _, err := st.DB().ExecContext(ctx,
+		`UPDATE users SET status = 'suspended', suspend_reason = 'other' WHERE id = ?`, user.ID,
+	); err == nil {
+		t.Fatal("expected CHECK failure for invalid suspend_reason")
+	}
+
+	// Invalid months, amount_idr <= 0, type, status must be rejected.
+	invalidInserts := []string{
+		`INSERT INTO invoices (invoice_number, user_id, plan_id, type, months, amount_idr) VALUES ('INV-2612-10001', 2, 1, 'registration', 2, 20000)`,
+		`INSERT INTO invoices (invoice_number, user_id, plan_id, type, months, amount_idr) VALUES ('INV-2612-10002', 2, 1, 'registration', 1, 0)`,
+		`INSERT INTO invoices (invoice_number, user_id, plan_id, type, months, amount_idr) VALUES ('INV-2612-10003', 2, 1, 'invalid', 1, 20000)`,
+		`INSERT INTO invoices (invoice_number, user_id, plan_id, type, months, amount_idr, status) VALUES ('INV-2612-10004', 2, 1, 'registration', 1, 20000, 'invalid')`,
+	}
+	for i, q := range invalidInserts {
+		if _, execErr := st.DB().ExecContext(ctx, q); execErr == nil {
+			t.Fatalf("invalid insert #%d unexpectedly succeeded", i)
+		}
+	}
+
+	// Valid invoice + duplicate invoice_number check.
+	inv, err := st.CreateInvoice(ctx, InvoiceCreate{
+		InvoiceNumber: "INV-2612-10001",
+		UserID:        user.ID,
+		PlanID:        planID,
+		Type:          InvoiceTypeRegistration,
+		Months:        3,
+		AmountIDR:     60000,
+	})
+	if err != nil {
+		t.Fatalf("CreateInvoice() error = %v", err)
+	}
+	if inv.Status != InvoiceStatusUnpaid || inv.Months != 3 {
+		t.Fatalf("unexpected invoice: %+v", inv)
+	}
+
+	if _, err := st.DB().ExecContext(ctx,
+		`INSERT INTO invoices (invoice_number, user_id, plan_id, type, months, amount_idr) VALUES (?, ?, ?, 'renewal', 1, 20000)`,
+		inv.InvoiceNumber, user.ID, planID,
+	); err == nil {
+		t.Fatal("expected UNIQUE constraint error for duplicate invoice_number")
 	}
 }

@@ -122,7 +122,7 @@ func TestCompleteOnboardingCollisionRetryAndExhaustion(t *testing.T) {
 		t.Fatalf("expected %d attempts on exhaustion, got %d", autoUsernameAttempts, attempts)
 	}
 
-	// 3. Non-collision error (invalid plan) stops on attempt 1 without retrying.
+	// 3. Non-collision error (invalid plan) fails fast without generating usernames.
 	attempts = 0
 	svc.generateUsername = func() (string, error) {
 		attempts++
@@ -132,7 +132,7 @@ func TestCompleteOnboardingCollisionRetryAndExhaustion(t *testing.T) {
 	if !errors.As(err, &authErr) || authErr.Status != 400 || authErr.Code != "INVALID_PLAN" {
 		t.Fatalf("expected 400 INVALID_PLAN, got %v", err)
 	}
-	if attempts != 1 {
-		t.Fatalf("expected 1 attempt on non-collision error, got %d", attempts)
+	if attempts != 0 {
+		t.Fatalf("expected 0 attempts on invalid plan error, got %d", attempts)
 	}
 }

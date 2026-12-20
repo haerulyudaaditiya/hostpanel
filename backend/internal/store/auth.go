@@ -18,30 +18,45 @@ const (
 	UserStatusActive     = "active"
 	UserStatusSuspended  = "suspended"
 
+	SuspendReasonBilling = "billing"
+	SuspendReasonAdmin   = "admin"
+
 	TokenPurposeVerifyEmail   = "verify_email"
 	TokenPurposeResetPassword = "reset_password"
 
-	SettingAnnouncement = "announcement"
+	SettingAnnouncement           = "announcement"
+	SettingBillingPaymentAccounts = "billing_payment_accounts"
+
+	InvoiceTypeRegistration = "registration"
+	InvoiceTypeRenewal      = "renewal"
+	InvoiceTypeUpgrade      = "upgrade"
+
+	InvoiceStatusUnpaid    = "unpaid"
+	InvoiceStatusPaid      = "paid"
+	InvoiceStatusCancelled = "cancelled"
+	InvoiceStatusExpired   = "expired"
 
 	userSelectColumns = `
 		SELECT u.id, u.name, u.username, u.email, u.password_hash, u.google_sub, u.email_verified_at,
-		       u.role, u.status, u.plan_id, u.token_version, u.created_at, u.updated_at,
+		       u.role, u.status, u.plan_id, u.token_version, u.expires_at, u.expiry_reminded_at, u.suspend_reason, u.created_at, u.updated_at,
 		       p.id, p.name, p.price_idr, p.max_domains, p.max_databases, p.disk_quota_mb, p.max_upload_mb, p.is_active, p.created_at, p.updated_at
 		FROM users u
 		LEFT JOIN plans p ON p.id = u.plan_id`
 )
 
 var (
-	ErrNotFound       = errors.New("record not found")
-	ErrUsernameTaken  = errors.New("username already taken")
-	ErrEmailTaken     = errors.New("email already taken")
-	ErrGoogleSubTaken = errors.New("google account already linked")
-	ErrPlanNotFound   = errors.New("plan not found")
-	ErrPlanNameTaken  = errors.New("plan name already taken")
-	ErrInvalidState   = errors.New("invalid account state")
-	ErrTokenNotFound  = errors.New("auth token not found")
-	ErrTokenExpired   = errors.New("auth token expired")
-	ErrTokenUsed      = errors.New("auth token already used")
+	ErrNotFound            = errors.New("record not found")
+	ErrUsernameTaken       = errors.New("username already taken")
+	ErrEmailTaken          = errors.New("email already taken")
+	ErrGoogleSubTaken      = errors.New("google account already linked")
+	ErrPlanNotFound        = errors.New("plan not found")
+	ErrPlanNameTaken       = errors.New("plan name already taken")
+	ErrInvalidState        = errors.New("invalid account state")
+	ErrTokenNotFound       = errors.New("auth token not found")
+	ErrTokenExpired        = errors.New("auth token expired")
+	ErrTokenUsed           = errors.New("auth token already used")
+	ErrInvoiceNumberTaken  = errors.New("invoice number already taken")
+	ErrUnpaidInvoiceExists = errors.New("unpaid invoice already exists")
 )
 
 type Plan struct {
@@ -68,13 +83,20 @@ type User struct {
 	GoogleLinked    bool    `json:"google_linked"`
 	EmailVerified   bool    `json:"email_verified"`
 	EmailVerifiedAt *string `json:"email_verified_at"`
-	Role            string  `json:"role"`
-	Status          string  `json:"status"`
-	PlanID          *int64  `json:"plan_id"`
-	TokenVersion    int     `json:"-"`
-	CreatedAt       string  `json:"created_at"`
-	UpdatedAt       string  `json:"updated_at"`
-	Plan            *Plan   `json:"plan,omitempty"`
+	Role             string  `json:"role"`
+	Status           string  `json:"status"`
+	PlanID           *int64  `json:"plan_id"`
+	TokenVersion     int     `json:"-"`
+	ExpiresAt        *string `json:"expires_at"`
+	ExpiryRemindedAt *string `json:"-"`
+	SuspendReason    *string `json:"suspend_reason"`
+	CreatedAt        string  `json:"created_at"`
+	UpdatedAt        string  `json:"updated_at"`
+	Plan             *Plan   `json:"plan,omitempty"`
+}
+
+func (u User) IsBillingSuspended() bool {
+	return u.Status == UserStatusSuspended && u.SuspendReason != nil && *u.SuspendReason == SuspendReasonBilling
 }
 
 func (s *Store) ListActivePlans(ctx context.Context) (plans []Plan, retErr error) {
@@ -437,27 +459,30 @@ type rowScanner interface {
 
 func (s *Store) scanUserRow(row rowScanner) (User, error) {
 	var (
-		u               User
-		username        sql.NullString
-		passwordHash    sql.NullString
-		googleSub       sql.NullString
-		emailVerifiedAt sql.NullString
-		userPlanID      sql.NullInt64
-		pID             sql.NullInt64
-		pName           sql.NullString
-		pPriceIDR       sql.NullInt64
-		pMaxDomains     sql.NullInt64
-		pMaxDBs         sql.NullInt64
-		pDiskQuotaMB    sql.NullInt64
-		pMaxUploadMB    sql.NullInt64
-		pIsActive       sql.NullInt64
-		pCreatedAt      sql.NullString
-		pUpdatedAt      sql.NullString
+		u                User
+		username         sql.NullString
+		passwordHash     sql.NullString
+		googleSub        sql.NullString
+		emailVerifiedAt  sql.NullString
+		userPlanID       sql.NullInt64
+		expiresAt        sql.NullString
+		expiryRemindedAt sql.NullString
+		suspendReason    sql.NullString
+		pID              sql.NullInt64
+		pName            sql.NullString
+		pPriceIDR        sql.NullInt64
+		pMaxDomains      sql.NullInt64
+		pMaxDBs          sql.NullInt64
+		pDiskQuotaMB     sql.NullInt64
+		pMaxUploadMB     sql.NullInt64
+		pIsActive        sql.NullInt64
+		pCreatedAt       sql.NullString
+		pUpdatedAt       sql.NullString
 	)
 
 	err := row.Scan(
 		&u.ID, &u.Name, &username, &u.Email, &passwordHash, &googleSub, &emailVerifiedAt,
-		&u.Role, &u.Status, &userPlanID, &u.TokenVersion, &u.CreatedAt, &u.UpdatedAt,
+		&u.Role, &u.Status, &userPlanID, &u.TokenVersion, &expiresAt, &expiryRemindedAt, &suspendReason, &u.CreatedAt, &u.UpdatedAt,
 		&pID, &pName, &pPriceIDR, &pMaxDomains, &pMaxDBs,
 		&pDiskQuotaMB, &pMaxUploadMB, &pIsActive, &pCreatedAt, &pUpdatedAt,
 	)
@@ -487,6 +512,18 @@ func (s *Store) scanUserRow(row rowScanner) (User, error) {
 	if userPlanID.Valid {
 		v := userPlanID.Int64
 		u.PlanID = &v
+	}
+	if expiresAt.Valid && expiresAt.String != "" {
+		v := expiresAt.String
+		u.ExpiresAt = &v
+	}
+	if expiryRemindedAt.Valid && expiryRemindedAt.String != "" {
+		v := expiryRemindedAt.String
+		u.ExpiryRemindedAt = &v
+	}
+	if suspendReason.Valid && suspendReason.String != "" {
+		v := suspendReason.String
+		u.SuspendReason = &v
 	}
 	if pID.Valid {
 		u.Plan = &Plan{

@@ -1,6 +1,7 @@
 import {
   Activity,
   BookOpen,
+  CreditCard,
   Database,
   Layers,
   LayoutDashboard,
@@ -18,6 +19,7 @@ import { cn } from "@/lib/utils";
 const ADMIN_NAV_ITEMS: DashboardNavItem[] = [
   { to: "/admin", label: "Ringkasan", icon: LayoutDashboard, end: true },
   { to: "/admin/users", label: "Pengguna", icon: Users, group: "Manajemen" },
+  { to: "/admin/billing", label: "Tagihan", icon: CreditCard, group: "Manajemen" },
   { to: "/admin/plans", label: "Paket", icon: Layers, group: "Manajemen" },
   { to: "/admin/resources", label: "Sumber Daya", icon: Database, group: "Sistem" },
   { to: "/admin/system", label: "Kesehatan Sistem", icon: Activity, group: "Sistem" },
@@ -28,6 +30,7 @@ const ADMIN_NAV_ITEMS: DashboardNavItem[] = [
 const PAGE_TITLES: Record<string, string> = {
   "/admin": "Ringkasan",
   "/admin/users": "Pengguna",
+  "/admin/billing": "Tagihan",
   "/admin/plans": "Paket",
   "/admin/resources": "Sumber Daya",
   "/admin/system": "Kesehatan Sistem",

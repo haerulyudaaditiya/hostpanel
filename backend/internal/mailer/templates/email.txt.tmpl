@@ -10,9 +10,14 @@ Halo {{.GreetingName}},
 {{end}}{{if .StatusLabel}}
 Status: {{.StatusLabel}}
 {{end}}{{if .Username}}
-Username: {{.Username}}
+ID Sistem: {{.Username}}
 Paket Aktif: {{.PlanName}}
-{{end}}{{if .ActionURL}}
+{{end}}{{if .InvoiceNumber}}
+Nomor Tagihan: {{.InvoiceNumber}}
+Paket & Durasi: {{.PlanName}} ({{.DurationLabel}})
+Total Dibayar: {{.AmountLabel}}
+{{if .ExpiresAt}}Aktif Hingga: {{.ExpiresAt}}
+{{end}}{{end}}{{if .ActionURL}}
 {{.ActionLabel}}:
 {{.ActionURL}}
 {{end}}{{if .ExpiryNote}}

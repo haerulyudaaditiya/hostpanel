@@ -419,7 +419,7 @@ func TestUploadAndZipSecurityLimits(t *testing.T) {
 	// Create tight plan obeying schema CHECK (disk_quota_mb >= 10): 1 MB upload max, 10 MB disk quota.
 	tightPlan, err := env.store.CreatePlan(ctx, store.PlanWrite{
 		Name:         "Tight",
-		PriceIDR:     0,
+		PriceIDR:     10000,
 		MaxDomains:   1,
 		MaxDatabases: 1,
 		DiskQuotaMB:  10,

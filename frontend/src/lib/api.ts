@@ -13,6 +13,10 @@ export interface Plan {
 
 export type UserRole = "admin" | "user";
 export type UserStatus = "onboarding" | "pending" | "active" | "suspended";
+export type SuspendReason = "billing" | "admin";
+export type BillingCycleMonths = 1 | 3 | 6;
+export type InvoiceType = "registration" | "renewal" | "upgrade";
+export type InvoiceStatus = "unpaid" | "paid" | "cancelled" | "expired";
 
 export interface User {
   id: number;
@@ -26,6 +30,8 @@ export interface User {
   role: UserRole;
   status: UserStatus;
   plan_id: number | null;
+  expires_at: string | null;
+  suspend_reason: SuspendReason | null;
   created_at: string;
   updated_at: string;
   plan?: Plan;
@@ -40,6 +46,7 @@ export interface RegisterInput {
 
 export interface OnboardingInput {
   plan_id: number;
+  months?: BillingCycleMonths;
 }
 
 export interface ForgotPasswordInput {
@@ -430,6 +437,71 @@ export interface SFTPResetResult {
   password: string;
   host: string;
   port: number;
+}
+
+export interface PaymentAccount {
+  id: string;
+  bank_name: string;
+  account_number: string;
+  account_holder: string;
+  note: string;
+}
+
+export interface Invoice {
+  id: number;
+  invoice_number: string;
+  user_id: number;
+  plan_id: number;
+  plan_name: string;
+  type: InvoiceType;
+  months: BillingCycleMonths;
+  amount_idr: number;
+  bonus_days: number;
+  status: InvoiceStatus;
+  admin_note: string;
+  paid_at: string | null;
+  approved_by: number | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AdminInvoice extends Invoice {
+  user_name: string;
+  user_email: string;
+  user_username: string | null;
+  user_status: UserStatus;
+  user_email_verified: boolean;
+  user_suspend_reason: SuspendReason | null;
+}
+
+export interface PanelSubscriptionSummary {
+  plan?: Plan;
+  status: UserStatus;
+  suspend_reason: SuspendReason | null;
+  expires_at: string | null;
+  email_verified: boolean;
+  username: string;
+  email: string;
+}
+
+export interface PanelBillingResponse {
+  subscription: PanelSubscriptionSummary;
+  payment_accounts: PaymentAccount[];
+  support_whatsapp_url: string;
+  invoices: Invoice[];
+}
+
+export interface ApproveInvoiceResult {
+  invoice: Invoice;
+  user: User;
+  sftp_enabled: boolean;
+  sftp_password: string;
+}
+
+export interface AdminInvoiceQuery {
+  status?: InvoiceStatus | "all";
+  type?: InvoiceType | "all";
+  q?: string;
 }
 
 interface ApiSuccessEnvelope<T> {
@@ -963,9 +1035,73 @@ export const api = {
     request<{ status: string }>("/api/panel/logs", {
       method: "DELETE",
     }),
+
+  panelBilling: (): Promise<PanelBillingResponse> =>
+    request<PanelBillingResponse>("/api/panel/billing"),
+
+  panelCreateInvoice: async (months: BillingCycleMonths): Promise<Invoice> => {
+    const data = await request<{ invoice: Invoice }>("/api/panel/billing/invoices", {
+      method: "POST",
+      body: JSON.stringify({ months }),
+    });
+    return data.invoice;
+  },
+
+  panelCancelInvoice: async (invoiceId: number): Promise<Invoice> => {
+    const data = await request<{ invoice: Invoice }>(`/api/panel/billing/invoices/${invoiceId}/cancel`, {
+      method: "POST",
+      body: JSON.stringify({}),
+    });
+    return data.invoice;
+  },
+
+  adminListBillingInvoices: (query: AdminInvoiceQuery = {}): Promise<AdminInvoice[]> => {
+    const params = new URLSearchParams();
+    if (query.status && query.status !== "all") params.set("status", query.status);
+    if (query.type && query.type !== "all") params.set("type", query.type);
+    if (query.q && query.q.trim() !== "") params.set("q", query.q.trim());
+    const qs = params.toString();
+    return request<AdminInvoice[]>(`/api/admin/billing/invoices${qs ? `?${qs}` : ""}`);
+  },
+
+  adminApproveInvoice: async (invoiceId: number, adminNote = ""): Promise<ApproveInvoiceResult> => {
+    const res = await request<ApproveInvoiceResult>(`/api/admin/billing/invoices/${invoiceId}/approve`, {
+      method: "POST",
+      body: JSON.stringify({ admin_note: adminNote }),
+    });
+    return { ...res, user: normalizeUser(res.user) };
+  },
+
+  adminCancelInvoice: async (invoiceId: number, adminNote = ""): Promise<Invoice> => {
+    const data = await request<{ invoice: Invoice }>(`/api/admin/billing/invoices/${invoiceId}/cancel`, {
+      method: "POST",
+      body: JSON.stringify({ admin_note: adminNote }),
+    });
+    return data.invoice;
+  },
+
+  adminGetPaymentAccounts: async (): Promise<PaymentAccount[]> => {
+    const data = await request<{ accounts: PaymentAccount[] }>("/api/admin/billing/payment-accounts");
+    return data.accounts;
+  },
+
+  adminUpdatePaymentAccounts: async (accounts: PaymentAccount[]): Promise<PaymentAccount[]> => {
+    const data = await request<{ accounts: PaymentAccount[] }>("/api/admin/billing/payment-accounts", {
+      method: "PUT",
+      body: JSON.stringify({ accounts }),
+    });
+    return data.accounts;
+  },
 };
 
 const idrFormatter = new Intl.NumberFormat("id-ID");
+
+export function formatIDRAmount(amountIDR: number): string {
+  if (amountIDR <= 0) {
+    return "Rp0";
+  }
+  return `Rp${idrFormatter.format(amountIDR)}`;
+}
 
 export function formatIDR(priceIDR: number): string {
   if (priceIDR <= 0) {
