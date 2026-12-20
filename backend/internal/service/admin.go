@@ -104,6 +104,7 @@ type AdminService struct {
 	exec   executor.Executor
 	cfg    config.Config
 	mailer mailer.Mailer
+	health *systemHealthState
 }
 
 func NewAdminService(st *store.Store, exec executor.Executor, cfg config.Config, mailers ...mailer.Mailer) *AdminService {
@@ -116,6 +117,7 @@ func NewAdminService(st *store.Store, exec executor.Executor, cfg config.Config,
 		exec:   exec,
 		cfg:    cfg,
 		mailer: m,
+		health: newSystemHealthState(),
 	}
 }
 

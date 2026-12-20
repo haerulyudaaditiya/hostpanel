@@ -1,4 +1,5 @@
 import {
+  Activity,
   BookOpen,
   Database,
   Layers,
@@ -19,6 +20,7 @@ const ADMIN_NAV_ITEMS: DashboardNavItem[] = [
   { to: "/admin/users", label: "Pengguna", icon: Users, group: "Manajemen" },
   { to: "/admin/plans", label: "Paket", icon: Layers, group: "Manajemen" },
   { to: "/admin/resources", label: "Sumber Daya", icon: Database, group: "Sistem" },
+  { to: "/admin/system", label: "Kesehatan Sistem", icon: Activity, group: "Sistem" },
   { to: "/admin/audit-logs", label: "Log Audit", icon: ScrollText, group: "Sistem" },
   { to: "/docs", label: "Dokumentasi", icon: BookOpen, group: "Bantuan", external: true },
 ];
@@ -28,6 +30,7 @@ const PAGE_TITLES: Record<string, string> = {
   "/admin/users": "Pengguna",
   "/admin/plans": "Paket",
   "/admin/resources": "Sumber Daya",
+  "/admin/system": "Kesehatan Sistem",
   "/admin/audit-logs": "Log Audit",
 };
 

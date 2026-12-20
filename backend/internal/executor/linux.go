@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"math"
 	"net"
 	"os/exec"
 	"path/filepath"
@@ -373,6 +374,146 @@ func (l *LinuxExecutor) CheckServices(ctx context.Context) (ServiceStatus, error
 	status.Cloudflared = parseSystemctlState(string(cfOut), cfErr)
 
 	return status, nil
+}
+
+func (l *LinuxExecutor) GetContainerHealth(ctx context.Context) (ContainerHealth, error) {
+	hCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+
+	script := filepath.Join(l.scriptsDir, "system-health.sh")
+	out, err := l.run(hCtx, "", "sudo", script)
+	if err != nil {
+		errMsg := strings.TrimSpace(string(out))
+		if errMsg == "" {
+			errMsg = err.Error()
+		}
+		return ContainerHealth{
+			Name:     l.containerName,
+			State:    "unreachable",
+			Services: []SystemServiceInfo{},
+			Error:    errMsg,
+		}, nil
+	}
+	return ParseSystemHealthOutput(l.containerName, string(out)), nil
+}
+
+func (l *LinuxExecutor) ControlService(ctx context.Context, service, action string) (string, error) {
+	if err := ValidateControllableService(service); err != nil {
+		return "", err
+	}
+	if err := ValidateServiceAction(action); err != nil {
+		return "", err
+	}
+
+	cCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+
+	script := filepath.Join(l.scriptsDir, "service-control.sh")
+	out, err := l.run(cCtx, "", "sudo", script, service, action)
+	trimmed := strings.TrimSpace(string(out))
+	if err != nil {
+		if trimmed != "" {
+			return "", fmt.Errorf("%s", trimmed)
+		}
+		return "", fmt.Errorf("service-control.sh %s %s failed: %w", service, action, err)
+	}
+	if trimmed == "" {
+		return "active", nil
+	}
+	lines := strings.Split(trimmed, "\n")
+	return strings.TrimSpace(lines[len(lines)-1]), nil
+}
+
+func ParseSystemHealthOutput(containerName, output string) ContainerHealth {
+	res := ContainerHealth{
+		Name:     containerName,
+		State:    "unknown",
+		Services: []SystemServiceInfo{},
+	}
+
+	for _, rawLine := range strings.Split(output, "\n") {
+		line := strings.TrimSpace(rawLine)
+		if line == "" {
+			continue
+		}
+		switch {
+		case strings.HasPrefix(line, "container="):
+			state := strings.ToLower(strings.TrimSpace(strings.TrimPrefix(line, "container=")))
+			if state != "" {
+				res.State = state
+			}
+		case strings.HasPrefix(line, "disk_root="):
+			fields := strings.Fields(strings.TrimPrefix(line, "disk_root="))
+			if len(fields) == 3 {
+				total, errT := strconv.ParseUint(fields[0], 10, 64)
+				used, errU := strconv.ParseUint(fields[1], 10, 64)
+				avail, errA := strconv.ParseUint(fields[2], 10, 64)
+				if errT == nil && errU == nil && errA == nil {
+					var pct float64
+					if total > 0 {
+						pct = math.Round((float64(used)/float64(total)*100)*10) / 10
+					}
+					res.Disk = ContainerDisk{
+						Available:  true,
+						TotalBytes: total,
+						UsedBytes:  used,
+						AvailBytes: avail,
+						Percent:    pct,
+					}
+				}
+			}
+		case strings.HasPrefix(line, "service|"):
+			parts := strings.Split(line, "|")
+			if len(parts) != 5 {
+				continue
+			}
+			name := strings.TrimSpace(parts[1])
+			if name == "" {
+				continue
+			}
+			activeState := strings.TrimSpace(parts[2])
+			if activeState == "" {
+				activeState = "unknown"
+			}
+			subState := strings.TrimSpace(parts[3])
+			if subState == "" {
+				subState = "unknown"
+			}
+			uptimeSec, errUp := strconv.ParseInt(strings.TrimSpace(parts[4]), 10, 64)
+			if errUp != nil || uptimeSec < 0 {
+				uptimeSec = 0
+			}
+			res.Services = append(res.Services, SystemServiceInfo{
+				Name:          name,
+				Label:         formatSystemServiceLabel(name),
+				ActiveState:   activeState,
+				SubState:      subState,
+				UptimeSeconds: uptimeSec,
+				Controllable:  ValidateControllableService(name) == nil,
+			})
+		}
+	}
+
+	return res
+}
+
+func formatSystemServiceLabel(name string) string {
+	switch name {
+	case "apache2":
+		return "Apache2"
+	case "php8.2-fpm":
+		return "PHP 8.2 FPM"
+	case "php8.3-fpm":
+		return "PHP 8.3 FPM"
+	case "php8.4-fpm":
+		return "PHP 8.4 FPM"
+	case "mariadb", "mysql":
+		return "MariaDB"
+	case "ssh":
+		return "SSH (SFTP)"
+	default:
+		return name
+	}
 }
 
 func (l *LinuxExecutor) Close() error {

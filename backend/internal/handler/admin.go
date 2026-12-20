@@ -259,6 +259,30 @@ func currentActor(c echo.Context) (store.User, bool) {
 	return middleware.CurrentUser(c)
 }
 
+func (h *AdminHandler) SystemHealth(c echo.Context) error {
+	health, err := h.admin.GetSystemHealth(c.Request().Context())
+	if err != nil {
+		return HandleServiceError(c, err)
+	}
+	return WriteData(c, http.StatusOK, health)
+}
+
+func (h *AdminHandler) ControlService(c echo.Context) error {
+	actor, ok := currentActor(c)
+	if !ok {
+		return WriteError(c, http.StatusUnauthorized, "UNAUTHORIZED", "Authentication required")
+	}
+	var input service.ServiceControlInput
+	if err := c.Bind(&input); err != nil {
+		return WriteError(c, http.StatusBadRequest, "INVALID_JSON", "Invalid request body")
+	}
+	res, err := h.admin.ControlSystemService(c.Request().Context(), actor, input, middleware.ClientIP(c.Request()))
+	if err != nil {
+		return HandleServiceError(c, err)
+	}
+	return WriteData(c, http.StatusOK, res)
+}
+
 func parseIDParam(c echo.Context, name string) (int64, bool) {
 	id, err := strconv.ParseInt(c.Param(name), 10, 64)
 	if err != nil || id <= 0 {

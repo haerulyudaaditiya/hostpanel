@@ -200,6 +200,8 @@ func NewServer(cfg config.Config, st *store.Store, exec executor.Executor, opts 
 	adminGroup.GET("/resources", adminHandler.ListResources)
 	adminGroup.PUT("/announcement", adminHandler.UpdateAnnouncement)
 	adminGroup.GET("/audit-logs", adminHandler.ListAuditLogs)
+	adminGroup.GET("/system/health", adminHandler.SystemHealth)
+	adminGroup.POST("/system/services/control", adminHandler.ControlService)
 
 	if strings.TrimSpace(cfg.WebTerminalUpstream) != "" {
 		terminalHandler, err := NewTerminalProxyHandler(cfg.WebTerminalUpstream, cfg.AppOrigin)

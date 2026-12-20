@@ -455,7 +455,7 @@ func AuditCategory(action string) string {
 		return "domain"
 	case strings.HasPrefix(action, "database."):
 		return "database"
-	case strings.HasPrefix(action, "user."), strings.HasPrefix(action, "plan."), strings.HasPrefix(action, "announcement."):
+	case strings.HasPrefix(action, "user."), strings.HasPrefix(action, "plan."), strings.HasPrefix(action, "announcement."), strings.HasPrefix(action, "service."):
 		return "admin"
 	default:
 		return "other"

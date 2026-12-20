@@ -41,7 +41,7 @@ To allow the Go File Manager and Error Log reader on the Host to access client f
         └── public_html/                # <username>:hostpanel, 2770 + ACL u:<username>:rwx,g:hostpanel:rwx,o::--- (web root)
 ```
 
-- **Log Rotation:** Configure `/etc/logrotate.d/hostpanel-clients` inside `hosting-server` for `/home/hosting/*/.logs/error.log` with `maxsize 5M`, `rotate 1`, `copytruncate`, `missingok`, `notifempty` to prevent disk exhaustion from PHP warning loops.
+- **Log Rotation:** Configure `/etc/logrotate.d/hostpanel-clients` inside `hosting-server` for `/home/hosting/*/.logs/error.log` and `/home/hosting/*/.logs/*-access.log` with `daily`, `maxsize 5M`, `rotate 3`, `compress`, `delaycompress`, `copytruncate`, `missingok`, `notifempty` to prevent disk exhaustion from PHP warning loops and HTTP traffic logs.
 
 OpenSSH SFTP config (`/etc/ssh/sshd_config.d/hosting-sftp.conf` inside `hosting-server`, listening on port `2222`, optional via `SFTP_ENABLED` for LAN/Tailscale/port-forward since Cloudflare Free tunnel does not proxy raw TCP without client `cloudflared`):
 ```text
@@ -58,8 +58,8 @@ Match Group sftponly
 
 ## 3. Static Bash Scripts Contract (`/usr/local/sbin/panel-scripts/`)
 
-All 6 scripts live on the Host at `/usr/local/sbin/panel-scripts/`, owned by `root:root` (`0750`).
-`/etc/sudoers.d/hostpanel` grants the `hostpanel` service user `NOPASSWD` strictly for these 6 absolute paths.
+All 8 scripts live on the Host at `/usr/local/sbin/panel-scripts/`, owned by `root:root` (`0750`).
+`/etc/sudoers.d/hostpanel` grants the `hostpanel` service user `NOPASSWD` strictly for these 8 absolute paths.
 Every script must:
 - Start with `#!/usr/bin/env bash` and `set -euo pipefail`.
 - Re-validate every argument against strict regex allowlists before running `lxc exec`.
@@ -69,7 +69,7 @@ Every script must:
    - Creates Linux user `<username>` inside `hosting-server` (`--home /home/hosting/<username> --no-create-home --disabled-password --gecos ""`, group `sftponly`, shell `/bin/bash`) if missing. Using `/bin/bash` enables Web Terminal (`ttyd` -> `/bin/login`), while SFTP port `2222` remains locked via `Match Group sftponly` + `ForceCommand internal-sftp` + `ChrootDirectory`.
    - Sets password via `chpasswd` from stdin.
    - Creates `/home/hosting` (`root:root`, `0711`), `/home/hosting/<username>` (`root:root`, `0755`), `.logs` (`root:hostpanel`, `0750` + `setfacl -m u:<username>:rx`), `.logs/error.log` (`<username>:hostpanel`, `0664`), and `.tmp` (`<username>:<username>`, `0700`).
-   - Ensures container `logrotate` rule for `/home/hosting/*/.logs/error.log` (`maxsize 5M`) exists.
+   - Ensures container `logrotate` rule for `/home/hosting/*/.logs/error.log` and `/home/hosting/*/.logs/*-access.log` (`daily`, `maxsize 5M`, `rotate 3`, `compress`, `delaycompress`) exists.
    - Renders PHP-FPM pool configs for `8.2`, `8.3`, and `8.4` (`root:root`, `0640`) from `scripts/templates/php-fpm-pool.conf.tmpl` and reloads `php8.2-fpm`, `php8.3-fpm`, `php8.4-fpm`.
 
 2. **`suspend-user.sh <username> <suspend|unsuspend>`**
@@ -95,6 +95,13 @@ Every script must:
 
 6. **`reset-sftp-pass.sh <username>`** *(reads new SFTP password from stdin)*
    - Pipes `<username>:<new_password>` into `lxc exec -T hosting-server -- chpasswd`.
+
+7. **`system-health.sh`** *(0 args)*
+   - Queries `hosting-server` state (`running`/`stopped`/`unreachable`) and, when running, executes one `lxc exec` batch to read container ZFS root disk usage (`df -B1 /`) plus `systemctl show` state and uptime for `apache2`, installed `php*-fpm` units, `mariadb` (fallback `mysql`), and `ssh`.
+
+8. **`service-control.sh <service> <reload|restart>`**
+   - Enforces strict allowlists (`apache2`, `php8.2-fpm`, `php8.3-fpm`, `php8.4-fpm`; actions `reload`, `restart`).
+   - Runs `apache2ctl configtest` inside `hosting-server` before any `apache2` reload/restart and aborts with stderr if invalid.
 
 ---
 

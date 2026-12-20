@@ -9,23 +9,25 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"hostpanel/internal/config"
 )
 
 type MockExecutor struct {
-	dataDir           string
-	baseDomain        string
+	dataDir            string
+	baseDomain         string
 	enabledPHPVersions []string
 	sftpEnabled        bool
 	webTerminalEnabled bool
 
-	mu            sync.Mutex
-	suspended     map[string]bool
-	vhosts        map[string]string
-	databases     map[string]string
-	dbPasswords   map[string]string
-	sftpPasswords map[string]string
+	mu             sync.Mutex
+	suspended      map[string]bool
+	vhosts         map[string]string
+	databases      map[string]string
+	dbPasswords    map[string]string
+	sftpPasswords  map[string]string
+	serviceStarted map[string]time.Time
 }
 
 func NewMockExecutor(cfg config.Config) (*MockExecutor, error) {
@@ -41,6 +43,7 @@ func NewMockExecutor(cfg config.Config) (*MockExecutor, error) {
 		return nil, fmt.Errorf("resolve mock data dir: %w", err)
 	}
 
+	now := time.Now()
 	return &MockExecutor{
 		dataDir:            absDir,
 		baseDomain:         cfg.BaseDomain,
@@ -52,6 +55,14 @@ func NewMockExecutor(cfg config.Config) (*MockExecutor, error) {
 		databases:          make(map[string]string),
 		dbPasswords:        make(map[string]string),
 		sftpPasswords:      make(map[string]string),
+		serviceStarted: map[string]time.Time{
+			"apache2":    now.Add(-4*24*time.Hour - 3*time.Hour),
+			"php8.2-fpm": now.Add(-4*24*time.Hour - 3*time.Hour),
+			"php8.3-fpm": now.Add(-4*24*time.Hour - 3*time.Hour),
+			"php8.4-fpm": now.Add(-4*24*time.Hour - 3*time.Hour),
+			"mariadb":    now.Add(-4*24*time.Hour - 3*time.Hour),
+			"ssh":        now.Add(-4*24*time.Hour - 3*time.Hour),
+		},
 	}, nil
 }
 
@@ -355,6 +366,76 @@ func (m *MockExecutor) CheckServices(ctx context.Context) (ServiceStatus, error)
 		WebTerminal: terminalStatus,
 		Cloudflared: "active",
 	}, nil
+}
+
+func (m *MockExecutor) GetContainerHealth(ctx context.Context) (ContainerHealth, error) {
+	if err := ctx.Err(); err != nil {
+		return ContainerHealth{}, err
+	}
+
+	m.mu.Lock()
+	now := time.Now()
+	uptimeFor := func(name string) int64 {
+		started, ok := m.serviceStarted[name]
+		if !ok {
+			return 0
+		}
+		sec := int64(now.Sub(started).Seconds())
+		if sec < 0 {
+			return 0
+		}
+		return sec
+	}
+	sshState := "inactive"
+	sshSub := "dead"
+	sshUptime := int64(0)
+	if m.sftpEnabled {
+		sshState = "active"
+		sshSub = "running"
+		sshUptime = uptimeFor("ssh")
+	}
+	services := []SystemServiceInfo{
+		{Name: "apache2", Label: "Apache2", ActiveState: "active", SubState: "running", UptimeSeconds: uptimeFor("apache2"), Controllable: true},
+		{Name: "php8.2-fpm", Label: "PHP 8.2 FPM", ActiveState: "active", SubState: "running", UptimeSeconds: uptimeFor("php8.2-fpm"), Controllable: true},
+		{Name: "php8.3-fpm", Label: "PHP 8.3 FPM", ActiveState: "active", SubState: "running", UptimeSeconds: uptimeFor("php8.3-fpm"), Controllable: true},
+		{Name: "php8.4-fpm", Label: "PHP 8.4 FPM", ActiveState: "active", SubState: "running", UptimeSeconds: uptimeFor("php8.4-fpm"), Controllable: true},
+		{Name: "mariadb", Label: "MariaDB", ActiveState: "active", SubState: "running", UptimeSeconds: uptimeFor("mariadb"), Controllable: false},
+		{Name: "ssh", Label: "SSH (SFTP)", ActiveState: sshState, SubState: sshSub, UptimeSeconds: sshUptime, Controllable: false},
+	}
+	m.mu.Unlock()
+
+	const totalBytes uint64 = 50 * 1024 * 1024 * 1024
+	const usedBytes uint64 = 12400 * 1024 * 1024
+	return ContainerHealth{
+		Name:  "hosting-server",
+		State: "running",
+		Disk: ContainerDisk{
+			Available:  true,
+			TotalBytes: totalBytes,
+			UsedBytes:  usedBytes,
+			AvailBytes: totalBytes - usedBytes,
+			Percent:    24.2,
+		},
+		Services: services,
+	}, nil
+}
+
+func (m *MockExecutor) ControlService(ctx context.Context, service, action string) (string, error) {
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	if err := ValidateControllableService(service); err != nil {
+		return "", err
+	}
+	if err := ValidateServiceAction(action); err != nil {
+		return "", err
+	}
+	if action == "restart" {
+		m.mu.Lock()
+		m.serviceStarted[service] = time.Now()
+		m.mu.Unlock()
+	}
+	return "active", nil
 }
 
 func (m *MockExecutor) Close() error {

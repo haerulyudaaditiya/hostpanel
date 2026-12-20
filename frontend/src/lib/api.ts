@@ -202,6 +202,88 @@ export interface AuditLogQuery {
   range?: AuditLogRange;
 }
 
+export interface LoadAverage {
+  one: number;
+  five: number;
+  fifteen: number;
+}
+
+export interface RAMMetrics {
+  total_bytes: number;
+  used_bytes: number;
+  available_bytes: number;
+  percent: number;
+}
+
+export interface DiskMountMetrics {
+  mount: string;
+  label: string;
+  total_bytes: number;
+  used_bytes: number;
+  avail_bytes: number;
+  percent: number;
+}
+
+export interface SystemHostMetrics {
+  cpu_percent: number;
+  cpu_cores: number;
+  load_avg: LoadAverage;
+  ram: RAMMetrics;
+  uptime_seconds: number;
+  disks: DiskMountMetrics[];
+}
+
+export interface SystemRuntimeMetrics {
+  process_uptime_seconds: number;
+  sqlite_status: string;
+  sqlite_size_bytes: number;
+}
+
+export interface ContainerDisk {
+  available: boolean;
+  total_bytes: number;
+  used_bytes: number;
+  avail_bytes: number;
+  percent: number;
+}
+
+export interface SystemServiceInfo {
+  name: string;
+  label: string;
+  active_state: string;
+  sub_state: string;
+  uptime_seconds: number;
+  controllable: boolean;
+}
+
+export interface ContainerHealth {
+  name: string;
+  state: string;
+  disk: ContainerDisk;
+  services: SystemServiceInfo[];
+  error?: string;
+}
+
+export interface SystemHealthResponse {
+  collected_at: string;
+  host: SystemHostMetrics;
+  runtime: SystemRuntimeMetrics;
+  container: ContainerHealth;
+}
+
+export interface ServiceControlRequest {
+  service: string;
+  action: "reload" | "restart";
+}
+
+export interface ServiceControlResponse {
+  service: string;
+  action: string;
+  state: string;
+  cooldown_seconds: number;
+  message: string;
+}
+
 export interface PanelActivityItem {
   id: number;
   category: string;
@@ -634,6 +716,15 @@ export const api = {
     const qs = params.toString();
     return request<AuditLogPage>(`/api/admin/audit-logs${qs ? `?${qs}` : ""}`);
   },
+
+  adminSystemHealth: (): Promise<SystemHealthResponse> =>
+    request<SystemHealthResponse>("/api/admin/system/health"),
+
+  adminControlService: (input: ServiceControlRequest): Promise<ServiceControlResponse> =>
+    request<ServiceControlResponse>("/api/admin/system/services/control", {
+      method: "POST",
+      body: JSON.stringify(input),
+    }),
 
   panelOverview: (): Promise<PanelOverview> => request<PanelOverview>("/api/panel/overview"),
 

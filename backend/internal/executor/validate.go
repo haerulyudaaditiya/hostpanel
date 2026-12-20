@@ -64,6 +64,24 @@ var (
 		"panel_admin":        {},
 		"mariadb":            {},
 	}
+
+	controllableServices = map[string]struct{}{
+		"apache2":    {},
+		"php8.2-fpm": {},
+		"php8.3-fpm": {},
+		"php8.4-fpm": {},
+	}
+
+	readOnlyServices = map[string]struct{}{
+		"mariadb": {},
+		"mysql":   {},
+		"ssh":     {},
+	}
+
+	serviceActions = map[string]struct{}{
+		"reload":  {},
+		"restart": {},
+	}
 )
 
 func ValidateUsername(username string) error {
@@ -133,6 +151,25 @@ func ValidateSecret(secret string) error {
 	}
 	if strings.ContainsAny(secret, "\x00\r\n") {
 		return fmt.Errorf("%w: password contains forbidden control characters", ErrInvalidInput)
+	}
+	return nil
+}
+
+func IsReadOnlySystemService(service string) bool {
+	_, ok := readOnlyServices[service]
+	return ok
+}
+
+func ValidateControllableService(service string) error {
+	if _, ok := controllableServices[service]; !ok {
+		return fmt.Errorf("%w: service %q is not controllable", ErrInvalidInput, service)
+	}
+	return nil
+}
+
+func ValidateServiceAction(action string) error {
+	if _, ok := serviceActions[action]; !ok {
+		return fmt.Errorf("%w: action %q must be reload or restart", ErrInvalidInput, action)
 	}
 	return nil
 }

@@ -15,7 +15,8 @@ import (
 )
 
 type Store struct {
-	db *sql.DB
+	db   *sql.DB
+	path string
 }
 
 func Open(ctx context.Context, sqlitePath string) (*Store, error) {
@@ -58,7 +59,15 @@ func Open(ctx context.Context, sqlitePath string) (*Store, error) {
 		return nil, fmt.Errorf("ping sqlite: %w", err)
 	}
 
-	return &Store{db: sqlDB}, nil
+	return &Store{db: sqlDB, path: sqlitePath}, nil
+}
+
+func (s *Store) Path() string {
+	return s.path
+}
+
+func (s *Store) Ping(ctx context.Context) error {
+	return s.db.PingContext(ctx)
 }
 
 func (s *Store) Close() error {

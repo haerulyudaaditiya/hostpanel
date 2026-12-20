@@ -17,10 +17,12 @@ import (
 
 type spyExecutor struct {
 	executor.Executor
-	calls          []string
-	onDeleteDB     func(dbName, dbUser string) error
-	onDeleteUser   func(username string) error
-	provisionCalls []string
+	calls               []string
+	onDeleteDB          func(dbName, dbUser string) error
+	onDeleteUser        func(username string) error
+	onGetContainerHealth func() (executor.ContainerHealth, error)
+	onControlService    func(service, action string) (string, error)
+	provisionCalls      []string
 }
 
 func newSpyExecutor(t *testing.T) *spyExecutor {
@@ -101,6 +103,38 @@ func (s *spyExecutor) CheckServices(_ context.Context) (executor.ServiceStatus, 
 		WebTerminal: "disabled",
 		Cloudflared: "active",
 	}, nil
+}
+
+func (s *spyExecutor) GetContainerHealth(_ context.Context) (executor.ContainerHealth, error) {
+	s.calls = append(s.calls, "get_container_health")
+	if s.onGetContainerHealth != nil {
+		return s.onGetContainerHealth()
+	}
+	return executor.ContainerHealth{
+		Name:  "hosting-server",
+		State: "running",
+		Disk: executor.ContainerDisk{
+			Available:  true,
+			TotalBytes: 1000,
+			UsedBytes:  250,
+			AvailBytes: 750,
+			Percent:    25.0,
+		},
+		Services: []executor.SystemServiceInfo{
+			{Name: "apache2", Label: "Apache2", ActiveState: "active", SubState: "running", UptimeSeconds: 120, Controllable: true},
+			{Name: "php8.3-fpm", Label: "PHP 8.3 FPM", ActiveState: "active", SubState: "running", UptimeSeconds: 120, Controllable: true},
+			{Name: "mariadb", Label: "MariaDB", ActiveState: "active", SubState: "running", UptimeSeconds: 120, Controllable: false},
+			{Name: "ssh", Label: "SSH (SFTP)", ActiveState: "inactive", SubState: "dead", UptimeSeconds: 0, Controllable: false},
+		},
+	}, nil
+}
+
+func (s *spyExecutor) ControlService(_ context.Context, service, action string) (string, error) {
+	s.calls = append(s.calls, "control_service:"+service+":"+action)
+	if s.onControlService != nil {
+		return s.onControlService(service, action)
+	}
+	return "active", nil
 }
 
 func (s *spyExecutor) Close() error {
@@ -187,6 +221,8 @@ func TestAdminRBACBlocksNonAdmin(t *testing.T) {
 		{http.MethodGet, "/api/admin/resources", nil},
 		{http.MethodPut, "/api/admin/announcement", map[string]any{"message": "hi"}},
 		{http.MethodGet, "/api/admin/audit-logs", nil},
+		{http.MethodGet, "/api/admin/system/health", nil},
+		{http.MethodPost, "/api/admin/system/services/control", map[string]any{"service": "apache2", "action": "reload"}},
 	}
 
 	for _, ep := range endpoints {
@@ -945,5 +981,108 @@ func TestAdminAuditLogFiltersAndWildcardEscaping(t *testing.T) {
 	}
 	if pagePayload.Data.Total != 1 || pagePayload.Data.Page != 1 {
 		t.Fatalf("expected 1 admin row in 30d on page 1, got %+v", pagePayload.Data)
+	}
+}
+
+func TestAdminSystemHealthCacheCooldownAndAudit(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+
+	spy := newSpyExecutor(t)
+	env := newTestEnvWithExecutor(t, false, spy, WithRateLimits(100, 100, time.Minute))
+	adminCookie := loginCookie(t, env.server, "admin", "AdminPassword123!")
+
+	healthCallCount := 0
+	spy.onGetContainerHealth = func() (executor.ContainerHealth, error) {
+		healthCallCount++
+		return executor.ContainerHealth{
+			Name:  "hosting-server",
+			State: "running",
+			Disk:  executor.ContainerDisk{Available: true, TotalBytes: 2000, UsedBytes: 500, AvailBytes: 1500, Percent: 25.0},
+			Services: []executor.SystemServiceInfo{
+				{Name: "apache2", Label: "Apache2", ActiveState: "active", SubState: "running", UptimeSeconds: 60, Controllable: true},
+				{Name: "mariadb", Label: "MariaDB", ActiveState: "active", SubState: "running", UptimeSeconds: 60, Controllable: false},
+			},
+		}, nil
+	}
+
+	// 1. First two GET /api/admin/system/health calls hit 5s cache (1 executor call total).
+	r1 := doAPIRequest(t, env.server, http.MethodGet, "/api/admin/system/health", nil, adminCookie)
+	r2 := doAPIRequest(t, env.server, http.MethodGet, "/api/admin/system/health", nil, adminCookie)
+	if r1.Code != http.StatusOK || r2.Code != http.StatusOK {
+		t.Fatalf("health GETs = %d, %d", r1.Code, r2.Code)
+	}
+	if healthCallCount != 1 {
+		t.Fatalf("expected 5s cache to serve second request, got %d executor calls", healthCallCount)
+	}
+
+	// 2. Read-only services rejected with 403 SERVICE_READ_ONLY; invalid service/action rejected with 400.
+	rRO := doAPIRequest(t, env.server, http.MethodPost, "/api/admin/system/services/control", map[string]string{
+		"service": "mariadb",
+		"action":  "restart",
+	}, adminCookie)
+	if rRO.Code != http.StatusForbidden || decodeErrorCode(t, rRO) != "SERVICE_READ_ONLY" {
+		t.Fatalf("read-only mariadb = %d (%s), want 403 SERVICE_READ_ONLY", rRO.Code, rRO.Body.String())
+	}
+
+	for _, bad := range []map[string]string{
+		{"service": "apache2;id", "action": "reload"},
+		{"service": "apache2", "action": "stop"},
+	} {
+		rBad := doAPIRequest(t, env.server, http.MethodPost, "/api/admin/system/services/control", bad, adminCookie)
+		if rBad.Code != http.StatusBadRequest || decodeErrorCode(t, rBad) != "VALIDATION_ERROR" {
+			t.Fatalf("bad control %+v = %d (%s), want 400 VALIDATION_ERROR", bad, rBad.Code, rBad.Body.String())
+		}
+	}
+
+	// 3. Successful reload invalidates 5s cache, triggers 10s cooldown on repeat, and logs audit entry.
+	rOK := doAPIRequest(t, env.server, http.MethodPost, "/api/admin/system/services/control", map[string]string{
+		"service": "apache2",
+		"action":  "reload",
+	}, adminCookie)
+	if rOK.Code != http.StatusOK {
+		t.Fatalf("reload apache2 = %d (%s)", rOK.Code, rOK.Body.String())
+	}
+
+	rAfter := doAPIRequest(t, env.server, http.MethodGet, "/api/admin/system/health", nil, adminCookie)
+	if rAfter.Code != http.StatusOK || healthCallCount != 2 {
+		t.Fatalf("expected cache invalidation after control, status=%d calls=%d", rAfter.Code, healthCallCount)
+	}
+
+	rCool := doAPIRequest(t, env.server, http.MethodPost, "/api/admin/system/services/control", map[string]string{
+		"service": "apache2",
+		"action":  "restart",
+	}, adminCookie)
+	if rCool.Code != http.StatusTooManyRequests || decodeErrorCode(t, rCool) != "COOLDOWN_ACTIVE" {
+		t.Fatalf("cooldown check = %d (%s), want 429 COOLDOWN_ACTIVE", rCool.Code, rCool.Body.String())
+	}
+
+	// 4. Failed service control on another allowed service records failed audit entry.
+	spy.onControlService = func(_, _ string) (string, error) {
+		return "", errors.New("AH00526: Syntax error")
+	}
+	rFail := doAPIRequest(t, env.server, http.MethodPost, "/api/admin/system/services/control", map[string]string{
+		"service": "php8.3-fpm",
+		"action":  "reload",
+	}, adminCookie)
+	if rFail.Code != http.StatusUnprocessableEntity || decodeErrorCode(t, rFail) != "SERVICE_CONTROL_FAILED" {
+		t.Fatalf("failed control = %d (%s), want 422 SERVICE_CONTROL_FAILED", rFail.Code, rFail.Body.String())
+	}
+
+	logs, _, err := env.store.ListAuditLogs(ctx, 20, 0)
+	if err != nil {
+		t.Fatalf("ListAuditLogs: %v", err)
+	}
+	var sawOK, sawFailed bool
+	for _, entry := range logs {
+		if entry.Action == "service.reload" && entry.TargetID == "apache2" && strings.Contains(entry.Details, "outcome=ok") {
+			sawOK = true
+		}
+		if entry.Action == "service.reload" && entry.TargetID == "php8.3-fpm" && strings.Contains(entry.Details, "outcome=failed") {
+			sawFailed = true
+		}
+	}
+	if !sawOK || !sawFailed {
+		t.Fatalf("missing service control audit logs: sawOK=%v sawFailed=%v", sawOK, sawFailed)
 	}
 }
