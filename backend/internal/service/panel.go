@@ -578,8 +578,10 @@ func (s *PanelService) ListActivity(ctx context.Context, user store.User, query 
 	for _, row := range rows {
 		byAdmin := isAdminInitiatedActivity(row, user.ID)
 		actorLabel := "Anda"
+		ipAddress := row.IPAddress
 		if byAdmin {
 			actorLabel = "Admin HostPanel"
+			ipAddress = ""
 		} else if row.Action == "auth.login_failed" && row.ActorUserID == nil {
 			actorLabel = "Percobaan Masuk"
 		}
@@ -590,7 +592,7 @@ func (s *PanelService) ListActivity(ctx context.Context, user store.User, query 
 			Description: formatClientActivityDescription(row.Action, row.Details),
 			ActorLabel:  actorLabel,
 			ByAdmin:     byAdmin,
-			IPAddress:   row.IPAddress,
+			IPAddress:   ipAddress,
 			CreatedAt:   row.CreatedAt,
 		})
 	}

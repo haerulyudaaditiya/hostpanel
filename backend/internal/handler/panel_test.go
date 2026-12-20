@@ -693,26 +693,44 @@ func TestPanelActivityIsolationRedactionAndFailedLogin(t *testing.T) {
 		t.Fatalf("unmarshal activity: %v", err)
 	}
 
-	var sawFailedLogin, sawAdminPlan, sawImpersonate bool
+	var sawLogin, sawFailedLogin, sawAdminPlan, sawImpersonate bool
 	for _, item := range actPayload.Data.Items {
+		if item.Action == "auth.login" {
+			sawLogin = true
+			if item.ByAdmin || item.IPAddress == "" {
+				t.Fatalf("expected client login activity to retain ip_address, got %+v", item)
+			}
+		}
 		if item.Action == "auth.login_failed" {
 			sawFailedLogin = true
+			if item.ByAdmin || item.IPAddress == "" {
+				t.Fatalf("expected failed login activity to retain ip_address, got %+v", item)
+			}
 		}
 		if item.Action == "user.update_plan" {
 			sawAdminPlan = true
-			if !item.ByAdmin || item.ActorLabel != "Admin HostPanel" {
-				t.Fatalf("expected redacted Admin HostPanel label, got %+v", item)
+			if !item.ByAdmin || item.ActorLabel != "Admin HostPanel" || item.IPAddress != "" {
+				t.Fatalf("expected redacted Admin HostPanel label and empty ip_address, got %+v", item)
 			}
 		}
 		if item.Action == "admin.impersonate_start" {
 			sawImpersonate = true
-			if !item.ByAdmin || item.ActorLabel != "Admin HostPanel" {
-				t.Fatalf("expected redacted Admin HostPanel label for impersonate, got %+v", item)
+			if !item.ByAdmin || item.ActorLabel != "Admin HostPanel" || item.IPAddress != "" {
+				t.Fatalf("expected redacted Admin HostPanel label and empty ip_address for impersonate, got %+v", item)
 			}
 		}
 	}
-	if !sawFailedLogin || !sawAdminPlan || !sawImpersonate {
-		t.Fatalf("missing expected activity items: failed=%v adminPlan=%v imp=%v", sawFailedLogin, sawAdminPlan, sawImpersonate)
+	if !sawLogin || !sawFailedLogin || !sawAdminPlan || !sawImpersonate {
+		t.Fatalf("missing expected activity items: login=%v failed=%v adminPlan=%v imp=%v", sawLogin, sawFailedLogin, sawAdminPlan, sawImpersonate)
+	}
+
+	// Verify underlying DB row for admin action actually recorded a non-empty IP (proving active redaction).
+	var adminRowIP string
+	if err := env.store.DB().QueryRowContext(ctx, `SELECT ip_address FROM audit_logs WHERE action = 'user.update_plan' AND target_user_id = ? LIMIT 1`, alice.ID).Scan(&adminRowIP); err != nil {
+		t.Fatalf("query admin audit_log ip: %v", err)
+	}
+	if adminRowIP == "" {
+		t.Fatal("expected underlying audit_logs row for user.update_plan to record admin IP")
 	}
 
 	// Verify raw audit_logs table never stored wrongSecret.
@@ -722,5 +740,46 @@ func TestPanelActivityIsolationRedactionAndFailedLogin(t *testing.T) {
 	}
 	if leakCount != 0 {
 		t.Fatalf("expected 0 secret leaks in audit_logs, got %d", leakCount)
+	}
+}
+
+func TestPanelLogsAndActivityRateLimiting(t *testing.T) {
+	t.Parallel()
+	env := newTestEnv(t, false, WithRateLimits(50, 50, time.Minute))
+	planID := firstPlanID(t, env.store)
+
+	_, aliceCookie := createActivePanelUser(t, env, "alice03", "alice03@example.test", planID)
+	_, bobCookie := createActivePanelUser(t, env, "bob03", "bob03@example.test", planID)
+
+	// /api/panel/logs allows 45 req/min per user; 46th is 429 RATE_LIMITED; Bob on same IP is unaffected.
+	for i := 0; i < 45; i++ {
+		rec := doAPIRequest(t, env.server, http.MethodGet, "/api/panel/logs", nil, aliceCookie)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("alice logs req %d = %d (%s), want 200", i+1, rec.Code, rec.Body.String())
+		}
+	}
+	logs46 := doAPIRequest(t, env.server, http.MethodGet, "/api/panel/logs", nil, aliceCookie)
+	if logs46.Code != http.StatusTooManyRequests || decodeErrorCode(t, logs46) != "RATE_LIMITED" {
+		t.Fatalf("alice logs req 46 = %d (%s), want 429 RATE_LIMITED", logs46.Code, logs46.Body.String())
+	}
+	bobLogs := doAPIRequest(t, env.server, http.MethodGet, "/api/panel/logs", nil, bobCookie)
+	if bobLogs.Code != http.StatusOK {
+		t.Fatalf("bob logs on same IP = %d (%s), want 200", bobLogs.Code, bobLogs.Body.String())
+	}
+
+	// /api/panel/activity allows 60 req/min per user; 61st is 429 RATE_LIMITED; Bob on same IP is unaffected.
+	for i := 0; i < 60; i++ {
+		rec := doAPIRequest(t, env.server, http.MethodGet, "/api/panel/activity", nil, aliceCookie)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("alice activity req %d = %d (%s), want 200", i+1, rec.Code, rec.Body.String())
+		}
+	}
+	act61 := doAPIRequest(t, env.server, http.MethodGet, "/api/panel/activity", nil, aliceCookie)
+	if act61.Code != http.StatusTooManyRequests || decodeErrorCode(t, act61) != "RATE_LIMITED" {
+		t.Fatalf("alice activity req 61 = %d (%s), want 429 RATE_LIMITED", act61.Code, act61.Body.String())
+	}
+	bobAct := doAPIRequest(t, env.server, http.MethodGet, "/api/panel/activity", nil, bobCookie)
+	if bobAct.Code != http.StatusOK {
+		t.Fatalf("bob activity on same IP = %d (%s), want 200", bobAct.Code, bobAct.Body.String())
 	}
 }

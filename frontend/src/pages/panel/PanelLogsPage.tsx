@@ -64,7 +64,7 @@ const STATUS_OPTIONS: { value: PanelAccessLogStatus; label: string }[] = [
   { value: "5xx", label: "5xx" },
 ];
 
-const APACHE_ERROR_LEVEL_RE = /\[[^\]\n]*:(error|crit|alert|emerg|warn|warning|notice|info)\]/i;
+const APACHE_ERROR_LEVEL_RE = /\[[^\[\]\n]{1,64}:(error|crit|alert|emerg|warn|warning|notice|info)\]/i;
 const ERROR_RE = /\b(fatal|parse error|uncaught|exception|critical|emerg|alert|error)\b/i;
 const WARN_RE = /\b(warning|warn|deprecated)\b/i;
 const ACCESS_STATUS_RE = /"(?:\\.|[^"\\])*"\s+(\d{3})\s+(?:\d+|-)(?:\s|$)/;

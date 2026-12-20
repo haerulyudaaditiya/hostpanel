@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-20
+
+### Security
+- **Vhost directory TOCTOU guard (`scripts/add-vhost.sh`):** Locked `$site_dir` to `root:root 0700` with ACLs cleared before checking, creating, or applying `chmod`/`setfacl` on `$doc_root`, eliminating the user symlink swap window when recreating deleted subdomains.
+- **Admin IP redaction in client activity (`GET /api/panel/activity`):** Cleared `ip_address` on admin-initiated activity items (`by_admin: true`) while preserving client and failed-login IPs.
+- **Per-user rate limits on panel log & activity endpoints:** Added `UserMiddleware` keyed by authenticated user ID (with IP fallback) on `/api/panel/logs`, `/api/panel/logs/error` (45 req/min), and `/api/panel/activity` (60 req/min).
+- **Client log regex ReDoS fix (`PanelLogsPage.tsx`):** Excluded `[` from the negated character class and bounded tag length (`{1,64}`) in `APACHE_ERROR_LEVEL_RE` to eliminate quadratic backtracking on malformed log lines.
+- **Strict JSON body decoding in service control:** Replaced `c.Bind` with `decodeJSON` in `AdminHandler.ControlService` and fixed `decodeJSONWithLimit` to return a non-nil error after writing `400 VALIDATION_ERROR`, enforcing the 1 MiB limit, `DisallowUnknownFields`, and blocking query-param binding.
+
 ## [1.1.0] - 2026-12-20
 
 ### Added

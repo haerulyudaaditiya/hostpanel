@@ -4,9 +4,12 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
+
+	"hostpanel/internal/store"
 
 	"github.com/labstack/echo/v4"
 )
@@ -264,5 +267,69 @@ func TestSecurityHeadersCSP(t *testing.T) {
 				t.Errorf("Content-Security-Policy = %q, want %q", got, tc.wantCSP)
 			}
 		})
+	}
+}
+
+func TestUserRateLimiterMiddleware(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	limiter := NewIPRateLimiterWithClock(2, time.Minute, func() time.Time { return now })
+
+	e := echo.New()
+	e.Use(func(next echo.HandlerFunc) echo.HandlerFunc {
+		return func(c echo.Context) error {
+			if rawID := c.Request().Header.Get("X-Test-User-ID"); rawID != "" {
+				uid, err := strconv.ParseInt(rawID, 10, 64)
+				if err == nil && uid > 0 {
+					c.Set(authUserContextKey, store.User{ID: uid})
+				}
+			}
+			return next(c)
+		}
+	})
+	e.GET("/limited", func(c echo.Context) error {
+		return c.NoContent(http.StatusOK)
+	}, limiter.UserMiddleware())
+
+	send := func(userID, remoteAddr string) *httptest.ResponseRecorder {
+		req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/limited", nil)
+		req.RemoteAddr = remoteAddr
+		if userID != "" {
+			req.Header.Set("X-Test-User-ID", userID)
+		}
+		rec := httptest.NewRecorder()
+		e.ServeHTTP(rec, req)
+		return rec
+	}
+
+	// User 10 gets 2 allowed requests, 3rd returns 429 RATE_LIMITED with Retry-After.
+	for i := 0; i < 2; i++ {
+		if rec := send("10", "198.51.100.10:1234"); rec.Code != http.StatusOK {
+			t.Fatalf("user 10 req %d = %d, want 200", i+1, rec.Code)
+		}
+	}
+	blocked := send("10", "198.51.100.10:1234")
+	if blocked.Code != http.StatusTooManyRequests || !strings.Contains(blocked.Body.String(), `"RATE_LIMITED"`) {
+		t.Fatalf("user 10 req 3 = %d (%s), want 429 RATE_LIMITED", blocked.Code, blocked.Body.String())
+	}
+	if blocked.Header().Get("Retry-After") == "" {
+		t.Fatal("expected Retry-After header on 429 response")
+	}
+
+	// User 20 on the exact same IP is isolated and allowed.
+	if rec := send("20", "198.51.100.10:1234"); rec.Code != http.StatusOK {
+		t.Fatalf("user 20 on same IP = %d, want 200", rec.Code)
+	}
+
+	// Unauthenticated request falls back to IP key and is isolated from user keys.
+	if rec := send("", "198.51.100.10:1234"); rec.Code != http.StatusOK {
+		t.Fatalf("ip fallback req 1 = %d, want 200", rec.Code)
+	}
+
+	// Advancing past window resets user 10.
+	now = now.Add(time.Minute)
+	if rec := send("10", "198.51.100.10:1234"); rec.Code != http.StatusOK {
+		t.Fatalf("user 10 after window reset = %d, want 200", rec.Code)
 	}
 }
