@@ -213,6 +213,8 @@ func NewServer(cfg config.Config, st *store.Store, exec executor.Executor, opts 
 	adminGroup.POST("/system/services/control", adminHandler.ControlService)
 	adminGroup.GET("/billing/payment-accounts", billingHandler.GetAdminPaymentAccounts)
 	adminGroup.PUT("/billing/payment-accounts", billingHandler.UpdateAdminPaymentAccounts)
+	adminGroup.GET("/billing/qris", billingHandler.GetAdminQRIS)
+	adminGroup.PUT("/billing/qris", billingHandler.UpdateAdminQRIS)
 	adminGroup.GET("/billing/invoices", billingHandler.ListAdminInvoices)
 	adminGroup.POST("/billing/invoices/:id/approve", billingHandler.ApproveAdminInvoice)
 	adminGroup.POST("/billing/invoices/:id/cancel", billingHandler.CancelAdminInvoice)

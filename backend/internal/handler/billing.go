@@ -91,6 +91,32 @@ func (h *BillingHandler) UpdateAdminPaymentAccounts(c echo.Context) error {
 	return WriteData(c, http.StatusOK, map[string]any{"accounts": accounts})
 }
 
+func (h *BillingHandler) GetAdminQRIS(c echo.Context) error {
+	cfg, err := h.billing.GetQRISConfig(c.Request().Context())
+	if err != nil {
+		return HandleServiceError(c, err)
+	}
+	return WriteData(c, http.StatusOK, map[string]any{"qris": cfg})
+}
+
+func (h *BillingHandler) UpdateAdminQRIS(c echo.Context) error {
+	actor, ok := currentActor(c)
+	if !ok {
+		return WriteError(c, http.StatusUnauthorized, "UNAUTHORIZED", "Authentication required")
+	}
+
+	var input service.QRISConfig
+	if err := decodeJSON(c, &input); err != nil {
+		return err
+	}
+
+	cfg, err := h.billing.UpdateQRISConfig(c.Request().Context(), actor, input, middleware.ClientIP(c.Request()))
+	if err != nil {
+		return HandleServiceError(c, err)
+	}
+	return WriteData(c, http.StatusOK, map[string]any{"qris": cfg})
+}
+
 func (h *BillingHandler) ListAdminInvoices(c echo.Context) error {
 	invoices, err := h.billing.ListAdminInvoices(c.Request().Context(), service.AdminInvoiceQuery{
 		Status: c.QueryParam("status"),

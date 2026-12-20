@@ -26,6 +26,7 @@ const (
 
 	SettingAnnouncement           = "announcement"
 	SettingBillingPaymentAccounts = "billing_payment_accounts"
+	SettingBillingQRISConfig      = "billing_qris_config"
 
 	InvoiceTypeRegistration = "registration"
 	InvoiceTypeRenewal      = "renewal"

@@ -250,7 +250,7 @@ RewriteRule ^ index.php [L]`;
                 {
                   title: "Bayar & konfirmasi via WhatsApp di /panel/pending",
                   detail:
-                    "Transfer nominal tagihan ke rekening yang tertera pada halaman /panel/pending, verifikasi email, lalu kirim bukti transfer melalui tombol WhatsApp agar administrator dapat mengaktifkan akun Anda.",
+                    "Pindai kode QRIS atau transfer nominal tagihan ke rekening yang tertera pada halaman /panel/pending, verifikasi email, lalu kirim bukti pembayaran melalui tombol WhatsApp agar administrator dapat mengaktifkan akun Anda.",
                 },
               ],
             },
@@ -886,7 +886,7 @@ RewriteRule ^ index.php [L]`;
             },
             {
               type: "p",
-              text: "Seluruh akun baru wajib menyelesaikan verifikasi email dan melunasi tagihan registrasi (transfer bank atau e-wallet sesuai rekening yang tercantum di `/panel/pending` dan konfirmasi WhatsApp). Lingkungan hosting (direktori akun, VirtualHost, dan akses SFTP) disiapkan setelah administrator mengonfirmasi pembayaran.",
+              text: "Seluruh akun baru wajib menyelesaikan verifikasi email dan melunasi tagihan registrasi (QRIS, transfer bank, atau e-wallet sesuai instruksi di `/panel/pending` dan konfirmasi WhatsApp). Lingkungan hosting (direktori akun, VirtualHost, dan akses SFTP) disiapkan setelah administrator mengonfirmasi pembayaran.",
             },
           ],
         },
