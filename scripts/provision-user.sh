@@ -86,11 +86,15 @@ chown "${user}:${user}" "$tmp_dir"
 chmod 0700 "$tmp_dir"
 
 logrotate_conf="/etc/logrotate.d/hostpanel-clients"
-if [[ ! -f "$logrotate_conf" ]]; then
+if [[ ! -f "$logrotate_conf" ]] || ! grep -q -- "-access.log" "$logrotate_conf"; then
   cat >"$logrotate_conf" <<'ROTATE'
-/home/hosting/*/.logs/error.log {
+/home/hosting/*/.logs/error.log
+/home/hosting/*/.logs/*-access.log {
+    daily
     maxsize 5M
-    rotate 1
+    rotate 3
+    compress
+    delaycompress
     copytruncate
     missingok
     notifempty

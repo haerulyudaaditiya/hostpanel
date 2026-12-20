@@ -318,11 +318,30 @@ export interface ExtractResult {
   bytes_extracted: number;
 }
 
+export type PanelLogType = "error" | "access";
+export type PanelErrorLogLevel = "all" | "error" | "warning" | "notice";
+export type PanelAccessLogStatus = "all" | "2xx3xx" | "4xx" | "5xx";
+
+export interface PanelLogQuery {
+  type?: PanelLogType;
+  subdomain?: string;
+  lines?: number;
+  q?: string;
+  level?: PanelErrorLogLevel;
+  status?: PanelAccessLogStatus;
+}
+
 export interface ErrorLogResponse {
+  type: PanelLogType;
+  subdomain?: string;
+  source: string;
   lines: string[];
   content: string;
   exists: boolean;
+  available: boolean;
   truncated: boolean;
+  total_matched: number;
+  max_read_bytes: number;
 }
 
 export interface SFTPResetResult {
@@ -835,8 +854,20 @@ export const api = {
       body: JSON.stringify({}),
     }),
 
-  panelGetErrorLog: (lines = 50): Promise<ErrorLogResponse> =>
-    request<ErrorLogResponse>(`/api/panel/logs?lines=${lines}`),
+  panelGetLogs: (query: PanelLogQuery = {}): Promise<ErrorLogResponse> => {
+    const params = new URLSearchParams();
+    if (query.type) params.set("type", query.type);
+    if (query.subdomain) params.set("subdomain", query.subdomain);
+    if (query.lines !== undefined) params.set("lines", String(query.lines));
+    if (query.q && query.q.trim() !== "") params.set("q", query.q.trim());
+    if (query.level && query.level !== "all") params.set("level", query.level);
+    if (query.status && query.status !== "all") params.set("status", query.status);
+    const qs = params.toString();
+    return request<ErrorLogResponse>(`/api/panel/logs${qs ? `?${qs}` : ""}`);
+  },
+
+  panelGetErrorLog: (lines = 200): Promise<ErrorLogResponse> =>
+    api.panelGetLogs({ type: "error", lines }),
 
   panelClearErrorLog: (): Promise<{ status: string }> =>
     request<{ status: string }>("/api/panel/logs", {

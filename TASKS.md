@@ -65,3 +65,8 @@ Work one phase/slice at a time. Run `make check` and `make test` before marking 
 ## Phase 9: Bash Scripts & LXD Verification
 - [x] `DONE` Implement the 6 Bash scripts in `scripts/` per `docs/INFRA.md` and `scripts/templates/` (shared group `hostpanel` + `2770` + `setfacl` (`o::---`) + `.logs` ACL + `logrotate` `5M`, idempotent `add-vhost.sh`, `pkill` before `userdel` in `delete-user.sh`), passing `shellcheck -S warning`.
 - [x] `DONE` Verify end-to-end provisioning, `shift=true` + POSIX ACL behavior, and static IP / LXD `proxy` devices inside Ubuntu 24.04 LXD/Incus container (verified in production).
+
+## v1.1 - Observability & Maintenance
+- [x] `DONE` Phase 1.1 - Audit Log & Aktivitas Akun
+- [x] `DONE` Phase 1.2 - Live Error & Access Logs Viewer
+- [ ] Phase 1.3 - System Health & Resource Monitor

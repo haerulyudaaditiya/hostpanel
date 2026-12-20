@@ -92,6 +92,25 @@ func (s *Store) GetUserDomainByID(ctx context.Context, userID, domainID int64) (
 	return d, nil
 }
 
+func (s *Store) GetUserDomainBySubdomain(ctx context.Context, userID int64, subdomain string) (Domain, error) {
+	const query = `
+		SELECT id, user_id, subdomain, php_version, created_at, updated_at
+		FROM domains
+		WHERE user_id = ? AND subdomain = ?`
+
+	var d Domain
+	err := s.db.QueryRowContext(ctx, query, userID, subdomain).Scan(
+		&d.ID, &d.UserID, &d.Subdomain, &d.PHPVersion, &d.CreatedAt, &d.UpdatedAt,
+	)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Domain{}, ErrNotFound
+	}
+	if err != nil {
+		return Domain{}, fmt.Errorf("query domain %q for user %d: %w", subdomain, userID, err)
+	}
+	return d, nil
+}
+
 func (s *Store) SubdomainExists(ctx context.Context, subdomain string) (bool, error) {
 	var exists int
 	if err := s.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM domains WHERE subdomain = ?)`, subdomain).Scan(&exists); err != nil {

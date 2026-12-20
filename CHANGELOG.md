@@ -10,6 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Unified Audit Log & Admin Filters:** Added `target_user_id` and composite indexes to `audit_logs` via additive v3 migration, plus server-side `q` (escaped `LIKE`), `category`, and `range` filters on `GET /api/admin/audit-logs` and `/admin/audit-logs`.
 - **Client Account Activity (`GET /api/panel/activity`):** Added scoped account activity history inside `/panel/settings` with strict session-only IDOR isolation, `"Admin HostPanel"` privacy redaction, Indonesian descriptions, category filter, and pagination.
 - **Auth & Security Event Coverage + Retention:** Recorded `auth.login`, `auth.login_failed` (without storing secrets), and `auth.password_change`; removed noisy `file.edit` audit logs; added background `AUDIT_RETENTION_DAYS` (default `90`, min `7`) retention cleanup.
+- **Live Error & Access Logs Viewer (`GET /api/panel/logs`, `/panel/logs`):** Extended client logs with `type=error|access`, anti-IDOR per-subdomain ownership verification, 512 KiB memory-safe tail reading, server-side `q`/`level`/`status` filtering, ANSI/control-character sanitization, graceful `200 OK` `{available: false}` for legacy subdomains without access logs, smart visibility-aware Live polling with `429`/`401` auto-pause, `.log` snapshot download, and per-subdomain `CustomLog` + daily `logrotate` rules in `scripts/`.
 
 ## [1.0.0] - 2026-12-19
 

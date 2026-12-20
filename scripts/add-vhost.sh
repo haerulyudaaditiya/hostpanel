@@ -80,10 +80,48 @@ if [[ "$PHP_ONLY" -eq 0 ]]; then
 user="$1"
 sub="$2"
 home_dir="/home/hosting/${user}"
+logs_dir="${home_dir}/.logs"
+access_log="${logs_dir}/${sub}-access.log"
 site_dir="${home_dir}/${sub}"
 doc_root="${site_dir}/public_html"
 
 [[ ! -L "$home_dir" ]] || { echo "home directory cannot be a symlink: $home_dir" >&2; exit 1; }
+[[ ! -L "$logs_dir" ]] || { echo "logs directory cannot be a symlink: $logs_dir" >&2; exit 1; }
+if [[ ! -d "$logs_dir" ]]; then
+  mkdir -p "$logs_dir"
+  chown -h root:hostpanel "$logs_dir"
+  chmod 0750 "$logs_dir"
+  setfacl -m "u:${user}:rx" "$logs_dir"
+fi
+if [[ -L "$access_log" || ( -e "$access_log" && ! -f "$access_log" ) ]]; then
+  echo "invalid access log path: $access_log" >&2
+  exit 1
+fi
+if [[ ! -f "$access_log" ]]; then
+  ( umask 0027; : > "$access_log" )
+  chown -h root:hostpanel "$access_log"
+  chmod 0640 "$access_log"
+fi
+
+logrotate_conf="/etc/logrotate.d/hostpanel-clients"
+if [[ ! -f "$logrotate_conf" ]] || ! grep -q -- "-access.log" "$logrotate_conf"; then
+  cat >"$logrotate_conf" <<'ROTATE'
+/home/hosting/*/.logs/error.log
+/home/hosting/*/.logs/*-access.log {
+    daily
+    maxsize 5M
+    rotate 3
+    compress
+    delaycompress
+    copytruncate
+    missingok
+    notifempty
+}
+ROTATE
+  chown root:root "$logrotate_conf"
+  chmod 0644 "$logrotate_conf"
+fi
+
 if [[ -L "$site_dir" || ( -e "$site_dir" && ! -d "$site_dir" ) ]]; then
   echo "invalid site directory: $site_dir" >&2
   exit 1

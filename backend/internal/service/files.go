@@ -14,10 +14,12 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"hostpanel/internal/executor"
@@ -28,9 +30,10 @@ const (
 	MaxEditableFileBytes = 1 << 20
 	MaxUploadCapMB       = 95
 	maxZipEntries        = 5000
-	maxErrorLogReadBytes = 64 * 1024
-	DefaultErrorLogLines = 50
+	maxErrorLogReadBytes = 512 * 1024
+	DefaultErrorLogLines = 200
 	MaxErrorLogLines     = 500
+	maxLogQueryChars     = 200
 )
 
 type FileEntry struct {
@@ -92,11 +95,26 @@ type UploadResult struct {
 	Files []FileEntry `json:"files"`
 }
 
+type LogQuery struct {
+	Type      string
+	Subdomain string
+	Lines     int
+	Query     string
+	Level     string
+	Status    string
+}
+
 type ErrorLogResponse struct {
-	Lines     []string `json:"lines"`
-	Content   string   `json:"content"`
-	Exists    bool     `json:"exists"`
-	Truncated bool     `json:"truncated"`
+	Type         string   `json:"type"`
+	Subdomain    string   `json:"subdomain,omitempty"`
+	Source       string   `json:"source"`
+	Lines        []string `json:"lines"`
+	Content      string   `json:"content"`
+	Exists       bool     `json:"exists"`
+	Available    bool     `json:"available"`
+	Truncated    bool     `json:"truncated"`
+	TotalMatched int      `json:"total_matched"`
+	MaxReadBytes int      `json:"max_read_bytes"`
 }
 
 type SFTPResetResult struct {
@@ -1322,12 +1340,167 @@ func (s *PanelService) OpenDownloadFile(_ context.Context, user store.User, rawP
 	}, nil
 }
 
-func (s *PanelService) GetErrorLog(_ context.Context, user store.User, maxLines int) (resp ErrorLogResponse, retErr error) {
+var (
+	ansiEscapePattern         = regexp.MustCompile(`\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[@-Z\\-_])`)
+	apacheErrorLevelPattern   = regexp.MustCompile(`(?i)\[[^\]\n]*:(error|crit|alert|emerg|warn|warning|notice|info)\]`)
+	errorKeywordPattern       = regexp.MustCompile(`(?i)\b(fatal|parse error|uncaught|exception|critical|emerg|alert|error)\b`)
+	warningKeywordPattern     = regexp.MustCompile(`(?i)\b(warning|warn|deprecated)\b`)
+	noticeKeywordPattern      = regexp.MustCompile(`(?i)\b(notice|strict standards)\b`)
+	apacheCombinedStatusRegex = regexp.MustCompile(`"(?:\\.|[^"\\])*"\s+(\d{3})\s+(?:\d+|-)(?:\s|$)`)
+)
+
+func sanitizeLogLine(line string) string {
+	cleaned := ansiEscapePattern.ReplaceAllString(line, "")
+	var b strings.Builder
+	b.Grow(len(cleaned))
+	for _, r := range cleaned {
+		if r == '\t' {
+			b.WriteRune(r)
+			continue
+		}
+		if (r >= 0x202A && r <= 0x202E) || (r >= 0x2066 && r <= 0x2069) {
+			continue
+		}
+		if unicode.IsPrint(r) {
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
+func classifyErrorLogLevel(line string) string {
+	if matches := apacheErrorLevelPattern.FindStringSubmatch(line); len(matches) == 2 {
+		switch strings.ToLower(matches[1]) {
+		case "error", "crit", "alert", "emerg":
+			return "error"
+		case "warn", "warning":
+			return "warning"
+		case "notice", "info":
+			return "notice"
+		}
+	}
+	if errorKeywordPattern.MatchString(line) {
+		return "error"
+	}
+	if warningKeywordPattern.MatchString(line) {
+		return "warning"
+	}
+	if noticeKeywordPattern.MatchString(line) {
+		return "notice"
+	}
+	return ""
+}
+
+func matchAccessStatusGroup(line, group string) bool {
+	if group == "" || group == "all" {
+		return true
+	}
+	matches := apacheCombinedStatusRegex.FindStringSubmatch(line)
+	if len(matches) != 2 {
+		return false
+	}
+	code, err := strconv.Atoi(matches[1])
+	if err != nil {
+		return false
+	}
+	switch group {
+	case "2xx3xx":
+		return code >= 200 && code <= 399
+	case "4xx":
+		return code >= 400 && code <= 499
+	case "5xx":
+		return code >= 500 && code <= 599
+	default:
+		return false
+	}
+}
+
+func emptyLogResponse(logType, subdomain, source string) ErrorLogResponse {
+	return ErrorLogResponse{
+		Type:         logType,
+		Subdomain:    subdomain,
+		Source:       source,
+		Lines:        []string{},
+		Content:      "",
+		Exists:       false,
+		Available:    false,
+		Truncated:    false,
+		TotalMatched: 0,
+		MaxReadBytes: maxErrorLogReadBytes,
+	}
+}
+
+func (s *PanelService) GetLogs(ctx context.Context, user store.User, q LogQuery) (resp ErrorLogResponse, retErr error) {
+	logType := strings.ToLower(strings.TrimSpace(q.Type))
+	if logType == "" {
+		logType = "error"
+	}
+	if logType != "error" && logType != "access" {
+		return ErrorLogResponse{}, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "type must be 'error' or 'access'")
+	}
+
+	maxLines := q.Lines
 	if maxLines <= 0 {
 		maxLines = DefaultErrorLogLines
 	}
 	if maxLines > MaxErrorLogLines {
 		maxLines = MaxErrorLogLines
+	}
+
+	level := strings.ToLower(strings.TrimSpace(q.Level))
+	if level == "" {
+		level = "all"
+	}
+	switch level {
+	case "all", "error", "warning", "notice":
+	default:
+		return ErrorLogResponse{}, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "level must be all, error, warning, or notice")
+	}
+
+	status := strings.ToLower(strings.TrimSpace(q.Status))
+	if status == "" {
+		status = "all"
+	}
+	switch status {
+	case "all", "2xx3xx", "4xx", "5xx":
+	default:
+		return ErrorLogResponse{}, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "status must be all, 2xx3xx, 4xx, or 5xx")
+	}
+
+	search := strings.TrimSpace(q.Query)
+	if utf8.RuneCountInString(search) > maxLogQueryChars {
+		return ErrorLogResponse{}, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "query filter must be 200 characters or fewer")
+	}
+	searchLower := strings.ToLower(search)
+
+	sub := strings.ToLower(strings.TrimSpace(q.Subdomain))
+	if sub != "" {
+		if err := executor.ValidateSubdomain(sub); err != nil {
+			return ErrorLogResponse{}, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
+		}
+		if _, err := s.store.GetUserDomainBySubdomain(ctx, user.ID, sub); err != nil {
+			if errors.Is(err, store.ErrNotFound) {
+				return ErrorLogResponse{}, newAppError(http.StatusNotFound, "NOT_FOUND", "Subdomain not found")
+			}
+			return ErrorLogResponse{}, fmt.Errorf("verify subdomain ownership: %w", err)
+		}
+	}
+
+	var logRel string
+	if logType == "error" {
+		logRel = ".logs/error.log"
+	} else {
+		if sub == "" {
+			domains, err := s.store.ListUserDomains(ctx, user.ID)
+			if err != nil {
+				return ErrorLogResponse{}, fmt.Errorf("list user domains for access log: %w", err)
+			}
+			if len(domains) == 0 {
+				return emptyLogResponse(logType, "", ""), nil
+			}
+			sub = domains[0].Subdomain
+		}
+		logRel = ".logs/" + sub + "-access.log"
 	}
 
 	userRoot, err := s.resolveVerifiedUserRoot(user.Username)
@@ -1337,7 +1510,7 @@ func (s *PanelService) GetErrorLog(_ context.Context, user store.User, maxLines 
 	root, err := openUserRoot(userRoot, false)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			return ErrorLogResponse{Lines: []string{}}, nil
+			return emptyLogResponse(logType, sub, logRel), nil
 		}
 		return ErrorLogResponse{}, fmt.Errorf("open user root for log: %w", err)
 	}
@@ -1346,7 +1519,7 @@ func (s *PanelService) GetErrorLog(_ context.Context, user store.User, maxLines 
 	logsInfo, err := root.Lstat(".logs")
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			return ErrorLogResponse{Lines: []string{}}, nil
+			return emptyLogResponse(logType, sub, logRel), nil
 		}
 		return ErrorLogResponse{}, fmt.Errorf("stat .logs: %w", err)
 	}
@@ -1354,25 +1527,36 @@ func (s *PanelService) GetErrorLog(_ context.Context, user store.User, maxLines 
 		return ErrorLogResponse{}, newAppError(http.StatusForbidden, "SYMLINK_FORBIDDEN", "Invalid .logs directory")
 	}
 
-	logRel := ".logs/error.log"
 	info, err := root.Lstat(logRel)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			return ErrorLogResponse{Lines: []string{}}, nil
+			return emptyLogResponse(logType, sub, logRel), nil
 		}
-		return ErrorLogResponse{}, fmt.Errorf("stat error.log: %w", err)
+		return ErrorLogResponse{}, fmt.Errorf("stat %s: %w", logRel, err)
 	}
-	if info.Mode()&os.ModeSymlink != 0 || info.IsDir() {
-		return ErrorLogResponse{}, newAppError(http.StatusForbidden, "SYMLINK_FORBIDDEN", "Invalid error.log target")
+	if info.Mode()&os.ModeSymlink != 0 || info.IsDir() || !info.Mode().IsRegular() {
+		return ErrorLogResponse{}, newAppError(http.StatusForbidden, "SYMLINK_FORBIDDEN", "Invalid log file target")
+	}
+
+	logsDirAbs, err := filepath.EvalSymlinks(filepath.Join(userRoot, ".logs"))
+	if err != nil {
+		return ErrorLogResponse{}, newAppError(http.StatusForbidden, "SYMLINK_FORBIDDEN", "Invalid .logs directory")
+	}
+	targetAbs, err := filepath.EvalSymlinks(filepath.Join(userRoot, filepath.FromSlash(logRel)))
+	if err != nil {
+		return ErrorLogResponse{}, newAppError(http.StatusForbidden, "SYMLINK_FORBIDDEN", "Invalid log file target")
+	}
+	if filepath.Dir(targetAbs) != logsDirAbs || !strings.HasPrefix(targetAbs, logsDirAbs+string(os.PathSeparator)) {
+		return ErrorLogResponse{}, newAppError(http.StatusForbidden, "SYMLINK_FORBIDDEN", "Log target escapes .logs directory")
 	}
 
 	f, err := root.Open(logRel)
 	if err != nil {
-		return ErrorLogResponse{}, fmt.Errorf("open error.log: %w", err)
+		return ErrorLogResponse{}, fmt.Errorf("open %s: %w", logRel, err)
 	}
 	defer func() {
 		if closeErr := f.Close(); closeErr != nil && retErr == nil {
-			retErr = fmt.Errorf("close error.log: %w", closeErr)
+			retErr = fmt.Errorf("close %s: %w", logRel, closeErr)
 		}
 	}()
 
@@ -1381,13 +1565,13 @@ func (s *PanelService) GetErrorLog(_ context.Context, user store.User, maxLines 
 	if size > maxErrorLogReadBytes {
 		offset = size - maxErrorLogReadBytes
 		if _, err := f.Seek(offset, io.SeekStart); err != nil {
-			return ErrorLogResponse{}, fmt.Errorf("seek error.log: %w", err)
+			return ErrorLogResponse{}, fmt.Errorf("seek %s: %w", logRel, err)
 		}
 	}
 
 	rawBytes, err := io.ReadAll(io.LimitReader(f, maxErrorLogReadBytes))
 	if err != nil {
-		return ErrorLogResponse{}, fmt.Errorf("read error.log: %w", err)
+		return ErrorLogResponse{}, fmt.Errorf("read %s: %w", logRel, err)
 	}
 
 	truncated := offset > 0
@@ -1402,24 +1586,56 @@ func (s *PanelService) GetErrorLog(_ context.Context, user store.User, maxLines 
 	text := strings.TrimRight(string(rawBytes), "\r\n")
 	if text == "" {
 		return ErrorLogResponse{
-			Lines:     []string{},
-			Content:   "",
-			Exists:    true,
-			Truncated: truncated,
+			Type:         logType,
+			Subdomain:    sub,
+			Source:       logRel,
+			Lines:        []string{},
+			Content:      "",
+			Exists:       true,
+			Available:    true,
+			Truncated:    truncated,
+			TotalMatched: 0,
+			MaxReadBytes: maxErrorLogReadBytes,
 		}, nil
 	}
 
-	allLines := strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n")
-	if len(allLines) > maxLines {
-		allLines = allLines[len(allLines)-maxLines:]
+	rawLines := strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n")
+	filtered := make([]string, 0, len(rawLines))
+	for _, rawLine := range rawLines {
+		line := sanitizeLogLine(rawLine)
+		if searchLower != "" && !strings.Contains(strings.ToLower(line), searchLower) {
+			continue
+		}
+		if logType == "error" && level != "all" {
+			if classifyErrorLogLevel(line) != level {
+				continue
+			}
+		}
+		if logType == "access" && status != "all" {
+			if !matchAccessStatusGroup(line, status) {
+				continue
+			}
+		}
+		filtered = append(filtered, line)
+	}
+
+	totalMatched := len(filtered)
+	if len(filtered) > maxLines {
+		filtered = filtered[len(filtered)-maxLines:]
 		truncated = true
 	}
 
 	return ErrorLogResponse{
-		Lines:     allLines,
-		Content:   strings.Join(allLines, "\n"),
-		Exists:    true,
-		Truncated: truncated,
+		Type:         logType,
+		Subdomain:    sub,
+		Source:       logRel,
+		Lines:        filtered,
+		Content:      strings.Join(filtered, "\n"),
+		Exists:       true,
+		Available:    true,
+		Truncated:    truncated,
+		TotalMatched: totalMatched,
+		MaxReadBytes: maxErrorLogReadBytes,
 	}, nil
 }
 
