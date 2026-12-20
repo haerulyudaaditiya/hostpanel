@@ -83,10 +83,24 @@ func (l *IPRateLimiter) Allow(ip string) (bool, time.Duration) {
 }
 
 func (l *IPRateLimiter) Middleware() echo.MiddlewareFunc {
+	return l.middlewareWithKey(func(c echo.Context) string {
+		return ClientIP(c.Request())
+	})
+}
+
+func (l *IPRateLimiter) UserMiddleware() echo.MiddlewareFunc {
+	return l.middlewareWithKey(func(c echo.Context) string {
+		if user, ok := CurrentUser(c); ok && user.ID > 0 {
+			return "user:" + strconv.FormatInt(user.ID, 10)
+		}
+		return "ip:" + ClientIP(c.Request())
+	})
+}
+
+func (l *IPRateLimiter) middlewareWithKey(keyFn func(echo.Context) string) echo.MiddlewareFunc {
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c echo.Context) error {
-			ip := ClientIP(c.Request())
-			allowed, retryAfter := l.Allow(ip)
+			allowed, retryAfter := l.Allow(keyFn(c))
 			if !allowed {
 				seconds := int(retryAfter.Seconds())
 				if seconds < 1 {

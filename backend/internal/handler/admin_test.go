@@ -1028,11 +1028,19 @@ func TestAdminSystemHealthCacheCooldownAndAudit(t *testing.T) {
 	for _, bad := range []map[string]string{
 		{"service": "apache2;id", "action": "reload"},
 		{"service": "apache2", "action": "stop"},
+		{"service": "apache2", "action": "reload", "extra": "unknown"},
+		{"service": "apache2", "action": strings.Repeat("a", 1<<20)},
 	} {
 		rBad := doAPIRequest(t, env.server, http.MethodPost, "/api/admin/system/services/control", bad, adminCookie)
 		if rBad.Code != http.StatusBadRequest || decodeErrorCode(t, rBad) != "VALIDATION_ERROR" {
-			t.Fatalf("bad control %+v = %d (%s), want 400 VALIDATION_ERROR", bad, rBad.Code, rBad.Body.String())
+			t.Fatalf("bad control = %d (%s), want 400 VALIDATION_ERROR", rBad.Code, rBad.Body.String())
 		}
+	}
+
+	// Query-param binding with empty POST body must be rejected cleanly.
+	rQuery := doAPIRequest(t, env.server, http.MethodPost, "/api/admin/system/services/control?service=apache2&action=reload", nil, adminCookie)
+	if rQuery.Code != http.StatusBadRequest || decodeErrorCode(t, rQuery) != "VALIDATION_ERROR" {
+		t.Fatalf("query-param control = %d (%s), want 400 VALIDATION_ERROR", rQuery.Code, rQuery.Body.String())
 	}
 
 	// 3. Successful reload invalidates 5s cache, triggers 10s cooldown on repeat, and logs audit entry.

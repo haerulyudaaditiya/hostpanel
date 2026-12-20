@@ -126,16 +126,31 @@ if [[ -L "$site_dir" || ( -e "$site_dir" && ! -d "$site_dir" ) ]]; then
   echo "invalid site directory: $site_dir" >&2
   exit 1
 fi
+if [[ ! -d "$site_dir" ]]; then
+  mkdir -p "$site_dir"
+fi
+[[ ! -L "$site_dir" && -d "$site_dir" ]] || { echo "invalid site directory after mkdir: $site_dir" >&2; exit 1; }
+
+# Lock site_dir before touching doc_root to prevent user symlink TOCTOU.
+chown -h root:root "$site_dir"
+setfacl -b "$site_dir"
+chmod 0700 "$site_dir"
+
 if [[ -L "$doc_root" || ( -e "$doc_root" && ! -d "$doc_root" ) ]]; then
   echo "invalid document root: $doc_root" >&2
   exit 1
 fi
+if [[ ! -d "$doc_root" ]]; then
+  mkdir -p "$doc_root"
+fi
+[[ ! -L "$doc_root" && -d "$doc_root" ]] || { echo "symlink detected after mkdir" >&2; exit 1; }
+chown -h "${user}:hostpanel" "$doc_root"
+chmod 2770 "$doc_root"
+setfacl -m "u:${user}:rwx,g:hostpanel:rwx,o::---" -d -m "u:${user}:rwx,g:hostpanel:rwx,o::---" "$doc_root"
 
-mkdir -p "$doc_root"
-[[ ! -L "$site_dir" && ! -L "$doc_root" ]] || { echo "symlink detected after mkdir" >&2; exit 1; }
-chown -h "${user}:hostpanel" "$site_dir" "$doc_root"
-chmod 2770 "$site_dir" "$doc_root"
-setfacl -m "u:${user}:rwx,g:hostpanel:rwx,o::---" -d -m "u:${user}:rwx,g:hostpanel:rwx,o::---" "$site_dir" "$doc_root"
+chown -h "${user}:hostpanel" "$site_dir"
+chmod 2770 "$site_dir"
+setfacl -m "u:${user}:rwx,g:hostpanel:rwx,o::---" -d -m "u:${user}:rwx,g:hostpanel:rwx,o::---" "$site_dir"
 EOF
 
   doc_root="/home/hosting/${USERNAME}/${SUBDOMAIN}/public_html"

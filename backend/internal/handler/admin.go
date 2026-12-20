@@ -273,8 +273,8 @@ func (h *AdminHandler) ControlService(c echo.Context) error {
 		return WriteError(c, http.StatusUnauthorized, "UNAUTHORIZED", "Authentication required")
 	}
 	var input service.ServiceControlInput
-	if err := c.Bind(&input); err != nil {
-		return WriteError(c, http.StatusBadRequest, "INVALID_JSON", "Invalid request body")
+	if err := decodeJSON(c, &input); err != nil {
+		return err
 	}
 	res, err := h.admin.ControlSystemService(c.Request().Context(), actor, input, middleware.ClientIP(c.Request()))
 	if err != nil {

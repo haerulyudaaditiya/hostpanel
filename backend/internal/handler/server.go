@@ -133,6 +133,8 @@ func NewServer(cfg config.Config, st *store.Store, exec executor.Executor, opts 
 	}
 	onboardingLimiter := middleware.NewIPRateLimiter(onboardingLimit, sc.RateWindow)
 	oauthLimiter := middleware.NewIPRateLimiter(15, sc.RateWindow)
+	panelLogsLimiter := middleware.NewIPRateLimiter(45, sc.RateWindow)
+	panelActivityLimiter := middleware.NewIPRateLimiter(60, sc.RateWindow)
 	requireAuth := middleware.RequireAuth(authSvc, cfg.SessionCookieName())
 
 	api := e.Group("/api", middleware.StrictCSRF(cfg.AppOrigin))
@@ -159,7 +161,7 @@ func NewServer(cfg config.Config, st *store.Store, exec executor.Executor, opts 
 
 	panelGroup := api.Group("/panel", requireAuth, middleware.RequireActiveUser())
 	panelGroup.GET("/overview", panelHandler.Overview)
-	panelGroup.GET("/activity", panelHandler.ListActivity)
+	panelGroup.GET("/activity", panelHandler.ListActivity, panelActivityLimiter.UserMiddleware())
 	panelGroup.GET("/domains", panelHandler.ListDomains)
 	panelGroup.POST("/domains", panelHandler.CreateDomain)
 	panelGroup.PATCH("/domains/:id/php", panelHandler.SwitchDomainPHP)
@@ -180,8 +182,8 @@ func NewServer(cfg config.Config, st *store.Store, exec executor.Executor, opts 
 	panelGroup.POST("/files/extract", panelHandler.ExtractArchive)
 	panelGroup.GET("/files/download", panelHandler.DownloadFile)
 	panelGroup.POST("/sftp/reset-password", panelHandler.ResetSFTPPassword)
-	panelGroup.GET("/logs", panelHandler.GetErrorLog)
-	panelGroup.GET("/logs/error", panelHandler.GetErrorLog)
+	panelGroup.GET("/logs", panelHandler.GetErrorLog, panelLogsLimiter.UserMiddleware())
+	panelGroup.GET("/logs/error", panelHandler.GetErrorLog, panelLogsLimiter.UserMiddleware())
 	panelGroup.DELETE("/logs", panelHandler.ClearErrorLog)
 
 	adminGroup := api.Group("/admin", requireAuth, middleware.RequireAdmin())
