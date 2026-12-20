@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { AuthShell } from "@/components/auth/auth-shell";
+import { QrisCard } from "@/components/QrisCard";
 import { CopyButton } from "@/components/shared/copy-button";
 import { Modal } from "@/components/shared/modal";
 import { UserStatusBadge } from "@/components/shared/status-indicator";
@@ -55,6 +56,8 @@ export function PendingPage() {
   }
 
   const activeUnpaid = billing?.invoices.find((inv) => inv.status === "unpaid") ?? null;
+  const qris = billing?.qris?.enabled && billing.qris.payload ? billing.qris : null;
+  const hasPaymentAccounts = (billing?.payment_accounts.length ?? 0) > 0;
   const whatsappUrl = activeUnpaid
     ? buildWhatsAppConfirmUrl(billing?.support_whatsapp_url, {
         invoiceNumber: activeUnpaid.invoice_number,
@@ -244,40 +247,56 @@ export function PendingPage() {
               </div>
             </div>
 
-            <div className="space-y-2 border-t border-border-hairline pt-3">
-              <p className="text-xs font-medium text-text-secondary">Rekening Tujuan Transfer</p>
-              {billing && billing.payment_accounts.length > 0 ? (
-                <div className="space-y-2">
-                  {billing.payment_accounts.map((acc) => (
-                    <div
-                      key={acc.id}
-                      className="flex items-center justify-between gap-3 rounded-md border border-border-hairline bg-surface-inset px-3 py-2.5 text-xs"
-                    >
-                      <div className="min-w-0">
-                        <p className="font-medium text-text-primary">{acc.bank_name}</p>
-                        <p className="mt-0.5 font-mono text-text-primary select-all">
-                          {acc.account_number}
-                        </p>
-                        <p className="text-[11px] text-text-muted">
-                          a.n. {acc.account_holder}
-                          {acc.note ? ` · ${acc.note}` : ""}
-                        </p>
+            {qris ? (
+              <div className="border-t border-border-hairline pt-3">
+                <QrisCard
+                  payload={qris.payload}
+                  merchantName={qris.merchant_name}
+                  dynamicAmount={qris.dynamic_amount}
+                  amountIDR={activeUnpaid.amount_idr}
+                  invoiceNumber={activeUnpaid.invoice_number}
+                  note={qris.note}
+                  compact
+                />
+              </div>
+            ) : null}
+
+            {(hasPaymentAccounts || !qris) ? (
+              <div className="space-y-2 border-t border-border-hairline pt-3">
+                <p className="text-xs font-medium text-text-secondary">Rekening Tujuan Transfer</p>
+                {billing && billing.payment_accounts.length > 0 ? (
+                  <div className="space-y-2">
+                    {billing.payment_accounts.map((acc) => (
+                      <div
+                        key={acc.id}
+                        className="flex items-center justify-between gap-3 rounded-md border border-border-hairline bg-surface-inset px-3 py-2.5 text-xs"
+                      >
+                        <div className="min-w-0">
+                          <p className="font-medium text-text-primary">{acc.bank_name}</p>
+                          <p className="mt-0.5 font-mono text-text-primary select-all">
+                            {acc.account_number}
+                          </p>
+                          <p className="text-[11px] text-text-muted">
+                            a.n. {acc.account_holder}
+                            {acc.note ? ` · ${acc.note}` : ""}
+                          </p>
+                        </div>
+                        <CopyButton
+                          value={acc.account_number}
+                          size="sm"
+                          label="Salin"
+                          copiedMessage={`Nomor ${acc.bank_name} disalin`}
+                        />
                       </div>
-                      <CopyButton
-                        value={acc.account_number}
-                        size="sm"
-                        label="Salin"
-                        copiedMessage={`Nomor ${acc.bank_name} disalin`}
-                      />
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <p className="rounded-md border border-border-hairline bg-surface-inset px-3 py-2.5 text-xs text-text-muted">
-                  Daftar rekening belum dikonfigurasi. Hubungi administrator untuk detail transfer.
-                </p>
-              )}
-            </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="rounded-md border border-border-hairline bg-surface-inset px-3 py-2.5 text-xs text-text-muted">
+                    Daftar rekening belum dikonfigurasi. Hubungi administrator untuk detail transfer.
+                  </p>
+                )}
+              </div>
+            ) : null}
 
             <div className="flex flex-col gap-2 border-t border-border-hairline pt-3 sm:flex-row">
               {whatsappUrl ? (

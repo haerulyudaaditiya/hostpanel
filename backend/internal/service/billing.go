@@ -21,9 +21,11 @@ import (
 )
 
 const (
-	maxPaymentAccounts       = 10
-	maxAdminNoteLength       = 500
-	invoiceNumberMin         = 10000
+	maxPaymentAccounts        = 10
+	maxAdminNoteLength        = 500
+	maxQRISMerchantNameLength = 100
+	maxQRISNoteLength         = 200
+	invoiceNumberMin          = 10000
 	invoiceNumberRange       = 90000 // [10000, 99999]
 	invoiceGenerateAttempts  = 10
 	billingCycleDaysPerMonth = 30
@@ -35,6 +37,22 @@ type PaymentAccount struct {
 	AccountNumber string `json:"account_number"`
 	AccountHolder string `json:"account_holder"`
 	Note          string `json:"note"`
+}
+
+type QRISConfig struct {
+	Enabled       bool   `json:"enabled"`
+	MerchantName  string `json:"merchant_name"`
+	StaticPayload string `json:"static_payload"`
+	DynamicAmount bool   `json:"dynamic_amount"`
+	Note          string `json:"note"`
+}
+
+type PanelQRISInfo struct {
+	Enabled       bool   `json:"enabled"`
+	MerchantName  string `json:"merchant_name"`
+	DynamicAmount bool   `json:"dynamic_amount"`
+	Note          string `json:"note"`
+	Payload       string `json:"payload"`
 }
 
 type UpdatePaymentAccountsInput struct {
@@ -68,6 +86,7 @@ type PanelSubscriptionSummary struct {
 type PanelBillingResponse struct {
 	Subscription       PanelSubscriptionSummary `json:"subscription"`
 	PaymentAccounts    []PaymentAccount         `json:"payment_accounts"`
+	QRIS               *PanelQRISInfo           `json:"qris,omitempty"`
 	SupportWhatsAppURL string                   `json:"support_whatsapp_url"`
 	Invoices           []store.Invoice          `json:"invoices"`
 }
@@ -205,6 +224,88 @@ func (s *BillingService) UpdatePaymentAccounts(
 	return normalized, nil
 }
 
+func (s *BillingService) GetQRISConfig(ctx context.Context) (QRISConfig, error) {
+	raw, err := s.store.GetSetting(ctx, store.SettingBillingQRISConfig)
+	if err != nil {
+		return QRISConfig{}, err
+	}
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return QRISConfig{DynamicAmount: true}, nil
+	}
+	var cfg QRISConfig
+	if err := json.Unmarshal([]byte(trimmed), &cfg); err != nil {
+		slog.Warn("invalid billing_qris_config JSON in settings; returning empty config", "error", err)
+		return QRISConfig{}, nil
+	}
+	return cfg, nil
+}
+
+func (s *BillingService) UpdateQRISConfig(
+	ctx context.Context,
+	actor store.User,
+	input QRISConfig,
+	ip string,
+) (QRISConfig, error) {
+	merchantName := strings.TrimSpace(input.MerchantName)
+	staticPayload := strings.TrimSpace(input.StaticPayload)
+	note := strings.TrimSpace(input.Note)
+
+	if len(merchantName) > maxQRISMerchantNameLength {
+		return QRISConfig{}, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", fmt.Sprintf("merchant_name must be %d characters or fewer", maxQRISMerchantNameLength))
+	}
+	if len(note) > maxQRISNoteLength {
+		return QRISConfig{}, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", fmt.Sprintf("note must be %d characters or fewer", maxQRISNoteLength))
+	}
+
+	if input.Enabled {
+		if merchantName == "" {
+			return QRISConfig{}, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "merchant_name is required when QRIS is enabled")
+		}
+		validated, err := ValidateStaticQRIS(staticPayload)
+		if err != nil {
+			return QRISConfig{}, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
+		}
+		staticPayload = validated
+	} else if staticPayload != "" {
+		validated, err := ValidateStaticQRIS(staticPayload)
+		if err != nil {
+			return QRISConfig{}, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
+		}
+		staticPayload = validated
+	}
+
+	normalized := QRISConfig{
+		Enabled:       input.Enabled,
+		MerchantName:  merchantName,
+		StaticPayload: staticPayload,
+		DynamicAmount: input.DynamicAmount,
+		Note:          note,
+	}
+
+	encoded, err := json.Marshal(normalized)
+	if err != nil {
+		return QRISConfig{}, fmt.Errorf("encode qris config: %w", err)
+	}
+	if err := s.store.SetSetting(ctx, store.SettingBillingQRISConfig, string(encoded)); err != nil {
+		return QRISConfig{}, err
+	}
+
+	actorID := actor.ID
+	if err := s.store.InsertAuditLog(ctx, store.AuditLogWrite{
+		ActorUserID: &actorID,
+		Action:      "billing.qris_update",
+		TargetType:  "setting",
+		TargetID:    store.SettingBillingQRISConfig,
+		Details:     fmt.Sprintf("enabled=%t dynamic_amount=%t merchant=%s", normalized.Enabled, normalized.DynamicAmount, normalized.MerchantName),
+		IPAddress:   ip,
+	}); err != nil {
+		return QRISConfig{}, err
+	}
+
+	return normalized, nil
+}
+
 func (s *BillingService) GetPanelBilling(ctx context.Context, user store.User) (PanelBillingResponse, error) {
 	accounts, err := s.GetPaymentAccounts(ctx)
 	if err != nil {
@@ -214,6 +315,12 @@ func (s *BillingService) GetPanelBilling(ctx context.Context, user store.User) (
 	if err != nil {
 		return PanelBillingResponse{}, err
 	}
+
+	qrisInfo, err := s.buildPanelQRISInfo(ctx, invoices)
+	if err != nil {
+		return PanelBillingResponse{}, err
+	}
+
 	return PanelBillingResponse{
 		Subscription: PanelSubscriptionSummary{
 			Plan:          user.Plan,
@@ -225,8 +332,54 @@ func (s *BillingService) GetPanelBilling(ctx context.Context, user store.User) (
 			Email:         user.Email,
 		},
 		PaymentAccounts:    accounts,
+		QRIS:               qrisInfo,
 		SupportWhatsAppURL: s.cfg.SupportWhatsAppURL,
 		Invoices:           invoices,
+	}, nil
+}
+
+func (s *BillingService) buildPanelQRISInfo(ctx context.Context, invoices []store.Invoice) (*PanelQRISInfo, error) {
+	qrisCfg, err := s.GetQRISConfig(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if !qrisCfg.Enabled {
+		return nil, nil
+	}
+	validatedStatic, err := ValidateStaticQRIS(qrisCfg.StaticPayload)
+	if err != nil {
+		slog.Warn("enabled billing_qris_config has invalid static_payload; omitting QRIS", "error", err)
+		return nil, nil
+	}
+
+	var activeUnpaid *store.Invoice
+	for i := range invoices {
+		if invoices[i].Status == store.InvoiceStatusUnpaid {
+			activeUnpaid = &invoices[i]
+			break
+		}
+	}
+
+	payload := ""
+	if activeUnpaid != nil {
+		if qrisCfg.DynamicAmount {
+			dynamicPayload, dynErr := BuildDynamicQRIS(validatedStatic, int64(activeUnpaid.AmountIDR))
+			if dynErr != nil {
+				slog.Warn("failed to build dynamic QRIS payload; omitting QRIS", "invoice", activeUnpaid.InvoiceNumber, "error", dynErr)
+				return nil, nil
+			}
+			payload = dynamicPayload
+		} else {
+			payload = validatedStatic
+		}
+	}
+
+	return &PanelQRISInfo{
+		Enabled:       true,
+		MerchantName:  qrisCfg.MerchantName,
+		DynamicAmount: qrisCfg.DynamicAmount,
+		Note:          qrisCfg.Note,
+		Payload:       payload,
 	}, nil
 }
 

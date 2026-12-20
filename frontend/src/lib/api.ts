@@ -447,6 +447,22 @@ export interface PaymentAccount {
   note: string;
 }
 
+export interface QRISConfig {
+  enabled: boolean;
+  merchant_name: string;
+  static_payload: string;
+  dynamic_amount: boolean;
+  note: string;
+}
+
+export interface PanelQRISInfo {
+  enabled: boolean;
+  merchant_name: string;
+  dynamic_amount: boolean;
+  note: string;
+  payload: string;
+}
+
 export interface Invoice {
   id: number;
   invoice_number: string;
@@ -487,6 +503,7 @@ export interface PanelSubscriptionSummary {
 export interface PanelBillingResponse {
   subscription: PanelSubscriptionSummary;
   payment_accounts: PaymentAccount[];
+  qris?: PanelQRISInfo;
   support_whatsapp_url: string;
   invoices: Invoice[];
 }
@@ -1091,6 +1108,19 @@ export const api = {
       body: JSON.stringify({ accounts }),
     });
     return data.accounts;
+  },
+
+  adminGetQRIS: async (): Promise<QRISConfig> => {
+    const data = await request<{ qris: QRISConfig }>("/api/admin/billing/qris");
+    return data.qris;
+  },
+
+  adminUpdateQRIS: async (config: QRISConfig): Promise<QRISConfig> => {
+    const data = await request<{ qris: QRISConfig }>("/api/admin/billing/qris", {
+      method: "PUT",
+      body: JSON.stringify(config),
+    });
+    return data.qris;
   },
 };
 

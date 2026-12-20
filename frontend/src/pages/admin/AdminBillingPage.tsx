@@ -1,6 +1,7 @@
 import { Plus, RefreshCw, Search, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
+import { QrisCard } from "@/components/QrisCard";
 import { CopyButton } from "@/components/shared/copy-button";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Modal } from "@/components/shared/modal";
@@ -12,6 +13,7 @@ import { Label } from "@/components/ui/label";
 import { SegmentedControl, type SegmentedOption } from "@/components/ui/segmented-control";
 import { Select } from "@/components/ui/select";
 import { SkeletonTableRows } from "@/components/ui/skeleton";
+import { Switch } from "@/components/ui/switch";
 import {
   Table,
   TableBody,
@@ -28,6 +30,7 @@ import {
   type InvoiceStatus,
   type InvoiceType,
   type PaymentAccount,
+  type QRISConfig,
 } from "@/lib/api";
 import { INVOICE_STATUS_META, INVOICE_TYPE_LABELS, formatDateID } from "@/lib/billing";
 import { formatTimestamp } from "@/lib/format";
@@ -40,8 +43,16 @@ type TypeFilter = "all" | InvoiceType;
 
 const TAB_OPTIONS: SegmentedOption<BillingTab>[] = [
   { value: "invoices", label: "Tagihan" },
-  { value: "accounts", label: "Rekening Pembayaran" },
+  { value: "accounts", label: "Rekening & QRIS" },
 ];
+
+const EMPTY_QRIS_CONFIG: QRISConfig = {
+  enabled: false,
+  merchant_name: "",
+  static_payload: "",
+  dynamic_amount: true,
+  note: "",
+};
 
 interface OtpModalState {
   title: string;
@@ -77,12 +88,23 @@ export function AdminBillingPage() {
   const [accountsError, setAccountsError] = useState<string | null>(null);
   const [savingAccounts, setSavingAccounts] = useState(false);
 
+  const [qrisForm, setQrisForm] = useState<QRISConfig>(EMPTY_QRIS_CONFIG);
+  const [savedQris, setSavedQris] = useState<QRISConfig>(EMPTY_QRIS_CONFIG);
+  const [loadingQris, setLoadingQris] = useState(true);
+  const [qrisError, setQrisError] = useState<string | null>(null);
+  const [savingQris, setSavingQris] = useState(false);
+
   const searchInputRef = useRef<HTMLInputElement>(null);
   useSlashFocus(searchInputRef);
   const searchId = useId();
   const statusId = useId();
   const typeId = useId();
   const noteId = useId();
+  const qrisEnabledId = useId();
+  const qrisMerchantId = useId();
+  const qrisPayloadId = useId();
+  const qrisDynamicId = useId();
+  const qrisNoteId = useId();
 
   const loadInvoices = useCallback(async (silent = false) => {
     if (silent) {
@@ -109,14 +131,30 @@ export function AdminBillingPage() {
   const loadAccounts = useCallback(async () => {
     setLoadingAccounts(true);
     setAccountsError(null);
-    try {
-      const list = await api.adminGetPaymentAccounts();
-      setAccounts(list);
-    } catch (err) {
+    setLoadingQris(true);
+    setQrisError(null);
+
+    const [accountsRes, qrisRes] = await Promise.allSettled([
+      api.adminGetPaymentAccounts(),
+      api.adminGetQRIS(),
+    ]);
+
+    if (accountsRes.status === "fulfilled") {
+      setAccounts(accountsRes.value);
+    } else {
+      const err = accountsRes.reason;
       setAccountsError(err instanceof ApiError ? err.message : "Gagal memuat rekening pembayaran.");
-    } finally {
-      setLoadingAccounts(false);
     }
+    setLoadingAccounts(false);
+
+    if (qrisRes.status === "fulfilled") {
+      setQrisForm(qrisRes.value);
+      setSavedQris(qrisRes.value);
+    } else {
+      const err = qrisRes.reason;
+      setQrisError(err instanceof ApiError ? err.message : "Gagal memuat konfigurasi QRIS.");
+    }
+    setLoadingQris(false);
   }, []);
 
   useEffect(() => {
@@ -242,6 +280,30 @@ export function AdminBillingPage() {
     }
   }
 
+  async function handleSaveQris() {
+    setSavingQris(true);
+    setQrisError(null);
+    try {
+      const saved = await api.adminUpdateQRIS(qrisForm);
+      setQrisForm(saved);
+      setSavedQris(saved);
+      toast.success("Konfigurasi QRIS diperbarui");
+    } catch (err) {
+      const msg = err instanceof ApiError ? err.message : "Gagal menyimpan konfigurasi QRIS.";
+      setQrisError(msg);
+      toast.error(msg);
+    } finally {
+      setSavingQris(false);
+    }
+  }
+
+  const hasUnsavedQrisChanges =
+    qrisForm.enabled !== savedQris.enabled ||
+    qrisForm.merchant_name !== savedQris.merchant_name ||
+    qrisForm.static_payload !== savedQris.static_payload ||
+    qrisForm.dynamic_amount !== savedQris.dynamic_amount ||
+    qrisForm.note !== savedQris.note;
+
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -250,7 +312,7 @@ export function AdminBillingPage() {
             Tagihan & Pembayaran
           </h2>
           <p className="mt-1 text-[14px] text-text-secondary">
-            Konfirmasi pembayaran manual klien dan kelola rekening tujuan transfer.
+            Konfirmasi pembayaran manual klien, rekening tujuan transfer, dan QRIS.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -265,13 +327,17 @@ export function AdminBillingPage() {
             type="button"
             variant="secondary"
             onClick={() => void (tab === "invoices" ? loadInvoices(true) : loadAccounts())}
-            disabled={tab === "invoices" ? loadingInvoices || refreshingInvoices : loadingAccounts}
+            disabled={
+              tab === "invoices"
+                ? loadingInvoices || refreshingInvoices
+                : loadingAccounts || loadingQris
+            }
           >
             <RefreshCw
               className={cn(
                 "h-4 w-4",
                 ((tab === "invoices" && (loadingInvoices || refreshingInvoices)) ||
-                  (tab === "accounts" && loadingAccounts)) &&
+                  (tab === "accounts" && (loadingAccounts || loadingQris))) &&
                   "animate-spin motion-reduce:animate-none",
               )}
               strokeWidth={1.5}
@@ -542,126 +608,277 @@ export function AdminBillingPage() {
           )}
         </div>
       ) : (
-        <section className="surface-card space-y-4 rounded-[14px] p-5">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border-hairline pb-4">
-            <div>
-              <h3 className="text-base font-semibold text-text-primary">Rekening Tujuan Transfer</h3>
-              <p className="mt-1 text-xs text-text-secondary">
-                Ditampilkan hanya kepada pengguna terautentikasi pada halaman menunggu pembayaran dan tagihan.
-              </p>
+        <div className="space-y-5">
+          <section className="surface-card space-y-4 rounded-[14px] p-5">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border-hairline pb-4">
+              <div>
+                <h3 className="text-base font-semibold text-text-primary">Rekening Tujuan Transfer</h3>
+                <p className="mt-1 text-xs text-text-secondary">
+                  Ditampilkan hanya kepada pengguna terautentikasi pada halaman menunggu pembayaran dan tagihan.
+                </p>
+              </div>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={handleAddAccountRow}
+                disabled={accounts.length >= 10}
+              >
+                <Plus className="h-4 w-4" strokeWidth={1.5} />
+                <span>Tambah Rekening</span>
+              </Button>
             </div>
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              onClick={handleAddAccountRow}
-              disabled={accounts.length >= 10}
-            >
-              <Plus className="h-4 w-4" strokeWidth={1.5} />
-              <span>Tambah Rekening</span>
-            </Button>
-          </div>
 
-          {accountsError ? (
-            <div
-              role="alert"
-              className="rounded-md border border-destructive/35 bg-destructive/10 px-3.5 py-2.5 text-xs text-text-primary"
-            >
-              {accountsError}
+            {accountsError ? (
+              <div
+                role="alert"
+                className="rounded-md border border-destructive/35 bg-destructive/10 px-3.5 py-2.5 text-xs text-text-primary"
+              >
+                {accountsError}
+              </div>
+            ) : null}
+
+            {loadingAccounts ? (
+              <SkeletonTableRows rows={2} cols={3} />
+            ) : accounts.length === 0 ? (
+              <EmptyState
+                icon="databases"
+                title="Belum ada rekening pembayaran"
+                description="Tambahkan rekening bank atau e-wallet agar klien mengetahui tujuan transfer."
+              />
+            ) : (
+              <div className="space-y-3">
+                {accounts.map((acc, index) => (
+                  <div
+                    key={acc.id || index}
+                    className="grid gap-3 rounded-lg border border-border-hairline bg-surface-inset p-4 md:grid-cols-12"
+                  >
+                    <div className="md:col-span-3">
+                      <Label htmlFor={`bank-${index}`} className="text-xs text-text-secondary">
+                        Bank / E-Wallet
+                      </Label>
+                      <Input
+                        id={`bank-${index}`}
+                        value={acc.bank_name}
+                        onChange={(e) => handleAccountChange(index, "bank_name", e.target.value)}
+                        placeholder="BCA / Mandiri / GoPay"
+                        className="mt-1"
+                      />
+                    </div>
+                    <div className="md:col-span-3">
+                      <Label htmlFor={`num-${index}`} className="text-xs text-text-secondary">
+                        Nomor Rekening / Tujuan
+                      </Label>
+                      <Input
+                        id={`num-${index}`}
+                        value={acc.account_number}
+                        onChange={(e) => handleAccountChange(index, "account_number", e.target.value)}
+                        placeholder="1234567890"
+                        className="mt-1 font-mono"
+                      />
+                    </div>
+                    <div className="md:col-span-3">
+                      <Label htmlFor={`holder-${index}`} className="text-xs text-text-secondary">
+                        Atas Nama
+                      </Label>
+                      <Input
+                        id={`holder-${index}`}
+                        value={acc.account_holder}
+                        onChange={(e) => handleAccountChange(index, "account_holder", e.target.value)}
+                        placeholder="Nama Pemilik Rekening"
+                        className="mt-1"
+                      />
+                    </div>
+                    <div className="md:col-span-2">
+                      <Label htmlFor={`note-${index}`} className="text-xs text-text-secondary">
+                        Catatan (Opsional)
+                      </Label>
+                      <Input
+                        id={`note-${index}`}
+                        value={acc.note}
+                        onChange={(e) => handleAccountChange(index, "note", e.target.value)}
+                        placeholder="Keterangan"
+                        className="mt-1"
+                      />
+                    </div>
+                    <div className="flex items-end justify-end md:col-span-1">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        aria-label={`Hapus rekening ${acc.bank_name || index + 1}`}
+                        onClick={() => handleRemoveAccount(index)}
+                        className="text-text-muted [@media(hover:hover)]:hover:text-destructive"
+                      >
+                        <Trash2 className="h-4 w-4" strokeWidth={1.5} />
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div className="flex justify-end border-t border-border-hairline pt-4">
+              <Button
+                type="button"
+                loading={savingAccounts}
+                disabled={loadingAccounts}
+                onClick={() => void handleSaveAccounts()}
+              >
+                Simpan Rekening Pembayaran
+              </Button>
             </div>
-          ) : null}
+          </section>
 
-          {loadingAccounts ? (
-            <SkeletonTableRows rows={2} cols={3} />
-          ) : accounts.length === 0 ? (
-            <EmptyState
-              icon="databases"
-              title="Belum ada rekening pembayaran"
-              description="Tambahkan rekening bank atau e-wallet agar klien mengetahui tujuan transfer."
-            />
-          ) : (
-            <div className="space-y-3">
-              {accounts.map((acc, index) => (
-                <div
-                  key={acc.id || index}
-                  className="grid gap-3 rounded-lg border border-border-hairline bg-surface-inset p-4 md:grid-cols-12"
-                >
-                  <div className="md:col-span-3">
-                    <Label htmlFor={`bank-${index}`} className="text-xs text-text-secondary">
-                      Bank / E-Wallet
+          <section className="surface-card space-y-4 rounded-[14px] p-5">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border-hairline pb-4">
+              <div>
+                <h3 className="text-base font-semibold text-text-primary">Pembayaran QRIS</h3>
+                <p className="mt-1 text-xs text-text-secondary">
+                  Konfigurasikan payload QRIS statis EMVCo untuk ditampilkan lokal pada halaman tagihan klien.
+                </p>
+              </div>
+              <div className="flex items-center gap-3">
+                <StatusIndicator
+                  tone={qrisForm.enabled ? "active" : "neutral"}
+                  label={qrisForm.enabled ? "Aktif" : "Nonaktif"}
+                />
+                <Switch
+                  id={qrisEnabledId}
+                  checked={qrisForm.enabled}
+                  disabled={loadingQris}
+                  ariaLabel="Aktifkan pembayaran QRIS"
+                  onCheckedChange={(checked) =>
+                    setQrisForm((prev) => ({ ...prev, enabled: checked }))
+                  }
+                />
+              </div>
+            </div>
+
+            {qrisError ? (
+              <div
+                role="alert"
+                className="rounded-md border border-destructive/35 bg-destructive/10 px-3.5 py-2.5 text-xs text-text-primary"
+              >
+                {qrisError}
+              </div>
+            ) : null}
+
+            {loadingQris ? (
+              <SkeletonTableRows rows={2} cols={2} />
+            ) : (
+              <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_280px] lg:items-start">
+                <div className="space-y-4">
+                  <div>
+                    <Label htmlFor={qrisMerchantId} className="text-xs text-text-secondary">
+                      Nama Merchant
                     </Label>
                     <Input
-                      id={`bank-${index}`}
-                      value={acc.bank_name}
-                      onChange={(e) => handleAccountChange(index, "bank_name", e.target.value)}
-                      placeholder="BCA / Mandiri / QRIS / GoPay"
-                      className="mt-1"
+                      id={qrisMerchantId}
+                      value={qrisForm.merchant_name}
+                      onChange={(e) =>
+                        setQrisForm((prev) => ({ ...prev, merchant_name: e.target.value }))
+                      }
+                      placeholder="Contoh: HostPanel Official"
+                      maxLength={100}
+                      className="mt-1.5"
                     />
                   </div>
-                  <div className="md:col-span-3">
-                    <Label htmlFor={`num-${index}`} className="text-xs text-text-secondary">
-                      Nomor Rekening / Tujuan
+
+                  <div>
+                    <Label htmlFor={qrisPayloadId} className="text-xs text-text-secondary">
+                      String QRIS Statis (EMVCo)
                     </Label>
-                    <Input
-                      id={`num-${index}`}
-                      value={acc.account_number}
-                      onChange={(e) => handleAccountChange(index, "account_number", e.target.value)}
-                      placeholder="1234567890"
-                      className="mt-1 font-mono"
+                    <textarea
+                      id={qrisPayloadId}
+                      value={qrisForm.static_payload}
+                      onChange={(e) =>
+                        setQrisForm((prev) => ({ ...prev, static_payload: e.target.value }))
+                      }
+                      placeholder="000201010211..."
+                      maxLength={512}
+                      rows={4}
+                      spellCheck={false}
+                      className="mt-1.5 w-full rounded-md border border-border-hairline bg-surface px-3 py-2 font-mono text-xs text-text-primary placeholder:text-text-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas dark:bg-surface-inset"
+                    />
+                    <p className="mt-1.5 text-[11px] leading-relaxed text-text-muted">
+                      Pindai gambar QRIS resmi Anda menggunakan pembaca QR, lalu salin teks mentah berawalan{" "}
+                      <span className="font-mono text-text-secondary">000201...</span> ke kolom ini.
+                      Payload akan divalidasi dengan checksum CRC-16 EMVCo.
+                    </p>
+                  </div>
+
+                  <div className="flex items-start justify-between gap-4 rounded-lg border border-border-hairline bg-surface-inset p-3.5">
+                    <div className="space-y-1">
+                      <Label htmlFor={qrisDynamicId} className="text-xs font-medium text-text-primary">
+                        Nominal Otomatis (EMVCo Dinamis)
+                      </Label>
+                      <p className="text-[11px] leading-relaxed text-text-muted">
+                        Menyisipkan nominal tagihan server ke tag 54 dan menghitung ulang CRC-16. Matikan opsi ini untuk fallback QRIS statis jika merchant acquirer menolak nominal injeksi.
+                      </p>
+                    </div>
+                    <Switch
+                      id={qrisDynamicId}
+                      checked={qrisForm.dynamic_amount}
+                      ariaLabel="Aktifkan nominal otomatis EMVCo dinamis"
+                      onCheckedChange={(checked) =>
+                        setQrisForm((prev) => ({ ...prev, dynamic_amount: checked }))
+                      }
                     />
                   </div>
-                  <div className="md:col-span-3">
-                    <Label htmlFor={`holder-${index}`} className="text-xs text-text-secondary">
-                      Atas Nama
-                    </Label>
-                    <Input
-                      id={`holder-${index}`}
-                      value={acc.account_holder}
-                      onChange={(e) => handleAccountChange(index, "account_holder", e.target.value)}
-                      placeholder="Nama Pemilik Rekening"
-                      className="mt-1"
-                    />
-                  </div>
-                  <div className="md:col-span-2">
-                    <Label htmlFor={`note-${index}`} className="text-xs text-text-secondary">
+
+                  <div>
+                    <Label htmlFor={qrisNoteId} className="text-xs text-text-secondary">
                       Catatan (Opsional)
                     </Label>
                     <Input
-                      id={`note-${index}`}
-                      value={acc.note}
-                      onChange={(e) => handleAccountChange(index, "note", e.target.value)}
-                      placeholder="Keterangan"
-                      className="mt-1"
+                      id={qrisNoteId}
+                      value={qrisForm.note}
+                      onChange={(e) => setQrisForm((prev) => ({ ...prev, note: e.target.value }))}
+                      placeholder="Mis. Kirim tangkapan layar bukti bayar via WhatsApp"
+                      maxLength={200}
+                      className="mt-1.5"
                     />
                   </div>
-                  <div className="flex items-end justify-end md:col-span-1">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      aria-label={`Hapus rekening ${acc.bank_name || index + 1}`}
-                      onClick={() => handleRemoveAccount(index)}
-                      className="text-text-muted [@media(hover:hover)]:hover:text-destructive"
-                    >
-                      <Trash2 className="h-4 w-4" strokeWidth={1.5} />
-                    </Button>
-                  </div>
                 </div>
-              ))}
-            </div>
-          )}
 
-          <div className="flex justify-end border-t border-border-hairline pt-4">
-            <Button
-              type="button"
-              loading={savingAccounts}
-              disabled={loadingAccounts}
-              onClick={() => void handleSaveAccounts()}
-            >
-              Simpan Rekening Pembayaran
-            </Button>
-          </div>
-        </section>
+                <div className="space-y-2.5">
+                  <p className="text-xs font-medium text-text-secondary">Pratinjau QR Tersimpan</p>
+                  {savedQris.static_payload ? (
+                    <QrisCard
+                      payload={savedQris.static_payload}
+                      merchantName={savedQris.merchant_name || "Merchant QRIS"}
+                      dynamicAmount={savedQris.dynamic_amount}
+                      note={savedQris.note}
+                      compact
+                      showDownload={false}
+                    />
+                  ) : (
+                    <div className="rounded-lg border border-border-hairline bg-surface-inset px-4 py-8 text-center text-xs text-text-muted">
+                      Belum ada payload QRIS valid yang tersimpan. Simpan string QRIS untuk melihat pratinjau lokal dan uji pindai.
+                    </div>
+                  )}
+                  {hasUnsavedQrisChanges ? (
+                    <p className="text-[11px] text-text-muted">
+                      Ada perubahan belum disimpan. Simpan konfigurasi untuk memperbarui pratinjau.
+                    </p>
+                  ) : null}
+                </div>
+              </div>
+            )}
+
+            <div className="flex justify-end border-t border-border-hairline pt-4">
+              <Button
+                type="button"
+                loading={savingQris}
+                disabled={loadingQris}
+                onClick={() => void handleSaveQris()}
+              >
+                Simpan Konfigurasi QRIS
+              </Button>
+            </div>
+          </section>
+        </div>
       )}
 
       <Modal

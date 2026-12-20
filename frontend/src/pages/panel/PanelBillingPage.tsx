@@ -1,6 +1,7 @@
 import { AlertCircle, ExternalLink, RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
+import { QrisCard } from "@/components/QrisCard";
 import { CopyButton } from "@/components/shared/copy-button";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Modal } from "@/components/shared/modal";
@@ -77,6 +78,8 @@ export function PanelBillingPage() {
   const subscription = data?.subscription;
   const invoices = data?.invoices ?? [];
   const activeUnpaid = invoices.find((inv) => inv.status === "unpaid") ?? null;
+  const qris = data?.qris?.enabled && data.qris.payload ? data.qris : null;
+  const hasPaymentAccounts = (data?.payment_accounts.length ?? 0) > 0;
   const remainingDays = getRemainingDays(subscription?.expires_at ?? user?.expires_at);
   const isBillingSuspended =
     (subscription?.status ?? user?.status) === "suspended" &&
@@ -281,39 +284,60 @@ export function PanelBillingPage() {
             </div>
           </div>
 
-          <div className="space-y-2.5">
-            <p className="text-xs font-medium text-text-secondary">Rekening Tujuan Transfer</p>
-            {data && data.payment_accounts.length > 0 ? (
-              <div className="grid gap-3 md:grid-cols-2">
-                {data.payment_accounts.map((acc) => (
-                  <div
-                    key={acc.id}
-                    className="flex items-center justify-between gap-3 rounded-lg border border-border-hairline bg-surface-inset px-4 py-3 text-xs"
-                  >
-                    <div className="min-w-0">
-                      <p className="font-semibold text-text-primary">{acc.bank_name}</p>
-                      <p className="mt-1 font-mono text-sm text-text-primary select-all">
-                        {acc.account_number}
-                      </p>
-                      <p className="mt-0.5 text-text-muted">
-                        a.n. {acc.account_holder}
-                        {acc.note ? ` · ${acc.note}` : ""}
-                      </p>
-                    </div>
-                    <CopyButton
-                      value={acc.account_number}
-                      size="sm"
-                      label="Salin"
-                      copiedMessage={`Nomor ${acc.bank_name} disalin`}
-                    />
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <p className="rounded-lg border border-border-hairline bg-surface-inset px-4 py-3 text-xs text-text-muted">
-                Rekening pembayaran belum diatur oleh administrator. Silakan hubungi pengelola untuk detail transfer.
-              </p>
+          <div
+            className={cn(
+              "grid gap-4",
+              qris && hasPaymentAccounts ? "lg:grid-cols-[280px_minmax(0,1fr)] lg:items-start" : "",
             )}
+          >
+            {qris ? (
+              <QrisCard
+                payload={qris.payload}
+                merchantName={qris.merchant_name}
+                dynamicAmount={qris.dynamic_amount}
+                amountIDR={activeUnpaid.amount_idr}
+                invoiceNumber={activeUnpaid.invoice_number}
+                note={qris.note}
+                className={!hasPaymentAccounts ? "max-w-sm" : undefined}
+              />
+            ) : null}
+
+            {hasPaymentAccounts || !qris ? (
+              <div className="space-y-2.5">
+                <p className="text-xs font-medium text-text-secondary">Rekening Tujuan Transfer</p>
+                {data && data.payment_accounts.length > 0 ? (
+                  <div className={cn("grid gap-3", qris ? "sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2" : "md:grid-cols-2")}>
+                    {data.payment_accounts.map((acc) => (
+                      <div
+                        key={acc.id}
+                        className="flex items-center justify-between gap-3 rounded-lg border border-border-hairline bg-surface-inset px-4 py-3 text-xs"
+                      >
+                        <div className="min-w-0">
+                          <p className="font-semibold text-text-primary">{acc.bank_name}</p>
+                          <p className="mt-1 font-mono text-sm text-text-primary select-all">
+                            {acc.account_number}
+                          </p>
+                          <p className="mt-0.5 text-text-muted">
+                            a.n. {acc.account_holder}
+                            {acc.note ? ` · ${acc.note}` : ""}
+                          </p>
+                        </div>
+                        <CopyButton
+                          value={acc.account_number}
+                          size="sm"
+                          label="Salin"
+                          copiedMessage={`Nomor ${acc.bank_name} disalin`}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="rounded-lg border border-border-hairline bg-surface-inset px-4 py-3 text-xs text-text-muted">
+                    Rekening pembayaran belum diatur oleh administrator. Silakan hubungi pengelola untuk detail transfer.
+                  </p>
+                )}
+              </div>
+            ) : null}
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border-hairline pt-4">

@@ -501,3 +501,182 @@ func listUserUnpaidInvoiceID(t *testing.T, srv *Server, ck *http.Cookie) int64 {
 	t.Fatal("expected an unpaid invoice for user")
 	return 0
 }
+
+func TestAdminAndPanelQRISFlow(t *testing.T) {
+	t.Parallel()
+	env := newTestEnv(t, false, WithRateLimits(50, 50, time.Minute))
+	planID := firstPlanID(t, env.store)
+	adminCk := loginCookie(t, env.server, "admin@example.my.id", "AdminPassword123!")
+
+	baseQRIS := "00020101021126330014ID.CO.QRIS.WWW0111936005230015204549953033605802ID5909HostPanel6007Jakarta6304"
+	staticQRIS := baseQRIS + service.ComputeQRISCRC16(baseQRIS)
+
+	u, userCk := registerWithMonths(t, env.server, "Qris User", "qrisuser@example.test", planID, 3)
+
+	// Non-admin must receive 403 on admin QRIS endpoints.
+	if res := doAPIRequest(t, env.server, http.MethodGet, "/api/admin/billing/qris", nil, userCk); res.Code != http.StatusForbidden {
+		t.Fatalf("non-admin GET /api/admin/billing/qris = %d, want 403", res.Code)
+	}
+	if res := doAPIRequest(t, env.server, http.MethodPut, "/api/admin/billing/qris", map[string]any{"enabled": false}, userCk); res.Code != http.StatusForbidden {
+		t.Fatalf("non-admin PUT /api/admin/billing/qris = %d, want 403", res.Code)
+	}
+
+	// Admin GET default QRIS config succeeds.
+	getInit := doAPIRequest(t, env.server, http.MethodGet, "/api/admin/billing/qris", nil, adminCk)
+	if getInit.Code != http.StatusOK {
+		t.Fatalf("GET /api/admin/billing/qris = %d (%s)", getInit.Code, getInit.Body.String())
+	}
+
+	// Invalid QRIS payload / bad CRC returns 400 VALIDATION_ERROR.
+	badCRC := doAPIRequest(t, env.server, http.MethodPut, "/api/admin/billing/qris", map[string]any{
+		"enabled":        true,
+		"merchant_name":  "HostPanel Official",
+		"static_payload": baseQRIS + "0000",
+		"dynamic_amount": true,
+		"note":           "Scan pakai e-wallet atau mobile banking",
+	}, adminCk)
+	if badCRC.Code != http.StatusBadRequest || !strings.Contains(badCRC.Body.String(), "VALIDATION_ERROR") {
+		t.Fatalf("expected 400 VALIDATION_ERROR for bad CRC, got %d (%s)", badCRC.Code, badCRC.Body.String())
+	}
+
+	// Unknown JSON field must be rejected with 400.
+	unknownField := doAPIRequest(t, env.server, http.MethodPut, "/api/admin/billing/qris", map[string]any{
+		"enabled":       false,
+		"extra_unknown": "nope",
+	}, adminCk)
+	if unknownField.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for unknown field, got %d", unknownField.Code)
+	}
+
+	// Disabled with corrupted payload must still fail validation.
+	disabledCorrupt := doAPIRequest(t, env.server, http.MethodPut, "/api/admin/billing/qris", map[string]any{
+		"enabled":        false,
+		"static_payload": "corrupt-payload",
+	}, adminCk)
+	if disabledCorrupt.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for disabled corrupt payload, got %d", disabledCorrupt.Code)
+	}
+
+	// Admin enables QRIS with valid static payload + dynamic_amount=true.
+	saveDyn := doAPIRequest(t, env.server, http.MethodPut, "/api/admin/billing/qris", map[string]any{
+		"enabled":        true,
+		"merchant_name":  "HostPanel Official",
+		"static_payload": staticQRIS,
+		"dynamic_amount": true,
+		"note":           "Otomatis terisi",
+	}, adminCk)
+	if saveDyn.Code != http.StatusOK {
+		t.Fatalf("PUT /api/admin/billing/qris (dynamic) = %d (%s)", saveDyn.Code, saveDyn.Body.String())
+	}
+
+	// Audit log records billing.qris_update without leaking raw static_payload.
+	logs, _, err := env.store.ListAuditLogsFiltered(context.Background(), store.AuditLogFilter{
+		Query:    "billing.qris_update",
+		Category: "admin",
+		Limit:    10,
+	})
+	if err != nil || len(logs) == 0 {
+		t.Fatalf("expected billing.qris_update audit log, got %+v err=%v", logs, err)
+	}
+	if strings.Contains(logs[0].Details, "000201") || strings.Contains(logs[0].Details, staticQRIS) {
+		t.Fatalf("audit log details leaked static_payload: %q", logs[0].Details)
+	}
+
+	// Pending client with unpaid invoice (3 months * 20000 = 60000) gets dynamic QRIS payload.
+	pbPending := doAPIRequest(t, env.server, http.MethodGet, "/api/panel/billing", nil, userCk)
+	if pbPending.Code != http.StatusOK {
+		t.Fatalf("pending GET /api/panel/billing = %d (%s)", pbPending.Code, pbPending.Body.String())
+	}
+	var pbData struct {
+		Data service.PanelBillingResponse `json:"data"`
+	}
+	decodeResponse(t, pbPending, &pbData)
+	if pbData.Data.QRIS == nil || !pbData.Data.QRIS.Enabled || !pbData.Data.QRIS.DynamicAmount {
+		t.Fatalf("expected enabled dynamic QRIS, got %+v", pbData.Data.QRIS)
+	}
+	if !strings.Contains(pbData.Data.QRIS.Payload, "010212") || !strings.Contains(pbData.Data.QRIS.Payload, "540560000") {
+		t.Fatalf("expected dynamic tag 01=12 and tag 54=60000, got %q", pbData.Data.QRIS.Payload)
+	}
+	if _, err := service.ValidateStaticQRIS(pbData.Data.QRIS.Payload); err != nil {
+		t.Fatalf("returned dynamic QRIS payload failed validation: %v", err)
+	}
+
+	// Public endpoints must NEVER expose QRIS config or static payload.
+	pubStatus := doAPIRequest(t, env.server, http.MethodGet, "/api/public/status", nil)
+	if strings.Contains(pubStatus.Body.String(), "qris") || strings.Contains(pubStatus.Body.String(), "000201") {
+		t.Fatalf("/api/public/status leaked QRIS: %s", pubStatus.Body.String())
+	}
+	pubPlans := doAPIRequest(t, env.server, http.MethodGet, "/api/public/plans", nil)
+	if strings.Contains(pubPlans.Body.String(), "qris") || strings.Contains(pubPlans.Body.String(), "000201") {
+		t.Fatalf("/api/public/plans leaked QRIS: %s", pubPlans.Body.String())
+	}
+
+	// Toggle dynamic_amount=false -> static fallback returns exact staticQRIS.
+	saveStatic := doAPIRequest(t, env.server, http.MethodPut, "/api/admin/billing/qris", map[string]any{
+		"enabled":        true,
+		"merchant_name":  "HostPanel Official",
+		"static_payload": staticQRIS,
+		"dynamic_amount": false,
+		"note":           "Masukkan nominal manual",
+	}, adminCk)
+	if saveStatic.Code != http.StatusOK {
+		t.Fatalf("PUT /api/admin/billing/qris (static) = %d", saveStatic.Code)
+	}
+	pbStatic := doAPIRequest(t, env.server, http.MethodGet, "/api/panel/billing", nil, userCk)
+	var pbStaticData struct {
+		Data service.PanelBillingResponse `json:"data"`
+	}
+	decodeResponse(t, pbStatic, &pbStaticData)
+	if pbStaticData.Data.QRIS == nil || pbStaticData.Data.QRIS.Payload != staticQRIS {
+		t.Fatalf("expected static fallback payload %q, got %+v", staticQRIS, pbStaticData.Data.QRIS)
+	}
+
+	// Verify email, approve invoice -> active user with no unpaid invoice gets empty payload "".
+	if _, err := env.store.MarkEmailVerified(context.Background(), u.ID); err != nil {
+		t.Fatalf("MarkEmailVerified() error = %v", err)
+	}
+	invID := pbData.Data.Invoices[0].ID
+	if res := doAPIRequest(t, env.server, http.MethodPost, fmt.Sprintf("/api/admin/billing/invoices/%d/approve", invID), nil, adminCk); res.Code != http.StatusOK {
+		t.Fatalf("approve invoice = %d (%s)", res.Code, res.Body.String())
+	}
+
+	pbNoUnpaid := doAPIRequest(t, env.server, http.MethodGet, "/api/panel/billing", nil, userCk)
+	if pbNoUnpaid.Code != http.StatusOK {
+		t.Fatalf("active GET /api/panel/billing = %d", pbNoUnpaid.Code)
+	}
+	var pbNoUnpaidData struct {
+		Data service.PanelBillingResponse `json:"data"`
+	}
+	decodeResponse(t, pbNoUnpaid, &pbNoUnpaidData)
+	if pbNoUnpaidData.Data.QRIS == nil || !pbNoUnpaidData.Data.QRIS.Enabled || pbNoUnpaidData.Data.QRIS.Payload != "" {
+		t.Fatalf("expected enabled QRIS with empty payload when no unpaid invoice exists, got %+v", pbNoUnpaidData.Data.QRIS)
+	}
+
+	// Create renewal invoice -> active user gets QRIS payload; billing-suspended user gets it too; admin-suspended user gets 403.
+	if res := doAPIRequest(t, env.server, http.MethodPost, "/api/panel/billing/invoices", map[string]any{"months": 1}, userCk); res.Code != http.StatusCreated {
+		t.Fatalf("create renewal invoice = %d (%s)", res.Code, res.Body.String())
+	}
+	reasonBilling := store.SuspendReasonBilling
+	if _, err := env.store.UpdateUserStatusAndReason(context.Background(), u.ID, store.UserStatusSuspended, &reasonBilling); err != nil {
+		t.Fatalf("UpdateUserStatusAndReason(billing) error = %v", err)
+	}
+	pbBillingSusp := doAPIRequest(t, env.server, http.MethodGet, "/api/panel/billing", nil, userCk)
+	if pbBillingSusp.Code != http.StatusOK {
+		t.Fatalf("billing-suspended GET /api/panel/billing = %d", pbBillingSusp.Code)
+	}
+	var pbBillingSuspData struct {
+		Data service.PanelBillingResponse `json:"data"`
+	}
+	decodeResponse(t, pbBillingSusp, &pbBillingSuspData)
+	if pbBillingSuspData.Data.QRIS == nil || pbBillingSuspData.Data.QRIS.Payload == "" {
+		t.Fatalf("expected QRIS payload for billing-suspended user, got %+v", pbBillingSuspData.Data.QRIS)
+	}
+
+	reasonAdmin := store.SuspendReasonAdmin
+	if _, err := env.store.UpdateUserStatusAndReason(context.Background(), u.ID, store.UserStatusSuspended, &reasonAdmin); err != nil {
+		t.Fatalf("UpdateUserStatusAndReason(admin) error = %v", err)
+	}
+	if res := doAPIRequest(t, env.server, http.MethodGet, "/api/panel/billing", nil, userCk); res.Code != http.StatusForbidden {
+		t.Fatalf("admin-suspended GET /api/panel/billing = %d, want 403", res.Code)
+	}
+}

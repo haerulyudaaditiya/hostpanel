@@ -74,4 +74,5 @@ Work one phase/slice at a time. Run `make check` and `make test` before marking 
 ## v1.2 - Automated Onboarding & Lightweight Billing
 - [x] `DONE` Phase 2.1 - Auto-Generated Username (`hp` + 5 digits) & Email-Only Login/Onboarding
 - [x] `DONE` Phase 2.2 - Manual Billing (Bank Transfer/E-Wallet + WhatsApp Confirmation), Invoices, `suspend_reason` Billing-Only Access & Admin Payment Approval
+- [x] `DONE` Phase 2.2b - QRIS Payment Support (EMVCo Dynamic Amount + Static Fallback)
 - [ ] `TODO` Phase 2.3 - Plan Upgrade (Full Cycle + Remaining Days Conversion), H-7 Reminder & Auto-Suspend Worker
