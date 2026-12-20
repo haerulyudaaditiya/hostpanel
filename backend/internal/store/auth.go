@@ -202,15 +202,6 @@ func (s *Store) GetUserByID(ctx context.Context, id int64) (User, error) {
 	return s.scanUserRow(s.db.QueryRowContext(ctx, userSelectColumns+` WHERE u.id = ?`, id))
 }
 
-func (s *Store) GetUserByIdentifier(ctx context.Context, identifier string) (User, error) {
-	trimmed := strings.TrimSpace(identifier)
-	if trimmed == "" {
-		return User{}, ErrNotFound
-	}
-	const where = ` WHERE (u.username IS NOT NULL AND u.username != '' AND LOWER(u.username) = LOWER(?)) OR LOWER(u.email) = LOWER(?)`
-	return s.scanUserRow(s.db.QueryRowContext(ctx, userSelectColumns+where, trimmed, trimmed))
-}
-
 func (s *Store) GetUserByEmail(ctx context.Context, email string) (User, error) {
 	trimmed := strings.ToLower(strings.TrimSpace(email))
 	if trimmed == "" {

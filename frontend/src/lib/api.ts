@@ -39,7 +39,6 @@ export interface RegisterInput {
 }
 
 export interface OnboardingInput {
-  username: string;
   plan_id: number;
 }
 
@@ -54,7 +53,7 @@ export interface ResetPasswordInput {
 }
 
 export interface LoginInput {
-  identifier: string;
+  email: string;
   password: string;
   turnstile_token?: string;
 }

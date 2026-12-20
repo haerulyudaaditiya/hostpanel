@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -248,64 +249,74 @@ func TestRegisterValidationAndConflicts(t *testing.T) {
 		t.Fatalf("duplicate email status = %d, want 409", rec.Code)
 	}
 
-	// Reserved & invalid usernames rejected on onboarding.
-	reserved := []string{
-		"root", "admin", "www-data", "ubuntu", "pma", "panel",
-		"system", "mysql", "nobody", "sftponly", "hosting", "hostpanel",
+	// Unknown field "username" on onboarding is rejected with 400 VALIDATION_ERROR.
+	badOnb := doAPIRequest(t, env.server, http.MethodPost, "/api/auth/onboarding", map[string]any{
+		"username": "alice01",
+		"plan_id":  planID,
+	}, aliceCookie)
+	if badOnb.Code != http.StatusBadRequest || decodeErrorCode(t, badOnb) != "VALIDATION_ERROR" {
+		t.Fatalf("onboarding with username field = %d (%s), want 400 VALIDATION_ERROR", badOnb.Code, badOnb.Body.String())
 	}
-	for _, uname := range reserved {
-		onb := doAPIRequest(t, env.server, http.MethodPost, "/api/auth/onboarding", map[string]any{
-			"username": uname,
-			"plan_id":  planID,
-		}, aliceCookie)
-		if onb.Code != http.StatusBadRequest {
-			t.Fatalf("reserved username %q status = %d, want 400", uname, onb.Code)
-		}
+
+	// Invalid or inactive plan_id rejected with 400 INVALID_PLAN.
+	if _, err := env.store.DB().ExecContext(context.Background(),
+		`INSERT INTO plans (name, price_idr, max_domains, max_databases, disk_quota_mb, max_upload_mb, is_active) VALUES ('Inactive Plan', 10000, 1, 1, 100, 10, 0)`,
+	); err != nil {
+		t.Fatalf("insert inactive plan: %v", err)
 	}
-	invalidUsernames := []string{"Alice", "ab", "a1234567890123456", "1alice", "al_ice", "al.ice", " al"}
-	for _, uname := range invalidUsernames {
+	var inactivePlanID int64
+	if err := env.store.DB().QueryRowContext(context.Background(), `SELECT id FROM plans WHERE name = 'Inactive Plan'`).Scan(&inactivePlanID); err != nil {
+		t.Fatalf("query inactive plan id: %v", err)
+	}
+	for _, badPlanID := range []int64{0, 99999, inactivePlanID} {
 		onb := doAPIRequest(t, env.server, http.MethodPost, "/api/auth/onboarding", map[string]any{
-			"username": uname,
-			"plan_id":  planID,
+			"plan_id": badPlanID,
 		}, aliceCookie)
-		if onb.Code != http.StatusBadRequest {
-			t.Fatalf("invalid username %q status = %d, want 400", uname, onb.Code)
+		if onb.Code != http.StatusBadRequest || decodeErrorCode(t, onb) != "INVALID_PLAN" {
+			t.Fatalf("invalid plan_id %d = %d (%s), want 400 INVALID_PLAN", badPlanID, onb.Code, onb.Body.String())
 		}
 	}
 
-	// Valid onboarding transitions user to pending.
+	// Valid onboarding without username transitions user to pending with ^hp[1-9][0-9]{4}$ username.
 	onbOK := doAPIRequest(t, env.server, http.MethodPost, "/api/auth/onboarding", map[string]any{
-		"username": "alice01",
-		"plan_id":  planID,
+		"plan_id": planID,
 	}, aliceCookie)
 	if onbOK.Code != http.StatusOK {
 		t.Fatalf("valid onboarding status = %d (%s), want 200", onbOK.Code, onbOK.Body.String())
 	}
-	// Repeating onboarding -> 409 INVALID_STATE.
-	onbDup := doAPIRequest(t, env.server, http.MethodPost, "/api/auth/onboarding", map[string]any{
-		"username": "alice02",
-		"plan_id":  planID,
-	}, aliceCookie)
-	if onbDup.Code != http.StatusConflict {
-		t.Fatalf("repeat onboarding status = %d, want 409", onbDup.Code)
+	var onbPayload struct {
+		Data struct {
+			User store.User `json:"user"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(onbOK.Body.Bytes(), &onbPayload); err != nil {
+		t.Fatalf("unmarshal onboarding: %v", err)
+	}
+	if onbPayload.Data.User.Status != store.UserStatusPending || !testAutoUsernameRe.MatchString(onbPayload.Data.User.Username) {
+		t.Fatalf("unexpected onboarded user: %+v", onbPayload.Data.User)
+	}
+	logs, _, err := env.store.ListAuditLogs(context.Background(), 10, 0)
+	if err != nil {
+		t.Fatalf("ListAuditLogs: %v", err)
+	}
+	wantDetail := "username=" + onbPayload.Data.User.Username + " plan_id=" + strconv.FormatInt(planID, 10)
+	foundOnbAudit := false
+	for _, entry := range logs {
+		if entry.Action == "auth.onboarding_completed" && entry.Details == wantDetail {
+			foundOnbAudit = true
+			break
+		}
+	}
+	if !foundOnbAudit {
+		t.Fatalf("missing auth.onboarding_completed audit log with %q", wantDetail)
 	}
 
-	// Duplicate username on a second onboarding user -> 409 USERNAME_TAKEN.
-	rec2 := doAPIRequest(t, env.server, http.MethodPost, "/api/auth/register", map[string]any{
-		"name":     "Alice Two",
-		"email":    "other@example.test",
-		"password": "Password123!",
-	})
-	ck2 := findCookie(rec2, "hp_session")
-	if ck2 == nil {
-		t.Fatal("missing session cookie for second user")
-	}
-	dupUser := doAPIRequest(t, env.server, http.MethodPost, "/api/auth/onboarding", map[string]any{
-		"username": "alice01",
-		"plan_id":  planID,
-	}, ck2)
-	if dupUser.Code != http.StatusConflict || decodeErrorCode(t, dupUser) != "USERNAME_TAKEN" {
-		t.Fatalf("duplicate username status = %d (%s), want 409 USERNAME_TAKEN", dupUser.Code, dupUser.Body.String())
+	// Repeating onboarding -> 409 INVALID_STATE.
+	onbDup := doAPIRequest(t, env.server, http.MethodPost, "/api/auth/onboarding", map[string]any{
+		"plan_id": planID,
+	}, aliceCookie)
+	if onbDup.Code != http.StatusConflict || decodeErrorCode(t, onbDup) != "INVALID_STATE" {
+		t.Fatalf("repeat onboarding status = %d (%s), want 409 INVALID_STATE", onbDup.Code, onbDup.Body.String())
 	}
 }
 
@@ -316,8 +327,8 @@ func TestCookieAttributesSecureAndDev(t *testing.T) {
 		t.Parallel()
 		env := newTestEnv(t, true)
 		rec := doAPIRequest(t, env.server, http.MethodPost, "/api/auth/login", map[string]string{
-			"identifier": "admin",
-			"password":   "AdminPassword123!",
+			"email":    "admin@example.my.id",
+			"password": "AdminPassword123!",
 		})
 		if rec.Code != http.StatusOK {
 			t.Fatalf("login status = %d, want 200", rec.Code)
@@ -335,8 +346,8 @@ func TestCookieAttributesSecureAndDev(t *testing.T) {
 		t.Parallel()
 		env := newTestEnv(t, false)
 		rec := doAPIRequest(t, env.server, http.MethodPost, "/api/auth/login", map[string]string{
-			"identifier": "admin@example.my.id",
-			"password":   "AdminPassword123!",
+			"email":    "admin@example.my.id",
+			"password": "AdminPassword123!",
 		})
 		if rec.Code != http.StatusOK {
 			t.Fatalf("login status = %d, want 200", rec.Code)
@@ -357,12 +368,30 @@ func TestRBACAndRealTimeRevocation(t *testing.T) {
 	planID := firstPlanID(t, env.store)
 
 	// Register and complete onboarding to create pending user.
-	_ = registerUser(t, env.server, "Bob", "bobuser", "bob@example.test", planID)
+	bob := registerUser(t, env.server, "Bob", "bob@example.test", planID)
+
+	// Login with valid username (non-email) or legacy identifier field is rejected.
+	for _, nonEmail := range []string{bob.Username, "admin"} {
+		rec := doAPIRequest(t, env.server, http.MethodPost, "/api/auth/login", map[string]string{
+			"email":    nonEmail,
+			"password": "Password123!",
+		})
+		if rec.Code != http.StatusUnauthorized || decodeErrorCode(t, rec) != "INVALID_CREDENTIALS" {
+			t.Fatalf("username-only login %q = %d (%s), want 401 INVALID_CREDENTIALS", nonEmail, rec.Code, rec.Body.String())
+		}
+	}
+	legacyRec := doAPIRequest(t, env.server, http.MethodPost, "/api/auth/login", map[string]string{
+		"identifier": "bob@example.test",
+		"password":   "Password123!",
+	})
+	if legacyRec.Code != http.StatusBadRequest || decodeErrorCode(t, legacyRec) != "VALIDATION_ERROR" {
+		t.Fatalf("legacy identifier field = %d (%s), want 400 VALIDATION_ERROR", legacyRec.Code, legacyRec.Body.String())
+	}
 
 	// Wrong password rejected.
 	rec := doAPIRequest(t, env.server, http.MethodPost, "/api/auth/login", map[string]string{
-		"identifier": "bobuser",
-		"password":   "WrongPassword!",
+		"email":    "bob@example.test",
+		"password": "WrongPassword!",
 	})
 	if rec.Code != http.StatusUnauthorized || decodeErrorCode(t, rec) != "INVALID_CREDENTIALS" {
 		t.Fatalf("wrong password got status=%d body=%s", rec.Code, rec.Body.String())
@@ -370,8 +399,8 @@ func TestRBACAndRealTimeRevocation(t *testing.T) {
 
 	// Pending user login succeeds; /api/auth/me allowed, /api/panel/* and /api/admin/* blocked.
 	rec = doAPIRequest(t, env.server, http.MethodPost, "/api/auth/login", map[string]string{
-		"identifier": "bobuser",
-		"password":   "Password123!",
+		"email":    "bob@example.test",
+		"password": "Password123!",
 	})
 	if rec.Code != http.StatusOK {
 		t.Fatalf("login bob = %d, want 200", rec.Code)
@@ -394,7 +423,7 @@ func TestRBACAndRealTimeRevocation(t *testing.T) {
 	}
 
 	// Activate bob -> /api/panel/ping allowed, /api/admin/ping still blocked.
-	if _, err := env.store.DB().ExecContext(context.Background(), `UPDATE users SET status = 'active' WHERE username = 'bobuser'`); err != nil {
+	if _, err := env.store.DB().ExecContext(context.Background(), `UPDATE users SET status = 'active' WHERE id = ?`, bob.ID); err != nil {
 		t.Fatalf("activate bob: %v", err)
 	}
 	if panelRec = doAPIRequest(t, env.server, http.MethodGet, "/api/panel/ping", nil, bobCookie); panelRec.Code != http.StatusOK {
@@ -434,7 +463,7 @@ func TestRBACAndRealTimeRevocation(t *testing.T) {
 	}
 
 	// Suspend bob -> active JWT immediately rejected with 403 ACCOUNT_SUSPENDED.
-	if _, err := env.store.DB().ExecContext(context.Background(), `UPDATE users SET status = 'suspended' WHERE username = 'bobuser'`); err != nil {
+	if _, err := env.store.DB().ExecContext(context.Background(), `UPDATE users SET status = 'suspended' WHERE id = ?`, bob.ID); err != nil {
 		t.Fatalf("suspend bob: %v", err)
 	}
 	if suspRec := doAPIRequest(t, env.server, http.MethodGet, "/api/panel/ping", nil, newBobCookie); suspRec.Code != http.StatusForbidden || decodeErrorCode(t, suspRec) != "ACCOUNT_SUSPENDED" {
@@ -442,23 +471,23 @@ func TestRBACAndRealTimeRevocation(t *testing.T) {
 	}
 	// Suspended user login with wrong password returns 401 (not 403) to avoid status oracle.
 	if suspWrong := doAPIRequest(t, env.server, http.MethodPost, "/api/auth/login", map[string]string{
-		"identifier": "bobuser",
-		"password":   "WrongPassword!",
+		"email":    "bob@example.test",
+		"password": "WrongPassword!",
 	}); suspWrong.Code != http.StatusUnauthorized {
 		t.Fatalf("suspended user wrong password = %d, want 401", suspWrong.Code)
 	}
 	// Suspended user login with right password returns 403 ACCOUNT_SUSPENDED.
 	if suspRight := doAPIRequest(t, env.server, http.MethodPost, "/api/auth/login", map[string]string{
-		"identifier": "bobuser",
-		"password":   "NewPassword123!",
+		"email":    "bob@example.test",
+		"password": "NewPassword123!",
 	}); suspRight.Code != http.StatusForbidden || decodeErrorCode(t, suspRight) != "ACCOUNT_SUSPENDED" {
 		t.Fatalf("suspended user right password = %d (%s), want 403 ACCOUNT_SUSPENDED", suspRight.Code, suspRight.Body.String())
 	}
 
 	// Admin can access /api/admin/ping, and logout clears cookie.
 	adminLogin := doAPIRequest(t, env.server, http.MethodPost, "/api/auth/login", map[string]string{
-		"identifier": "admin",
-		"password":   "AdminPassword123!",
+		"email":    "admin@example.my.id",
+		"password": "AdminPassword123!",
 	})
 	if adminLogin.Code != http.StatusOK {
 		t.Fatalf("admin login = %d, want 200", adminLogin.Code)
@@ -483,8 +512,8 @@ func TestLoginRateLimitEndpoint(t *testing.T) {
 
 	for i := range 2 {
 		rec := doAPIRequest(t, env.server, http.MethodPost, "/api/auth/login", map[string]string{
-			"identifier": "nobody",
-			"password":   "wrongpass",
+			"email":    "nobody@example.test",
+			"password": "wrongpass",
 		})
 		if rec.Code != http.StatusUnauthorized {
 			t.Fatalf("attempt %d status = %d, want 401", i+1, rec.Code)
@@ -492,8 +521,8 @@ func TestLoginRateLimitEndpoint(t *testing.T) {
 	}
 
 	rec := doAPIRequest(t, env.server, http.MethodPost, "/api/auth/login", map[string]string{
-		"identifier": "nobody",
-		"password":   "wrongpass",
+		"email":    "nobody@example.test",
+		"password": "wrongpass",
 	})
 	if rec.Code != http.StatusTooManyRequests || decodeErrorCode(t, rec) != "RATE_LIMITED" {
 		t.Fatalf("3rd attempt status = %d (%s), want 429 RATE_LIMITED", rec.Code, rec.Body.String())
@@ -608,8 +637,7 @@ func TestVerifyEmailForgotAndResetPasswordFlow(t *testing.T) {
 
 	// Onboarding then admin approve succeeds because email is verified.
 	onb := doAPIRequest(t, env.server, http.MethodPost, "/api/auth/onboarding", map[string]any{
-		"username": "verifyuser",
-		"plan_id":  planID,
+		"plan_id": planID,
 	}, ck)
 	if onb.Code != http.StatusOK {
 		t.Fatalf("onboarding = %d (%s)", onb.Code, onb.Body.String())
@@ -649,7 +677,7 @@ func TestVerifyEmailForgotAndResetPasswordFlow(t *testing.T) {
 		t.Fatalf("reuse reset token = %d, want 400", reuse.Code)
 	}
 	// New password logs in cleanly.
-	_ = loginCookie(t, env.server, "verifyuser", "NewPassword456!")
+	_ = loginCookie(t, env.server, "verify@example.test", "NewPassword456!")
 }
 
 func TestGoogleOAuthCallbackFlowsAndLogoutAll(t *testing.T) {
@@ -716,10 +744,29 @@ func TestGoogleOAuthCallbackFlowsAndLogoutAll(t *testing.T) {
 	}
 	// Password login on Google-only account rejected with 401.
 	if badLogin := doAPIRequest(t, env.server, http.MethodPost, "/api/auth/login", map[string]string{
-		"identifier": "gnew@example.test",
-		"password":   "Anything123!",
+		"email":    "gnew@example.test",
+		"password": "Anything123!",
 	}); badLogin.Code != http.StatusUnauthorized {
 		t.Fatalf("google-only password login = %d, want 401", badLogin.Code)
+	}
+	// Google OAuth onboarding without username succeeds and generates hpXXXXX username.
+	planID := firstPlanID(t, env.store)
+	gOnb := doAPIRequest(t, env.server, http.MethodPost, "/api/auth/onboarding", map[string]any{
+		"plan_id": planID,
+	}, gCookie)
+	if gOnb.Code != http.StatusOK {
+		t.Fatalf("google onboarding = %d (%s), want 200", gOnb.Code, gOnb.Body.String())
+	}
+	var gOnbPayload struct {
+		Data struct {
+			User store.User `json:"user"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(gOnb.Body.Bytes(), &gOnbPayload); err != nil {
+		t.Fatalf("unmarshal google onboarding: %v", err)
+	}
+	if gOnbPayload.Data.User.Status != store.UserStatusPending || !testAutoUsernameRe.MatchString(gOnbPayload.Data.User.Username) {
+		t.Fatalf("unexpected google onboarded user: %+v", gOnbPayload.Data.User)
 	}
 	// Google-only user can set initial password without current_password.
 	setPW := doAPIRequest(t, env.server, http.MethodPost, "/api/auth/change-password", map[string]string{
@@ -778,8 +825,8 @@ func TestGoogleOAuthCallbackFlowsAndLogoutAll(t *testing.T) {
 		t.Fatalf("attacker pre-reg cookie /api/auth/me = %d, want 401", staleMe.Code)
 	}
 	if attackerLogin := doAPIRequest(t, env.server, http.MethodPost, "/api/auth/login", map[string]string{
-		"identifier": "existing@example.test",
-		"password":   "Password123!",
+		"email":    "existing@example.test",
+		"password": "Password123!",
 	}); attackerLogin.Code != http.StatusUnauthorized {
 		t.Fatalf("attacker pre-reg password login = %d, want 401", attackerLogin.Code)
 	}
@@ -788,8 +835,7 @@ func TestGoogleOAuthCallbackFlowsAndLogoutAll(t *testing.T) {
 	}
 
 	// 4. Pre-registered unverified user who already completed onboarding (status=pending) is blocked from auto-linking.
-	planID := firstPlanID(t, env.store)
-	_ = registerUser(t, env.server, "Attacker Onboarded", "victim01", "onboarded-unverified@example.test", planID)
+	_ = registerUser(t, env.server, "Attacker Onboarded", "onboarded-unverified@example.test", planID)
 	currentUserJSON = `{"sub":"sub-onboarded-unverified","email":"onboarded-unverified@example.test","email_verified":true,"name":"Victim Two"}`
 	cbConflict := startAndCallback("", "code-4")
 	if cbConflict.Code != http.StatusFound || !strings.Contains(cbConflict.Header().Get("Location"), "error=oauth_conflict") {

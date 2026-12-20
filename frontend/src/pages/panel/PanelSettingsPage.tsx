@@ -198,8 +198,10 @@ export function PanelSettingsPage() {
         <div className="mt-3 divide-y divide-border-hairline">
           <div className="flex flex-col gap-2 py-3.5 first:pt-1 last:pb-0 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <p className="text-sm font-medium text-text-primary">Username</p>
-              <p className="text-[13px] text-text-muted">Digunakan untuk login dan direktori hosting.</p>
+              <p className="text-sm font-medium text-text-primary">ID Sistem</p>
+              <p className="text-[13px] text-text-muted">
+                Digunakan untuk SFTP, Web Terminal, dan prefix database MariaDB.
+              </p>
             </div>
             <div className="flex items-center gap-2">
               <span className="font-mono text-sm text-text-primary">{user?.username ?? "-"}</span>
@@ -209,8 +211,8 @@ export function PanelSettingsPage() {
                   variant="ghost"
                   size="icon"
                   showLabel={false}
-                  label="Salin username"
-                  copiedMessage="Username disalin"
+                  label="Salin ID Sistem"
+                  copiedMessage="ID Sistem disalin"
                   className="h-11 w-11 sm:h-8 sm:w-8"
                 />
               ) : null}
@@ -220,7 +222,9 @@ export function PanelSettingsPage() {
           <div className="flex flex-col gap-2 py-3.5 first:pt-1 last:pb-0 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <p className="text-sm font-medium text-text-primary">Email</p>
-              <p className="text-[13px] text-text-muted">Alamat email terdaftar untuk akun ini.</p>
+              <p className="text-[13px] text-text-muted">
+                Digunakan untuk masuk ke panel dan notifikasi akun.
+              </p>
             </div>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 sm:justify-end">
               <span className="break-all text-sm text-text-primary">{user?.email ?? "-"}</span>

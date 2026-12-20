@@ -12,7 +12,7 @@ function resolveCallbackError(raw: string | null): string | null {
   }
   switch (raw) {
     case "admin_oauth_forbidden":
-      return "Akun administrator tidak dapat masuk dengan Google. Gunakan kredensial username dan password standar.";
+      return "Akun administrator tidak dapat masuk dengan Google. Gunakan email dan password standar.";
     case "account_suspended":
       return "Akun Anda sedang ditangguhkan oleh administrator. Hubungi pengelola untuk mengaktifkan kembali.";
     case "disabled":
