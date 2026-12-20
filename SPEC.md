@@ -32,7 +32,7 @@
 
 - **Backend:** Go (`1.27+` / per `backend/go.mod`), `github.com/labstack/echo/v4`, `database/sql` + `modernc.org/sqlite` (pure Go, no CGO), `github.com/shirou/gopsutil/v4`, `github.com/go-sql-driver/mysql`, `golang.org/x/crypto/bcrypt`, `github.com/golang-jwt/jwt/v5`.
 - **Frontend:** React, Vite, TypeScript (`strict: true`), Tailwind CSS, `shadcn/ui`, `lucide-react`, `motion` (`motion/react` `LazyMotion`), `@uiw/react-codemirror` (CodeMirror 6). Embedded into Go via `go:embed`.
-- **OS Provisioning:** 6 static Bash scripts in `/usr/local/sbin/panel-scripts/` invoked via restricted `sudoers` and `lxc exec`.
+- **OS Provisioning:** 8 static Bash scripts in `/usr/local/sbin/panel-scripts/` invoked via restricted `sudoers` and `lxc exec`.
 
 ---
 
@@ -50,7 +50,7 @@
    - Host telemetry (CPU %, RAM, Disk) and 6-field `ServiceStatus` (`container`, `apache`, `mariadb`, `ssh`, `web_terminal`, `cloudflared`).
    - Users: Filter by `onboarding`/`pending`/`active`/`suspended`; Approve (`pending` -> `active`, provisions OS/SFTP, sends best-effort email), Suspend/Unsuspend, Change Plan, Reset Panel Password, Impersonate client (`Mode Bantuan Admin`, audited), Delete (removes vhosts, DBs, Linux user, SQLite records).
    - Plans CRUD (`/admin/plans`): 2 default seeded plans (`Starter Mahasiswa`, `Bisnis UMKM`); configurable price, `max_domains`, `max_databases`, `disk_quota_mb`, `max_upload_mb` (capped at `<= 95` MB due to Cloudflare Free 100 MB limit), `is_active`.
-   - Global Domains/Databases list, System Announcement editor, and filtered Audit Logs (`q`, `category`, `range`, with `AUDIT_RETENTION_DAYS` cleanup).
+   - Global Domains/Databases list, System Announcement editor, System Health & Resource Monitor (`/admin/system` with `/proc` host telemetry, 5s cached LXD container health, safe `apache2`/`php*-fpm` reload/restart with `apache2ctl configtest` and 10s cooldown), and filtered Audit Logs (`q`, `category`, `range`, with `AUDIT_RETENTION_DAYS` cleanup).
 4. **Client Panel (`/panel/*`):**
    - Overview: Quota usage bars (disk, domains, databases), plan info, announcement banner.
    - **Domains:** Create/delete `<subdomain>.BASE_DOMAIN`, switch PHP version (`8.2`/`8.3`/`8.4`), auto-create starter `index.html`, open external URL.

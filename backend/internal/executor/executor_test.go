@@ -534,3 +534,64 @@ func TestLinuxExecutorCheckServices(t *testing.T) {
 		t.Fatalf("unexpected ServiceStatus (optional enabled): %+v", status)
 	}
 }
+
+func TestSystemHealthAndServiceControlExecutor(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+
+	for _, svc := range []string{"apache2", "php8.2-fpm", "php8.3-fpm", "php8.4-fpm"} {
+		if err := ValidateControllableService(svc); err != nil {
+			t.Fatalf("ValidateControllableService(%q) = %v, want nil", svc, err)
+		}
+	}
+	for _, badSvc := range []string{"mariadb", "mysql", "ssh", "ttyd", "apache2;rm -rf /", "../php8.3-fpm"} {
+		if err := ValidateControllableService(badSvc); !errors.Is(err, ErrInvalidInput) {
+			t.Fatalf("ValidateControllableService(%q) = %v, want ErrInvalidInput", badSvc, err)
+		}
+	}
+	if !IsReadOnlySystemService("mariadb") || !IsReadOnlySystemService("ssh") || IsReadOnlySystemService("apache2") {
+		t.Fatalf("unexpected IsReadOnlySystemService results")
+	}
+	for _, badAct := range []string{"stop", "disable", "reload;id", ""} {
+		if err := ValidateServiceAction(badAct); !errors.Is(err, ErrInvalidInput) {
+			t.Fatalf("ValidateServiceAction(%q) = %v, want ErrInvalidInput", badAct, err)
+		}
+	}
+
+	rawOut := strings.Join([]string{
+		"container=running",
+		"disk_root=1000 250 750",
+		"service|apache2|active|running|3600",
+		"service|php8.3-fpm|active|running|120",
+		"service|mariadb|active|running|7200",
+		"service|ssh|inactive|dead|0",
+	}, "\n")
+	parsed := ParseSystemHealthOutput("hosting-server", rawOut)
+	if parsed.State != "running" || !parsed.Disk.Available || parsed.Disk.Percent != 25.0 || len(parsed.Services) != 4 {
+		t.Fatalf("unexpected ParseSystemHealthOutput: %+v", parsed)
+	}
+	if !parsed.Services[0].Controllable || parsed.Services[2].Controllable || parsed.Services[3].Controllable {
+		t.Fatalf("unexpected Controllable flags: %+v", parsed.Services)
+	}
+
+	var called [][]string
+	exec := &LinuxExecutor{
+		scriptsDir:    "/usr/local/sbin/panel-scripts",
+		baseDomain:    "example.my.id",
+		containerName: "hosting-server",
+		run: func(_ context.Context, _ string, name string, args ...string) ([]byte, error) {
+			called = append(called, append([]string{name}, args...))
+			return []byte("active\n"), nil
+		},
+	}
+	state, err := exec.ControlService(ctx, "apache2", "reload")
+	if err != nil || state != "active" {
+		t.Fatalf("ControlService(apache2, reload) = %q, %v", state, err)
+	}
+	if len(called) != 1 || called[0][0] != "sudo" || !strings.HasSuffix(called[0][1], "service-control.sh") || called[0][2] != "apache2" || called[0][3] != "reload" {
+		t.Fatalf("unexpected ControlService command: %+v", called)
+	}
+	if _, err := exec.ControlService(ctx, "mariadb", "restart"); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("ControlService(mariadb, restart) err = %v, want ErrInvalidInput", err)
+	}
+}

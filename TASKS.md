@@ -69,4 +69,4 @@ Work one phase/slice at a time. Run `make check` and `make test` before marking 
 ## v1.1 - Observability & Maintenance
 - [x] `DONE` Phase 1.1 - Audit Log & Aktivitas Akun
 - [x] `DONE` Phase 1.2 - Live Error & Access Logs Viewer
-- [ ] Phase 1.3 - System Health & Resource Monitor
+- [x] `DONE` Phase 1.3 - System Health & Resource Monitor

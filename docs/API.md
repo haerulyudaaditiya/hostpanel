@@ -80,6 +80,8 @@ All API routes are prefixed with `/api` and exchange `application/json` (except 
 | `GET` | `/api/admin/resources` | List all domains and client databases across users. |
 | `PUT` | `/api/admin/announcement` | Body: `{message}`. Saves banner message in `settings` (`key = 'announcement'`). |
 | `GET` | `/api/admin/audit-logs` | Paginated audit logs (`?limit=50&offset=0&page=1&q=&category=all&range=all`). Supports escaped `LIKE` search (`q`), `category` (`all\|auth\|domain\|database\|admin\|impersonation`), and `range` (`24h\|7d\|30d\|all`). |
+| `GET` | `/api/admin/system/health` | Returns host CPU % (`/proc/stat` delta), load average (`/proc/loadavg`), RAM (`/proc/meminfo`), uptime, host disk(s) (`syscall.Statfs`), HostPanel runtime (process uptime, SQLite ping & size), and LXD container `hosting-server` disk + service states (`apache2`, `php*-fpm`, `mariadb`, `ssh`) cached for 5 seconds. Returns `200 OK` degraded state if container is stopped/unreachable. |
+| `POST` | `/api/admin/system/services/control` | Body: `{service, action}`. Strict allowlist: `service` in `apache2 \| php8.2-fpm \| php8.3-fpm \| php8.4-fpm`, `action` in `reload \| restart` (`mariadb`/`ssh` return `403 SERVICE_READ_ONLY`). Runs `apache2ctl configtest` before `apache2` actions, enforces a 10s per-service cooldown (`429 COOLDOWN_ACTIVE`), invalidates the 5s health cache on success, and records every attempt in `audit_logs`. |
 
 ---
 

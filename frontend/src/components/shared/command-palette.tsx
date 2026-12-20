@@ -1,5 +1,6 @@
 import { Command } from "cmdk";
 import {
+  Activity,
   ArrowUpRight,
   BookOpen,
   Check,
@@ -229,6 +230,14 @@ export function CommandPalette({
                   >
                     <Megaphone className="h-4 w-4 shrink-0 text-text-secondary" strokeWidth={1.5} />
                     <span>Edit Pengumuman Global</span>
+                  </Command.Item>
+                  <Command.Item
+                    value="kesehatan sistem health monitor cpu ram disk layanan"
+                    onSelect={() => runAndClose(() => navigate("/admin/system"))}
+                    className={PALETTE_ITEM_CLASS}
+                  >
+                    <Activity className="h-4 w-4 shrink-0 text-text-secondary" strokeWidth={1.5} />
+                    <span>Kesehatan Sistem</span>
                   </Command.Item>
                   <Command.Item
                     value="buka log audit logs riwayat keamanan"

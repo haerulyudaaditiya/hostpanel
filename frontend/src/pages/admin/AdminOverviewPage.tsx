@@ -1,5 +1,7 @@
 import {
+  Activity,
   ArrowRight,
+  ChevronRight,
   Megaphone,
   RefreshCw,
 } from "lucide-react";
@@ -9,7 +11,7 @@ import { ServiceStatusIndicator } from "@/components/shared/status-indicator";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { QuotaMeter, quotaTone } from "@/components/ui/quota-meter";
 import { Skeleton, SkeletonCard } from "@/components/ui/skeleton";
-import { ApiError, api, type AdminOverview } from "@/lib/api";
+import { ApiError, api, type AdminOverview, type SystemHealthResponse } from "@/lib/api";
 import { formatBytes } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -110,6 +112,7 @@ function OverviewSkeleton() {
 
 export function AdminOverviewPage() {
   const [overview, setOverview] = useState<AdminOverview | null>(null);
+  const [systemHealth, setSystemHealth] = useState<SystemHealthResponse | null>(null);
   const [announcement, setAnnouncement] = useState("");
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -123,9 +126,14 @@ export function AdminOverviewPage() {
     }
     setLoadError(null);
     try {
-      const [ov, status] = await Promise.all([api.adminOverview(), api.publicStatus()]);
+      const [ov, status, health] = await Promise.all([
+        api.adminOverview(),
+        api.publicStatus(),
+        api.adminSystemHealth().catch(() => null),
+      ]);
       setOverview(ov);
       setAnnouncement(status.announcement.trim());
+      setSystemHealth(health);
     } catch (err) {
       setLoadError(err instanceof ApiError ? err.message : "Gagal memuat ringkasan infrastruktur.");
     } finally {
@@ -206,6 +214,65 @@ export function AdminOverviewPage() {
         <OverviewSkeleton />
       ) : overview ? (
         <>
+          {systemHealth ? (
+            <Link
+              to="/admin/system"
+              className="surface-card flex flex-wrap items-center justify-between gap-3 rounded-[14px] px-4 py-3 transition-colors hover:bg-surface-hover/60"
+            >
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 font-mono text-xs text-text-secondary tabular-nums">
+                <span className="inline-flex items-center gap-1.5 font-sans text-[13px] font-medium text-text-primary">
+                  <Activity className="h-4 w-4 text-brand-accent" strokeWidth={1.5} />
+                  <span>Kesehatan Sistem</span>
+                </span>
+                <span>CPU {clampPercent(systemHealth.host.cpu_percent).toFixed(1)}%</span>
+                <span>RAM {clampPercent(systemHealth.host.ram.percent).toFixed(1)}%</span>
+                <span>
+                  Disk Host {clampPercent(systemHealth.host.disks[0]?.percent ?? overview.host.disk_used_percent).toFixed(1)}%
+                </span>
+                <span>
+                  Disk Kontainer{" "}
+                  {systemHealth.container.disk.available
+                    ? `${clampPercent(systemHealth.container.disk.percent).toFixed(1)}%`
+                    : "N/A"}
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                {(() => {
+                  const containerDown = systemHealth.container.state !== "running";
+                  const inactiveSvc = systemHealth.container.services.some(
+                    (s) => s.active_state !== "active" && !(s.name === "ssh" && s.active_state === "inactive"),
+                  );
+                  const highLoad =
+                    systemHealth.host.ram.percent >= 90 ||
+                    (systemHealth.host.disks[0]?.percent ?? 0) >= 90 ||
+                    (systemHealth.container.disk.available && systemHealth.container.disk.percent >= 90);
+                  const warnLoad =
+                    systemHealth.host.ram.percent >= 75 ||
+                    (systemHealth.host.disks[0]?.percent ?? 0) >= 75 ||
+                    (systemHealth.container.disk.available && systemHealth.container.disk.percent >= 75);
+                  const badgeClass =
+                    containerDown || inactiveSvc || highLoad
+                      ? "border-destructive/35 bg-destructive/10 text-destructive"
+                      : warnLoad
+                        ? "border-status-pending/40 bg-status-pending/10 text-status-pending"
+                        : "border-brand-accent/35 bg-brand-accent/10 text-brand-accent";
+                  const badgeText =
+                    containerDown || inactiveSvc || highLoad
+                      ? "Perlu Perhatian"
+                      : warnLoad
+                        ? "Beban Tinggi"
+                        : "Semua Sehat";
+                  return (
+                    <span className={cn("rounded-full border px-2.5 py-0.5 text-[11px] font-medium", badgeClass)}>
+                      {badgeText}
+                    </span>
+                  );
+                })()}
+                <ChevronRight className="h-4 w-4 text-text-muted" strokeWidth={1.5} />
+              </div>
+            </Link>
+          ) : null}
+
           <div className="grid items-stretch gap-4 lg:grid-cols-12">
             <section className="hero-centerpiece-card relative flex h-full min-h-[248px] flex-col justify-between overflow-hidden rounded-[14px] p-6 lg:col-span-8">
               <img

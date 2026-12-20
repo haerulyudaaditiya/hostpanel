@@ -23,6 +23,31 @@ type ServiceStatus struct {
 	Cloudflared string `json:"cloudflared"`
 }
 
+type ContainerDisk struct {
+	Available  bool    `json:"available"`
+	TotalBytes uint64  `json:"total_bytes"`
+	UsedBytes  uint64  `json:"used_bytes"`
+	AvailBytes uint64  `json:"avail_bytes"`
+	Percent    float64 `json:"percent"`
+}
+
+type SystemServiceInfo struct {
+	Name          string `json:"name"`
+	Label         string `json:"label"`
+	ActiveState   string `json:"active_state"`
+	SubState      string `json:"sub_state"`
+	UptimeSeconds int64  `json:"uptime_seconds"`
+	Controllable  bool   `json:"controllable"`
+}
+
+type ContainerHealth struct {
+	Name     string              `json:"name"`
+	State    string              `json:"state"`
+	Disk     ContainerDisk       `json:"disk"`
+	Services []SystemServiceInfo `json:"services"`
+	Error    string              `json:"error,omitempty"`
+}
+
 type Executor interface {
 	ProvisionUser(ctx context.Context, username, sftpPassword string) error
 	SuspendUser(ctx context.Context, username string) error
@@ -36,6 +61,8 @@ type Executor interface {
 	ResetDatabasePassword(ctx context.Context, dbUser, newPassword string) error
 	DeleteDatabase(ctx context.Context, dbName, dbUser string) error
 	CheckServices(ctx context.Context) (ServiceStatus, error)
+	GetContainerHealth(ctx context.Context) (ContainerHealth, error)
+	ControlService(ctx context.Context, service, action string) (string, error)
 	Close() error
 }
 

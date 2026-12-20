@@ -46,6 +46,9 @@ const AdminPlansPage = lazy(() =>
 const AdminResourcesPage = lazy(() =>
   import("@/pages/admin/AdminResourcesPage").then((m) => ({ default: m.AdminResourcesPage })),
 );
+const AdminSystemHealthPage = lazy(() =>
+  import("@/pages/admin/AdminSystemHealthPage").then((m) => ({ default: m.AdminSystemHealthPage })),
+);
 const AdminUsersPage = lazy(() =>
   import("@/pages/admin/AdminUsersPage").then((m) => ({ default: m.AdminUsersPage })),
 );
@@ -264,6 +267,7 @@ function resolveDocumentTitle(pathname: string): string {
     "/admin/users": "Pengguna · Panel Admin · HostPanel",
     "/admin/plans": "Paket · Panel Admin · HostPanel",
     "/admin/resources": "Sumber Daya · Panel Admin · HostPanel",
+    "/admin/system": "Kesehatan Sistem · Panel Admin · HostPanel",
     "/admin/audit-logs": "Log Audit · Panel Admin · HostPanel",
   };
 
@@ -391,6 +395,7 @@ export const router = createBrowserRouter([
           { path: "users", element: withSuspense(<AdminUsersPage />, "shell") },
           { path: "plans", element: withSuspense(<AdminPlansPage />, "shell") },
           { path: "resources", element: withSuspense(<AdminResourcesPage />, "shell") },
+          { path: "system", element: withSuspense(<AdminSystemHealthPage />, "shell") },
           { path: "audit-logs", element: withSuspense(<AdminAuditLogsPage />, "shell") },
         ],
       },
