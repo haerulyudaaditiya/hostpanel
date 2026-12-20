@@ -500,12 +500,23 @@ export interface PanelSubscriptionSummary {
   email: string;
 }
 
+export interface UpgradePreviewResponse {
+  current_plan: Plan;
+  target_plan: Plan;
+  months: BillingCycleMonths;
+  amount_idr: number;
+  remaining_days: number;
+  bonus_days: number;
+  estimated_expires_at: string;
+}
+
 export interface PanelBillingResponse {
   subscription: PanelSubscriptionSummary;
   payment_accounts: PaymentAccount[];
   qris?: PanelQRISInfo;
   support_whatsapp_url: string;
   invoices: Invoice[];
+  upgrade_plans: Plan[];
 }
 
 export interface ApproveInvoiceResult {
@@ -1060,6 +1071,25 @@ export const api = {
     const data = await request<{ invoice: Invoice }>("/api/panel/billing/invoices", {
       method: "POST",
       body: JSON.stringify({ months }),
+    });
+    return data.invoice;
+  },
+
+  getPanelUpgradePreview: (
+    planId: number,
+    months: BillingCycleMonths,
+  ): Promise<UpgradePreviewResponse> =>
+    request<UpgradePreviewResponse>(
+      `/api/panel/billing/upgrade-preview?plan_id=${encodeURIComponent(String(planId))}&months=${encodeURIComponent(String(months))}`,
+    ),
+
+  createPanelUpgradeInvoice: async (input: {
+    plan_id: number;
+    months: BillingCycleMonths;
+  }): Promise<Invoice> => {
+    const data = await request<{ invoice: Invoice }>("/api/panel/billing/upgrade", {
+      method: "POST",
+      body: JSON.stringify(input),
     });
     return data.invoice;
   },

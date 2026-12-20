@@ -447,6 +447,7 @@ export function AdminBillingPage() {
                   <option value="all">Semua Jenis</option>
                   <option value="registration">Registrasi</option>
                   <option value="renewal">Perpanjangan</option>
+                  <option value="upgrade">Upgrade</option>
                 </Select>
               </div>
             </div>
@@ -537,6 +538,7 @@ export function AdminBillingPage() {
                           </div>
                           <p className="mt-0.5 text-xs text-text-muted">
                             {INVOICE_TYPE_LABELS[inv.type]} · {inv.months} bulan
+                            {inv.bonus_days > 0 ? ` (+${inv.bonus_days} hari bonus)` : ""}
                           </p>
                         </TableCell>
                         <TableCell className="align-top">
@@ -892,7 +894,9 @@ export function AdminBillingPage() {
         description={
           actionTarget
             ? actionTarget.mode === "approve"
-              ? `Tagihan ${actionTarget.invoice.invoice_number} (${formatIDRAmount(actionTarget.invoice.amount_idr)}) akan ditandai lunas dan akun ${actionTarget.invoice.user_email} diaktifkan/diperpanjang ${actionTarget.invoice.months} bulan.`
+              ? actionTarget.invoice.type === "upgrade"
+                ? `Tagihan ${actionTarget.invoice.invoice_number} (${formatIDRAmount(actionTarget.invoice.amount_idr)}) akan ditandai lunas dan akun ${actionTarget.invoice.user_email} di-upgrade ke paket ${actionTarget.invoice.plan_name} selama ${actionTarget.invoice.months} bulan${actionTarget.invoice.bonus_days > 0 ? ` + ${actionTarget.invoice.bonus_days} hari bonus` : ""}.`
+                : `Tagihan ${actionTarget.invoice.invoice_number} (${formatIDRAmount(actionTarget.invoice.amount_idr)}) akan ditandai lunas dan akun ${actionTarget.invoice.user_email} diaktifkan/diperpanjang ${actionTarget.invoice.months} bulan.`
               : `Tagihan ${actionTarget.invoice.invoice_number} akan dibatalkan.`
             : ""
         }

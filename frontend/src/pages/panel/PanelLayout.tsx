@@ -20,6 +20,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { QuotaMeter } from "@/components/ui/quota-meter";
 import { ApiError, api, type PanelOverview } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { getRemainingDays } from "@/lib/billing";
 import { cn } from "@/lib/utils";
 
 const PAGE_TITLES: Record<string, string> = {
@@ -82,6 +83,8 @@ export function PanelLayout() {
   const [stoppingImpersonation, setStoppingImpersonation] = useState(false);
 
   const isBillingSuspended = user?.status === "suspended" && user.suspend_reason === "billing";
+  const remainingDays = user?.status === "active" ? getRemainingDays(user.expires_at) : null;
+  const showExpiryReminder = remainingDays !== null && remainingDays <= 7;
 
   useEffect(() => {
     if (user?.status !== "active") {
@@ -179,7 +182,33 @@ export function PanelLayout() {
     </div>
   ) : null;
 
-  const topBanner = impersonationBanner ?? billingSuspendedBanner;
+  const expiryReminderBanner = showExpiryReminder ? (
+    <div
+      role="status"
+      className="flex flex-wrap items-center justify-between gap-2.5 border-b border-status-pending/30 bg-status-pending/10 px-4 py-2.5 text-sm text-text-primary sm:px-6 lg:px-8"
+    >
+      <p className="text-[13px] leading-snug">
+        {remainingDays > 0
+          ? `Masa aktif paket hosting Anda tersisa ${remainingDays} hari lagi. Perpanjang lebih awal agar layanan tetap aktif tanpa jeda.`
+          : "Masa aktif paket hosting Anda berakhir hari ini. Segera perpanjang untuk menghindari penangguhan otomatis."}
+      </p>
+      <Link
+        to="/panel/billing"
+        className={cn(buttonVariants({ variant: "secondary", size: "sm" }), "shrink-0")}
+      >
+        Perpanjang Sekarang
+      </Link>
+    </div>
+  ) : null;
+
+  const topBanner =
+    impersonationBanner || expiryReminderBanner || billingSuspendedBanner ? (
+      <>
+        {impersonationBanner}
+        {expiryReminderBanner}
+        {billingSuspendedBanner}
+      </>
+    ) : null;
   const pageTitle = PAGE_TITLES[location.pathname] ?? "Ringkasan";
 
   return (

@@ -34,6 +34,8 @@ type Mailer interface {
 	SendAccountSuspended(ctx context.Context, toEmail, name string) error
 	SendAccountReactivated(ctx context.Context, toEmail, name, loginURL string) error
 	SendPaymentConfirmed(ctx context.Context, toEmail, name, invoiceNumber, planName string, months, amountIDR int, expiresAt, billingURL string) error
+	SendExpiryReminder(ctx context.Context, toEmail, name, planName, expiresAt string, daysLeft int, billingURL string) error
+	SendAccountBillingSuspended(ctx context.Context, toEmail, name, planName, billingURL string) error
 }
 
 func New(cfg config.Config) Mailer {
@@ -202,6 +204,48 @@ func (m *ResendMailer) SendPaymentConfirmed(ctx context.Context, toEmail, name, 
 	})
 }
 
+func (m *ResendMailer) SendExpiryReminder(ctx context.Context, toEmail, name, planName, expiresAt string, daysLeft int, billingURL string) error {
+	if daysLeft < 1 {
+		daysLeft = 1
+	}
+	subject := fmt.Sprintf("Pengingat Masa Aktif Paket %s (%d Hari Lagi)", m.brandName, daysLeft)
+	return m.renderAndSend(ctx, toEmail, emailData{
+		Subject:      subject,
+		Preheader:    fmt.Sprintf("Masa aktif paket %s Anda akan berakhir dalam %d hari.", planName, daysLeft),
+		BrandName:    m.brandName,
+		Category:     "Tagihan",
+		Title:        "Masa aktif hosting Anda segera berakhir",
+		GreetingName: displayName(name),
+		Intro:        fmt.Sprintf("Paket %s Anda di %s akan berakhir dalam %d hari (berakhir pada %s).", planName, m.brandName, daysLeft, expiresAt),
+		Body:         "Silakan perpanjang langganan Anda melalui halaman Tagihan agar layanan web, database, dan SFTP tetap berjalan tanpa gangguan.",
+		StatusTone:   "warning",
+		StatusLabel:  fmt.Sprintf("Berakhir dalam %d hari", daysLeft),
+		PlanName:     planName,
+		ExpiresAt:    expiresAt,
+		ActionLabel:  "Perpanjang Sekarang",
+		ActionURL:    billingURL,
+	})
+}
+
+func (m *ResendMailer) SendAccountBillingSuspended(ctx context.Context, toEmail, name, planName, billingURL string) error {
+	subject := fmt.Sprintf("Layanan %s Ditangguhkan Sementara (Masa Aktif Berakhir)", m.brandName)
+	return m.renderAndSend(ctx, toEmail, emailData{
+		Subject:      subject,
+		Preheader:    fmt.Sprintf("Masa aktif paket %s Anda telah berakhir.", planName),
+		BrandName:    m.brandName,
+		Category:     "Tagihan",
+		Title:        "Layanan hosting Anda ditangguhkan sementara",
+		GreetingName: displayName(name),
+		Intro:        fmt.Sprintf("Masa aktif paket %s Anda di %s telah berakhir sehingga layanan hosting ditangguhkan sementara.", planName, m.brandName),
+		Body:         "Data akun Anda tetap aman dan Anda masih dapat masuk ke panel untuk membuka halaman Tagihan serta membuat tagihan perpanjangan.",
+		StatusTone:   "warning",
+		StatusLabel:  "Ditangguhkan (Tagihan)",
+		PlanName:     planName,
+		ActionLabel:  "Buka Halaman Tagihan",
+		ActionURL:    billingURL,
+	})
+}
+
 func (m *ResendMailer) renderAndSend(ctx context.Context, toEmail string, data emailData) error {
 	var htmlBuf bytes.Buffer
 	if err := emailHTMLTemplate.Execute(&htmlBuf, data); err != nil {
@@ -324,6 +368,30 @@ func (m *DevLogMailer) SendPaymentConfirmed(_ context.Context, toEmail, name, in
 		"months", months,
 		"amount_idr", amountIDR,
 		"expires_at", expiresAt,
+		"url", billingURL,
+	)
+	return nil
+}
+
+func (m *DevLogMailer) SendExpiryReminder(_ context.Context, toEmail, name, planName, expiresAt string, daysLeft int, billingURL string) error {
+	slog.Info("dev mailer: expiry reminder",
+		"brand", m.brandName,
+		"to", toEmail,
+		"name", displayName(name),
+		"plan", planName,
+		"expires_at", expiresAt,
+		"days_left", daysLeft,
+		"url", billingURL,
+	)
+	return nil
+}
+
+func (m *DevLogMailer) SendAccountBillingSuspended(_ context.Context, toEmail, name, planName, billingURL string) error {
+	slog.Info("dev mailer: account billing suspended",
+		"brand", m.brandName,
+		"to", toEmail,
+		"name", displayName(name),
+		"plan", planName,
 		"url", billingURL,
 	)
 	return nil

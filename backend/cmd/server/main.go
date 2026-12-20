@@ -62,6 +62,7 @@ func run() error {
 
 	srv := handler.NewServer(cfg, st, exec)
 	startAuditRetentionWorker(ctx, st, cfg.AuditRetentionDays)
+	srv.Billing.StartLifecycleWorker(ctx, time.Hour)
 	httpServer := &http.Server{
 		Addr:              fmt.Sprintf("127.0.0.1:%d", cfg.AppPort),
 		Handler:           srv.Echo,

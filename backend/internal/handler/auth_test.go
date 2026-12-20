@@ -539,6 +539,8 @@ type captureMailer struct {
 	suspendedCount   int
 	reactivatedCount      int
 	paymentConfirmedCount int
+	expiryReminderCount   int
+	billingSuspendedCount int
 	lastApproved          string
 	lastLoginURL          string
 	lastPaymentInvoice    string
@@ -594,6 +596,22 @@ func (m *captureMailer) SendPaymentConfirmed(_ context.Context, _, _, invoiceNum
 	m.mu.Lock()
 	m.paymentConfirmedCount++
 	m.lastPaymentInvoice = invoiceNumber
+	err := m.returnErr
+	m.mu.Unlock()
+	return err
+}
+
+func (m *captureMailer) SendExpiryReminder(_ context.Context, _, _, _, _ string, _ int, _ string) error {
+	m.mu.Lock()
+	m.expiryReminderCount++
+	err := m.returnErr
+	m.mu.Unlock()
+	return err
+}
+
+func (m *captureMailer) SendAccountBillingSuspended(_ context.Context, _, _, _, _ string) error {
+	m.mu.Lock()
+	m.billingSuspendedCount++
 	err := m.returnErr
 	m.mu.Unlock()
 	return err

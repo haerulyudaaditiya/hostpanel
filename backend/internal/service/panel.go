@@ -579,10 +579,14 @@ func (s *PanelService) ListActivity(ctx context.Context, user store.User, query 
 		byAdmin := isAdminInitiatedActivity(row, user.ID)
 		actorLabel := "Anda"
 		ipAddress := row.IPAddress
-		if byAdmin {
+		switch {
+		case byAdmin:
 			actorLabel = "Admin HostPanel"
 			ipAddress = ""
-		} else if row.Action == "auth.login_failed" && row.ActorUserID == nil {
+		case row.Action == "billing.auto_suspend":
+			actorLabel = "Sistem"
+			ipAddress = ""
+		case row.Action == "auth.login_failed" && row.ActorUserID == nil:
 			actorLabel = "Percobaan Masuk"
 		}
 		items = append(items, PanelActivityItem{
@@ -695,6 +699,8 @@ func formatClientActivityDescription(action, details string) string {
 			return "Membatalkan tagihan " + inv
 		}
 		return "Membatalkan tagihan"
+	case "billing.auto_suspend":
+		return "Layanan ditangguhkan otomatis karena masa aktif berakhir"
 	case "user.approve":
 		return "Akun disetujui dan diaktifkan"
 	case "user.suspend":

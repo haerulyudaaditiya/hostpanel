@@ -55,6 +55,7 @@ type AdminInvoiceFilter struct {
 type ApproveInvoiceParams struct {
 	InvoiceID  int64
 	UserID     int64
+	NewPlanID  *int64
 	ApprovedBy int64
 	AdminNote  string
 	PaidAt     string
@@ -395,14 +396,27 @@ func (s *Store) ApproveInvoiceTx(ctx context.Context, params ApproveInvoiceParam
 		return Invoice{}, User{}, ErrInvalidState
 	}
 
-	userRes, err := tx.ExecContext(ctx, `
-		UPDATE users
-		SET status = 'active', suspend_reason = NULL, expires_at = ?, expiry_reminded_at = NULL, updated_at = datetime('now')
-		WHERE id = ?`,
-		params.ExpiresAt, params.UserID,
+	var (
+		userRes sql.Result
+		userErr error
 	)
-	if err != nil {
-		return Invoice{}, User{}, fmt.Errorf("activate user %d for invoice %d: %w", params.UserID, params.InvoiceID, err)
+	if params.NewPlanID != nil {
+		userRes, userErr = tx.ExecContext(ctx, `
+			UPDATE users
+			SET status = 'active', suspend_reason = NULL, plan_id = ?, expires_at = ?, expiry_reminded_at = NULL, updated_at = datetime('now')
+			WHERE id = ?`,
+			*params.NewPlanID, params.ExpiresAt, params.UserID,
+		)
+	} else {
+		userRes, userErr = tx.ExecContext(ctx, `
+			UPDATE users
+			SET status = 'active', suspend_reason = NULL, expires_at = ?, expiry_reminded_at = NULL, updated_at = datetime('now')
+			WHERE id = ?`,
+			params.ExpiresAt, params.UserID,
+		)
+	}
+	if userErr != nil {
+		return Invoice{}, User{}, fmt.Errorf("activate user %d for invoice %d: %w", params.UserID, params.InvoiceID, userErr)
 	}
 	userAffected, err := userRes.RowsAffected()
 	if err != nil {
@@ -425,6 +439,117 @@ func (s *Store) ApproveInvoiceTx(ctx context.Context, params ApproveInvoiceParam
 		return Invoice{}, User{}, err
 	}
 	return inv, user, nil
+}
+
+func (s *Store) ListUsersNeedingExpiryReminder(ctx context.Context, nowUTC, windowEndUTC string) (users []User, retErr error) {
+	const query = userSelectColumns + `
+		WHERE u.role = 'user'
+		  AND u.status = 'active'
+		  AND u.expires_at IS NOT NULL
+		  AND TRIM(u.expires_at) != ''
+		  AND datetime(u.expires_at) > datetime(?)
+		  AND datetime(u.expires_at) <= datetime(?)
+		  AND (u.expiry_reminded_at IS NULL OR TRIM(u.expiry_reminded_at) = '')
+		ORDER BY datetime(u.expires_at) ASC, u.id ASC`
+
+	rows, err := s.db.QueryContext(ctx, query, nowUTC, windowEndUTC)
+	if err != nil {
+		return nil, fmt.Errorf("query users needing expiry reminder: %w", err)
+	}
+	defer func() {
+		if closeErr := rows.Close(); closeErr != nil && retErr == nil {
+			retErr = fmt.Errorf("close expiry reminder rows: %w", closeErr)
+		}
+	}()
+
+	users = make([]User, 0)
+	for rows.Next() {
+		u, scanErr := s.scanUserRow(rows)
+		if scanErr != nil {
+			return nil, scanErr
+		}
+		users = append(users, u)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate expiry reminder users: %w", err)
+	}
+	return users, nil
+}
+
+func (s *Store) MarkUserExpiryReminded(ctx context.Context, userID int64, remindedAt string) error {
+	res, err := s.db.ExecContext(ctx, `
+		UPDATE users
+		SET expiry_reminded_at = ?, updated_at = datetime('now')
+		WHERE id = ? AND role = 'user'`,
+		remindedAt, userID,
+	)
+	if err != nil {
+		return fmt.Errorf("mark expiry reminded for user %d: %w", userID, err)
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("rows affected marking expiry reminded for user %d: %w", userID, err)
+	}
+	if affected == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func (s *Store) ListExpiredActiveUsers(ctx context.Context, nowUTC string) (users []User, retErr error) {
+	const query = userSelectColumns + `
+		WHERE u.role = 'user'
+		  AND u.status = 'active'
+		  AND u.expires_at IS NOT NULL
+		  AND TRIM(u.expires_at) != ''
+		  AND datetime(u.expires_at) <= datetime(?)
+		ORDER BY datetime(u.expires_at) ASC, u.id ASC`
+
+	rows, err := s.db.QueryContext(ctx, query, nowUTC)
+	if err != nil {
+		return nil, fmt.Errorf("query expired active users: %w", err)
+	}
+	defer func() {
+		if closeErr := rows.Close(); closeErr != nil && retErr == nil {
+			retErr = fmt.Errorf("close expired active users rows: %w", closeErr)
+		}
+	}()
+
+	users = make([]User, 0)
+	for rows.Next() {
+		u, scanErr := s.scanUserRow(rows)
+		if scanErr != nil {
+			return nil, scanErr
+		}
+		users = append(users, u)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate expired active users: %w", err)
+	}
+	return users, nil
+}
+
+func (s *Store) AutoSuspendUserForBilling(ctx context.Context, userID int64) (User, error) {
+	res, err := s.db.ExecContext(ctx, `
+		UPDATE users
+		SET status = 'suspended',
+		    suspend_reason = 'billing',
+		    token_version = token_version + 1,
+		    updated_at = datetime('now')
+		WHERE id = ? AND role = 'user' AND status = 'active'`,
+		userID,
+	)
+	if err != nil {
+		return User{}, fmt.Errorf("auto suspend user %d: %w", userID, err)
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return User{}, fmt.Errorf("rows affected auto suspending user %d: %w", userID, err)
+	}
+	if affected == 0 {
+		return User{}, ErrInvalidState
+	}
+	return s.GetUserByID(ctx, userID)
 }
 
 func scanInvoiceRow(row rowScanner) (Invoice, error) {

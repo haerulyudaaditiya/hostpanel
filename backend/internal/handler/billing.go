@@ -2,6 +2,7 @@ package handler
 
 import (
 	"net/http"
+	"strconv"
 
 	"hostpanel/internal/middleware"
 	"hostpanel/internal/service"
@@ -63,6 +64,45 @@ func (h *BillingHandler) CancelPanelInvoice(c echo.Context) error {
 		return HandleServiceError(c, err)
 	}
 	return WriteData(c, http.StatusOK, map[string]any{"invoice": inv})
+}
+
+func (h *BillingHandler) GetPanelUpgradePreview(c echo.Context) error {
+	user, ok := middleware.CurrentUser(c)
+	if !ok {
+		return WriteError(c, http.StatusUnauthorized, "UNAUTHORIZED", "Authentication required")
+	}
+	planID, err := strconv.ParseInt(c.QueryParam("plan_id"), 10, 64)
+	if err != nil || planID <= 0 {
+		return WriteError(c, http.StatusBadRequest, "VALIDATION_ERROR", "plan_id must be a positive integer")
+	}
+	months, err := strconv.Atoi(c.QueryParam("months"))
+	if err != nil {
+		return WriteError(c, http.StatusBadRequest, "VALIDATION_ERROR", "months must be 1, 3, or 6")
+	}
+
+	preview, svcErr := h.billing.PreviewPlanUpgrade(c.Request().Context(), user, planID, months)
+	if svcErr != nil {
+		return HandleServiceError(c, svcErr)
+	}
+	return WriteData(c, http.StatusOK, preview)
+}
+
+func (h *BillingHandler) CreatePanelUpgradeInvoice(c echo.Context) error {
+	user, ok := middleware.CurrentUser(c)
+	if !ok {
+		return WriteError(c, http.StatusUnauthorized, "UNAUTHORIZED", "Authentication required")
+	}
+
+	var input service.CreateUpgradeInvoiceInput
+	if err := decodeJSON(c, &input); err != nil {
+		return err
+	}
+
+	inv, err := h.billing.CreateUpgradeInvoice(c.Request().Context(), user, input, middleware.ClientIP(c.Request()))
+	if err != nil {
+		return HandleServiceError(c, err)
+	}
+	return WriteData(c, http.StatusCreated, map[string]any{"invoice": inv})
 }
 
 func (h *BillingHandler) GetAdminPaymentAccounts(c echo.Context) error {
