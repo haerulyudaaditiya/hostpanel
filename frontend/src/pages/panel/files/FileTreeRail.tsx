@@ -176,10 +176,10 @@ export function FileTreeRail({ currentPath, refreshToken, onNavigate }: FileTree
     <div className="flex h-full flex-col">
       <div className="border-b border-border-hairline px-3.5 py-2.5">
         <p className="font-mono text-[10.5px] uppercase tracking-[0.12em] text-text-muted">
-          Direktori
+          Folder
         </p>
       </div>
-      <nav aria-label="Pohon direktori" className="flex-1 space-y-0.5 overflow-y-auto p-2">
+      <nav aria-label="Daftar folder" className="flex-1 space-y-0.5 overflow-y-auto p-2">
         <button
           type="button"
           aria-current={rootActive ? "location" : undefined}
@@ -199,7 +199,7 @@ export function FileTreeRail({ currentPath, refreshToken, onNavigate }: FileTree
             )}
             strokeWidth={1.5}
           />
-          <span>root (/)</span>
+          <span>Folder utama (/)</span>
         </button>
         <div className="space-y-0.5">{renderBranch("/", 1)}</div>
       </nav>

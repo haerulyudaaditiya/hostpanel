@@ -91,7 +91,7 @@ export function CommandPalette({
         aria-describedby={undefined}
         className="max-w-lg overflow-hidden p-0 top-[20%] translate-y-0"
       >
-        <DialogTitle className="sr-only">Palet perintah</DialogTitle>
+        <DialogTitle className="sr-only">Pencarian cepat</DialogTitle>
         <Command
           label={`Perintah ${sectionLabel}`}
           className="bg-surface-raised text-text-primary"
@@ -237,7 +237,7 @@ export function CommandPalette({
                     className={PALETTE_ITEM_CLASS}
                   >
                     <Activity className="h-4 w-4 shrink-0 text-text-secondary" strokeWidth={1.5} />
-                    <span>Kesehatan Sistem</span>
+                    <span>Status Sistem</span>
                   </Command.Item>
                   <Command.Item
                     value="buka log audit logs riwayat keamanan"

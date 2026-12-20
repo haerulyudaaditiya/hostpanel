@@ -145,9 +145,9 @@ export function TurnstileWidget({
     <div className="flex items-center justify-between gap-3 rounded-[10px] border border-border-hairline bg-surface-raised px-3.5 py-2.5">
       <div className="inline-flex items-center gap-2 text-[12.5px] text-text-secondary">
         <ShieldCheck className="h-4 w-4 shrink-0 text-text-muted" strokeWidth={1.5} />
-        <span>Verifikasi bot dinonaktifkan pada mode lokal</span>
+        <span>Verifikasi keamanan belum diaktifkan</span>
       </div>
-      <span className="shrink-0 font-mono text-[10.5px] text-text-muted">Dev</span>
+      <span className="shrink-0 font-mono text-[10.5px] text-text-muted">Nonaktif</span>
     </div>
   );
 }

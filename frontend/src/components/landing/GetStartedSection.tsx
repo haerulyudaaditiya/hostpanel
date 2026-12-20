@@ -246,7 +246,7 @@ export function GetStartedSection({
               Tentukan paket
             </h3>
             <p className="mt-2 text-[14.5px] leading-relaxed text-text-secondary">
-              Tentukan paket kapasitas dan nama ruang akun sesuai kebutuhan proyek atau usaha Anda.
+              Pilih paket dan durasi langganan sesuai kebutuhan proyek atau usaha Anda.
             </p>
 
             <div className="mt-auto pt-6">

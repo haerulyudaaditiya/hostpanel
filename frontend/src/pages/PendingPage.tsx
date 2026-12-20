@@ -84,7 +84,7 @@ export function PendingPage() {
         return;
       }
       await loadBilling();
-      const message = "Akun Anda masih menunggu konfirmasi pembayaran dan persetujuan administrator.";
+      const message = "Akun Anda masih menunggu konfirmasi pembayaran dan persetujuan admin.";
       setStatusNote(message);
       toast.info(message);
     } finally {
@@ -128,7 +128,7 @@ export function PendingPage() {
   return (
     <AuthShell
       title="Menunggu pembayaran & aktivasi"
-      description="Selesaikan pembayaran sesuai tagihan di bawah, lalu konfirmasi melalui WhatsApp agar administrator dapat mengaktifkan akun Anda."
+      description="Selesaikan pembayaran sesuai tagihan di bawah, lalu konfirmasi lewat WhatsApp agar admin dapat mengaktifkan akun Anda."
       contentMaxWidth="max-w-[520px]"
       artworkTitle={["Tagihan registrasi siap.", "Konfirmasi untuk aktivasi."]}
     >
@@ -145,7 +145,7 @@ export function PendingPage() {
               <dd className="font-medium text-text-primary">{user.name}</dd>
             </div>
             <div className="flex items-center justify-between gap-4">
-              <dt className="text-text-muted">ID Sistem</dt>
+              <dt className="text-text-muted">Username</dt>
               <dd className="font-mono text-text-primary">{user.username ?? "-"}</dd>
             </div>
             <div className="flex items-center justify-between gap-4">
@@ -174,8 +174,8 @@ export function PendingPage() {
                 strokeWidth={1.5}
               />
               <p>
-                Email Anda belum terverifikasi. Administrator baru dapat menyetujui akun setelah
-                alamat email dikonfirmasi.
+                Email Anda belum terverifikasi. Admin baru dapat mengaktifkan akun setelah
+                alamat email Anda diverifikasi.
               </p>
             </div>
             <Link
@@ -292,7 +292,7 @@ export function PendingPage() {
                   </div>
                 ) : (
                   <p className="rounded-md border border-border-hairline bg-surface-inset px-3 py-2.5 text-xs text-text-muted">
-                    Daftar rekening belum dikonfigurasi. Hubungi administrator untuk detail transfer.
+                    Daftar rekening belum tersedia. Hubungi admin untuk detail transfer.
                   </p>
                 )}
               </div>
@@ -314,7 +314,7 @@ export function PendingPage() {
                 </a>
               ) : (
                 <p className="flex-1 text-xs text-text-muted">
-                  Kirim bukti transfer ke administrator untuk verifikasi pembayaran.
+                  Kirim bukti transfer ke admin untuk verifikasi pembayaran.
                 </p>
               )}
               <Button
@@ -407,7 +407,7 @@ export function PendingPage() {
         open={cancelModalOpen}
         onClose={() => setCancelModalOpen(false)}
         title="Batalkan Tagihan & Ubah Durasi?"
-        description="Tagihan yang belum dibayar saat ini akan dibatalkan agar Anda dapat memilih durasi langganan baru."
+        description="Tagihan ini akan dibatalkan agar Anda dapat memilih durasi langganan baru."
         dismissible={!cancellingInvoice}
       >
         <div className="flex justify-end gap-2 pt-2">

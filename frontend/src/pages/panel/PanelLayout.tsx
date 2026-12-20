@@ -189,8 +189,8 @@ export function PanelLayout() {
     >
       <p className="text-[13px] leading-snug">
         {remainingDays > 0
-          ? `Masa aktif paket hosting Anda tersisa ${remainingDays} hari lagi. Perpanjang lebih awal agar layanan tetap aktif tanpa jeda.`
-          : "Masa aktif paket hosting Anda berakhir hari ini. Segera perpanjang untuk menghindari penangguhan otomatis."}
+          ? `Masa aktif paket Anda tinggal ${remainingDays} hari lagi. Perpanjang sekarang agar layanan tetap berjalan.`
+          : "Masa aktif paket Anda berakhir hari ini. Segera perpanjang untuk menghindari penangguhan otomatis."}
       </p>
       <Link
         to="/panel/billing"

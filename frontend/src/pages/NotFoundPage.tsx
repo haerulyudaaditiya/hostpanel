@@ -18,7 +18,7 @@ export function NotFoundPage() {
 
         <section className="surface-card mt-10 rounded-[14px] px-6 py-14 text-center sm:py-16">
           <p className="text-[15px] font-medium text-text-primary">
-            Lanjutkan navigasi
+            Akses halaman lain
           </p>
           <p className="mx-auto mt-1.5 max-w-md text-[14px] leading-relaxed text-text-secondary">
             Kembali ke beranda atau temukan panduan yang Anda cari di dokumentasi.

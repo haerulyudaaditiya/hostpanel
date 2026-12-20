@@ -219,7 +219,7 @@ export function AdminBillingPage() {
             username: res.user.username ?? res.user.email,
             passwordLabel: "Password Awal SFTP",
             password: res.sftp_password,
-            note: "Akses SFTP aktif di server ini. Kirim kredensial ini ke pengguna melalui saluran yang aman.",
+            note: "Akses SFTP sudah aktif. Kirim data masuk ini ke pengguna secara pribadi dan aman.",
           });
         }
       } else {
@@ -616,7 +616,7 @@ export function AdminBillingPage() {
               <div>
                 <h3 className="text-base font-semibold text-text-primary">Rekening Tujuan Transfer</h3>
                 <p className="mt-1 text-xs text-text-secondary">
-                  Ditampilkan hanya kepada pengguna terautentikasi pada halaman menunggu pembayaran dan tagihan.
+                  Hanya ditampilkan kepada pengguna yang sudah masuk di halaman pembayaran dan tagihan.
                 </p>
               </div>
               <Button
@@ -737,7 +737,7 @@ export function AdminBillingPage() {
               <div>
                 <h3 className="text-base font-semibold text-text-primary">Pembayaran QRIS</h3>
                 <p className="mt-1 text-xs text-text-secondary">
-                  Konfigurasikan payload QRIS statis EMVCo untuk ditampilkan lokal pada halaman tagihan klien.
+                  Atur kode QRIS agar tampil otomatis di halaman tagihan pengguna.
                 </p>
               </div>
               <div className="flex items-center gap-3">
@@ -789,7 +789,7 @@ export function AdminBillingPage() {
 
                   <div>
                     <Label htmlFor={qrisPayloadId} className="text-xs text-text-secondary">
-                      String QRIS Statis (EMVCo)
+                      Kode Teks QRIS
                     </Label>
                     <textarea
                       id={qrisPayloadId}
@@ -804,25 +804,25 @@ export function AdminBillingPage() {
                       className="mt-1.5 w-full rounded-md border border-border-hairline bg-surface px-3 py-2 font-mono text-xs text-text-primary placeholder:text-text-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas dark:bg-surface-inset"
                     />
                     <p className="mt-1.5 text-[11px] leading-relaxed text-text-muted">
-                      Pindai gambar QRIS resmi Anda menggunakan pembaca QR, lalu salin teks mentah berawalan{" "}
-                      <span className="font-mono text-text-secondary">000201...</span> ke kolom ini.
-                      Payload akan divalidasi dengan checksum CRC-16 EMVCo.
+                      Pindai gambar QRIS resmi Anda dengan pemindai QR, lalu tempel teks hasil pindai berawalan{" "}
+                      <span className="font-mono text-text-secondary">000201...</span> di sini.
+                      Format QRIS akan diperiksa otomatis saat disimpan.
                     </p>
                   </div>
 
                   <div className="flex items-start justify-between gap-4 rounded-lg border border-border-hairline bg-surface-inset p-3.5">
                     <div className="space-y-1">
                       <Label htmlFor={qrisDynamicId} className="text-xs font-medium text-text-primary">
-                        Nominal Otomatis (EMVCo Dinamis)
+                        Isi Nominal Tagihan Otomatis
                       </Label>
                       <p className="text-[11px] leading-relaxed text-text-muted">
-                        Menyisipkan nominal tagihan server ke tag 54 dan menghitung ulang CRC-16. Matikan opsi ini untuk fallback QRIS statis jika merchant acquirer menolak nominal injeksi.
+                        Nominal tagihan otomatis terisi saat QR dipindai sehingga pengguna tidak perlu mengetik manual. Matikan opsi ini jika penyedia QRIS Anda hanya mendukung nominal manual.
                       </p>
                     </div>
                     <Switch
                       id={qrisDynamicId}
                       checked={qrisForm.dynamic_amount}
-                      ariaLabel="Aktifkan nominal otomatis EMVCo dinamis"
+                      ariaLabel="Aktifkan pengisian nominal tagihan otomatis"
                       onCheckedChange={(checked) =>
                         setQrisForm((prev) => ({ ...prev, dynamic_amount: checked }))
                       }
@@ -857,12 +857,12 @@ export function AdminBillingPage() {
                     />
                   ) : (
                     <div className="rounded-lg border border-border-hairline bg-surface-inset px-4 py-8 text-center text-xs text-text-muted">
-                      Belum ada payload QRIS valid yang tersimpan. Simpan string QRIS untuk melihat pratinjau lokal dan uji pindai.
+                      Belum ada kode QRIS yang tersimpan. Simpan kode QRIS terlebih dahulu untuk melihat pratinjau dan menguji pindai.
                     </div>
                   )}
                   {hasUnsavedQrisChanges ? (
                     <p className="text-[11px] text-text-muted">
-                      Ada perubahan belum disimpan. Simpan konfigurasi untuk memperbarui pratinjau.
+                      Ada perubahan yang belum disimpan. Simpan pengaturan untuk memperbarui pratinjau.
                     </p>
                   ) : null}
                 </div>
@@ -895,8 +895,8 @@ export function AdminBillingPage() {
           actionTarget
             ? actionTarget.mode === "approve"
               ? actionTarget.invoice.type === "upgrade"
-                ? `Tagihan ${actionTarget.invoice.invoice_number} (${formatIDRAmount(actionTarget.invoice.amount_idr)}) akan ditandai lunas dan akun ${actionTarget.invoice.user_email} di-upgrade ke paket ${actionTarget.invoice.plan_name} selama ${actionTarget.invoice.months} bulan${actionTarget.invoice.bonus_days > 0 ? ` + ${actionTarget.invoice.bonus_days} hari bonus` : ""}.`
-                : `Tagihan ${actionTarget.invoice.invoice_number} (${formatIDRAmount(actionTarget.invoice.amount_idr)}) akan ditandai lunas dan akun ${actionTarget.invoice.user_email} diaktifkan/diperpanjang ${actionTarget.invoice.months} bulan.`
+                ? `Tagihan ${actionTarget.invoice.invoice_number} (${formatIDRAmount(actionTarget.invoice.amount_idr)}) akan ditandai lunas dan paket akun ${actionTarget.invoice.user_email} akan ditingkatkan ke ${actionTarget.invoice.plan_name} selama ${actionTarget.invoice.months} bulan${actionTarget.invoice.bonus_days > 0 ? ` + ${actionTarget.invoice.bonus_days} hari bonus` : ""}.`
+                : `Tagihan ${actionTarget.invoice.invoice_number} (${formatIDRAmount(actionTarget.invoice.amount_idr)}) akan ditandai lunas dan akun ${actionTarget.invoice.user_email} akan diaktifkan atau diperpanjang selama ${actionTarget.invoice.months} bulan.`
               : `Tagihan ${actionTarget.invoice.invoice_number} akan dibatalkan.`
             : ""
         }
@@ -949,7 +949,7 @@ export function AdminBillingPage() {
         open={otpModal !== null}
         title={otpModal?.title ?? ""}
         description={otpModal?.description ?? ""}
-        usernameLabel="ID Sistem"
+        usernameLabel="Username"
         username={otpModal?.username}
         passwordLabel={otpModal?.passwordLabel}
         password={otpModal?.password ?? ""}

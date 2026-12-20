@@ -421,8 +421,8 @@ export function DashboardShell({
             <button
               type="button"
               onClick={toggleCollapsed}
-              title="Ciutkan sidebar"
-              aria-label="Ciutkan sidebar"
+              title="Perkecil sidebar"
+              aria-label="Perkecil sidebar"
               aria-expanded={true}
               className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] text-text-muted transition-[color,background-color,transform] duration-150 ease-[var(--ease-out)] [@media(hover:hover)]:hover:bg-surface-hover [@media(hover:hover)]:hover:text-text-primary active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas cursor-pointer"
             >
@@ -435,8 +435,8 @@ export function DashboardShell({
             <button
               type="button"
               onClick={toggleCollapsed}
-              title="Lebarkan sidebar"
-              aria-label="Lebarkan sidebar"
+              title="Perluas sidebar"
+              aria-label="Perluas sidebar"
               aria-expanded={false}
               className="inline-flex h-9 w-9 items-center justify-center rounded-[8px] border border-border-hairline bg-surface/70 text-text-secondary transition-[color,background-color,border-color,transform] duration-150 ease-[var(--ease-out)] [@media(hover:hover)]:hover:border-border-strong [@media(hover:hover)]:hover:bg-surface-hover [@media(hover:hover)]:hover:text-text-primary active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas cursor-pointer"
             >

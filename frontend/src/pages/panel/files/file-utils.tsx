@@ -14,7 +14,7 @@ export function normalizeDirPath(raw: string | null): string {
 }
 
 export function splitBreadcrumbs(dirPath: string): Array<{ label: string; path: string }> {
-  const crumbs: Array<{ label: string; path: string }> = [{ label: "root", path: "/" }];
+  const crumbs: Array<{ label: string; path: string }> = [{ label: "Folder utama", path: "/" }];
   const trimmed = dirPath.replace(/^\/+|\/+$/g, "");
   if (!trimmed) {
     return crumbs;
@@ -80,7 +80,7 @@ export function detectLanguageLabel(filename: string): string {
   if (lower.endsWith(".xml")) return "XML";
   if (lower.endsWith(".env")) return "ENV";
   if (lower.endsWith(".htaccess")) return "Apache";
-  return "Text";
+  return "Teks";
 }
 
 export function EntryIcon({ entry, className }: { entry: FileEntry; className?: string }) {

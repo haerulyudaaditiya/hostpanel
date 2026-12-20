@@ -26,7 +26,7 @@ const FAQ_ITEMS: readonly FaqItem[] = [
     id: "approval",
     question: "Mengapa akun menunggu persetujuan setelah mendaftar?",
     answer:
-      "Setiap pendaftaran baru ditinjau oleh administrator agar ruang hosting dan kuota paket siap digunakan dengan aman. Setelah disetujui, seluruh menu panel aktif secara otomatis.",
+      "Setiap pendaftaran baru ditinjau oleh admin agar ruang hosting dan kuota paket siap digunakan dengan aman. Setelah disetujui, seluruh menu panel aktif secara otomatis.",
   },
   {
     id: "php-switch",
@@ -36,9 +36,9 @@ const FAQ_ITEMS: readonly FaqItem[] = [
   },
   {
     id: "upload-limit",
-    question: "Bagaimana aturan batas ukuran upload file per permintaan?",
+    question: "Berapa batas ukuran unggah file?",
     answer:
-      "Batas ukuran upload mengikuti kuota paket yang Anda pilih, dengan batas maksimal server 95 MB agar tetap aman di bawah batas 100 MB jaringan proxy. Untuk proyek besar, unggah arsip ZIP lalu ekstrak langsung di File Manager.",
+      "Batas ukuran unggah mengikuti kuota paket yang Anda pilih, dengan batas maksimal 95 MB. Untuk proyek besar, unggah arsip ZIP lalu ekstrak langsung di File Manager.",
   },
   {
     id: "database",
@@ -56,13 +56,13 @@ const FAQ_ITEMS: readonly FaqItem[] = [
     id: "sftp-terminal",
     question: "Bagaimana cara mengunggah dan menyunting file situs web?",
     answer:
-      "Unggah file, ekstrak arsip ZIP, dan sunting kode dapat dilakukan langsung dari browser melalui File Manager. Jika administrator mengaktifkan akses tambahan, detail aksesnya tampil otomatis di Pengaturan.",
+      "Unggah file, ekstrak arsip ZIP, dan sunting kode dapat dilakukan langsung dari browser melalui File Manager. Jika admin mengaktifkan akses tambahan, detail aksesnya tampil otomatis di Pengaturan.",
   },
   {
     id: "plan-upgrade",
     question: "Bagaimana cara meningkatkan kapasitas paket?",
     answer:
-      "Hubungi administrator melalui kontak bantuan yang tersedia untuk menyesuaikan paket akun. Penambahan kuota disk, domain, dan database langsung aktif tanpa menghapus data yang sudah ada.",
+      "Hubungi admin melalui kontak bantuan yang tersedia untuk menyesuaikan paket akun. Penambahan kuota disk, domain, dan database langsung aktif tanpa menghapus data yang sudah ada.",
   },
 ];
 
@@ -277,7 +277,7 @@ export function PlansSection({
               </div>
             ) : plans.length === 0 ? (
               <div className="rounded-[18px] border border-white/[0.1] bg-[#131917] p-6 text-sm text-[#9BA8A2]">
-                Belum ada paket aktif yang tersedia dari server saat ini. Hubungi administrator
+                Belum ada paket aktif yang tersedia dari server saat ini. Hubungi admin
                 untuk informasi lebih lanjut.
               </div>
             ) : (

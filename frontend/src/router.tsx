@@ -261,8 +261,8 @@ function resolveDocumentTitle(pathname: string): string {
     "/onboarding": "Siapkan Ruang Hosting · HostPanel",
     "/verify-email": "Verifikasi Email · HostPanel",
     "/forgot-password": "Lupa Password · HostPanel",
-    "/reset-password": "Atur Ulang Password · HostPanel",
-    "/auth/callback": "Memproses Autentikasi · HostPanel",
+    "/reset-password": "Reset Password · HostPanel",
+    "/auth/callback": "Memproses Masuk · HostPanel",
     "/panel/pending": "Menunggu Persetujuan · HostPanel",
     "/docs": "Dokumentasi · HostPanel",
     "/docs/terms": "Ketentuan Layanan · HostPanel",
@@ -283,7 +283,7 @@ function resolveDocumentTitle(pathname: string): string {
     "/admin/billing": "Tagihan · Panel Admin · HostPanel",
     "/admin/plans": "Paket · Panel Admin · HostPanel",
     "/admin/resources": "Sumber Daya · Panel Admin · HostPanel",
-    "/admin/system": "Kesehatan Sistem · Panel Admin · HostPanel",
+    "/admin/system": "Status Sistem · Panel Admin · HostPanel",
     "/admin/audit-logs": "Log Audit · Panel Admin · HostPanel",
   };
 

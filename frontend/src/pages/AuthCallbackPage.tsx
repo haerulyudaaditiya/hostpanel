@@ -12,12 +12,12 @@ function resolveCallbackError(raw: string | null): string | null {
   }
   switch (raw) {
     case "admin_oauth_forbidden":
-      return "Akun administrator tidak dapat masuk dengan Google. Gunakan email dan password standar.";
+      return "Akun admin tidak dapat masuk dengan Google. Gunakan email dan password.";
     case "account_suspended":
-      return "Akun Anda sedang ditangguhkan oleh administrator. Hubungi pengelola untuk mengaktifkan kembali.";
+      return "Akun Anda sedang ditangguhkan. Hubungi admin untuk mengaktifkannya kembali.";
     case "disabled":
     case "oauth_disabled":
-      return "Masuk dengan Google belum diaktifkan di server ini.";
+      return "Masuk dengan Google saat ini belum tersedia.";
     case "email_not_verified":
       return "Email pada akun Google Anda belum terverifikasi.";
     case "oauth_conflict":
@@ -68,8 +68,8 @@ export function AuthCallbackPage() {
       title={errorMessage ? "Gagal masuk dengan Google" : "Memverifikasi sesi..."}
       description={
         errorMessage
-          ? "Kami tidak dapat menyelesaikan autentikasi dari penyedia identitas."
-          : "Mohon tunggu sebentar selagi kami mengarahkan Anda ke konsol."
+          ? "Gagal menyelesaikan proses masuk dengan Google."
+          : "Mohon tunggu sebentar, Anda sedang diarahkan ke panel."
       }
     >
       {errorMessage ? (
@@ -88,7 +88,7 @@ export function AuthCallbackPage() {
             className="h-4 w-4 shrink-0 animate-spin motion-reduce:animate-none text-text-muted"
             strokeWidth={1.5}
           />
-          <span>Menghubungkan sesi akun Anda...</span>
+          <span>Menyiapkan sesi akun Anda...</span>
         </div>
       )}
     </AuthShell>

@@ -198,9 +198,9 @@ export function PanelSettingsPage() {
         <div className="mt-3 divide-y divide-border-hairline">
           <div className="flex flex-col gap-2 py-3.5 first:pt-1 last:pb-0 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <p className="text-sm font-medium text-text-primary">ID Sistem</p>
+              <p className="text-sm font-medium text-text-primary">Username</p>
               <p className="text-[13px] text-text-muted">
-                Digunakan untuk SFTP, Web Terminal, dan prefix database MariaDB.
+                Digunakan untuk SFTP, Web Terminal, dan awalan nama database.
               </p>
             </div>
             <div className="flex items-center gap-2">
@@ -211,8 +211,8 @@ export function PanelSettingsPage() {
                   variant="ghost"
                   size="icon"
                   showLabel={false}
-                  label="Salin ID Sistem"
-                  copiedMessage="ID Sistem disalin"
+                  label="Salin Username"
+                  copiedMessage="Username disalin"
                   className="h-11 w-11 sm:h-8 sm:w-8"
                 />
               ) : null}
@@ -241,7 +241,7 @@ export function PanelSettingsPage() {
             <div>
               <p className="text-sm font-medium text-text-primary">Metode Masuk</p>
               <p className="text-[13px] text-text-muted">
-                Penyedia identitas yang aktif pada akun Anda.
+                Cara masuk yang aktif untuk akun Anda.
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-xs text-text-secondary sm:justify-end">
@@ -269,7 +269,7 @@ export function PanelSettingsPage() {
             <div>
               <p className="text-sm font-medium text-text-primary">Paket Aktif</p>
               <p className="text-[13px] text-text-muted">
-                Perubahan paket atau perpanjangan dilakukan melalui administrator.
+                Kelola perpanjangan atau upgrade paket melalui menu Tagihan.
               </p>
             </div>
             {loading && !overview ? (
@@ -351,7 +351,7 @@ export function PanelSettingsPage() {
                     port: <span className="text-text-primary">{overview.sftp_port ?? 2222}</span>
                   </span>
                   <span className="inline-flex items-center gap-1">
-                    user:{" "}
+                    Username:{" "}
                     <span className="text-text-primary">
                       {overview.sftp_username ?? user?.username ?? "-"}
                     </span>
@@ -429,9 +429,9 @@ export function PanelSettingsPage() {
             {supportWhatsAppUrl ? (
               <div className="flex flex-col gap-3 py-3.5 first:pt-1 last:pb-0 sm:flex-row sm:items-center sm:justify-between">
                 <div>
-                  <p className="text-sm font-medium text-text-primary">WhatsApp Administrator</p>
+                  <p className="text-sm font-medium text-text-primary">WhatsApp Admin</p>
                   <p className="text-[13px] text-text-muted">
-                    Hubungi pengelola server untuk kendala akun, kuota, atau subdomain.
+                    Hubungi admin jika ada kendala akun, kuota, atau subdomain.
                   </p>
                 </div>
                 <a
@@ -449,7 +449,7 @@ export function PanelSettingsPage() {
             {supportEmail ? (
               <div className="flex flex-col gap-3 py-3.5 first:pt-1 last:pb-0 sm:flex-row sm:items-center sm:justify-between">
                 <div className="min-w-0">
-                  <p className="text-sm font-medium text-text-primary">Email Administrator</p>
+                  <p className="text-sm font-medium text-text-primary">Email Admin</p>
                   <div className="mt-0.5 flex items-center gap-1.5">
                     <span className="truncate font-mono text-[13px] text-text-secondary">
                       {supportEmail}
@@ -489,7 +489,7 @@ export function PanelSettingsPage() {
               Aktivitas Akun
             </h3>
             <p className="mt-0.5 text-[13px] text-text-muted">
-              Riwayat keamanan, perubahan aset, dan tindakan administratif pada akun Anda.
+              Riwayat login, perubahan domain atau database, dan tindakan admin pada akun Anda.
             </p>
           </div>
 
@@ -558,7 +558,7 @@ export function PanelSettingsPage() {
               description={
                 activityCategory !== "all"
                   ? "Tidak ada catatan aktivitas pada kategori yang dipilih."
-                  : "Riwayat masuk, perubahan kata sandi, domain, dan database pada akun Anda akan tampil di sini."
+                  : "Riwayat login, perubahan password, domain, dan database Anda akan tampil di sini."
               }
               action={
                 activityCategory !== "all" ? (
@@ -744,7 +744,7 @@ export function PanelSettingsPage() {
         open={sftpResult !== null}
         title="Password SFTP Diatur Ulang"
         description="Simpan kredensial SFTP baru ini sebelum menutup dialog."
-        usernameLabel="SFTP Username"
+        usernameLabel="Username"
         username={sftpResult?.username}
         extraFields={
           sftpResult

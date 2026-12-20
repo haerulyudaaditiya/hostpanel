@@ -231,7 +231,7 @@ export function PanelBillingPage() {
             <p className="font-semibold">Layanan ditangguhkan sementara karena masa aktif berakhir</p>
             <p className="text-xs leading-relaxed text-text-secondary">
               Akses domain, database, File Manager, dan Web Terminal dinonaktifkan sementara hingga
-              pembayaran perpanjangan dikonfirmasi oleh administrator.
+              pembayaran perpanjangan dikonfirmasi admin.
             </p>
           </div>
         </div>
@@ -402,7 +402,7 @@ export function PanelBillingPage() {
                   </div>
                 ) : (
                   <p className="rounded-lg border border-border-hairline bg-surface-inset px-4 py-3 text-xs text-text-muted">
-                    Rekening pembayaran belum diatur oleh administrator. Silakan hubungi pengelola untuk detail transfer.
+                    Rekening pembayaran belum diatur. Hubungi admin untuk info transfer.
                   </p>
                 )}
               </div>
@@ -423,7 +423,7 @@ export function PanelBillingPage() {
                 </a>
               ) : (
                 <span className="text-xs text-text-muted">
-                  Kirim bukti transfer ke administrator untuk aktivasi.
+                  Kirim bukti transfer ke admin untuk aktivasi.
                 </span>
               )}
             </div>
@@ -439,7 +439,7 @@ export function PanelBillingPage() {
           </div>
           {impersonatedBy ? (
             <p className="text-xs text-text-muted">
-              Aksi pembuatan atau pembatalan tagihan dinonaktifkan saat Mode Bantuan Admin aktif.
+              Pembuatan dan pembatalan tagihan tidak tersedia selama Mode Bantuan Admin.
             </p>
           ) : null}
         </section>
@@ -495,7 +495,7 @@ export function PanelBillingPage() {
           </div>
           {impersonatedBy ? (
             <p className="text-xs text-text-muted">
-              Aksi pembuatan tagihan dinonaktifkan saat Mode Bantuan Admin aktif.
+              Pembuatan tagihan tidak tersedia selama Mode Bantuan Admin.
             </p>
           ) : null}
         </section>
@@ -506,7 +506,7 @@ export function PanelBillingPage() {
           <div>
             <h3 className="text-base font-semibold text-text-primary">Upgrade Paket</h3>
             <p className="mt-1 text-xs text-text-secondary">
-              Pilih paket lebih tinggi dan durasi siklus baru. Sisa masa aktif Anda dikonversi menjadi hari bonus secara proporsional.
+              Pilih paket yang lebih tinggi dan durasinya. Sisa masa aktif Anda tetap dihitung dan ditambahkan sebagai bonus hari.
             </p>
           </div>
 
@@ -554,7 +554,7 @@ export function PanelBillingPage() {
                 >
                   <p className="text-xs font-semibold text-text-primary">{cycle} Bulan</p>
                   <p className="mt-0.5 font-mono text-[11px] text-text-muted tabular-nums">
-                    {cycle * 30} hari dasar
+                    {cycle * 30} hari
                   </p>
                 </button>
               );
@@ -576,7 +576,7 @@ export function PanelBillingPage() {
                 </p>
               </div>
               <div>
-                <p className="text-text-muted">Konversi Sisa Hari</p>
+                <p className="text-text-muted">Bonus Sisa Masa Aktif</p>
                 <p className="mt-0.5 font-mono text-sm font-semibold text-brand-accent tabular-nums">
                   +{upgradePreview.bonus_days} hari bonus
                 </p>
@@ -595,7 +595,7 @@ export function PanelBillingPage() {
 
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border-hairline pt-4">
             <span className="text-xs text-text-muted">
-              Paket baru aktif setelah pembayaran dikonfirmasi oleh administrator.
+              Paket baru aktif setelah pembayaran dikonfirmasi admin.
             </span>
             <Button
               type="button"

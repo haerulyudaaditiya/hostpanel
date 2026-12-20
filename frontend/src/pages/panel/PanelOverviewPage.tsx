@@ -329,9 +329,9 @@ export function PanelOverviewPage() {
               <div className="mt-3.5 divide-y divide-border-hairline">
                 <div className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0">
                   <div className="min-w-0">
-                    <p className="truncate text-sm font-medium text-text-primary">ID Sistem</p>
+                    <p className="truncate text-sm font-medium text-text-primary">Username</p>
                     <p className="truncate text-[11px] text-text-muted">
-                      SFTP · Terminal · Prefix DB
+                      SFTP · Terminal · Awalan DB
                     </p>
                   </div>
                   <div className="flex shrink-0 items-center gap-1.5">
@@ -344,8 +344,8 @@ export function PanelOverviewPage() {
                         variant="ghost"
                         size="icon"
                         showLabel={false}
-                        label="Salin ID Sistem"
-                        copiedMessage="ID Sistem disalin"
+                        label="Salin Username"
+                        copiedMessage="Username disalin"
                         className="h-11 w-11 sm:h-8 sm:w-8"
                       />
                     ) : null}
@@ -389,7 +389,7 @@ export function PanelOverviewPage() {
                   <div className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0">
                     <div className="min-w-0">
                       <p className="truncate text-sm font-medium text-text-primary">Web Terminal</p>
-                      <p className="truncate text-[11px] text-text-muted">Akses shell</p>
+                      <p className="truncate text-[11px] text-text-muted">Terminal di browser</p>
                     </div>
                     <Link
                       to="/panel/terminal"
@@ -469,7 +469,7 @@ export function PanelOverviewPage() {
               </p>
               <p className="mt-1 text-[12.5px] text-text-secondary tabular-nums">
                 {!apiOnline
-                  ? "Layanan server sedang gangguan"
+                  ? "Layanan server sedang bermasalah"
                   : overview.databases_count === 0
                     ? "Belum ada database MariaDB"
                     : dbRemaining === 0
@@ -479,12 +479,12 @@ export function PanelOverviewPage() {
             </Link>
 
             <div className="px-5 py-4">
-              <p className="text-[12.5px] font-medium text-text-muted">Batas Upload</p>
+              <p className="text-[12.5px] font-medium text-text-muted">Batas Unggah</p>
               <p className="mt-1.5 font-mono text-[24px] font-semibold tracking-tight text-text-primary tabular-nums">
                 <span>{overview.plan.max_upload_mb}</span>
                 <span className="ml-1 text-sm font-normal text-text-muted">MB</span>
               </p>
-              <p className="mt-1 text-[12.5px] text-text-secondary">Maksimum per unggahan</p>
+              <p className="mt-1 text-[12.5px] text-text-secondary">Maksimal per unggahan</p>
             </div>
           </section>
 
@@ -527,7 +527,7 @@ export function PanelOverviewPage() {
                   <Table>
                     <TableHeader>
                       <TableRow className="hover:bg-transparent">
-                        <TableHead className="px-2">Hostname</TableHead>
+                        <TableHead className="px-2">Domain</TableHead>
                         <TableHead className="w-24 px-2 text-right">PHP</TableHead>
                         <TableHead className="w-28 px-2 text-right">Status</TableHead>
                       </TableRow>

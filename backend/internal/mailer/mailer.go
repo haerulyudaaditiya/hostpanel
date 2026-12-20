@@ -113,36 +113,36 @@ func (m *ResendMailer) SendVerifyEmail(ctx context.Context, toEmail, name, verif
 }
 
 func (m *ResendMailer) SendPasswordReset(ctx context.Context, toEmail, name, resetURL string) error {
-	subject := fmt.Sprintf("Atur Ulang Password %s", m.brandName)
+	subject := fmt.Sprintf("Reset Password %s", m.brandName)
 	return m.renderAndSend(ctx, toEmail, emailData{
 		Subject:      subject,
-		Preheader:    fmt.Sprintf("Permintaan pengaturan ulang kata sandi untuk akun %s Anda.", m.brandName),
+		Preheader:    fmt.Sprintf("Permintaan reset password untuk akun %s Anda.", m.brandName),
 		BrandName:    m.brandName,
-		Category:     "Reset Kata Sandi",
-		Title:        "Atur ulang kata sandi akun Anda",
+		Category:     "Reset Password",
+		Title:        "Reset password akun Anda",
 		GreetingName: displayName(name),
-		Intro:        fmt.Sprintf("Kami menerima permintaan untuk mengatur ulang kata sandi akun %s Anda.", m.brandName),
-		ActionLabel:  "Atur Ulang Kata Sandi",
+		Intro:        fmt.Sprintf("Kami menerima permintaan untuk mereset password akun %s Anda.", m.brandName),
+		ActionLabel:  "Reset Password",
 		ActionURL:    resetURL,
-		ExpiryNote:   "Tautan ini berlaku selama 30 menit. Abaikan email ini jika Anda tidak meminta perubahan kata sandi.",
+		ExpiryNote:   "Tautan ini berlaku selama 30 menit. Abaikan email ini jika Anda tidak meminta perubahan password.",
 	})
 }
 
 func (m *ResendMailer) SendAccountApproved(ctx context.Context, toEmail, name, username, planName, loginURL string) error {
-	subject := fmt.Sprintf("Akun %s Anda Telah Disetujui", m.brandName)
+	subject := fmt.Sprintf("Akun %s Anda Sudah Aktif", m.brandName)
 	return m.renderAndSend(ctx, toEmail, emailData{
 		Subject:      subject,
-		Preheader:    fmt.Sprintf("Akun hosting %s Anda telah disetujui dan siap digunakan.", username),
+		Preheader:    fmt.Sprintf("Akun hosting Anda (%s) sudah aktif dan siap digunakan.", username),
 		BrandName:    m.brandName,
 		Category:     "Status Akun",
 		Title:        "Akun hosting Anda sudah aktif",
 		GreetingName: displayName(name),
-		Intro:        fmt.Sprintf("Akun hosting Anda di %s telah disetujui oleh administrator dan siap digunakan.", m.brandName),
+		Intro:        fmt.Sprintf("Akun hosting Anda di %s sudah aktif dan siap digunakan.", m.brandName),
 		StatusTone:   "active",
 		StatusLabel:  "Aktif",
 		Username:     username,
 		PlanName:     planName,
-		ActionLabel:  "Masuk ke Konsol",
+		ActionLabel:  "Masuk ke Panel",
 		ActionURL:    loginURL,
 	})
 }
@@ -156,8 +156,8 @@ func (m *ResendMailer) SendAccountSuspended(ctx context.Context, toEmail, name s
 		Category:     "Status Akun",
 		Title:        "Akun hosting Anda ditangguhkan sementara",
 		GreetingName: displayName(name),
-		Intro:        fmt.Sprintf("Akun hosting Anda di %s sedang ditangguhkan sementara oleh administrator.", m.brandName),
-		Body:         "Akses panel, situs web, dan SFTP dihentikan sementara hingga akun diaktifkan kembali. Hubungi pengelola jika Anda memerlukan informasi lebih lanjut.",
+		Intro:        fmt.Sprintf("Akun hosting Anda di %s sedang ditangguhkan sementara oleh admin.", m.brandName),
+		Body:         "Akses panel, situs web, dan SFTP dihentikan sementara hingga akun diaktifkan kembali. Hubungi admin jika Anda memerlukan informasi lebih lanjut.",
 		StatusTone:   "warning",
 		StatusLabel:  "Ditangguhkan sementara",
 	})
@@ -175,7 +175,7 @@ func (m *ResendMailer) SendAccountReactivated(ctx context.Context, toEmail, name
 		Intro:        fmt.Sprintf("Akun hosting Anda di %s telah diaktifkan kembali. Akses panel, situs web, dan SFTP Anda sudah pulih.", m.brandName),
 		StatusTone:   "active",
 		StatusLabel:  "Aktif kembali",
-		ActionLabel:  "Masuk ke Konsol",
+		ActionLabel:  "Masuk ke Panel",
 		ActionURL:    loginURL,
 	})
 }
@@ -191,7 +191,7 @@ func (m *ResendMailer) SendPaymentConfirmed(ctx context.Context, toEmail, name, 
 		Category:      "Tagihan",
 		Title:         "Pembayaran Anda telah dikonfirmasi",
 		GreetingName:  displayName(name),
-		Intro:         fmt.Sprintf("Terima kasih. Pembayaran untuk tagihan %s pada layanan %s telah kami terima dan diverifikasi.", invoiceNumber, m.brandName),
+		Intro:         fmt.Sprintf("Terima kasih. Pembayaran tagihan %s di %s telah kami terima dan verifikasi.", invoiceNumber, m.brandName),
 		StatusTone:    "active",
 		StatusLabel:   "Pembayaran Dikonfirmasi",
 		PlanName:      planName,
@@ -216,8 +216,8 @@ func (m *ResendMailer) SendExpiryReminder(ctx context.Context, toEmail, name, pl
 		Category:     "Tagihan",
 		Title:        "Masa aktif hosting Anda segera berakhir",
 		GreetingName: displayName(name),
-		Intro:        fmt.Sprintf("Paket %s Anda di %s akan berakhir dalam %d hari (berakhir pada %s).", planName, m.brandName, daysLeft, expiresAt),
-		Body:         "Silakan perpanjang langganan Anda melalui halaman Tagihan agar layanan web, database, dan SFTP tetap berjalan tanpa gangguan.",
+		Intro:        fmt.Sprintf("Masa aktif paket %s Anda di %s akan berakhir dalam %d hari, pada %s.", planName, m.brandName, daysLeft, expiresAt),
+		Body:         "Silakan perpanjang langganan melalui halaman Tagihan agar layanan web, database, dan SFTP tetap berjalan.",
 		StatusTone:   "warning",
 		StatusLabel:  fmt.Sprintf("Berakhir dalam %d hari", daysLeft),
 		PlanName:     planName,
@@ -237,7 +237,7 @@ func (m *ResendMailer) SendAccountBillingSuspended(ctx context.Context, toEmail,
 		Title:        "Layanan hosting Anda ditangguhkan sementara",
 		GreetingName: displayName(name),
 		Intro:        fmt.Sprintf("Masa aktif paket %s Anda di %s telah berakhir sehingga layanan hosting ditangguhkan sementara.", planName, m.brandName),
-		Body:         "Data akun Anda tetap aman dan Anda masih dapat masuk ke panel untuk membuka halaman Tagihan serta membuat tagihan perpanjangan.",
+		Body:         "Data akun Anda tetap aman. Anda masih dapat masuk ke panel untuk memperpanjang langganan melalui halaman Tagihan.",
 		StatusTone:   "warning",
 		StatusLabel:  "Ditangguhkan (Tagihan)",
 		PlanName:     planName,

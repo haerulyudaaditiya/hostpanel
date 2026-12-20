@@ -30,19 +30,19 @@ const FAQ_ITEMS: readonly FaqItem[] = [
     id: "upgrade-plan",
     question: "Bagaimana cara meningkatkan paket atau menambah kuota disk/domain?",
     answer:
-      "Perubahan paket hosting dikelola oleh administrator server. Hubungi administrator dan sertakan ID Sistem atau email akun Anda beserta paket tujuan. Setelah paket diperbarui, batas disk, domain, database, dan upload langsung berlaku tanpa menghapus file atau database Anda.",
+      "Anda dapat mengajukan upgrade paket lewat menu Tagihan atau menghubungi admin dengan menyertakan Username dan email akun. Setelah paket aktif, kuota disk, domain, database, dan batas unggah langsung berlaku tanpa menghapus file atau database Anda.",
   },
   {
     id: "upload-limit",
     question: "Mengapa unggah file gagal atau terbatas di bawah 100 MB?",
     answer:
-      "Setiap paket memiliki batas unggah per permintaan (maksimal 95 MB) agar tetap aman di bawah batas proxy 100 MB. Untuk proyek besar, hapus folder vendor atau cache sementara sebelum mengompres ke .zip, lalu unggah dalam beberapa bagian bila perlu.",
+      "Setiap paket memiliki batas unggah maksimal 95 MB agar tetap sesuai batas unggah sistem. Untuk proyek besar, hapus folder vendor atau cache sementara sebelum mengompres ke .zip, lalu unggah dalam beberapa bagian bila perlu.",
   },
   {
     id: "switch-php",
     question: "Bagaimana cara mengganti versi PHP untuk subdomain tertentu?",
     answer:
-      "Buka menu Domain, cari baris subdomain yang ingin diubah, lalu pilih versi PHP 8.2, 8.3, atau 8.4 pada pilihan versi. HostPanel akan memperbarui soket PHP-FPM untuk VirtualHost tersebut secara otomatis tanpa menghapus file Anda.",
+      "Buka menu Domain, cari baris subdomain yang ingin diubah, lalu pilih versi PHP 8.2, 8.3, atau 8.4 pada pilihan versi. HostPanel akan langsung menerapkan versi PHP baru untuk subdomain tersebut tanpa menghapus file Anda.",
   },
   {
     id: "forgot-db-pass",
@@ -54,13 +54,13 @@ const FAQ_ITEMS: readonly FaqItem[] = [
     id: "error-500",
     question: "Bagaimana cara melihat penyebab halaman error 500 di aplikasi PHP saya?",
     answer:
-      "Buka menu Log untuk memantau Error Log (.logs/error.log) dan Access Log per subdomain. Anda dapat memilih jumlah baris (100, 200, atau 500), memfilter berdasarkan level error, status HTTP, atau kata kunci, mengaktifkan mode Live, serta menyalin atau mengunduh snapshot .log untuk debugging.",
+      "Buka menu Log untuk memantau Error Log (.logs/error.log) dan Access Log per subdomain. Anda dapat memilih jumlah baris (100, 200, atau 500), memfilter berdasarkan level error, status HTTP, atau kata kunci, mengaktifkan mode Live, serta menyalin atau mengunduh file .log untuk pemeriksaan error.",
   },
   {
     id: "pending-account",
     question: "Mengapa akun baru berstatus menunggu setelah mendaftar?",
     answer:
-      "Setiap pendaftaran baru ditinjau terlebih dahulu oleh administrator sebelum direktori hosting dan kuota diaktifkan. Setelah disetujui, status akun berubah menjadi aktif dan seluruh menu panel dapat langsung digunakan.",
+      "Setiap pendaftaran baru ditinjau terlebih dahulu oleh admin sebelum ruang hosting dan kuota diaktifkan. Setelah aktif, seluruh menu panel dapat langsung digunakan.",
   },
 ];
 
@@ -147,8 +147,8 @@ export function PanelSupportPage() {
           </h3>
           <p className="mt-1.5 text-[14px] text-text-secondary">
             Periksa panduan teknis dan FAQ di bawah terlebih dahulu. Untuk perubahan paket,
-            persetujuan akun, atau kendala server, hubungi administrator hosting Anda dengan
-            menyertakan ID Sistem atau email akun.
+            persetujuan akun, atau kendala server, hubungi admin dengan
+            menyertakan Username atau email akun.
           </p>
           <div className="mt-4">
             <a
@@ -219,15 +219,15 @@ export function PanelSupportPage() {
             id="support-contact"
             className="text-[15.5px] font-semibold tracking-[-0.015em] text-text-primary"
           >
-            Kontak Administrator
+            Kontak Admin
           </h3>
           <div className="mt-3 divide-y divide-border-hairline">
             {supportWhatsAppUrl ? (
               <div className="flex flex-col gap-3 py-3.5 first:pt-1 last:pb-0 sm:flex-row sm:items-center sm:justify-between">
                 <div>
-                  <p className="text-sm font-medium text-text-primary">WhatsApp Administrator</p>
+                  <p className="text-sm font-medium text-text-primary">WhatsApp Admin</p>
                   <p className="text-[13px] text-text-muted">
-                    Hubungi pengelola server untuk kendala akun, kuota, atau subdomain.
+                    Hubungi admin jika ada kendala akun, kuota, atau subdomain.
                   </p>
                 </div>
                 <a
@@ -245,7 +245,7 @@ export function PanelSupportPage() {
             {supportEmail ? (
               <div className="flex flex-col gap-3 py-3.5 first:pt-1 last:pb-0 sm:flex-row sm:items-center sm:justify-between">
                 <div className="min-w-0">
-                  <p className="text-sm font-medium text-text-primary">Email Administrator</p>
+                  <p className="text-sm font-medium text-text-primary">Email Admin</p>
                   <div className="mt-0.5 flex items-center gap-1.5">
                     <span className="break-all font-mono text-[13px] text-text-secondary">
                       {supportEmail}
@@ -281,7 +281,7 @@ export function PanelSupportPage() {
             Tanya Jawab
           </h3>
           <p className="mt-0.5 text-[13px] text-text-muted">
-            Jawaban operasional untuk kendala umum di HostPanel.
+            Jawaban untuk pertanyaan yang paling sering diajukan.
           </p>
         </div>
 

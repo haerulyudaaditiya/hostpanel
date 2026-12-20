@@ -112,8 +112,8 @@ export function AdminSystemHealthPage() {
         setLivePaused(false);
         setLiveNotice(
           err.status === 429
-            ? "Mode Live dijeda otomatis karena batas permintaan API (429) tercapai."
-            : "Sesi autentikasi berakhir (401). Mode Live dihentikan; silakan masuk kembali.",
+            ? "Pembaruan otomatis dijeda karena terlalu banyak permintaan ke server."
+            : "Sesi Anda telah berakhir. Pembaruan otomatis dihentikan, silakan masuk kembali.",
         );
       }
       setError(err instanceof ApiError ? err.message : "Gagal memuat data kesehatan sistem.");
@@ -243,10 +243,10 @@ export function AdminSystemHealthPage() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 className="text-[26px] sm:text-[28px] font-semibold leading-tight tracking-[-0.025em] text-text-primary">
-            Kesehatan Sistem
+            Status Sistem
           </h2>
           <p className="mt-1 text-[14px] text-text-secondary">
-            Pantau resource host, runtime HostPanel, disk kontainer LXD, dan kontrol layanan inti.
+            Pantau sumber daya server, status HostPanel, disk kontainer LXD, dan kontrol layanan inti.
           </p>
         </div>
 
@@ -462,7 +462,7 @@ export function AdminSystemHealthPage() {
             <div className="surface-card rounded-[14px] p-5">
               <div className="flex items-baseline justify-between gap-2">
                 <p className="text-[12.5px] font-medium text-text-secondary">
-                  Disk Kontainer LXD (/ ZFS)
+                  Disk Kontainer LXD
                 </p>
                 {health.container.disk.available ? (
                   <span
@@ -496,7 +496,7 @@ export function AdminSystemHealthPage() {
                 </>
               ) : (
                 <p className="mt-4 text-sm text-text-secondary">
-                  Telemetri disk kontainer tidak tersedia saat {health.container.name} berstatus{" "}
+                  Data disk kontainer tidak tersedia saat {health.container.name} berstatus{" "}
                   {health.container.state}.
                 </p>
               )}
@@ -528,7 +528,7 @@ export function AdminSystemHealthPage() {
                   </dd>
                 </div>
                 <div className="flex items-center justify-between gap-2">
-                  <dt className="text-text-secondary">Uptime Proses Go</dt>
+                  <dt className="text-text-secondary">Uptime Layanan Panel</dt>
                   <dd className="font-mono text-text-primary tabular-nums">
                     {formatDuration(health.runtime.process_uptime_seconds)}
                   </dd>
@@ -562,7 +562,7 @@ export function AdminSystemHealthPage() {
                   Layanan Inti Kontainer
                 </h3>
                 <p className="text-xs text-text-secondary">
-                  Apache2 dan PHP-FPM dapat di-reload atau restart aman; MariaDB dan SSH hanya dipantau.
+                  Apache2 dan PHP-FPM dapat di-reload atau di-restart dengan aman. MariaDB dan SSH hanya dipantau.
                 </p>
               </div>
               {liveEnabled ? (
@@ -570,7 +570,7 @@ export function AdminSystemHealthPage() {
                   {livePaused
                     ? "Live dijeda"
                     : tabHidden
-                      ? "Dijeda saat tab tersembunyi"
+                      ? "Dijeda saat tab tidak aktif"
                       : "Pembaruan tiap 5 detik"}
                 </span>
               ) : null}
@@ -685,7 +685,7 @@ export function AdminSystemHealthPage() {
             dimuat ulang sepenuhnya di kontainer{" "}
             <span className="font-mono text-text-primary">{health?.container.name}</span>.
             {restartTarget?.name === "apache2"
-              ? " Konfigurasi Apache akan diuji dengan apache2ctl configtest terlebih dahulu."
+              ? " Konfigurasi Apache akan diperiksa terlebih dahulu sebelum layanan di-restart."
               : " Koneksi aktif pada layanan ini dapat terputus sesaat."}
           </p>
           <div className="flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:justify-end">

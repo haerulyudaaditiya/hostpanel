@@ -94,7 +94,7 @@ export function FileTable({
       <div role="alert" className="px-6 py-14 text-center">
         <div className="mx-auto flex max-w-sm flex-col items-center">
           <AlertTriangle className="h-8 w-8 text-destructive" strokeWidth={1.5} />
-          <p className="mt-3 text-sm font-semibold text-text-primary">Gagal memuat direktori</p>
+          <p className="mt-3 text-sm font-semibold text-text-primary">Gagal memuat folder</p>
           <p className="mt-1 text-sm text-text-secondary">{error}</p>
           <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
             <Button type="button" variant="secondary" size="sm" onClick={onRetry}>
@@ -102,7 +102,7 @@ export function FileTable({
             </Button>
             {currentPath !== "/" ? (
               <Button type="button" variant="ghost" size="sm" onClick={onBackToRoot}>
-                Kembali ke root
+                Kembali ke folder utama
               </Button>
             ) : null}
           </div>
@@ -124,7 +124,7 @@ export function FileTable({
               <label className="inline-flex h-11 w-11 items-center justify-center cursor-pointer sm:h-7 sm:w-7">
                 <input
                   type="checkbox"
-                  aria-label="Pilih semua berkas"
+                  aria-label="Pilih semua file"
                   checked={allSelected}
                   disabled={filteredEntries.length === 0}
                   onChange={onToggleAll}
@@ -152,7 +152,7 @@ export function FileTable({
                     Folder ini masih kosong
                   </p>
                   <p className="mt-1 text-sm text-text-secondary">
-                    Unggah berkas atau buat folder baru di dalam{" "}
+                    Unggah file atau buat folder baru di dalam{" "}
                     <span className="font-mono text-xs">{currentPath}</span>.
                   </p>
                   <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
@@ -174,7 +174,7 @@ export function FileTable({
                 <div className="mx-auto flex max-w-sm flex-col items-center">
                   <Search className="h-8 w-8 text-text-muted" strokeWidth={1.5} />
                   <p className="mt-3 text-sm font-semibold text-text-primary">
-                    Tidak ada berkas yang cocok dengan pencarian
+                    Tidak ada file yang cocok dengan pencarian
                   </p>
                   <p className="mt-1 text-sm text-text-secondary">
                     Coba kata kunci lain untuk mencari di dalam folder ini.

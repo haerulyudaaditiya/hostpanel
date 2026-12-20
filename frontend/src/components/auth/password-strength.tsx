@@ -73,7 +73,7 @@ export function PasswordStrength({ password }: { password: string }) {
         ))}
       </div>
       <div className="flex items-center justify-between gap-2 text-[11.5px]">
-        <span className="text-text-muted">Minimal 8 karakter (maksimal 72 byte), huruf & angka/simbol</span>
+        <span className="text-text-muted">Minimal 8 karakter, kombinasikan huruf, angka, dan simbol</span>
         {result.label ? (
           <span className={cn("shrink-0 font-medium", result.textClass)}>{result.label}</span>
         ) : null}

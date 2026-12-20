@@ -110,7 +110,7 @@ export function FileEditorPane({
             <div className="mx-auto flex max-w-sm flex-col items-center">
               <AlertTriangle className="h-8 w-8 text-destructive" strokeWidth={1.5} />
               <p className="mt-3 text-sm font-semibold text-text-primary">
-                Berkas tidak dapat dibuka di editor
+                File tidak dapat dibuka di editor
               </p>
               <p className="mt-1 text-sm text-text-secondary">{loadError}</p>
               <div className="mt-4">
@@ -146,7 +146,7 @@ export function FileEditorPane({
       {/* Monospace Status Bar */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border-hairline bg-surface px-4 py-2 font-mono text-[11px] text-text-muted tabular-nums">
         <span>
-          {lineCount} baris · {charCount} karakter · {formatBytes(byteCount)} / 1 MiB
+          {lineCount} baris · {charCount} karakter · {formatBytes(byteCount)} / 1 MB
         </span>
         <span>UTF-8 · {language}</span>
       </div>

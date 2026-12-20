@@ -42,7 +42,7 @@ export function RegisterPage() {
   function validateForm(): string | null {
     const trimmedName = name.trim();
     if (!trimmedName || trimmedName.length > 100) {
-      return "Nama lengkap harus antara 1 sampai 100 karakter.";
+      return "Nama lengkap harus terdiri dari 1 hingga 100 karakter.";
     }
     const trimmedEmail = email.trim();
     if (!trimmedEmail || !trimmedEmail.includes("@") || !trimmedEmail.split("@")[1]?.includes(".")) {
@@ -52,7 +52,7 @@ export function RegisterPage() {
       return "Password minimal 8 karakter.";
     }
     if (new TextEncoder().encode(password).length > 72) {
-      return "Password maksimal 72 byte.";
+      return "Password terlalu panjang.";
     }
     if (password !== confirmPassword) {
       return "Konfirmasi password tidak cocok.";

@@ -168,7 +168,7 @@ function CodeBlock({
           variant="ghost"
           size="sm"
           label="Salin"
-          copiedMessage="Snippet disalin"
+          copiedMessage="Kode disalin"
           className="min-h-9 sm:min-h-7 px-2.5 text-[11px]"
         />
       </div>
@@ -606,7 +606,7 @@ export function DocsPage() {
         {/* Center Article Column */}
         <main className="mx-auto min-w-0 max-w-[668px] flex-1 px-0 py-8 pb-16 sm:pb-20 lg:px-10">
           <nav
-            aria-label="Breadcrumb"
+            aria-label="Jalur halaman"
             className="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[12.5px]"
           >
             <span className="shrink-0 text-text-muted">{formatBreadcrumbGroup(activeArticle.group)}</span>
@@ -689,7 +689,7 @@ export function DocsPage() {
                   Kontak Bantuan
                 </h2>
                 <p className="mt-1 text-[13.5px] leading-relaxed text-text-secondary">
-                  Ada kendala akun, subdomain, atau kuota? Hubungi pengelola server melalui kontak
+                  Ada kendala akun, subdomain, atau kuota? Hubungi admin melalui kontak
                   berikut.
                 </p>
                 <div className="mt-4 flex flex-wrap items-center gap-2.5">
@@ -704,7 +704,7 @@ export function DocsPage() {
                       )}
                     >
                       <MessageCircle className="h-4 w-4 text-brand-accent" strokeWidth={1.5} />
-                      <span>WhatsApp Administrator</span>
+                      <span>WhatsApp Admin</span>
                     </a>
                   ) : null}
                   {supportEmail ? (
@@ -812,7 +812,7 @@ export function DocsPage() {
           <div className="surface-card mt-7 w-full rounded-[14px] p-4">
             <p className="text-[13.5px] font-semibold text-text-primary">Butuh bantuan?</p>
             <p className="mt-1.5 text-[12.5px] leading-relaxed text-text-secondary">
-              Kendala kuota, subdomain, atau akun? Periksa panduan bantuan atau hubungi administrator.
+              Kendala kuota, subdomain, atau akun? Periksa panduan bantuan atau hubungi admin.
             </p>
             <div className="mt-3 flex flex-col gap-2">
               <Link
@@ -830,7 +830,7 @@ export function DocsPage() {
                   className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-text-secondary hover:text-text-primary"
                 >
                   <MessageCircle className="h-3.5 w-3.5" strokeWidth={1.5} />
-                  <span>WhatsApp Administrator</span>
+                  <span>WhatsApp Admin</span>
                 </a>
               ) : null}
               {supportEmail ? (

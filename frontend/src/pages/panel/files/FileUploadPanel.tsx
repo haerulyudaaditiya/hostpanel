@@ -53,7 +53,7 @@ export function FileUploadPanel({
             <Upload className="h-5 w-5" strokeWidth={1.5} />
           </span>
           <p className="mt-3 text-sm font-semibold text-text-primary">
-            Lepaskan berkas untuk mengunggah ke <span className="font-mono">{currentPath}</span>
+            Lepaskan file untuk mengunggah ke <span className="font-mono">{currentPath}</span>
           </p>
           <p className="mt-1 font-mono text-xs text-text-muted tabular-nums">
             Maksimal {effectiveUploadMB} MB per unggahan · Sisa kuota {remainingQuotaMB.toFixed(1)} MB
@@ -67,13 +67,13 @@ export function FileUploadPanel({
             <div role="status" aria-live="polite" className="text-xs">
               <span className="font-medium text-text-primary tabular-nums">
                 {uploading
-                  ? `Mengunggah ${items.length} berkas...`
+                  ? `Mengunggah ${items.length} file...`
                   : errorCount > 0
                     ? `Unggahan selesai: ${completedCount} berhasil, ${errorCount} gagal`
-                    : `${completedCount} berkas berhasil diunggah`}
+                    : `${completedCount} file berhasil diunggah`}
               </span>
               <span className="ml-2 font-mono text-[11px] text-text-muted tabular-nums">
-                Maks {effectiveUploadMB} MB / berkas
+                Maks {effectiveUploadMB} MB / file
               </span>
             </div>
             {uploading ? (

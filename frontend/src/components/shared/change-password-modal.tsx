@@ -48,7 +48,7 @@ export function ChangePasswordModal({ open, onClose }: ChangePasswordModalProps)
       return;
     }
     if (new TextEncoder().encode(newPassword).length > 72) {
-      setError("Password baru maksimal 72 byte.");
+      setError("Password baru terlalu panjang.");
       return;
     }
     if (newPassword !== confirmPassword) {
@@ -149,8 +149,8 @@ export function ChangePasswordModal({ open, onClose }: ChangePasswordModalProps)
         {saved ? (
           <p role="status" className="text-xs text-status-active">
             {hasPassword
-              ? "Password berhasil diperbarui dan sesi saat ini disegarkan."
-              : "Password lokal berhasil diatur dan sesi saat ini disegarkan."}
+              ? "Password berhasil diperbarui dan sesi login Anda tetap aktif."
+              : "Password lokal berhasil diatur dan sesi login Anda tetap aktif."}
           </p>
         ) : null}
 

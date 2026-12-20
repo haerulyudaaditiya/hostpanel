@@ -84,7 +84,7 @@ export function buildWhatsAppConfirmUrl(
     "Halo Admin HostPanel, saya ingin konfirmasi pembayaran:",
     `- No. Tagihan: ${sanitizeInlineField(details.invoiceNumber)}`,
     `- Email: ${sanitizeInlineField(details.email)}`,
-    ...(details.username ? [`- ID Sistem: ${sanitizeInlineField(details.username)}`] : []),
+    ...(details.username ? [`- Username: ${sanitizeInlineField(details.username)}`] : []),
     `- Paket: ${sanitizeInlineField(details.planName)} (${details.months} bulan)`,
     `- Nominal: ${formatIDRAmount(details.amountIDR)}`,
     "",

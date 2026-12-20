@@ -164,7 +164,7 @@ export function AdminOverviewPage() {
       ? `${pendingCount} Akun Menunggu Persetujuan`
       : !allServicesHealthy
         ? "Sebagian Layanan Perlu Diperiksa"
-        : "Infrastruktur Operasional";
+        : "Semua Layanan Normal";
   const heroDescription =
     pendingCount > 0
       ? "Tinjau pendaftaran baru agar akun klien segera dapat menggunakan layanan hosting."
@@ -180,7 +180,7 @@ export function AdminOverviewPage() {
             Ringkasan Infrastruktur
           </h2>
           <p className="mt-1 text-[14px] text-text-secondary">
-            Pantau kesehatan layanan kontainer, telemetri host, dan aktivitas platform.
+            Pantau status layanan kontainer, penggunaan server, dan aktivitas platform.
           </p>
         </div>
         <Button
@@ -237,7 +237,7 @@ export function AdminOverviewPage() {
                 ? "Sebagian layanan inti kontainer sedang tidak aktif."
                 : isCritical
                   ? "Penggunaan RAM atau disk telah mencapai ambang kritis (>= 90%)."
-                  : "Penggunaan RAM atau disk mendekati batas tinggi (>= 75%).";
+                  : "Penggunaan RAM atau disk sudah tinggi (>= 75%).";
 
             return (
               <div
@@ -372,7 +372,7 @@ export function AdminOverviewPage() {
                     to="/admin/users?status=onboarding"
                     className="font-medium text-brand-accent hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent rounded-sm"
                   >
-                    {overview.counts.users_onboarding} onboarding
+                    {overview.counts.users_onboarding} penyiapan
                   </Link>
                 ) : null}
                 {pendingCount > 0 ? (
@@ -428,10 +428,10 @@ export function AdminOverviewPage() {
             </Link>
           </section>
 
-          <section aria-label="Telemetri host" className="space-y-3">
+          <section aria-label="Sumber daya server" className="space-y-3">
             <div className="flex items-baseline justify-between gap-3">
               <h3 className="text-[15.5px] font-semibold tracking-[-0.015em] text-text-primary">
-                Telemetri Host
+                Sumber Daya Server
               </h3>
               <Link
                 to="/admin/system"
@@ -446,7 +446,7 @@ export function AdminOverviewPage() {
                 label="CPU"
                 primaryValue={`${clampPercent(overview.host.cpu_percent).toFixed(1)}%`}
                 percent={overview.host.cpu_percent}
-                detail="Beban agregat host"
+                detail="Total beban CPU server"
               />
               <TelemetryCard
                 label="RAM"
@@ -486,7 +486,7 @@ export function AdminOverviewPage() {
                 to="/admin/resources#announcement"
                 className={buttonVariants({ variant: "secondary", size: "sm" })}
               >
-                Edit Pengumuman
+                Ubah Pengumuman
               </Link>
             </section>
           ) : null}

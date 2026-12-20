@@ -125,7 +125,7 @@ function buildAdminItems(overview: AdminOverview | null, announcement: string): 
       id: `pending:${overview.counts.users_pending}`,
       tone: "pending",
       title: "Akun Menunggu Persetujuan",
-      description: `${overview.counts.users_pending} pendaftaran akun baru perlu ditinjau oleh administrator.`,
+      description: `${overview.counts.users_pending} pendaftaran akun baru perlu ditinjau oleh admin.`,
       meta: `${overview.counts.users_pending} menunggu`,
       href: "/admin/users?status=pending",
       linkLabel: "Tinjau Akun",

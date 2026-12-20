@@ -587,7 +587,7 @@ func (s *PanelService) ListActivity(ctx context.Context, user store.User, query 
 			actorLabel = "Sistem"
 			ipAddress = ""
 		case row.Action == "auth.login_failed" && row.ActorUserID == nil:
-			actorLabel = "Percobaan Masuk"
+			actorLabel = "Tidak dikenal"
 		}
 		items = append(items, PanelActivityItem{
 			ID:          row.ID,
@@ -643,15 +643,15 @@ func formatClientActivityDescription(action, details string) string {
 	case "auth.login_failed":
 		return "Percobaan masuk gagal"
 	case "auth.password_change":
-		return "Kata sandi panel diperbarui"
+		return "Password panel diperbarui"
 	case "auth.password_reset":
-		return "Kata sandi panel direset melalui tautan pemulihan"
+		return "Password panel direset melalui tautan pemulihan"
 	case "auth.google_linked":
 		return "Akun Google ditautkan"
 	case "auth.logout_all":
 		return "Keluar dari semua perangkat"
 	case "sftp.reset_password":
-		return "Kata sandi SFTP diatur ulang"
+		return "Password SFTP direset"
 	case "domain.create":
 		if sub := meta["subdomain"]; sub != "" {
 			return "Menambahkan subdomain " + sub
@@ -676,9 +676,9 @@ func formatClientActivityDescription(action, details string) string {
 		return "Membuat database"
 	case "database.reset_password":
 		if db := meta["db_name"]; db != "" {
-			return "Mengatur ulang kata sandi database " + db
+			return "Mereset password database " + db
 		}
-		return "Mengatur ulang kata sandi database"
+		return "Mereset password database"
 	case "database.delete":
 		if db := meta["db_name"]; db != "" {
 			return "Menghapus database " + db
@@ -702,15 +702,15 @@ func formatClientActivityDescription(action, details string) string {
 	case "billing.auto_suspend":
 		return "Layanan ditangguhkan otomatis karena masa aktif berakhir"
 	case "user.approve":
-		return "Akun disetujui dan diaktifkan"
+		return "Akun diaktifkan"
 	case "user.suspend":
 		return "Akun ditangguhkan"
 	case "user.unsuspend":
-		return "Penangguhan akun dicabut"
+		return "Akun diaktifkan kembali"
 	case "user.update_plan":
 		return "Paket hosting diperbarui"
 	case "user.reset_password":
-		return "Kata sandi panel direset oleh admin"
+		return "Password panel direset oleh admin"
 	case "admin.impersonate_start":
 		return "Sesi Mode Bantuan Admin dimulai"
 	case "admin.impersonate_stop":

@@ -104,8 +104,8 @@ function formatWIBTime(date: Date): string {
 }
 
 function formatMaxReadLabel(maxBytes?: number): string {
-  if (!maxBytes || maxBytes <= 0) return "512 KiB";
-  return `${Math.round(maxBytes / 1024)} KiB`;
+  if (!maxBytes || maxBytes <= 0) return "512 KB";
+  return `${Math.round(maxBytes / 1024)} KB`;
 }
 
 export function PanelLogsPage() {
@@ -211,8 +211,8 @@ export function PanelLogsPage() {
           setLivePaused(false);
           setLiveNotice(
             err.status === 429
-              ? "Mode Live dijeda otomatis karena batas permintaan API (429) tercapai. Tunggu sejenak lalu muat ulang."
-              : "Sesi autentikasi berakhir (401). Mode Live dihentikan; silakan masuk kembali.",
+              ? "Mode Live dijeda sementara karena terlalu banyak permintaan. Tunggu sebentar lalu muat ulang."
+              : "Sesi login Anda berakhir. Mode Live dihentikan, silakan masuk kembali.",
           );
         }
         setError(err instanceof ApiError ? err.message : "Gagal memuat catatan log.");
@@ -734,7 +734,7 @@ export function PanelLogsPage() {
                   </p>
                   <p className="mt-1 text-sm text-text-secondary">
                     {logType === "access"
-                      ? "Subdomain yang dibuat sebelum pembaruan ini belum memiliki file access log per-subdomain, atau belum menerima trafik HTTP."
+                      ? "Subdomain ini belum memiliki catatan akses atau belum menerima kunjungan."
                       : "Catatan error Apache dan PHP dari subdomain Anda akan muncul di sini."}
                   </p>
                   <div className="mt-4">
@@ -844,7 +844,7 @@ export function PanelLogsPage() {
         open={clearOpen}
         onClose={() => setClearOpen(false)}
         title="Bersihkan Error Log"
-        description="Mengosongkan .logs/error.log menjadi 0 byte. Catatan error yang sudah dihapus tidak dapat dipulihkan."
+        description="Seluruh isi .logs/error.log akan dikosongkan dan tidak bisa dikembalikan."
         targetLabel="file log"
         targetValue="error.log"
         confirmLabel="Bersihkan Log"
