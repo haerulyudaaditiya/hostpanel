@@ -725,3 +725,163 @@ func TestErrorLogTailClearAndSFTPResetGating(t *testing.T) {
 		t.Fatalf("audit log leaked SFTP password")
 	}
 }
+
+func TestLiveErrorAndAccessLogsSecurityAndFilters(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+
+	env := newTestEnv(t, false, WithRateLimits(100, 100, time.Minute))
+	planID := firstPlanID(t, env.store)
+	aliceUser, aliceCookie := createActivePanelUser(t, env, "alicelog1", "alicelog1@example.test", planID)
+	bobUser, _ := createActivePanelUser(t, env, "boblog1", "boblog1@example.test", planID)
+
+	if _, err := env.store.CreateDomain(ctx, aliceUser.ID, "app1", "8.3"); err != nil {
+		t.Fatalf("create alice domain: %v", err)
+	}
+	if _, err := env.store.CreateDomain(ctx, bobUser.ID, "bobsite", "8.3"); err != nil {
+		t.Fatalf("create bob domain: %v", err)
+	}
+
+	// 1. Legacy subdomain without access.log returns 200 OK empty state (not 500).
+	rLegacy := doAPIRequest(t, env.server, http.MethodGet, "/api/panel/logs?type=access&subdomain=app1", nil, aliceCookie)
+	if rLegacy.Code != http.StatusOK {
+		t.Fatalf("legacy missing access.log = %d (%s)", rLegacy.Code, rLegacy.Body.String())
+	}
+	var legacyPayload struct {
+		Data service.ErrorLogResponse `json:"data"`
+	}
+	if err := json.Unmarshal(rLegacy.Body.Bytes(), &legacyPayload); err != nil {
+		t.Fatalf("unmarshal legacy access log: %v", err)
+	}
+	if legacyPayload.Data.Available || legacyPayload.Data.Exists || len(legacyPayload.Data.Lines) != 0 {
+		t.Fatalf("expected unavailable empty access log, got %+v", legacyPayload.Data)
+	}
+
+	// 2. Anti-IDOR: Alice cannot query Bob's subdomain for access or error logs.
+	for _, path := range []string{
+		"/api/panel/logs?type=access&subdomain=bobsite",
+		"/api/panel/logs?type=error&subdomain=bobsite",
+	} {
+		rIDOR := doAPIRequest(t, env.server, http.MethodGet, path, nil, aliceCookie)
+		if rIDOR.Code != http.StatusNotFound || decodeErrorCode(t, rIDOR) != "NOT_FOUND" {
+			t.Fatalf("IDOR %s = %d (%s), want 404 NOT_FOUND", path, rIDOR.Code, rIDOR.Body.String())
+		}
+	}
+
+	// 3. Invalid subdomain or type/level/status rejected with 400 VALIDATION_ERROR.
+	for _, badPath := range []string{
+		"/api/panel/logs?type=access&subdomain=../etc",
+		"/api/panel/logs?type=access&subdomain=a.b",
+		"/api/panel/logs?type=system",
+		"/api/panel/logs?type=error&level=panic",
+		"/api/panel/logs?type=access&status=9xx",
+	} {
+		rBad := doAPIRequest(t, env.server, http.MethodGet, badPath, nil, aliceCookie)
+		if rBad.Code != http.StatusBadRequest || decodeErrorCode(t, rBad) != "VALIDATION_ERROR" {
+			t.Fatalf("bad query %s = %d (%s), want 400 VALIDATION_ERROR", badPath, rBad.Code, rBad.Body.String())
+		}
+	}
+
+	// 4. Write > 600 KiB error.log + ANSI/control chars and verify 512 KiB cap, line clamp, sanitization & filters.
+	logsDir := filepath.Join(env.cfg.DataDir, "alicelog1", ".logs")
+	if err := os.MkdirAll(logsDir, 0o750); err != nil {
+		t.Fatalf("mkdir .logs: %v", err)
+	}
+	var errBuf bytes.Buffer
+	for i := 1; i <= 7000; i++ {
+		fmt.Fprintf(&errBuf, "[2026-12-20 09:00:%02d] [php:notice] filler line %05d padding padding padding padding padding\n", i%60, i)
+	}
+	errBuf.WriteString("[2026-12-20 09:01:01] [php:error] \x1b[31mFatal\x1b[0m\tuncaught\x00\x07\u202e issue in /index.php\n")
+	errBuf.WriteString("[2026-12-20 09:01:02] [php:warn] Deprecated\tcall in helper.php\n")
+	errBuf.WriteString("[2026-12-20 09:01:03] [php:notice] Notice\tsoft check ok\n")
+	if err := os.WriteFile(filepath.Join(logsDir, "error.log"), errBuf.Bytes(), 0o600); err != nil {
+		t.Fatalf("write large error.log: %v", err)
+	}
+
+	rErrCap := doAPIRequest(t, env.server, http.MethodGet, "/api/panel/logs?type=error&lines=999", nil, aliceCookie)
+	if rErrCap.Code != http.StatusOK {
+		t.Fatalf("GET large error.log = %d (%s)", rErrCap.Code, rErrCap.Body.String())
+	}
+	var errCapPayload struct {
+		Data service.ErrorLogResponse `json:"data"`
+	}
+	if err := json.Unmarshal(rErrCap.Body.Bytes(), &errCapPayload); err != nil {
+		t.Fatalf("unmarshal large error.log: %v", err)
+	}
+	if !errCapPayload.Data.Available || !errCapPayload.Data.Truncated || len(errCapPayload.Data.Lines) != 500 || errCapPayload.Data.MaxReadBytes != 512*1024 {
+		t.Fatalf("unexpected large error.log metadata: available=%v truncated=%v len=%d max=%d", errCapPayload.Data.Available, errCapPayload.Data.Truncated, len(errCapPayload.Data.Lines), errCapPayload.Data.MaxReadBytes)
+	}
+	fatalLine := errCapPayload.Data.Lines[len(errCapPayload.Data.Lines)-3]
+	if strings.Contains(fatalLine, "\x1b") || strings.ContainsRune(fatalLine, '\x00') || strings.ContainsRune(fatalLine, '\x07') || strings.ContainsRune(fatalLine, '\u202e') {
+		t.Fatalf("control/ANSI characters were not stripped: %q", fatalLine)
+	}
+	if !strings.Contains(fatalLine, "Fatal\tuncaught issue in /index.php") {
+		t.Fatalf("expected tab & printable text preserved, got %q", fatalLine)
+	}
+
+	rErrLevel := doAPIRequest(t, env.server, http.MethodGet, "/api/panel/logs?type=error&level=error&q=index.php&lines=100", nil, aliceCookie)
+	if rErrLevel.Code != http.StatusOK {
+		t.Fatalf("GET filtered error.log = %d (%s)", rErrLevel.Code, rErrLevel.Body.String())
+	}
+	var errLevelPayload struct {
+		Data service.ErrorLogResponse `json:"data"`
+	}
+	if err := json.Unmarshal(rErrLevel.Body.Bytes(), &errLevelPayload); err != nil {
+		t.Fatalf("unmarshal filtered error.log: %v", err)
+	}
+	if len(errLevelPayload.Data.Lines) != 1 || !strings.Contains(errLevelPayload.Data.Lines[0], "Fatal") {
+		t.Fatalf("expected 1 fatal error line, got %+v", errLevelPayload.Data.Lines)
+	}
+
+	// 5. Access log Combined format filtering by status group and q.
+	accessContent := strings.Join([]string{
+		`127.0.0.1 - - [20/Dec/2026:09:05:01 +0700] "GET / HTTP/1.1" 200 1024 "-" "curl/8.5"`,
+		`127.0.0.1 - - [20/Dec/2026:09:05:02 +0700] "GET /login HTTP/1.1" 302 0 "-" "Mozilla/5.0"`,
+		`127.0.0.1 - - [20/Dec/2026:09:05:03 +0700] "GET /missing HTTP/1.1" 404 512 "-" "Mozilla/5.0"`,
+		`127.0.0.1 - - [20/Dec/2026:09:05:04 +0700] "POST /submit HTTP/1.1" 500 256 "-" "Mozilla/5.0"`,
+	}, "\n") + "\n"
+	accessPath := filepath.Join(logsDir, "app1-access.log")
+	if err := os.WriteFile(accessPath, []byte(accessContent), 0o600); err != nil {
+		t.Fatalf("write access.log: %v", err)
+	}
+
+	for _, tc := range []struct {
+		query string
+		want  int
+	}{
+		{"type=access&subdomain=app1&status=2xx3xx", 2},
+		{"type=access&subdomain=app1&status=4xx", 1},
+		{"type=access&subdomain=app1&status=5xx", 1},
+		{"type=access&subdomain=app1&q=missing", 1},
+	} {
+		rec := doAPIRequest(t, env.server, http.MethodGet, "/api/panel/logs?"+tc.query, nil, aliceCookie)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("GET /api/panel/logs?%s = %d (%s)", tc.query, rec.Code, rec.Body.String())
+		}
+		var payload struct {
+			Data service.ErrorLogResponse `json:"data"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil {
+			t.Fatalf("unmarshal %s: %v", tc.query, err)
+		}
+		if !payload.Data.Available || len(payload.Data.Lines) != tc.want {
+			t.Fatalf("%s: expected %d lines, got available=%v len=%d (%+v)", tc.query, tc.want, payload.Data.Available, len(payload.Data.Lines), payload.Data.Lines)
+		}
+	}
+
+	// 6. Symlink escaping .logs is rejected with 403 SYMLINK_FORBIDDEN.
+	outsideFile := filepath.Join(t.TempDir(), "secret.log")
+	if err := os.WriteFile(outsideFile, []byte("secret"), 0o600); err != nil {
+		t.Fatalf("write outside file: %v", err)
+	}
+	if err := os.Remove(accessPath); err != nil {
+		t.Fatalf("remove access.log: %v", err)
+	}
+	if err := os.Symlink(outsideFile, accessPath); err != nil {
+		t.Fatalf("symlink access.log: %v", err)
+	}
+	rSymlink := doAPIRequest(t, env.server, http.MethodGet, "/api/panel/logs?type=access&subdomain=app1", nil, aliceCookie)
+	if rSymlink.Code != http.StatusForbidden || decodeErrorCode(t, rSymlink) != "SYMLINK_FORBIDDEN" {
+		t.Fatalf("symlink access.log = %d (%s), want 403 SYMLINK_FORBIDDEN", rSymlink.Code, rSymlink.Body.String())
+	}
+}

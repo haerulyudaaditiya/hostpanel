@@ -16,7 +16,7 @@
   - Container IP is pinned statically on `lxdbr0` or exposed via LXD `proxy` devices (port `80` and `127.0.0.1:3306` -> container `3306`).
   - Client directory tree inside `hosting-server`:
     - `/home/hosting/<username>` — `root:root`, `0755` (required by OpenSSH chroot).
-    - `/home/hosting/<username>/.logs` — `root:hostpanel`, `0750` + ACL `u:<username>:rx`; `.logs/error.log` — `<username>:hostpanel`, `0664` (capped via `logrotate` `maxsize 5M`).
+    - `/home/hosting/<username>/.logs`: `root:hostpanel`, `0750` + ACL `u:<username>:rx`; `.logs/error.log` (`<username>:hostpanel`, `0664`) and `.logs/<subdomain>-access.log` (`root:hostpanel`, `0640`), both rotated via `logrotate` (`daily`, `maxsize 5M`, `rotate 3`, `compress`).
     - `/home/hosting/<username>/.tmp` — `<username>:<username>`, `0700` (isolated PHP upload/session temp dir).
     - `/home/hosting/<username>/<subdomain>/public_html` — `<username>:hostpanel`, `2770` (`setgid`) + access & default POSIX ACL (`u:<username>:rwx,g:hostpanel:rwx,o::---`, blocking cross-user reads in Web Terminal).
 - **Cloudflare Tunnel Ingress (on Host):**
@@ -57,7 +57,7 @@
    - **Databases:** Create/delete `<username>_<suffix>` MariaDB DB + user, one-time password modal, reset DB password, link to phpMyAdmin.
    - **File Manager & SFTP:** Browse `<subdomain>/...`, multi-file drag-and-drop upload, ZIP upload + safe extract, bulk delete & move, single file download, CodeMirror 6 text editor, plus optional SFTP (FileZilla) info card & Reset SFTP Password (shown only when `SFTP_ENABLED=true`).
    - **Web Terminal (`/panel/terminal`):** Optional iframe integration backed by the authenticated `/terminal/` reverse proxy to internal `ttyd` when `WEB_TERMINAL_UPSTREAM` (or explicit `WEB_TERMINAL_URL`) is configured.
-   - **Error Log, Settings & Support:** View/search/clear last 50 lines of combined PHP-FPM + Apache error log, security/password settings, scoped **Aktivitas Akun** history (`GET /api/panel/activity` with admin identity redaction), and optional admin support contacts.
+   - **Error & Access Logs, Settings & Support:** View, filter (`q`, error level, HTTP status group), live-poll (with visibility pause and `429`/`401` guard), copy, download (`.log`), or clear combined PHP-FPM + Apache error logs and per-subdomain Apache access logs (last 512 KiB / up to 500 lines), manage security/password settings, view scoped **Aktivitas Akun** history (`GET /api/panel/activity` with admin identity redaction), and access optional admin support contacts.
 
 ### Out-of-Scope (Deferred / Excluded)
 - In-browser SSH daemon or `XTerm.js` emulator (internal `ttyd` behind `/terminal/` reverse proxy via `WEB_TERMINAL_UPSTREAM` is used instead).

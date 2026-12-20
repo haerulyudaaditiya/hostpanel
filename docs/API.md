@@ -109,7 +109,7 @@ All API routes are prefixed with `/api` and exchange `application/json` (except 
 | `GET` | `/api/panel/files/content` | Query: `?path=/sub/koneksi.php`. Reads UTF-8 text file (max 1 MB). |
 | `PUT` | `/api/panel/files/content` | Body: `{path, content}`. Writes UTF-8 text file (max 1 MB). |
 | `POST` | `/api/panel/sftp/reset-password` | Rotates SFTP password in container via stdin and returns it once (`403 FEATURE_DISABLED` when `SFTP_ENABLED=false`). |
-| `GET` | `/api/panel/logs` | Returns last 50 lines of `<DATA_DIR>/<username>/.logs/error.log` (alias: `GET /api/panel/logs/error`). |
+| `GET` | `/api/panel/logs` | Query: `?type=error\|access&subdomain=...&lines=200&q=...&level=all\|error\|warning\|notice&status=all\|2xx3xx\|4xx\|5xx`. Reads up to last 512 KiB of `<DATA_DIR>/<username>/.logs/error.log` (default) or `.logs/<subdomain>-access.log` (with anti-IDOR subdomain check, symlink containment, control-char sanitization, and `200 OK` `{available: false}` if a legacy subdomain has no access log yet; alias: `GET /api/panel/logs/error`). Returns `{type, subdomain?, source, lines, content, exists, available, truncated, total_matched, max_read_bytes}`. |
 | `DELETE` | `/api/panel/logs` | Truncates `<DATA_DIR>/<username>/.logs/error.log`. |
 
 ---

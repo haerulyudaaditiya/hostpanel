@@ -277,7 +277,21 @@ func (h *PanelHandler) GetErrorLog(c echo.Context) error {
 		lines = parsed
 	}
 
-	res, err := h.panel.GetErrorLog(c.Request().Context(), user, lines)
+	logType := strings.TrimSpace(c.QueryParam("type"))
+	if logType == "" && c.Path() == "/api/panel/logs/error" {
+		logType = "error"
+	}
+
+	query := service.LogQuery{
+		Type:      logType,
+		Subdomain: c.QueryParam("subdomain"),
+		Lines:     lines,
+		Query:     c.QueryParam("q"),
+		Level:     c.QueryParam("level"),
+		Status:    c.QueryParam("status"),
+	}
+
+	res, err := h.panel.GetLogs(c.Request().Context(), user, query)
 	if err != nil {
 		return HandleServiceError(c, err)
 	}
