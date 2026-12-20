@@ -18,7 +18,7 @@ import { Link, useParams } from "react-router-dom";
 import { HostpanelLogo } from "@/components/brand/hostpanel-logo";
 import { PublicShell } from "@/components/public/public-shell";
 import { CopyButton } from "@/components/shared/copy-button";
-import { Badge } from "@/components/ui/badge";
+import { StatusIndicator } from "@/components/shared/status-indicator";
 import { buttonVariants } from "@/components/ui/button";
 import {
   DOCS_GROUP_ORDER,
@@ -66,19 +66,14 @@ function StackedConfigBox({ items }: { items: readonly DocConfigItem[] }) {
             className="flex items-center justify-between gap-3 px-4 py-3"
           >
             <div className="flex min-w-0 flex-1 items-center gap-3">
-              {isTeal ? (
-                <Badge
-                  tone="active"
-                  dot={false}
-                  className="w-[84px] shrink-0 justify-center py-0.5 font-mono text-[10.5px] uppercase tracking-[0.06em]"
-                >
-                  {item.badge}
-                </Badge>
-              ) : (
-                <span className="inline-flex w-[84px] shrink-0 items-center justify-center rounded-[6px] bg-black/[0.05] py-0.5 font-mono text-[10.5px] uppercase tracking-[0.06em] text-text-secondary dark:bg-white/[0.06]">
-                  {item.badge}
-                </span>
-              )}
+              <span
+                className={cn(
+                  "w-[84px] shrink-0 font-mono text-[11px] font-medium uppercase tracking-[0.06em]",
+                  isTeal ? "text-brand-accent" : "text-text-muted",
+                )}
+              >
+                {item.badge}
+              </span>
               <code className="min-w-0 truncate font-mono text-[13px] text-text-primary tabular-nums">
                 {item.prefix ? (
                   <span className="mr-1.5 text-text-muted">{item.prefix}</span>
@@ -160,13 +155,12 @@ function CodeBlock({
     <div className="overflow-hidden rounded-[14px] border border-border-hairline bg-surface-inset">
       <div className="flex items-center justify-between gap-2 border-b border-border-hairline px-4 py-2">
         <div className="flex min-w-0 items-center gap-2">
-          <Badge
-            tone="active"
-            dot={false}
-            className="shrink-0 px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-[0.06em]"
-          >
+          <span className="shrink-0 font-mono text-[10.5px] font-medium uppercase tracking-[0.06em] text-brand-accent">
             {lang}
-          </Badge>
+          </span>
+          <span aria-hidden="true" className="text-text-muted">
+            ·
+          </span>
           <span className="truncate font-mono text-[12px] text-text-muted">{filename}</span>
         </div>
         <CopyButton
@@ -539,13 +533,12 @@ export function DocsPage() {
       topBanner={
         showAnnouncement ? (
           <div className="relative flex min-h-11 sm:min-h-0 sm:h-9 items-center justify-center gap-3 border-b border-border-hairline bg-surface px-12 text-xs">
-            <Badge
+            <StatusIndicator
               tone="active"
-              dot={false}
-              className="shrink-0 px-1.5 py-0.5 font-mono text-[10px] font-medium uppercase tracking-[0.06em]"
-            >
-              INFORMASI
-            </Badge>
+              label="INFORMASI"
+              mono
+              className="shrink-0 text-[10.5px] uppercase tracking-[0.06em]"
+            />
             <span className="truncate text-text-secondary">{announcement}</span>
             <Link
               to="/panel"

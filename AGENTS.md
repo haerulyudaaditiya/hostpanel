@@ -100,7 +100,7 @@ Read `SPEC.md` and `TASKS.md` before coding. Treat `backend/db/schema.sql`, `doc
 
 ## 6. Frontend UI Guardrails
 
-1. **`StatusIndicator` vs `<Badge>`:** Use `<StatusIndicator>` (colored dot + plain text) for operational, boolean, and account/service statuses. Reserve `<Badge>` strictly for categorical audit action tags and high-signal security markers (e.g., `Admin HostPanel`).
+1. **Zero-Badge Policy (`StatusIndicator` & Plain Typography):** Do NOT introduce `<Badge>` or bordered/filled pill tags anywhere in the UI. Use `<StatusIndicator>` (colored dot + plain text) for operational statuses, audit categories, and actor markers (e.g., `Admin HostPanel`), or plain semantic typography for metadata.
 2. **Plain Typographic Card & Section Headers:** Keep card `<h3>` titles and metric labels plain text without decorative icons. Keep icons only inside alert, announcement, or callout banners.
 3. **Unified Toolbar Controls & Live Toggle:** Standardize `<Input>`, `<Select>`, `<Button>`, and `<SegmentedControl>` in toolbars to `h-11 sm:h-9` (or `min-h-11 sm:min-h-9`). Render Live polling toggles as `variant="secondary"` with a status dot (`h-2 w-2 rounded-full`), concise label, and `aria-pressed`; show polling cadence as plain `font-mono text-xs text-text-muted` text in the header, never a `rounded-full` status pill.
 4. **No Repeated Icons on Row Text Buttons:** Avoid repeating identical icons inside consecutive text buttons in lists/tables (e.g., `Setujui`, `Ubah`, `Reload`, `Restart`, session sign-out buttons). Use clean text buttons or icon-only `DropdownMenu` / `CopyButton` controls.

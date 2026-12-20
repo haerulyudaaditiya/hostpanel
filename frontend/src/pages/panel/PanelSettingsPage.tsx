@@ -8,7 +8,6 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { Modal } from "@/components/shared/modal";
 import { OneTimePasswordModal } from "@/components/shared/one-time-password-modal";
 import { StatusIndicator } from "@/components/shared/status-indicator";
-import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { SegmentedControl } from "@/components/ui/segmented-control";
@@ -593,9 +592,10 @@ export function PanelSettingsPage() {
                         {item.description}
                       </span>
                       {item.by_admin ? (
-                        <Badge tone={item.category === "impersonation" ? "pending" : "info"}>
-                          {item.actor_label}
-                        </Badge>
+                        <StatusIndicator
+                          tone={item.category === "impersonation" ? "pending" : "info"}
+                          label={item.actor_label}
+                        />
                       ) : null}
                     </div>
                     <p

@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { CopyButton } from "@/components/shared/copy-button";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Modal } from "@/components/shared/modal";
-import { Badge, type BadgeTone } from "@/components/ui/badge";
+import { StatusIndicator, type StatusTone } from "@/components/shared/status-indicator";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -25,11 +25,11 @@ import {
   type AuditLogPage,
   type AuditLogRange,
 } from "@/lib/api";
-
-type AuditLogItem = AuditLogPage["items"][number];
 import { formatTimestamp } from "@/lib/format";
 import { useSlashFocus } from "@/lib/use-slash-focus";
 import { cn } from "@/lib/utils";
+
+type AuditLogItem = AuditLogPage["items"][number];
 
 const PAGE_SIZE = 25;
 
@@ -49,7 +49,7 @@ const RANGE_OPTIONS: { value: AuditLogRange; label: string }[] = [
   { value: "all", label: "Semua" },
 ];
 
-const AUDIT_ACTION_META: Record<string, { label: string; tone: BadgeTone }> = {
+const AUDIT_ACTION_META: Record<string, { label: string; tone: StatusTone }> = {
   "auth.register": { label: "Daftar Akun", tone: "info" },
   "auth.onboarding_completed": { label: "Penyiapan Selesai", tone: "active" },
   "auth.email_verified": { label: "Email Terverifikasi", tone: "active" },
@@ -81,7 +81,7 @@ const AUDIT_ACTION_META: Record<string, { label: string; tone: BadgeTone }> = {
   "announcement.update": { label: "Perbarui Pengumuman", tone: "info" },
 };
 
-function auditActionMeta(action: string): { label: string; tone: BadgeTone } {
+function auditActionMeta(action: string): { label: string; tone: StatusTone } {
   const mapped = AUDIT_ACTION_META[action];
   if (mapped) {
     return mapped;
@@ -400,13 +400,12 @@ export function AdminAuditLogsPage() {
                       {entry.actor_username ?? "system"}
                     </TableCell>
                     <TableCell className="whitespace-nowrap">
-                      <Badge
+                      <StatusIndicator
                         tone={auditActionMeta(entry.action).tone}
+                        label={auditActionMeta(entry.action).label}
+                        mono={!AUDIT_ACTION_META[entry.action]}
                         title={entry.action}
-                        className={cn(!AUDIT_ACTION_META[entry.action] && "font-mono")}
-                      >
-                        {auditActionMeta(entry.action).label}
-                      </Badge>
+                      />
                     </TableCell>
                     <TableCell className="whitespace-nowrap">
                       <div className="flex items-center gap-1">

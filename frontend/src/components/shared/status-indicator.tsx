@@ -29,6 +29,7 @@ export interface StatusIndicatorProps {
   label: string;
   mono?: boolean;
   pulse?: boolean;
+  title?: string;
   className?: string;
 }
 
@@ -37,10 +38,12 @@ export function StatusIndicator({
   label,
   mono = false,
   pulse = false,
+  title,
   className,
 }: StatusIndicatorProps) {
   return (
     <span
+      title={title}
       className={cn(
         "inline-flex items-center gap-1.5 text-xs font-medium text-text-primary",
         mono && "font-mono",
