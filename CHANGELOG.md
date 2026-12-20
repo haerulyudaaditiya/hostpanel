@@ -6,12 +6,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-20
+
 ### Added
 - **Unified Audit Log & Admin Filters:** Added `target_user_id` and composite indexes to `audit_logs` via additive v3 migration, plus server-side `q` (escaped `LIKE`), `category`, and `range` filters on `GET /api/admin/audit-logs` and `/admin/audit-logs`.
 - **Client Account Activity (`GET /api/panel/activity`):** Added scoped account activity history inside `/panel/settings` with strict session-only IDOR isolation, `"Admin HostPanel"` privacy redaction, Indonesian descriptions, category filter, and pagination.
 - **Auth & Security Event Coverage + Retention:** Recorded `auth.login`, `auth.login_failed` (without storing secrets), and `auth.password_change`; removed noisy `file.edit` audit logs; added background `AUDIT_RETENTION_DAYS` (default `90`, min `7`) retention cleanup.
 - **Live Error & Access Logs Viewer (`GET /api/panel/logs`, `/panel/logs`):** Extended client logs with `type=error|access`, anti-IDOR per-subdomain ownership verification, 512 KiB memory-safe tail reading, server-side `q`/`level`/`status` filtering, ANSI/control-character sanitization, graceful `200 OK` `{available: false}` for legacy subdomains without access logs, smart visibility-aware Live polling with `429`/`401` auto-pause, `.log` snapshot download, and per-subdomain `CustomLog` + daily `logrotate` rules in `scripts/`.
-- **Admin System Health & Resource Monitor (`GET /api/admin/system/health`, `POST /api/admin/system/services/control`, `/admin/system`):** Added pure-Go host telemetry (`/proc/stat` CPU delta, `/proc/loadavg`, `/proc/meminfo`, `/proc/uptime`, `syscall.Statfs` disks), HostPanel runtime metrics (process uptime, SQLite ping/size), 5-second cached single-call LXD container health (`scripts/system-health.sh`), safe `apache2`/`php*-fpm` reload/restart (`scripts/service-control.sh`) with `apache2ctl configtest`, 10-second per-service cooldown, audit logging, and an Admin Overview Health Strip.
+- **Admin System Health & Resource Monitor (`GET /api/admin/system/health`, `POST /api/admin/system/services/control`, `/admin/system`):** Added pure-Go host telemetry (`/proc/stat` CPU delta, `/proc/loadavg`, `/proc/meminfo`, `/proc/uptime`, `syscall.Statfs` disks), HostPanel runtime metrics (process uptime, SQLite ping/size), 5-second cached single-call LXD container health (`scripts/system-health.sh`), safe `apache2`/`php*-fpm` reload/restart (`scripts/service-control.sh`) with `apache2ctl configtest`, 10-second per-service cooldown, audit logging, and conditional threshold/degraded alert banner on `/admin`.
+
+### Changed
+- **Design System Unification & Zero-Badge Policy:** Added semantic CSS tokens (`--status-info`, `--primary-hover`, `--surface-unread`), unified border-radius scale and Light/Dark surfaces, introduced reusable `<Select>` and `<StatusIndicator>` primitives, removed `components/ui/badge.tsx` and unused UI primitives (`card.tsx`, `separator.tsx`, `tabs.tsx`, `empty-state.tsx`), and enforced typography-first dot indicators across Admin, Client, and Docs pages.
+- **Panel-Wide UI & Copy Consistency:** Aligned Live polling controls across `/admin/system` and `/panel/logs`, removed decorative card header icons and repeated per-row button icons, standardized Indonesian File Manager labels, updated `/panel/support` FAQ and admin contact display, and documented 7 permanent `Frontend UI Guardrails` in `AGENTS.md`.
+
+### Fixed
+- **Admin Audit Log Category Filter & Detail Preview:** Included `service.%` in `categorySQLClause("admin")` so `service.reload` and `service.restart` entries appear under the Admin filter, completed Indonesian `AUDIT_ACTION_META` labels, and added a detail preview modal for truncated rows.
+- **Modal Safety & Accessibility:** Migrated the `/admin/system` Restart confirmation dialog to `<Modal>`, added a confirmation modal before `Reset Password Panel` in `/admin/users`, fixed loading-state `0` flashes across summary strips, fixed duplicate `tabIndex` wrappers, and resolved WCAG focus/touch-target gaps.
+- **LXD Production Script Reliability:** Hardened `scripts/system-health.sh` and `scripts/service-control.sh` with explicit `PATH` (including `/snap/bin`), exact `^container$` matching, and `ActiveEnterTimestamp` uptime calculation inside LXD containers.
 
 ## [1.0.0] - 2026-12-19
 
