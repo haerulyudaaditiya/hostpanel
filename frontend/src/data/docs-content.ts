@@ -900,6 +900,10 @@ RewriteRule ^ index.php [L]`;
             },
             {
               type: "p",
+              text: "Pengguna aktif dapat mengajukan upgrade ke paket yang lebih tinggi melalui `/panel/billing` (siklus penuh 1, 3, atau 6 bulan dengan konversi proporsional sisa hari aktif menjadi hari bonus). Sistem mengirim email pengingat pada H-7 sebelum masa aktif berakhir; jika melewati masa berlaku, akun ditangguhkan otomatis (`suspended` tagihan) hingga tagihan perpanjangan dilunasi di `/panel/billing`.",
+            },
+            {
+              type: "p",
               text:
                 ctx.maxUploadMb !== null
                   ? `Ukuran unggah file pada paket Anda saat ini dibatasi maksimal ${ctx.maxUploadMb} MB (dengan plafon sistem 95 MB agar tetap selaras dengan batas permintaan Cloudflare Tunnel). Permintaan perubahan paket atau penyesuaian kuota dilakukan melalui administrator.`

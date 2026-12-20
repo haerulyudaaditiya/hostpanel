@@ -680,3 +680,201 @@ func TestAdminAndPanelQRISFlow(t *testing.T) {
 		t.Fatalf("admin-suspended GET /api/panel/billing = %d, want 403", res.Code)
 	}
 }
+
+func TestPlanUpgradeFlowAndApproval(t *testing.T) {
+	t.Parallel()
+	mailSpy := &captureMailer{}
+	env := newTestEnv(t, false, WithRateLimits(50, 50, time.Minute), WithMailer(mailSpy))
+	adminCk := loginCookie(t, env.server, "admin@example.my.id", "AdminPassword123!")
+
+	plans, err := env.store.ListActivePlans(context.Background())
+	if err != nil || len(plans) < 2 {
+		t.Fatalf("expected at least 2 seeded plans, got len=%d err=%v", len(plans), err)
+	}
+	basePlan := plans[0]
+	higherPlan := plans[1]
+	if higherPlan.PriceIDR <= basePlan.PriceIDR {
+		t.Fatalf("expected higherPlan (%d) > basePlan (%d)", higherPlan.PriceIDR, basePlan.PriceIDR)
+	}
+
+	// Register, onboard, verify email, and approve initial 1-month registration.
+	u, userCk := registerWithMonths(t, env.server, "Upgrade User", "upgrade@example.test", basePlan.ID, 1)
+	if _, err := env.store.MarkEmailVerified(context.Background(), u.ID); err != nil {
+		t.Fatalf("MarkEmailVerified() error = %v", err)
+	}
+	regInvID := listUserUnpaidInvoiceID(t, env.server, userCk)
+	if res := doAPIRequest(t, env.server, http.MethodPost, fmt.Sprintf("/api/admin/billing/invoices/%d/approve", regInvID), nil, adminCk); res.Code != http.StatusOK {
+		t.Fatalf("approve registration = %d (%s)", res.Code, res.Body.String())
+	}
+
+	// GET /api/panel/billing must include higher-tier upgrade_plans.
+	pbRes := doAPIRequest(t, env.server, http.MethodGet, "/api/panel/billing", nil, userCk)
+	if pbRes.Code != http.StatusOK {
+		t.Fatalf("GET /api/panel/billing = %d", pbRes.Code)
+	}
+	var pbData struct {
+		Data service.PanelBillingResponse `json:"data"`
+	}
+	decodeResponse(t, pbRes, &pbData)
+	if len(pbData.Data.UpgradePlans) == 0 {
+		t.Fatal("expected non-empty upgrade_plans for active user")
+	}
+
+	// Same-plan or downgrade preview/create must return 400.
+	samePrev := doAPIRequest(t, env.server, http.MethodGet, fmt.Sprintf("/api/panel/billing/upgrade-preview?plan_id=%d&months=1", basePlan.ID), nil, userCk)
+	if samePrev.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for same-plan upgrade preview, got %d (%s)", samePrev.Code, samePrev.Body.String())
+	}
+
+	// Unknown JSON field on POST /api/panel/billing/upgrade must fail with 400.
+	unknownUpgrade := doAPIRequest(t, env.server, http.MethodPost, "/api/panel/billing/upgrade", map[string]any{
+		"plan_id":    higherPlan.ID,
+		"months":     3,
+		"bonus_days": 999,
+	}, userCk)
+	if unknownUpgrade.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for unknown field on upgrade, got %d", unknownUpgrade.Code)
+	}
+
+	// Valid upgrade preview returns server-computed amount and bonus_days.
+	prevRes := doAPIRequest(t, env.server, http.MethodGet, fmt.Sprintf("/api/panel/billing/upgrade-preview?plan_id=%d&months=3", higherPlan.ID), nil, userCk)
+	if prevRes.Code != http.StatusOK {
+		t.Fatalf("GET upgrade-preview = %d (%s)", prevRes.Code, prevRes.Body.String())
+	}
+	var prevData struct {
+		Data service.UpgradePreview `json:"data"`
+	}
+	decodeResponse(t, prevRes, &prevData)
+	if prevData.Data.AmountIDR != higherPlan.PriceIDR*3 {
+		t.Fatalf("preview amount_idr = %d, want %d", prevData.Data.AmountIDR, higherPlan.PriceIDR*3)
+	}
+	if prevData.Data.BonusDays <= 0 {
+		t.Fatalf("expected positive bonus_days for active subscription, got %d", prevData.Data.BonusDays)
+	}
+
+	// Create upgrade invoice.
+	createUp := doAPIRequest(t, env.server, http.MethodPost, "/api/panel/billing/upgrade", map[string]any{
+		"plan_id": higherPlan.ID,
+		"months":  3,
+	}, userCk)
+	if createUp.Code != http.StatusCreated {
+		t.Fatalf("POST /api/panel/billing/upgrade = %d (%s)", createUp.Code, createUp.Body.String())
+	}
+	var upInvData struct {
+		Data struct {
+			Invoice store.Invoice `json:"invoice"`
+		} `json:"data"`
+	}
+	decodeResponse(t, createUp, &upInvData)
+	upInv := upInvData.Data.Invoice
+	if upInv.Type != store.InvoiceTypeUpgrade || upInv.PlanID != higherPlan.ID || upInv.AmountIDR != higherPlan.PriceIDR*3 {
+		t.Fatalf("unexpected upgrade invoice: %+v", upInv)
+	}
+
+	// Second upgrade while unpaid invoice exists fails with 409 UNPAID_INVOICE_EXISTS.
+	dupUp := doAPIRequest(t, env.server, http.MethodPost, "/api/panel/billing/upgrade", map[string]any{
+		"plan_id": higherPlan.ID,
+		"months":  1,
+	}, userCk)
+	if dupUp.Code != http.StatusConflict || !strings.Contains(dupUp.Body.String(), "UNPAID_INVOICE_EXISTS") {
+		t.Fatalf("expected 409 UNPAID_INVOICE_EXISTS, got %d (%s)", dupUp.Code, dupUp.Body.String())
+	}
+
+	// Admin approves upgrade invoice -> user plan_id updated & double-approval rejected.
+	appUp := doAPIRequest(t, env.server, http.MethodPost, fmt.Sprintf("/api/admin/billing/invoices/%d/approve", upInv.ID), map[string]any{
+		"admin_note": "Upgrade OK",
+	}, adminCk)
+	if appUp.Code != http.StatusOK {
+		t.Fatalf("approve upgrade = %d (%s)", appUp.Code, appUp.Body.String())
+	}
+	var appRes struct {
+		Data service.ApproveInvoiceResult `json:"data"`
+	}
+	decodeResponse(t, appUp, &appRes)
+	if appRes.Data.User.PlanID == nil || *appRes.Data.User.PlanID != higherPlan.ID {
+		t.Fatalf("expected user plan_id=%d after upgrade approval, got %v", higherPlan.ID, appRes.Data.User.PlanID)
+	}
+	if mailSpy.paymentConfirmedCount != 2 {
+		t.Fatalf("expected 2 payment confirmation emails, got %d", mailSpy.paymentConfirmedCount)
+	}
+
+	reApp := doAPIRequest(t, env.server, http.MethodPost, fmt.Sprintf("/api/admin/billing/invoices/%d/approve", upInv.ID), nil, adminCk)
+	if reApp.Code != http.StatusConflict {
+		t.Fatalf("expected 409 on double-approval, got %d", reApp.Code)
+	}
+}
+
+func TestAutoSuspendLifecycleAndRenewalRecovery(t *testing.T) {
+	t.Parallel()
+	mailSpy := &captureMailer{}
+	env := newTestEnv(t, false, WithRateLimits(50, 50, time.Minute), WithMailer(mailSpy))
+	planID := firstPlanID(t, env.store)
+	adminCk := loginCookie(t, env.server, "admin@example.my.id", "AdminPassword123!")
+
+	u, userCk := registerWithMonths(t, env.server, "Sweep User", "sweep@example.test", planID, 1)
+	if _, err := env.store.MarkEmailVerified(context.Background(), u.ID); err != nil {
+		t.Fatalf("MarkEmailVerified() error = %v", err)
+	}
+	regInvID := listUserUnpaidInvoiceID(t, env.server, userCk)
+	if res := doAPIRequest(t, env.server, http.MethodPost, fmt.Sprintf("/api/admin/billing/invoices/%d/approve", regInvID), nil, adminCk); res.Code != http.StatusOK {
+		t.Fatalf("approve registration = %d", res.Code)
+	}
+
+	// Create and approve an already-expired state by setting expires_at to the past via a dummy paid renewal or direct SQL.
+	// Using ApproveInvoiceTx with a past ExpiresAt on a fresh renewal invoice keeps the test within store methods.
+	pastExp := time.Now().UTC().Add(-2 * time.Hour).Format(time.RFC3339)
+	renInv, err := env.store.CreateInvoice(context.Background(), store.InvoiceCreate{
+		InvoiceNumber: "INV-2612-88881",
+		UserID:        u.ID,
+		PlanID:        planID,
+		Type:          store.InvoiceTypeRenewal,
+		Months:        1,
+		AmountIDR:     20000,
+	})
+	if err != nil {
+		t.Fatalf("CreateInvoice(past) error = %v", err)
+	}
+	if _, _, err := env.store.ApproveInvoiceTx(context.Background(), store.ApproveInvoiceParams{
+		InvoiceID:  renInv.ID,
+		UserID:     u.ID,
+		ApprovedBy: 1,
+		PaidAt:     time.Now().UTC().Add(-30 * 24 * time.Hour).Format(time.RFC3339),
+		ExpiresAt:  pastExp,
+	}); err != nil {
+		t.Fatalf("ApproveInvoiceTx(past) error = %v", err)
+	}
+
+	sweepRes, err := env.server.Billing.RunLifecycleSweep(context.Background())
+	if err != nil {
+		t.Fatalf("RunLifecycleSweep() error = %v", err)
+	}
+	if sweepRes.UsersSuspended != 1 {
+		t.Fatalf("expected UsersSuspended=1, got %+v", sweepRes)
+	}
+
+	// Old session cookie is invalidated immediately by token_version bump.
+	if res := doAPIRequest(t, env.server, http.MethodGet, "/api/panel/billing", nil, userCk); res.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 for stale cookie after auto-suspend, got %d", res.Code)
+	}
+
+	// Re-login succeeds; /api/panel/billing returns 200 while /api/panel/domains returns 403.
+	freshCk := loginCookie(t, env.server, "sweep@example.test", "Password123!")
+	if res := doAPIRequest(t, env.server, http.MethodGet, "/api/panel/billing", nil, freshCk); res.Code != http.StatusOK {
+		t.Fatalf("billing-suspended GET /api/panel/billing = %d", res.Code)
+	}
+	if res := doAPIRequest(t, env.server, http.MethodGet, "/api/panel/domains", nil, freshCk); res.Code != http.StatusForbidden {
+		t.Fatalf("billing-suspended GET /api/panel/domains = %d, want 403", res.Code)
+	}
+
+	// Create renewal invoice and approve -> user becomes active again and /api/panel/domains returns 200.
+	if res := doAPIRequest(t, env.server, http.MethodPost, "/api/panel/billing/invoices", map[string]any{"months": 1}, freshCk); res.Code != http.StatusCreated {
+		t.Fatalf("create recovery renewal invoice = %d (%s)", res.Code, res.Body.String())
+	}
+	recInvID := listUserUnpaidInvoiceID(t, env.server, freshCk)
+	if res := doAPIRequest(t, env.server, http.MethodPost, fmt.Sprintf("/api/admin/billing/invoices/%d/approve", recInvID), nil, adminCk); res.Code != http.StatusOK {
+		t.Fatalf("approve recovery renewal = %d (%s)", res.Code, res.Body.String())
+	}
+	if res := doAPIRequest(t, env.server, http.MethodGet, "/api/panel/domains", nil, freshCk); res.Code != http.StatusOK {
+		t.Fatalf("recovered GET /api/panel/domains = %d, want 200", res.Code)
+	}
+}

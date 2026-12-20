@@ -86,6 +86,12 @@ func TestDevLogMailerNoError(t *testing.T) {
 	if err := m.SendPaymentConfirmed(context.Background(), "a@example.test", "Alice", "INV-2612-12345", "Starter Mahasiswa", 3, 60000, "2027-03-20T00:00:00Z", "https://example.test/panel/billing"); err != nil {
 		t.Fatalf("SendPaymentConfirmed() error = %v", err)
 	}
+	if err := m.SendExpiryReminder(context.Background(), "a@example.test", "Alice", "Starter Mahasiswa", "2027-03-20T00:00:00Z", 5, "https://example.test/panel/billing"); err != nil {
+		t.Fatalf("SendExpiryReminder() error = %v", err)
+	}
+	if err := m.SendAccountBillingSuspended(context.Background(), "a@example.test", "Alice", "Starter Mahasiswa", "https://example.test/panel/billing"); err != nil {
+		t.Fatalf("SendAccountBillingSuspended() error = %v", err)
+	}
 }
 
 func TestResendMailerAdminStatusTemplatesEscape(t *testing.T) {
@@ -171,9 +177,15 @@ func TestResendMailerAllTemplatesFormatAndInvariants(t *testing.T) {
 	if err := m.SendPaymentConfirmed(ctx, "u@example.test", "<Siti>", "INV-2612-54321", "Starter & Pro", 3, 60000, "2027-03-20T00:00:00Z", "https://hostp.my.id/panel/billing"); err != nil {
 		t.Fatalf("SendPaymentConfirmed() error = %v", err)
 	}
+	if err := m.SendExpiryReminder(ctx, "u@example.test", "<Siti>", "Starter & Pro", "2027-03-20T00:00:00Z", 6, "https://hostp.my.id/panel/billing"); err != nil {
+		t.Fatalf("SendExpiryReminder() error = %v", err)
+	}
+	if err := m.SendAccountBillingSuspended(ctx, "u@example.test", "<Siti>", "Starter & Pro", "https://hostp.my.id/panel/billing"); err != nil {
+		t.Fatalf("SendAccountBillingSuspended() error = %v", err)
+	}
 
-	if len(payloads) != 6 {
-		t.Fatalf("got %d payloads, want 6", len(payloads))
+	if len(payloads) != 8 {
+		t.Fatalf("got %d payloads, want 8", len(payloads))
 	}
 
 	for i, p := range payloads {

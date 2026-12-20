@@ -63,6 +63,21 @@ type CreateInvoiceInput struct {
 	Months int `json:"months"`
 }
 
+type CreateUpgradeInvoiceInput struct {
+	PlanID int64 `json:"plan_id"`
+	Months int   `json:"months"`
+}
+
+type UpgradePreview struct {
+	CurrentPlan        store.Plan `json:"current_plan"`
+	TargetPlan         store.Plan `json:"target_plan"`
+	Months             int        `json:"months"`
+	AmountIDR          int        `json:"amount_idr"`
+	RemainingDays      int        `json:"remaining_days"`
+	BonusDays          int        `json:"bonus_days"`
+	EstimatedExpiresAt string     `json:"estimated_expires_at"`
+}
+
 type InvoiceActionInput struct {
 	AdminNote string `json:"admin_note"`
 }
@@ -89,6 +104,7 @@ type PanelBillingResponse struct {
 	QRIS               *PanelQRISInfo           `json:"qris,omitempty"`
 	SupportWhatsAppURL string                   `json:"support_whatsapp_url"`
 	Invoices           []store.Invoice          `json:"invoices"`
+	UpgradePlans       []store.Plan             `json:"upgrade_plans"`
 }
 
 type ApproveInvoiceResult struct {
@@ -321,6 +337,19 @@ func (s *BillingService) GetPanelBilling(ctx context.Context, user store.User) (
 		return PanelBillingResponse{}, err
 	}
 
+	upgradePlans := make([]store.Plan, 0)
+	if user.Status == store.UserStatusActive && user.Plan != nil {
+		activePlans, listErr := s.store.ListActivePlans(ctx)
+		if listErr != nil {
+			return PanelBillingResponse{}, listErr
+		}
+		for _, p := range activePlans {
+			if p.PriceIDR > user.Plan.PriceIDR {
+				upgradePlans = append(upgradePlans, p)
+			}
+		}
+	}
+
 	return PanelBillingResponse{
 		Subscription: PanelSubscriptionSummary{
 			Plan:          user.Plan,
@@ -335,6 +364,7 @@ func (s *BillingService) GetPanelBilling(ctx context.Context, user store.User) (
 		QRIS:               qrisInfo,
 		SupportWhatsAppURL: s.cfg.SupportWhatsAppURL,
 		Invoices:           invoices,
+		UpgradePlans:       upgradePlans,
 	}, nil
 }
 
@@ -462,6 +492,145 @@ func (s *BillingService) CreatePanelInvoice(ctx context.Context, user store.User
 	return created, nil
 }
 
+func parseBillingTimestamp(raw *string) (time.Time, bool) {
+	if raw == nil {
+		return time.Time{}, false
+	}
+	trimmed := strings.TrimSpace(*raw)
+	if trimmed == "" {
+		return time.Time{}, false
+	}
+	if parsed, err := time.Parse(time.RFC3339, trimmed); err == nil {
+		return parsed.UTC(), true
+	}
+	if parsed, err := time.Parse("2006-01-02 15:04:05", trimmed); err == nil {
+		return parsed.UTC(), true
+	}
+	return time.Time{}, false
+}
+
+func calculateUpgradeBonusDays(expiresAt *string, now time.Time, currentPriceIDR, targetPriceIDR int) (int, int) {
+	if currentPriceIDR <= 0 || targetPriceIDR <= 0 {
+		return 0, 0
+	}
+	parsed, ok := parseBillingTimestamp(expiresAt)
+	if !ok || !parsed.After(now) {
+		return 0, 0
+	}
+	remainingDays := int(parsed.Sub(now) / (24 * time.Hour))
+	if remainingDays <= 0 {
+		return 0, 0
+	}
+	bonusDays := int((int64(remainingDays) * int64(currentPriceIDR)) / int64(targetPriceIDR))
+	if bonusDays < 0 {
+		bonusDays = 0
+	}
+	return remainingDays, bonusDays
+}
+
+func (s *BillingService) PreviewPlanUpgrade(ctx context.Context, user store.User, targetPlanID int64, months int) (UpgradePreview, error) {
+	if user.Role != store.UserRoleUser || user.Status != store.UserStatusActive {
+		return UpgradePreview{}, newAppError(http.StatusConflict, "INVALID_STATE", "Only active client accounts can upgrade plans")
+	}
+	if user.PlanID == nil {
+		return UpgradePreview{}, newAppError(http.StatusConflict, "INVALID_STATE", "Account has no assigned hosting plan")
+	}
+	if targetPlanID <= 0 {
+		return UpgradePreview{}, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "plan_id must be a positive integer")
+	}
+	if !isValidBillingMonths(months) {
+		return UpgradePreview{}, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "months must be 1, 3, or 6")
+	}
+
+	currentPlan, err := s.store.GetPlanByID(ctx, *user.PlanID)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return UpgradePreview{}, newAppError(http.StatusBadRequest, "INVALID_PLAN", "Current plan was not found")
+		}
+		return UpgradePreview{}, err
+	}
+	targetPlan, err := s.store.GetActivePlanByID(ctx, targetPlanID)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return UpgradePreview{}, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "Target plan was not found or is inactive")
+		}
+		return UpgradePreview{}, err
+	}
+	if targetPlan.PriceIDR <= currentPlan.PriceIDR {
+		return UpgradePreview{}, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "Target plan must be strictly higher-tier than current plan")
+	}
+
+	now := s.now().UTC()
+	remainingDays, bonusDays := calculateUpgradeBonusDays(user.ExpiresAt, now, currentPlan.PriceIDR, targetPlan.PriceIDR)
+	totalDays := months*billingCycleDaysPerMonth + bonusDays
+	estimatedExpiresAt := now.Add(time.Duration(totalDays) * 24 * time.Hour).Format(time.RFC3339)
+
+	return UpgradePreview{
+		CurrentPlan:        currentPlan,
+		TargetPlan:         targetPlan,
+		Months:             months,
+		AmountIDR:          targetPlan.PriceIDR * months,
+		RemainingDays:      remainingDays,
+		BonusDays:          bonusDays,
+		EstimatedExpiresAt: estimatedExpiresAt,
+	}, nil
+}
+
+func (s *BillingService) CreateUpgradeInvoice(ctx context.Context, user store.User, input CreateUpgradeInvoiceInput, ip string) (store.Invoice, error) {
+	preview, err := s.PreviewPlanUpgrade(ctx, user, input.PlanID, input.Months)
+	if err != nil {
+		return store.Invoice{}, err
+	}
+
+	now := s.now().UTC()
+	var created store.Invoice
+	for range invoiceGenerateAttempts {
+		invNum, genErr := generateInvoiceNumber(now)
+		if genErr != nil {
+			return store.Invoice{}, genErr
+		}
+		res, createErr := s.store.CreateInvoice(ctx, store.InvoiceCreate{
+			InvoiceNumber: invNum,
+			UserID:        user.ID,
+			PlanID:        preview.TargetPlan.ID,
+			Type:          store.InvoiceTypeUpgrade,
+			Months:        preview.Months,
+			AmountIDR:     preview.AmountIDR,
+			BonusDays:     preview.BonusDays,
+		})
+		if createErr == nil {
+			created = res
+			break
+		}
+		if errors.Is(createErr, store.ErrInvoiceNumberTaken) {
+			continue
+		}
+		if errors.Is(createErr, store.ErrUnpaidInvoiceExists) {
+			return store.Invoice{}, newAppError(http.StatusConflict, "UNPAID_INVOICE_EXISTS", "An unpaid invoice already exists for this account")
+		}
+		return store.Invoice{}, createErr
+	}
+	if created.ID == 0 {
+		return store.Invoice{}, newAppError(http.StatusInternalServerError, "INTERNAL_ERROR", "Unable to generate unique invoice number")
+	}
+
+	actorID := user.ID
+	targetUserID := user.ID
+	if err := s.store.InsertAuditLog(ctx, store.AuditLogWrite{
+		ActorUserID:  &actorID,
+		TargetUserID: &targetUserID,
+		Action:       "billing.invoice_create",
+		TargetType:   "invoice",
+		TargetID:     strconv.FormatInt(created.ID, 10),
+		Details:      fmt.Sprintf("invoice=%s type=%s plan_id=%d months=%d bonus_days=%d amount=%d", created.InvoiceNumber, created.Type, created.PlanID, created.Months, created.BonusDays, created.AmountIDR),
+		IPAddress:    ip,
+	}); err != nil {
+		return store.Invoice{}, err
+	}
+
+	return created, nil
+}
+
 func (s *BillingService) CancelPanelInvoice(ctx context.Context, user store.User, invoiceID int64, ip string) (store.Invoice, error) {
 	if invoiceID <= 0 {
 		return store.Invoice{}, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "Invalid invoice id")
@@ -563,6 +732,7 @@ func (s *BillingService) ApproveInvoice(
 
 	var (
 		expiresAt    string
+		newPlanID    *int64
 		sftpPassword string
 		sftpEnabled  bool
 	)
@@ -602,12 +772,25 @@ func (s *BillingService) ApproveInvoice(
 			}
 		}
 		base := now
-		if target.ExpiresAt != nil && strings.TrimSpace(*target.ExpiresAt) != "" {
-			if parsed, parseErr := time.Parse(time.RFC3339, *target.ExpiresAt); parseErr == nil && parsed.After(now) {
-				base = parsed.UTC()
-			}
+		if parsed, ok := parseBillingTimestamp(target.ExpiresAt); ok && parsed.After(now) {
+			base = parsed
 		}
 		expiresAt = base.Add(duration).Format(time.RFC3339)
+
+	case store.InvoiceTypeUpgrade:
+		if target.Status != store.UserStatusActive {
+			return ApproveInvoiceResult{}, newAppError(http.StatusConflict, "INVALID_STATE", "Upgrade invoice requires active account status")
+		}
+		if _, planErr := s.store.GetPlanByID(ctx, inv.PlanID); planErr != nil {
+			if errors.Is(planErr, store.ErrNotFound) {
+				return ApproveInvoiceResult{}, newAppError(http.StatusBadRequest, "INVALID_PLAN", "Target upgrade plan was not found")
+			}
+			return ApproveInvoiceResult{}, planErr
+		}
+		planIDCopy := inv.PlanID
+		newPlanID = &planIDCopy
+		totalDays := inv.Months*billingCycleDaysPerMonth + max(0, inv.BonusDays)
+		expiresAt = now.Add(time.Duration(totalDays) * 24 * time.Hour).Format(time.RFC3339)
 
 	default:
 		return ApproveInvoiceResult{}, newAppError(http.StatusConflict, "INVALID_STATE", "Unsupported invoice type for manual approval")
@@ -617,6 +800,7 @@ func (s *BillingService) ApproveInvoice(
 	updatedInv, updatedUser, err := s.store.ApproveInvoiceTx(ctx, store.ApproveInvoiceParams{
 		InvoiceID:  inv.ID,
 		UserID:     target.ID,
+		NewPlanID:  newPlanID,
 		ApprovedBy: actor.ID,
 		AdminNote:  note,
 		PaidAt:     paidAt,
@@ -631,13 +815,17 @@ func (s *BillingService) ApproveInvoice(
 
 	actorID := actor.ID
 	targetUserID := target.ID
+	details := fmt.Sprintf("invoice=%s type=%s months=%d expires_at=%s", updatedInv.InvoiceNumber, updatedInv.Type, updatedInv.Months, expiresAt)
+	if updatedInv.Type == store.InvoiceTypeUpgrade {
+		details = fmt.Sprintf("invoice=%s type=%s plan_id=%d months=%d bonus_days=%d expires_at=%s", updatedInv.InvoiceNumber, updatedInv.Type, updatedInv.PlanID, updatedInv.Months, updatedInv.BonusDays, expiresAt)
+	}
 	if err := s.store.InsertAuditLog(ctx, store.AuditLogWrite{
 		ActorUserID:  &actorID,
 		TargetUserID: &targetUserID,
 		Action:       "billing.invoice_approve",
 		TargetType:   "invoice",
 		TargetID:     strconv.FormatInt(updatedInv.ID, 10),
-		Details:      fmt.Sprintf("invoice=%s type=%s months=%d expires_at=%s", updatedInv.InvoiceNumber, updatedInv.Type, updatedInv.Months, expiresAt),
+		Details:      details,
 		IPAddress:    ip,
 	}); err != nil {
 		return ApproveInvoiceResult{}, err

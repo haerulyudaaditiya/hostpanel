@@ -84,6 +84,7 @@ const AUDIT_ACTION_META: Record<string, { label: string; tone: StatusTone }> = {
   "billing.invoice_create": { label: "Buat Tagihan", tone: "info" },
   "billing.invoice_approve": { label: "Konfirmasi Pembayaran", tone: "active" },
   "billing.invoice_cancel": { label: "Batalkan Tagihan", tone: "warning" },
+  "billing.auto_suspend": { label: "Penangguhan Otomatis (Tagihan)", tone: "danger" },
 };
 
 function auditActionMeta(action: string): { label: string; tone: StatusTone } {

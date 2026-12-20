@@ -24,9 +24,10 @@ import (
 )
 
 type Server struct {
-	Echo  *echo.Echo
-	Panel *echo.Group
-	Admin *echo.Group
+	Echo    *echo.Echo
+	Panel   *echo.Group
+	Admin   *echo.Group
+	Billing *service.BillingService
 }
 
 type ServerConfig struct {
@@ -163,7 +164,9 @@ func NewServer(cfg config.Config, st *store.Store, exec executor.Executor, opts 
 
 	panelBillingGroup := api.Group("/panel/billing", requireAuth, middleware.RequireBillingAccess())
 	panelBillingGroup.GET("", billingHandler.GetPanelBilling)
+	panelBillingGroup.GET("/upgrade-preview", billingHandler.GetPanelUpgradePreview)
 	panelBillingGroup.POST("/invoices", billingHandler.CreatePanelInvoice, middleware.BlockDuringImpersonation())
+	panelBillingGroup.POST("/upgrade", billingHandler.CreatePanelUpgradeInvoice, middleware.BlockDuringImpersonation())
 	panelBillingGroup.POST("/invoices/:id/cancel", billingHandler.CancelPanelInvoice, middleware.BlockDuringImpersonation())
 
 	panelGroup := api.Group("/panel", requireAuth, middleware.RequireActiveUser())
@@ -247,9 +250,10 @@ func NewServer(cfg config.Config, st *store.Store, exec executor.Executor, opts 
 	}
 
 	return &Server{
-		Echo:  e,
-		Panel: panelGroup,
-		Admin: adminGroup,
+		Echo:    e,
+		Panel:   panelGroup,
+		Admin:   adminGroup,
+		Billing: billingSvc,
 	}
 }
 

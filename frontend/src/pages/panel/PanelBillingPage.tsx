@@ -24,6 +24,7 @@ import {
   type BillingCycleMonths,
   type Invoice,
   type PanelBillingResponse,
+  type UpgradePreviewResponse,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import {
@@ -46,6 +47,12 @@ export function PanelBillingPage() {
 
   const [months, setMonths] = useState<BillingCycleMonths>(1);
   const [creating, setCreating] = useState(false);
+  const [selectedUpgradePlanId, setSelectedUpgradePlanId] = useState<number | null>(null);
+  const [upgradeMonths, setUpgradeMonths] = useState<BillingCycleMonths>(1);
+  const [upgradePreview, setUpgradePreview] = useState<UpgradePreviewResponse | null>(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [previewError, setPreviewError] = useState<string | null>(null);
+  const [creatingUpgrade, setCreatingUpgrade] = useState(false);
   const [cancelTarget, setCancelTarget] = useState<Invoice | null>(null);
   const [cancelling, setCancelling] = useState(false);
 
@@ -77,13 +84,57 @@ export function PanelBillingPage() {
 
   const subscription = data?.subscription;
   const invoices = data?.invoices ?? [];
+  const upgradePlans = data?.upgrade_plans ?? [];
   const activeUnpaid = invoices.find((inv) => inv.status === "unpaid") ?? null;
   const qris = data?.qris?.enabled && data.qris.payload ? data.qris : null;
   const hasPaymentAccounts = (data?.payment_accounts.length ?? 0) > 0;
   const remainingDays = getRemainingDays(subscription?.expires_at ?? user?.expires_at);
+  const isActiveAccount = (subscription?.status ?? user?.status) === "active";
   const isBillingSuspended =
     (subscription?.status ?? user?.status) === "suspended" &&
     (subscription?.suspend_reason ?? user?.suspend_reason) === "billing";
+
+  useEffect(() => {
+    if (upgradePlans.length === 0) {
+      setSelectedUpgradePlanId(null);
+      return;
+    }
+    setSelectedUpgradePlanId((prev) =>
+      prev && upgradePlans.some((p) => p.id === prev) ? prev : upgradePlans[0].id,
+    );
+  }, [upgradePlans]);
+
+  useEffect(() => {
+    if (!isActiveAccount || activeUnpaid || !selectedUpgradePlanId) {
+      setUpgradePreview(null);
+      setPreviewError(null);
+      return;
+    }
+    let cancelled = false;
+    setPreviewLoading(true);
+    setPreviewError(null);
+    api
+      .getPanelUpgradePreview(selectedUpgradePlanId, upgradeMonths)
+      .then((res) => {
+        if (!cancelled) {
+          setUpgradePreview(res);
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setUpgradePreview(null);
+          setPreviewError(err instanceof ApiError ? err.message : "Gagal menghitung simulasi upgrade.");
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setPreviewLoading(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isActiveAccount, activeUnpaid, selectedUpgradePlanId, upgradeMonths]);
 
   const whatsappUrl = activeUnpaid
     ? buildWhatsAppConfirmUrl(data?.support_whatsapp_url, {
@@ -110,6 +161,23 @@ export function PanelBillingPage() {
       toast.error(err instanceof ApiError ? err.message : "Gagal membuat tagihan perpanjangan.");
     } finally {
       setCreating(false);
+    }
+  }
+
+  async function handleCreateUpgradeInvoice() {
+    if (!selectedUpgradePlanId) return;
+    setCreatingUpgrade(true);
+    try {
+      const created = await api.createPanelUpgradeInvoice({
+        plan_id: selectedUpgradePlanId,
+        months: upgradeMonths,
+      });
+      toast.success(`Tagihan upgrade ${created.invoice_number} berhasil dibuat`);
+      await loadBilling(true);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Gagal membuat tagihan upgrade.");
+    } finally {
+      setCreatingUpgrade(false);
     }
   }
 
@@ -261,7 +329,8 @@ export function PanelBillingPage() {
                 <span>{INVOICE_TYPE_LABELS[activeUnpaid.type]}</span>
                 <span>·</span>
                 <span>
-                  {activeUnpaid.plan_name} ({activeUnpaid.months} bulan)
+                  {activeUnpaid.plan_name} ({activeUnpaid.months} bulan
+                  {activeUnpaid.bonus_days > 0 ? ` + ${activeUnpaid.bonus_days} hari bonus` : ""})
                 </span>
               </div>
             </div>
@@ -432,6 +501,114 @@ export function PanelBillingPage() {
         </section>
       ) : null}
 
+      {isActiveAccount && !activeUnpaid && upgradePlans.length > 0 ? (
+        <section className="surface-card space-y-4 rounded-[14px] p-5">
+          <div>
+            <h3 className="text-base font-semibold text-text-primary">Upgrade Paket</h3>
+            <p className="mt-1 text-xs text-text-secondary">
+              Pilih paket lebih tinggi dan durasi siklus baru. Sisa masa aktif Anda dikonversi menjadi hari bonus secara proporsional.
+            </p>
+          </div>
+
+          <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+            {upgradePlans.map((plan) => {
+              const selected = selectedUpgradePlanId === plan.id;
+              return (
+                <button
+                  key={plan.id}
+                  type="button"
+                  onClick={() => setSelectedUpgradePlanId(plan.id)}
+                  className={cn(
+                    "rounded-lg border px-4 py-3 text-left transition-colors cursor-pointer",
+                    selected
+                      ? "border-brand-accent bg-brand-accent/8 dark:bg-brand-accent/10"
+                      : "border-border-hairline bg-surface [@media(hover:hover)]:hover:border-border-strong",
+                  )}
+                >
+                  <p className="text-sm font-semibold text-text-primary">{plan.name}</p>
+                  <p className="mt-0.5 font-mono text-xs text-brand-accent tabular-nums">
+                    {formatIDR(plan.price_idr)}
+                  </p>
+                  <p className="mt-1 text-[11px] text-text-muted tabular-nums">
+                    {plan.max_domains} domain · {plan.max_databases} DB · {plan.disk_quota_mb} MB
+                  </p>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="grid gap-2.5 sm:grid-cols-3">
+            {BILLING_CYCLES.map((cycle) => {
+              const selected = upgradeMonths === cycle;
+              return (
+                <button
+                  key={cycle}
+                  type="button"
+                  onClick={() => setUpgradeMonths(cycle)}
+                  className={cn(
+                    "rounded-lg border px-4 py-2.5 text-left transition-colors cursor-pointer",
+                    selected
+                      ? "border-brand-accent bg-brand-accent/8 dark:bg-brand-accent/10"
+                      : "border-border-hairline bg-surface [@media(hover:hover)]:hover:border-border-strong",
+                  )}
+                >
+                  <p className="text-xs font-semibold text-text-primary">{cycle} Bulan</p>
+                  <p className="mt-0.5 font-mono text-[11px] text-text-muted tabular-nums">
+                    {cycle * 30} hari dasar
+                  </p>
+                </button>
+              );
+            })}
+          </div>
+
+          {previewError ? (
+            <p role="alert" className="text-xs text-destructive">
+              {previewError}
+            </p>
+          ) : previewLoading ? (
+            <Skeleton className="h-14 w-full rounded-md" />
+          ) : upgradePreview ? (
+            <div className="grid gap-3 rounded-lg border border-border-hairline bg-surface-inset px-4 py-3 text-xs sm:grid-cols-3">
+              <div>
+                <p className="text-text-muted">Total Tagihan Upgrade</p>
+                <p className="mt-0.5 font-mono text-sm font-semibold text-text-primary tabular-nums">
+                  {formatIDRAmount(upgradePreview.amount_idr)}
+                </p>
+              </div>
+              <div>
+                <p className="text-text-muted">Konversi Sisa Hari</p>
+                <p className="mt-0.5 font-mono text-sm font-semibold text-brand-accent tabular-nums">
+                  +{upgradePreview.bonus_days} hari bonus
+                </p>
+                <p className="text-[11px] text-text-muted tabular-nums">
+                  Dari {upgradePreview.remaining_days} hari tersisa
+                </p>
+              </div>
+              <div>
+                <p className="text-text-muted">Estimasi Aktif Hingga</p>
+                <p className="mt-0.5 font-mono text-sm font-semibold text-text-primary tabular-nums">
+                  {formatDateID(upgradePreview.estimated_expires_at)}
+                </p>
+              </div>
+            </div>
+          ) : null}
+
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border-hairline pt-4">
+            <span className="text-xs text-text-muted">
+              Paket baru aktif setelah pembayaran dikonfirmasi oleh administrator.
+            </span>
+            <Button
+              type="button"
+              loading={creatingUpgrade}
+              disabled={Boolean(impersonatedBy) || previewLoading || !upgradePreview}
+              onClick={() => void handleCreateUpgradeInvoice()}
+            >
+              Buat Tagihan Upgrade
+            </Button>
+          </div>
+        </section>
+      ) : null}
+
       <section className="space-y-3">
         <h3 className="text-base font-semibold text-text-primary">Riwayat Tagihan</h3>
 
@@ -470,7 +647,8 @@ export function PanelBillingPage() {
                           {INVOICE_TYPE_LABELS[inv.type]} · {inv.plan_name}
                         </p>
                         <p className="mt-0.5 font-mono text-[11px] text-text-muted tabular-nums">
-                          {inv.months} bulan ({inv.months * 30} hari)
+                          {inv.months} bulan ({inv.months * 30} hari
+                          {inv.bonus_days > 0 ? ` + ${inv.bonus_days} hari bonus` : ""})
                         </p>
                         {inv.admin_note ? (
                           <p className="mt-0.5 text-[11px] text-text-secondary">
