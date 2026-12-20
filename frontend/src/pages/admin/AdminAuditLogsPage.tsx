@@ -1,5 +1,5 @@
 import { ChevronLeft, ChevronRight, RefreshCw, Search, X } from "lucide-react";
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { CopyButton } from "@/components/shared/copy-button";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -16,20 +16,46 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { ApiError, api, type AuditLogPage } from "@/lib/api";
+import {
+  ApiError,
+  api,
+  type AuditLogCategory,
+  type AuditLogPage,
+  type AuditLogRange,
+} from "@/lib/api";
 import { formatTimestamp } from "@/lib/format";
 import { useSlashFocus } from "@/lib/use-slash-focus";
 import { cn } from "@/lib/utils";
 
 const PAGE_SIZE = 25;
 
+const CATEGORY_OPTIONS: { value: AuditLogCategory; label: string }[] = [
+  { value: "all", label: "Semua Kategori" },
+  { value: "auth", label: "Autentikasi & Keamanan" },
+  { value: "domain", label: "Domain" },
+  { value: "database", label: "Database" },
+  { value: "admin", label: "Admin" },
+  { value: "impersonation", label: "Mode Bantuan Admin" },
+];
+
+const RANGE_OPTIONS: { value: AuditLogRange; label: string }[] = [
+  { value: "24h", label: "24 Jam" },
+  { value: "7d", label: "7 Hari" },
+  { value: "30d", label: "30 Hari" },
+  { value: "all", label: "Semua" },
+];
+
 const AUDIT_ACTION_META: Record<string, { label: string; tone: BadgeTone }> = {
   "auth.register": { label: "Daftar Akun", tone: "info" },
   "auth.onboarding_completed": { label: "Penyiapan Selesai", tone: "active" },
   "auth.email_verified": { label: "Email Terverifikasi", tone: "active" },
+  "auth.login": { label: "Masuk Panel", tone: "active" },
+  "auth.login_failed": { label: "Gagal Masuk", tone: "danger" },
+  "auth.password_change": { label: "Ubah Password", tone: "pending" },
   "auth.password_reset": { label: "Reset Password", tone: "pending" },
   "auth.google_linked": { label: "Google Terhubung", tone: "info" },
   "auth.logout_all": { label: "Keluar Semua Sesi", tone: "pending" },
+  "sftp.reset_password": { label: "Reset Password SFTP", tone: "pending" },
   "admin.impersonate_start": { label: "Mulai Bantuan Admin", tone: "pending" },
   "admin.impersonate_stop": { label: "Selesai Bantuan Admin", tone: "info" },
 };
@@ -68,11 +94,15 @@ export function AdminAuditLogsPage() {
   const [page, setPage] = useState<AuditLogPage>({
     items: [],
     total: 0,
+    page: 1,
     limit: PAGE_SIZE,
     offset: 0,
   });
   const [offset, setOffset] = useState(0);
-  const [query, setQuery] = useState("");
+  const [queryInput, setQueryInput] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState("");
+  const [category, setCategory] = useState<AuditLogCategory>("all");
+  const [range, setRange] = useState<AuditLogRange>("all");
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [hasLoaded, setHasLoaded] = useState(false);
@@ -80,54 +110,76 @@ export function AdminAuditLogsPage() {
 
   const hasLoadedRef = useRef(false);
   const searchId = useId();
+  const categoryId = useId();
+  const rangeId = useId();
   const searchInputRef = useRef<HTMLInputElement>(null);
   useSlashFocus(searchInputRef);
 
-  const loadLogs = useCallback(async (nextOffset: number, silent = false) => {
-    if (silent) {
-      setRefreshing(true);
-    } else {
-      setLoading(true);
-    }
-    setError(null);
-    try {
-      const data = await api.adminListAuditLogs(PAGE_SIZE, nextOffset);
-      setPage(data);
-      hasLoadedRef.current = true;
-      setHasLoaded(true);
-    } catch (err) {
-      const message = err instanceof ApiError ? err.message : "Gagal memuat Log Audit.";
-      setError(message);
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      const next = queryInput.trim();
+      setDebouncedQuery((prev) => {
+        if (prev !== next) {
+          setOffset(0);
+        }
+        return next;
+      });
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [queryInput]);
+
+  const loadLogs = useCallback(
+    async (
+      nextOffset: number,
+      nextQuery: string,
+      nextCategory: AuditLogCategory,
+      nextRange: AuditLogRange,
+      silent = false,
+    ) => {
       if (silent) {
-        toast.error(message);
+        setRefreshing(true);
+      } else {
+        setLoading(true);
       }
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, []);
+      setError(null);
+      try {
+        const data = await api.adminListAuditLogs({
+          limit: PAGE_SIZE,
+          offset: nextOffset,
+          q: nextQuery,
+          category: nextCategory,
+          range: nextRange,
+        });
+        setPage(data);
+        hasLoadedRef.current = true;
+        setHasLoaded(true);
+      } catch (err) {
+        const message = err instanceof ApiError ? err.message : "Gagal memuat Log Audit.";
+        setError(message);
+        if (silent) {
+          toast.error(message);
+        }
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    [],
+  );
 
   useEffect(() => {
-    void loadLogs(offset, hasLoadedRef.current);
-  }, [loadLogs, offset]);
+    void loadLogs(offset, debouncedQuery, category, range, hasLoadedRef.current);
+  }, [loadLogs, offset, debouncedQuery, category, range]);
 
-  const trimmedQuery = query.trim().toLowerCase();
+  const hasActiveFilter = debouncedQuery !== "" || category !== "all" || range !== "all";
 
-  const filteredItems = useMemo(() => {
-    if (!trimmedQuery) {
-      return page.items;
-    }
-    return page.items.filter(
-      (entry) =>
-        (entry.actor_username ?? "system").toLowerCase().includes(trimmedQuery) ||
-        entry.action.toLowerCase().includes(trimmedQuery) ||
-        auditActionMeta(entry.action).label.toLowerCase().includes(trimmedQuery) ||
-        entry.target_type.toLowerCase().includes(trimmedQuery) ||
-        entry.target_id.toLowerCase().includes(trimmedQuery) ||
-        entry.details.toLowerCase().includes(trimmedQuery) ||
-        entry.ip_address.toLowerCase().includes(trimmedQuery),
-    );
-  }, [page.items, trimmedQuery]);
+  function handleResetFilters() {
+    setQueryInput("");
+    setDebouncedQuery("");
+    setCategory("all");
+    setRange("all");
+    setOffset(0);
+  }
 
   const startRow = page.total === 0 ? 0 : page.offset + 1;
   const endRow = Math.min(page.offset + page.items.length, page.total);
@@ -151,7 +203,7 @@ export function AdminAuditLogsPage() {
         <Button
           type="button"
           variant="secondary"
-          onClick={() => void loadLogs(offset, true)}
+          onClick={() => void loadLogs(offset, debouncedQuery, category, range, true)}
           disabled={loading || refreshing}
         >
           <RefreshCw
@@ -162,38 +214,96 @@ export function AdminAuditLogsPage() {
         </Button>
       </div>
 
-      <div className="relative w-full sm:max-w-sm">
-        <Label htmlFor={searchId} className="sr-only">
-          Filter Log Audit pada halaman aktif
-        </Label>
-        <Search
-          className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted"
-          strokeWidth={1.5}
-        />
-        <Input
-          ref={searchInputRef}
-          id={searchId}
-          type="text"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Filter halaman aktif..."
-          autoComplete="off"
-          className="bg-white pl-9 pr-9 dark:bg-surface-inset"
-        />
-        {query ? (
-          <button
-            type="button"
-            onClick={() => setQuery("")}
-            aria-label="Bersihkan pencarian"
-            className="absolute right-0 top-1/2 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-[6px] text-text-muted hover:bg-surface-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent cursor-pointer sm:right-2 sm:h-6 sm:w-6"
+      <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center">
+        <div className="relative w-full sm:max-w-xs">
+          <Label htmlFor={searchId} className="sr-only">
+            Cari pengguna, IP, atau aksi
+          </Label>
+          <Search
+            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted"
+            strokeWidth={1.5}
+          />
+          <Input
+            ref={searchInputRef}
+            id={searchId}
+            type="text"
+            value={queryInput}
+            onChange={(e) => setQueryInput(e.target.value)}
+            placeholder="Cari username, email, IP, aksi..."
+            autoComplete="off"
+            className="bg-white pl-9 pr-9 dark:bg-surface-inset"
+          />
+          {queryInput ? (
+            <button
+              type="button"
+              onClick={() => {
+                setQueryInput("");
+                setDebouncedQuery("");
+                setOffset(0);
+              }}
+              aria-label="Bersihkan pencarian"
+              className="absolute right-0 top-1/2 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-[6px] text-text-muted hover:bg-surface-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent cursor-pointer sm:right-2 sm:h-6 sm:w-6"
+            >
+              <X className="h-3.5 w-3.5" strokeWidth={1.5} />
+            </button>
+          ) : (
+            <kbd className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 rounded border border-border-hairline bg-surface-inset px-1.5 py-0.5 font-mono text-[10px] text-text-muted dark:bg-surface">
+              /
+            </kbd>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <Label htmlFor={categoryId} className="sr-only">
+            Filter kategori audit
+          </Label>
+          <select
+            id={categoryId}
+            value={category}
+            onChange={(e) => {
+              setCategory(e.target.value as AuditLogCategory);
+              setOffset(0);
+            }}
+            className="h-11 rounded-[10px] border border-border-hairline bg-white px-3 text-sm text-text-primary transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent dark:bg-surface-inset sm:h-9"
           >
-            <X className="h-3.5 w-3.5" strokeWidth={1.5} />
-          </button>
-        ) : (
-          <kbd className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 rounded border border-border-hairline bg-surface-inset px-1.5 py-0.5 font-mono text-[10px] text-text-muted dark:bg-surface">
-            /
-          </kbd>
-        )}
+            {CATEGORY_OPTIONS.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
+
+          <Label htmlFor={rangeId} className="sr-only">
+            Rentang waktu audit
+          </Label>
+          <select
+            id={rangeId}
+            value={range}
+            onChange={(e) => {
+              setRange(e.target.value as AuditLogRange);
+              setOffset(0);
+            }}
+            className="h-11 rounded-[10px] border border-border-hairline bg-white px-3 text-sm text-text-primary transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent dark:bg-surface-inset sm:h-9"
+          >
+            {RANGE_OPTIONS.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
+
+          {hasActiveFilter ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={handleResetFilters}
+              className="h-11 sm:h-9"
+            >
+              Reset Filter
+            </Button>
+          ) : null}
+        </div>
       </div>
 
       {error ? (
@@ -206,7 +316,9 @@ export function AdminAuditLogsPage() {
             type="button"
             variant="secondary"
             size="sm"
-            onClick={() => void loadLogs(offset, hasLoadedRef.current)}
+            onClick={() =>
+              void loadLogs(offset, debouncedQuery, category, range, hasLoadedRef.current)
+            }
           >
             Coba lagi
           </Button>
@@ -217,19 +329,19 @@ export function AdminAuditLogsPage() {
         <div className="surface-card overflow-hidden rounded-[14px]" aria-busy="true">
           <SkeletonTableRows rows={6} cols={6} />
         </div>
-      ) : filteredItems.length === 0 ? (
+      ) : page.items.length === 0 ? (
         <EmptyState
           icon="logs"
-          title={trimmedQuery ? "Tidak ada entri yang cocok" : "Belum ada catatan audit"}
+          title={hasActiveFilter ? "Tidak ada entri yang cocok" : "Belum ada catatan audit"}
           description={
-            trimmedQuery
-              ? "Tidak ada aktivitas pada halaman ini yang sesuai dengan filter Anda."
+            hasActiveFilter
+              ? "Tidak ada catatan audit yang sesuai dengan kombinasi filter saat ini."
               : "Aktivitas administratif seperti persetujuan akun, perubahan paket, dan reset password akan tampil di sini."
           }
           action={
-            trimmedQuery ? (
-              <Button type="button" variant="secondary" size="sm" onClick={() => setQuery("")}>
-                Bersihkan pencarian
+            hasActiveFilter ? (
+              <Button type="button" variant="secondary" size="sm" onClick={handleResetFilters}>
+                Reset Filter
               </Button>
             ) : undefined
           }
@@ -256,8 +368,10 @@ export function AdminAuditLogsPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {filteredItems.map((entry) => {
-                const targetValue = `${entry.target_type}:${entry.target_id}`;
+              {page.items.map((entry) => {
+                const targetValue = entry.target_username
+                  ? `${entry.target_type}:${entry.target_username}`
+                  : `${entry.target_type}:${entry.target_id}`;
                 return (
                   <TableRow key={entry.id}>
                     <TableCell className="font-mono text-xs text-text-muted tabular-nums whitespace-nowrap">

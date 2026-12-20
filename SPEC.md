@@ -50,14 +50,14 @@
    - Host telemetry (CPU %, RAM, Disk) and 6-field `ServiceStatus` (`container`, `apache`, `mariadb`, `ssh`, `web_terminal`, `cloudflared`).
    - Users: Filter by `onboarding`/`pending`/`active`/`suspended`; Approve (`pending` -> `active`, provisions OS/SFTP, sends best-effort email), Suspend/Unsuspend, Change Plan, Reset Panel Password, Impersonate client (`Mode Bantuan Admin`, audited), Delete (removes vhosts, DBs, Linux user, SQLite records).
    - Plans CRUD (`/admin/plans`): 2 default seeded plans (`Starter Mahasiswa`, `Bisnis UMKM`); configurable price, `max_domains`, `max_databases`, `disk_quota_mb`, `max_upload_mb` (capped at `<= 95` MB due to Cloudflare Free 100 MB limit), `is_active`.
-   - Global Domains/Databases list, System Announcement editor, and Audit Logs.
+   - Global Domains/Databases list, System Announcement editor, and filtered Audit Logs (`q`, `category`, `range`, with `AUDIT_RETENTION_DAYS` cleanup).
 4. **Client Panel (`/panel/*`):**
    - Overview: Quota usage bars (disk, domains, databases), plan info, announcement banner.
    - **Domains:** Create/delete `<subdomain>.BASE_DOMAIN`, switch PHP version (`8.2`/`8.3`/`8.4`), auto-create starter `index.html`, open external URL.
    - **Databases:** Create/delete `<username>_<suffix>` MariaDB DB + user, one-time password modal, reset DB password, link to phpMyAdmin.
    - **File Manager & SFTP:** Browse `<subdomain>/...`, multi-file drag-and-drop upload, ZIP upload + safe extract, bulk delete & move, single file download, CodeMirror 6 text editor, plus optional SFTP (FileZilla) info card & Reset SFTP Password (shown only when `SFTP_ENABLED=true`).
    - **Web Terminal (`/panel/terminal`):** Optional iframe integration backed by the authenticated `/terminal/` reverse proxy to internal `ttyd` when `WEB_TERMINAL_UPSTREAM` (or explicit `WEB_TERMINAL_URL`) is configured.
-   - **Error Log, Settings & Support:** View/search/clear last 50 lines of combined PHP-FPM + Apache error log, security/password settings, and optional admin support contacts.
+   - **Error Log, Settings & Support:** View/search/clear last 50 lines of combined PHP-FPM + Apache error log, security/password settings, scoped **Aktivitas Akun** history (`GET /api/panel/activity` with admin identity redaction), and optional admin support contacts.
 
 ### Out-of-Scope (Deferred / Excluded)
 - In-browser SSH daemon or `XTerm.js` emulator (internal `ttyd` behind `/terminal/` reverse proxy via `WEB_TERMINAL_UPSTREAM` is used instead).

@@ -226,15 +226,29 @@ func (h *AdminHandler) ListAuditLogs(c echo.Context) error {
 	}
 
 	offset := 0
-	if rawOffset := c.QueryParam("offset"); rawOffset != "" {
+	rawOffset := c.QueryParam("offset")
+	rawPage := c.QueryParam("page")
+	if rawOffset != "" {
 		parsed, err := strconv.Atoi(rawOffset)
 		if err != nil {
 			return WriteError(c, http.StatusBadRequest, "VALIDATION_ERROR", "offset must be an integer")
 		}
 		offset = parsed
+	} else if rawPage != "" {
+		parsedPage, err := strconv.Atoi(rawPage)
+		if err != nil || parsedPage < 1 {
+			return WriteError(c, http.StatusBadRequest, "VALIDATION_ERROR", "page must be 1 or greater")
+		}
+		offset = (parsedPage - 1) * limit
 	}
 
-	page, err := h.admin.ListAuditLogs(c.Request().Context(), limit, offset)
+	page, err := h.admin.ListAuditLogs(c.Request().Context(), service.AdminAuditLogQuery{
+		Query:    c.QueryParam("q"),
+		Category: c.QueryParam("category"),
+		Range:    c.QueryParam("range"),
+		Limit:    limit,
+		Offset:   offset,
+	})
 	if err != nil {
 		return HandleServiceError(c, err)
 	}

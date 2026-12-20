@@ -1,19 +1,41 @@
-import { KeyRound, LogOut, Mail, MessageCircle } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { ChevronLeft, ChevronRight, KeyRound, LogOut, Mail, MessageCircle, RefreshCw } from "lucide-react";
+import { useCallback, useEffect, useId, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { ChangePasswordModal } from "@/components/shared/change-password-modal";
 import { CopyButton } from "@/components/shared/copy-button";
+import { EmptyState } from "@/components/shared/empty-state";
 import { Modal } from "@/components/shared/modal";
 import { OneTimePasswordModal } from "@/components/shared/one-time-password-modal";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ApiError, api, formatIDR, type PanelOverview, type SFTPResetResult } from "@/lib/api";
+import {
+  ApiError,
+  api,
+  formatIDR,
+  type AuditLogCategory,
+  type PanelActivityPage,
+  type PanelOverview,
+  type SFTPResetResult,
+} from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { formatRelativeTime, formatTimestamp } from "@/lib/format";
 import { useTheme, type Theme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
+
+const ACTIVITY_PAGE_SIZE = 10;
+
+const ACTIVITY_CATEGORY_OPTIONS: { value: AuditLogCategory; label: string }[] = [
+  { value: "all", label: "Semua Aktivitas" },
+  { value: "auth", label: "Keamanan & Masuk" },
+  { value: "domain", label: "Domain" },
+  { value: "database", label: "Database" },
+  { value: "admin", label: "Tindakan Admin" },
+  { value: "impersonation", label: "Mode Bantuan Admin" },
+];
 
 const THEME_OPTIONS: { value: Theme; label: string }[] = [
   { value: "light", label: "Terang" },
@@ -38,6 +60,40 @@ export function PanelSettingsPage() {
   const [signingOut, setSigningOut] = useState(false);
   const [logoutAllOpen, setLogoutAllOpen] = useState(false);
   const [loggingOutAll, setLoggingOutAll] = useState(false);
+
+  const activityCategoryId = useId();
+  const [activityCategory, setActivityCategory] = useState<AuditLogCategory>("all");
+  const [activityPageNum, setActivityPageNum] = useState(1);
+  const [activityData, setActivityData] = useState<PanelActivityPage>({
+    items: [],
+    total: 0,
+    page: 1,
+    limit: ACTIVITY_PAGE_SIZE,
+    offset: 0,
+  });
+  const [activityLoading, setActivityLoading] = useState(true);
+  const [activityError, setActivityError] = useState<string | null>(null);
+
+  const loadActivity = useCallback(async (nextPage: number, nextCategory: AuditLogCategory) => {
+    setActivityLoading(true);
+    setActivityError(null);
+    try {
+      const res = await api.panelListActivity({
+        page: nextPage,
+        limit: ACTIVITY_PAGE_SIZE,
+        category: nextCategory,
+      });
+      setActivityData(res);
+    } catch (err) {
+      setActivityError(err instanceof ApiError ? err.message : "Gagal memuat aktivitas akun.");
+    } finally {
+      setActivityLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadActivity(activityPageNum, activityCategory);
+  }, [loadActivity, activityPageNum, activityCategory]);
 
   const loadOverview = useCallback(async () => {
     setLoading(true);
@@ -415,6 +471,164 @@ export function PanelSettingsPage() {
           </div>
         </section>
       ) : null}
+
+      {/* Section: Aktivitas Akun */}
+      <section aria-labelledby="settings-activity" className="surface-card rounded-[14px] p-5">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h3
+              id="settings-activity"
+              className="text-[15.5px] font-semibold tracking-[-0.015em] text-text-primary"
+            >
+              Aktivitas Akun
+            </h3>
+            <p className="mt-0.5 text-[13px] text-text-muted">
+              Riwayat keamanan, perubahan aset, dan tindakan administratif pada akun Anda.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <Label htmlFor={activityCategoryId} className="sr-only">
+              Filter kategori aktivitas akun
+            </Label>
+            <select
+              id={activityCategoryId}
+              value={activityCategory}
+              onChange={(e) => {
+                setActivityCategory(e.target.value as AuditLogCategory);
+                setActivityPageNum(1);
+              }}
+              className="h-11 rounded-[10px] border border-border-hairline bg-white px-3 text-sm text-text-primary transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent dark:bg-surface-inset sm:h-9"
+            >
+              {ACTIVITY_CATEGORY_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              disabled={activityLoading}
+              onClick={() => void loadActivity(activityPageNum, activityCategory)}
+              className="h-11 sm:h-9"
+            >
+              <RefreshCw
+                className={cn("h-3.5 w-3.5", activityLoading && "animate-spin motion-reduce:animate-none")}
+                strokeWidth={1.5}
+              />
+              <span>Muat ulang</span>
+            </Button>
+          </div>
+        </div>
+
+        {activityError ? (
+          <div
+            role="alert"
+            className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-destructive/35 bg-destructive/10 px-3.5 py-2.5 text-sm text-text-primary"
+          >
+            <span>{activityError}</span>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => void loadActivity(activityPageNum, activityCategory)}
+            >
+              Coba lagi
+            </Button>
+          </div>
+        ) : activityLoading && activityData.items.length === 0 ? (
+          <div className="mt-4 space-y-2.5" aria-busy="true">
+            <Skeleton className="h-12 w-full rounded-[10px]" />
+            <Skeleton className="h-12 w-full rounded-[10px]" />
+            <Skeleton className="h-12 w-full rounded-[10px]" />
+          </div>
+        ) : activityData.items.length === 0 ? (
+          <div className="mt-4">
+            <EmptyState
+              icon="logs"
+              title="Belum ada aktivitas"
+              description="Riwayat masuk, perubahan kata sandi, domain, dan database pada akun Anda akan tampil di sini."
+            />
+          </div>
+        ) : (
+          <>
+            <div
+              className={cn(
+                "mt-4 divide-y divide-border-hairline transition-opacity duration-150",
+                activityLoading && "opacity-65",
+              )}
+            >
+              {activityData.items.map((item) => (
+                <div
+                  key={item.id}
+                  className="flex flex-col gap-1.5 py-3 first:pt-1 last:pb-1 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
+                >
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm font-medium text-text-primary">
+                        {item.description}
+                      </span>
+                      {item.by_admin ? (
+                        <Badge tone={item.category === "impersonation" ? "pending" : "info"}>
+                          {item.actor_label}
+                        </Badge>
+                      ) : null}
+                    </div>
+                    <p
+                      className="mt-0.5 font-mono text-xs text-text-muted tabular-nums"
+                      title={formatTimestamp(item.created_at)}
+                    >
+                      {formatRelativeTime(item.created_at)} · {formatTimestamp(item.created_at)}
+                    </p>
+                  </div>
+
+                  <span className="shrink-0 font-mono text-xs text-text-secondary tabular-nums">
+                    {item.ip_address || "-"}
+                  </span>
+                </div>
+              ))}
+            </div>
+
+            {activityData.total > ACTIVITY_PAGE_SIZE ? (
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-border-hairline pt-3">
+                <p className="font-mono text-xs text-text-muted tabular-nums">
+                  Halaman {activityData.page} dari{" "}
+                  {Math.max(1, Math.ceil(activityData.total / ACTIVITY_PAGE_SIZE))} ·{" "}
+                  {activityData.total} aktivitas
+                </p>
+                <div className="flex items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    disabled={activityPageNum <= 1 || activityLoading}
+                    onClick={() => setActivityPageNum((prev) => Math.max(1, prev - 1))}
+                    className="h-11 sm:h-9"
+                  >
+                    <ChevronLeft className="h-3.5 w-3.5" strokeWidth={1.5} />
+                    <span>Sebelumnya</span>
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    disabled={
+                      activityPageNum * ACTIVITY_PAGE_SIZE >= activityData.total || activityLoading
+                    }
+                    onClick={() => setActivityPageNum((prev) => prev + 1)}
+                    className="h-11 sm:h-9"
+                  >
+                    <span>Berikutnya</span>
+                    <ChevronRight className="h-3.5 w-3.5" strokeWidth={1.5} />
+                  </Button>
+                </div>
+              </div>
+            ) : null}
+          </>
+        )}
+      </section>
 
       {/* Section: Sesi */}
       <section aria-labelledby="settings-session" className="surface-card rounded-[14px] p-5">

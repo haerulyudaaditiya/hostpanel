@@ -87,8 +87,8 @@ func TestMigrateAndIdempotency(t *testing.T) {
 	if err := st.DB().QueryRowContext(ctx, `PRAGMA user_version;`).Scan(&uv); err != nil {
 		t.Fatalf("read user_version: %v", err)
 	}
-	if uv != 2 {
-		t.Fatalf("user_version = %d, want 2", uv)
+	if uv != 3 {
+		t.Fatalf("user_version = %d, want 3", uv)
 	}
 }
 
@@ -439,5 +439,106 @@ func TestSQLiteConstraints(t *testing.T) {
 	}
 	if actorID.Valid {
 		t.Errorf("expected actor_user_id to be NULL after user delete, got %d", actorID.Int64)
+	}
+}
+
+func TestMigrateV2ToV3AuditLogsAndIndexes(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	dbPath := filepath.Join(t.TempDir(), "v2.db")
+
+	st, err := Open(ctx, dbPath)
+	if err != nil {
+		t.Fatalf("Open() error = %v", err)
+	}
+	defer func() {
+		if closeErr := st.Close(); closeErr != nil {
+			t.Errorf("Close() error = %v", closeErr)
+		}
+	}()
+
+	v2Schema := []string{
+		`CREATE TABLE plans (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE, price_idr INTEGER NOT NULL DEFAULT 0, max_domains INTEGER NOT NULL, max_databases INTEGER NOT NULL, disk_quota_mb INTEGER NOT NULL, max_upload_mb INTEGER NOT NULL, is_active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL DEFAULT (datetime('now')), updated_at TEXT NOT NULL DEFAULT (datetime('now')))`,
+		`CREATE TABLE users (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, username TEXT UNIQUE, email TEXT NOT NULL UNIQUE, password_hash TEXT, google_sub TEXT UNIQUE, email_verified_at TEXT, role TEXT NOT NULL DEFAULT 'user', status TEXT NOT NULL DEFAULT 'active', plan_id INTEGER REFERENCES plans(id), token_version INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL DEFAULT (datetime('now')), updated_at TEXT NOT NULL DEFAULT (datetime('now')))`,
+		`CREATE TABLE audit_logs (id INTEGER PRIMARY KEY AUTOINCREMENT, actor_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL, action TEXT NOT NULL, target_type TEXT NOT NULL, target_id TEXT NOT NULL, details TEXT NOT NULL DEFAULT '', ip_address TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT (datetime('now')))`,
+		`INSERT INTO plans (name, max_domains, max_databases, disk_quota_mb, max_upload_mb) VALUES ('Starter', 2, 2, 512, 64)`,
+		`INSERT INTO users (name, username, email, role, status, plan_id) VALUES ('Admin', 'admin', 'admin@example.test', 'admin', 'active', 1)`,
+		`INSERT INTO users (name, username, email, role, status, plan_id) VALUES ('Alice', 'alice01', 'alice@example.test', 'user', 'active', 1)`,
+		`INSERT INTO audit_logs (actor_user_id, action, target_type, target_id, details, ip_address) VALUES (1, 'user.approve', 'user', '2', 'username=alice01', '203.0.113.5')`,
+		`PRAGMA user_version = 2`,
+	}
+	for _, stmt := range v2Schema {
+		if _, err := st.DB().ExecContext(ctx, stmt); err != nil {
+			t.Fatalf("seed v2 stmt error = %v", err)
+		}
+	}
+
+	if err := st.Migrate(ctx); err != nil {
+		t.Fatalf("Migrate() v2->v3 error = %v", err)
+	}
+
+	var version int
+	if err := st.DB().QueryRowContext(ctx, `PRAGMA user_version`).Scan(&version); err != nil {
+		t.Fatalf("read user_version: %v", err)
+	}
+	if version != 3 {
+		t.Fatalf("user_version = %d, want 3", version)
+	}
+
+	var targetUserID sql.NullInt64
+	var details string
+	if err := st.DB().QueryRowContext(ctx, `SELECT target_user_id, details FROM audit_logs WHERE action = 'user.approve'`).Scan(&targetUserID, &details); err != nil {
+		t.Fatalf("select migrated audit_log: %v", err)
+	}
+	if !targetUserID.Valid || targetUserID.Int64 != 2 || details != "username=alice01" {
+		t.Fatalf("expected backfilled target_user_id=2 and preserved details, got %+v %q", targetUserID, details)
+	}
+
+	for _, idx := range []string{
+		"idx_audit_logs_created_at",
+		"idx_audit_logs_target_user_created",
+		"idx_audit_logs_actor_user_created",
+		"idx_audit_logs_action_created",
+	} {
+		var name string
+		if err := st.DB().QueryRowContext(ctx, `SELECT name FROM sqlite_master WHERE type='index' AND name=?`, idx).Scan(&name); err != nil {
+			t.Fatalf("expected index %s to exist: %v", idx, err)
+		}
+	}
+}
+
+func TestPruneAuditLogsRetention(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	st := openTestStore(t)
+	if err := st.Migrate(ctx); err != nil {
+		t.Fatalf("Migrate() error = %v", err)
+	}
+
+	if _, err := st.PruneAuditLogs(ctx, 6); err == nil {
+		t.Fatal("expected error for retentionDays < 7")
+	}
+
+	if _, err := st.DB().ExecContext(ctx, `INSERT INTO audit_logs (action, target_type, target_id, created_at) VALUES ('auth.login', 'user', '1', datetime('now', '-95 days'))`); err != nil {
+		t.Fatalf("insert old audit log: %v", err)
+	}
+	if _, err := st.DB().ExecContext(ctx, `INSERT INTO audit_logs (action, target_type, target_id, created_at) VALUES ('auth.login', 'user', '1', datetime('now', '-5 days'))`); err != nil {
+		t.Fatalf("insert recent audit log: %v", err)
+	}
+
+	deleted, err := st.PruneAuditLogs(ctx, 90)
+	if err != nil {
+		t.Fatalf("PruneAuditLogs() error = %v", err)
+	}
+	if deleted != 1 {
+		t.Fatalf("deleted = %d, want 1", deleted)
+	}
+
+	var remaining int
+	if err := st.DB().QueryRowContext(ctx, `SELECT COUNT(*) FROM audit_logs`).Scan(&remaining); err != nil {
+		t.Fatalf("count remaining audit logs: %v", err)
+	}
+	if remaining != 1 {
+		t.Fatalf("remaining = %d, want 1", remaining)
 	}
 }

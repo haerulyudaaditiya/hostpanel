@@ -2,6 +2,7 @@ package handler
 
 import (
 	"net/http"
+	"strconv"
 
 	"hostpanel/internal/middleware"
 	"hostpanel/internal/service"
@@ -28,6 +29,41 @@ func (h *PanelHandler) Overview(c echo.Context) error {
 		return HandleServiceError(c, err)
 	}
 	return WriteData(c, http.StatusOK, overview)
+}
+
+func (h *PanelHandler) ListActivity(c echo.Context) error {
+	user, ok := middleware.CurrentUser(c)
+	if !ok {
+		return WriteError(c, http.StatusUnauthorized, "UNAUTHORIZED", "Authentication required")
+	}
+
+	limit := 15
+	if rawLimit := c.QueryParam("limit"); rawLimit != "" {
+		parsed, err := strconv.Atoi(rawLimit)
+		if err != nil || parsed < 1 {
+			return WriteError(c, http.StatusBadRequest, "VALIDATION_ERROR", "limit must be a positive integer")
+		}
+		limit = parsed
+	}
+
+	page := 1
+	if rawPage := c.QueryParam("page"); rawPage != "" {
+		parsed, err := strconv.Atoi(rawPage)
+		if err != nil || parsed < 1 {
+			return WriteError(c, http.StatusBadRequest, "VALIDATION_ERROR", "page must be 1 or greater")
+		}
+		page = parsed
+	}
+
+	res, err := h.panel.ListActivity(c.Request().Context(), user, service.PanelActivityQuery{
+		Category: c.QueryParam("category"),
+		Page:     page,
+		Limit:    limit,
+	})
+	if err != nil {
+		return HandleServiceError(c, err)
+	}
+	return WriteData(c, http.StatusOK, res)
 }
 
 func (h *PanelHandler) ListDomains(c echo.Context) error {

@@ -79,7 +79,7 @@ All API routes are prefixed with `/api` and exchange `application/json` (except 
 | `PUT` | `/api/admin/plans/:id` | Update plan price, quotas (`1 <= max_upload_mb <= 95`), or `is_active`. |
 | `GET` | `/api/admin/resources` | List all domains and client databases across users. |
 | `PUT` | `/api/admin/announcement` | Body: `{message}`. Saves banner message in `settings` (`key = 'announcement'`). |
-| `GET` | `/api/admin/audit-logs` | Paginated audit logs (`?limit=50&offset=0`). |
+| `GET` | `/api/admin/audit-logs` | Paginated audit logs (`?limit=50&offset=0&page=1&q=&category=all&range=all`). Supports escaped `LIKE` search (`q`), `category` (`all\|auth\|domain\|database\|admin\|impersonation`), and `range` (`24h\|7d\|30d\|all`). |
 
 ---
 
@@ -88,6 +88,7 @@ All API routes are prefixed with `/api` and exchange `application/json` (except 
 | Method | Path | Description |
 | :--- | :--- | :--- |
 | `GET` | `/api/panel/overview` | Plan quotas, `disk_used_bytes`, `disk_used_mb`, `domains_count`, `databases_count`, `sftp_enabled` (plus `sftp_host`, `sftp_port`, `sftp_username` when enabled), `pma_url`, optional `web_terminal_url` (defaults to `/terminal/` when `WEB_TERMINAL_UPSTREAM` is set and `WEB_TERMINAL_URL` is empty; empty string when unconfigured), `base_domain`, `enabled_php_versions`, `default_php_version`, `announcement`. |
+| `GET` | `/api/panel/activity` | Scoped client account activity (`?page=1&limit=15&category=all`). Reads user ID strictly from verified session context (anti-IDOR), redacts admin identity to `"Admin HostPanel"` (`by_admin: true`), and returns Indonesian descriptions, timestamps, and IP addresses. |
 | `GET` | `/api/panel/domains` | User's domains (`full_domain`, `php_version`, `has_index`). |
 | `POST` | `/api/panel/domains` | Body: `{subdomain, php_version}`. Checks `max_domains`, creates vhost + starter `index.html`. |
 | `PATCH` | `/api/panel/domains/:id/php` | Body: `{php_version}`. Re-runs idempotent `add-vhost.sh` with new PHP-FPM socket and reloads Apache. |
