@@ -43,7 +43,7 @@ export function BulkActionBar({
           <span className="h-4 w-px bg-border-hairline" aria-hidden="true" />
           <Button type="button" variant="secondary" size="sm" onClick={onMove}>
             <FolderInput className="h-3.5 w-3.5" strokeWidth={1.5} />
-            <span>Pindah</span>
+            <span>Pindahkan</span>
           </Button>
           {singleFile ? (
             <a
@@ -52,7 +52,7 @@ export function BulkActionBar({
               className={buttonVariants({ variant: "secondary", size: "sm" })}
             >
               <Download className="h-3.5 w-3.5" strokeWidth={1.5} />
-              <span>Download</span>
+              <span>Unduh</span>
             </a>
           ) : null}
           <Button type="button" variant="destructive-outline" size="sm" onClick={onDelete}>

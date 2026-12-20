@@ -169,8 +169,8 @@ export function AdminOverviewPage() {
     pendingCount > 0
       ? "Tinjau pendaftaran baru agar akun klien segera dapat menggunakan layanan hosting."
       : !allServicesHealthy
-        ? "Periksa panel layanan container di samping untuk memastikan seluruh proses kembali aktif."
-        : "Seluruh container, web server, dan database berjalan normal tanpa antrean persetujuan.";
+        ? "Periksa panel layanan kontainer di samping untuk memastikan seluruh proses kembali aktif."
+        : "Seluruh kontainer, web server, dan database berjalan normal tanpa antrean persetujuan.";
 
   return (
     <div className="space-y-5">
@@ -180,17 +180,17 @@ export function AdminOverviewPage() {
             Ringkasan Infrastruktur
           </h2>
           <p className="mt-1 text-[14px] text-text-secondary">
-            Pantau kesehatan layanan container, telemetri host, dan aktivitas platform.
+            Pantau kesehatan layanan kontainer, telemetri host, dan aktivitas platform.
           </p>
         </div>
         <Button
           type="button"
           variant="secondary"
           onClick={() => void loadData(true)}
-          disabled={refreshing}
+          disabled={loading || refreshing}
         >
           <RefreshCw
-            className={cn("h-4 w-4", refreshing && "animate-spin motion-reduce:animate-none")}
+            className={cn("h-4 w-4", (loading || refreshing) && "animate-spin motion-reduce:animate-none")}
             strokeWidth={1.5}
           />
           <span>{refreshing ? "Memuat..." : "Muat ulang"}</span>
@@ -258,7 +258,7 @@ export function AdminOverviewPage() {
                 </div>
                 <Link
                   to="/admin/system"
-                  className="inline-flex items-center gap-1 text-xs font-medium text-text-primary hover:underline"
+                  className="inline-flex items-center gap-1 rounded-sm text-xs font-medium text-text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
                 >
                   <span>Detail sistem</span>
                   <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.5} />

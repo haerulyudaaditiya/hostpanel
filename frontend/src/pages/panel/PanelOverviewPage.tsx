@@ -1,19 +1,15 @@
 import {
   ArrowRight,
   FolderOpen,
-  KeyRound,
   Megaphone,
   Plus,
   RefreshCw,
-  Server,
-  ShieldCheck,
-  Terminal,
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { ChangePasswordModal } from "@/components/shared/change-password-modal";
 import { EmptyState } from "@/components/shared/empty-state";
-import { Badge } from "@/components/ui/badge";
+import { StatusIndicator } from "@/components/shared/status-indicator";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { QuotaMeter, quotaPercent, quotaTone } from "@/components/ui/quota-meter";
 import { Skeleton, SkeletonCard } from "@/components/ui/skeleton";
@@ -81,7 +77,7 @@ function OverviewSkeleton() {
         <SkeletonCard className="lg:col-span-8 min-h-[248px]" />
         <SkeletonCard className="lg:col-span-4 min-h-[248px]" />
       </div>
-      <div className="surface-card grid grid-cols-2 rounded-[14px] lg:grid-cols-4 lg:divide-x lg:divide-border-hairline">
+      <div className="surface-card grid grid-cols-2 overflow-hidden rounded-[14px] lg:grid-cols-4 lg:divide-x lg:divide-border-hairline">
         <div className="border-b border-r border-border-hairline px-5 py-4 lg:border-b-0 lg:border-r-0 space-y-2">
           <Skeleton className="h-3 w-20" />
           <Skeleton className="h-7 w-24" />
@@ -196,10 +192,10 @@ export function PanelOverviewPage() {
           type="button"
           variant="secondary"
           onClick={() => void loadData(true)}
-          disabled={refreshing}
+          disabled={loading || refreshing}
         >
           <RefreshCw
-            className={cn("h-4 w-4", refreshing && "animate-spin motion-reduce:animate-none")}
+            className={cn("h-4 w-4", (loading || refreshing) && "animate-spin motion-reduce:animate-none")}
             strokeWidth={1.5}
           />
           <span>{refreshing ? "Memuat..." : "Muat ulang"}</span>
@@ -223,7 +219,10 @@ export function PanelOverviewPage() {
       ) : overview ? (
         <>
           {overview.announcement ? (
-            <div className="flex items-start gap-3 rounded-[14px] border border-status-pending/30 bg-status-pending/10 px-4 py-3 text-sm text-text-primary">
+            <div
+              role="status"
+              className="flex items-start gap-3 rounded-[14px] border border-status-pending/30 bg-status-pending/10 px-4 py-3 text-sm text-text-primary"
+            >
               <Megaphone className="mt-0.5 h-4 w-4 shrink-0 text-status-pending" strokeWidth={1.5} />
               <p className="whitespace-pre-wrap">{overview.announcement}</p>
             </div>
@@ -325,42 +324,32 @@ export function PanelOverviewPage() {
               </div>
               <div className="mt-3.5 divide-y divide-border-hairline">
                 <div className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0">
-                  <div className="flex min-w-0 items-center gap-2.5">
-                    <Server className="h-4 w-4 shrink-0 text-text-muted" strokeWidth={1.5} />
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-medium text-text-primary">
-                        Layanan Server
-                      </p>
-                      <p className="truncate font-mono text-[11px] text-text-muted tabular-nums">
-                        PHP {overview.enabled_php_versions.join(" · ")}
-                      </p>
-                    </div>
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium text-text-primary">
+                      Layanan Server
+                    </p>
+                    <p className="truncate font-mono text-[11px] text-text-muted tabular-nums">
+                      PHP {overview.enabled_php_versions.join(" · ")}
+                    </p>
                   </div>
-                  <span className="inline-flex shrink-0 items-center gap-2 font-mono text-xs text-text-secondary">
-                    <span
-                      aria-hidden="true"
-                      className={cn(
-                        "h-2 w-2 shrink-0 rounded-full",
-                        apiOnline ? "bg-status-active" : "bg-status-suspended",
-                      )}
-                    />
-                    <span>{apiOnline ? "Operasional" : "Gangguan"}</span>
-                  </span>
+                  <StatusIndicator
+                    tone={apiOnline ? "active" : "danger"}
+                    label={apiOnline ? "Operasional" : "Gangguan"}
+                    mono
+                    className="shrink-0"
+                  />
                 </div>
 
                 <div className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0">
-                  <div className="flex min-w-0 items-center gap-2.5">
-                    <KeyRound className="h-4 w-4 shrink-0 text-text-muted" strokeWidth={1.5} />
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-medium text-text-primary">Akses SFTP</p>
-                      <p className="truncate text-[11px] text-text-muted">
-                        {overview.sftp_enabled ? "Aktif" : "Nonaktif"}
-                      </p>
-                    </div>
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium text-text-primary">Akses SFTP</p>
+                    <p className="truncate text-[11px] text-text-muted">
+                      {overview.sftp_enabled ? "Aktif" : "Nonaktif"}
+                    </p>
                   </div>
                   <Link
                     to="/panel/settings"
-                    className="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-sm text-xs font-medium text-text-secondary transition-colors [@media(hover:hover)]:hover:text-text-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent"
+                    className="inline-flex min-h-11 sm:min-h-9 shrink-0 items-center gap-1 rounded-sm text-xs font-medium text-text-secondary transition-colors [@media(hover:hover)]:hover:text-text-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent"
                   >
                     <span>Kelola</span>
                     <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.5} />
@@ -369,16 +358,13 @@ export function PanelOverviewPage() {
 
                 {webTerminalUrl ? (
                   <div className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0">
-                    <div className="flex min-w-0 items-center gap-2.5">
-                      <Terminal className="h-4 w-4 shrink-0 text-text-muted" strokeWidth={1.5} />
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-medium text-text-primary">Web Terminal</p>
-                        <p className="truncate text-[11px] text-text-muted">Akses shell</p>
-                      </div>
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium text-text-primary">Web Terminal</p>
+                      <p className="truncate text-[11px] text-text-muted">Akses shell</p>
                     </div>
                     <Link
                       to="/panel/terminal"
-                      className="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-sm text-xs font-medium text-text-secondary transition-colors [@media(hover:hover)]:hover:text-text-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent"
+                      className="inline-flex min-h-11 sm:min-h-9 shrink-0 items-center gap-1 rounded-sm text-xs font-medium text-text-secondary transition-colors [@media(hover:hover)]:hover:text-text-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent"
                     >
                       <span>Buka</span>
                       <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.5} />
@@ -386,19 +372,16 @@ export function PanelOverviewPage() {
                   </div>
                 ) : (
                   <div className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0">
-                    <div className="flex min-w-0 items-center gap-2.5">
-                      <ShieldCheck className="h-4 w-4 shrink-0 text-text-muted" strokeWidth={1.5} />
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-medium text-text-primary">
-                          Keamanan Akun
-                        </p>
-                        <p className="truncate text-[11px] text-text-muted">Password panel</p>
-                      </div>
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium text-text-primary">
+                        Keamanan Akun
+                      </p>
+                      <p className="truncate text-[11px] text-text-muted">Password panel</p>
                     </div>
                     <button
                       type="button"
                       onClick={() => setPasswordModalOpen(true)}
-                      className="inline-flex min-h-9 shrink-0 cursor-pointer items-center gap-1 rounded-sm text-xs font-medium text-text-secondary transition-colors [@media(hover:hover)]:hover:text-text-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent"
+                      className="inline-flex min-h-11 sm:min-h-9 shrink-0 cursor-pointer items-center gap-1 rounded-sm text-xs font-medium text-text-secondary transition-colors [@media(hover:hover)]:hover:text-text-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent"
                     >
                       <span>Ubah</span>
                       <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.5} />
@@ -481,11 +464,11 @@ export function PanelOverviewPage() {
             <section className="surface-card rounded-[14px] p-5 lg:col-span-7">
               <div className="flex items-center justify-between gap-3">
                 <h3 className="text-[15.5px] font-semibold tracking-[-0.015em] text-text-primary">
-                  Domain aktif
+                  Daftar Domain
                 </h3>
                 <Link
                   to="/panel/domains"
-                  className="inline-flex items-center gap-1 text-xs font-medium text-text-secondary transition-colors hover:text-text-primary focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent rounded-sm"
+                  className="inline-flex min-h-11 sm:min-h-9 items-center gap-1 rounded-sm text-xs font-medium text-text-secondary transition-colors [@media(hover:hover)]:hover:text-text-primary focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent"
                 >
                   <span>Kelola semua</span>
                   <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.5} />
@@ -495,6 +478,7 @@ export function PanelOverviewPage() {
               {recentDomains.length === 0 ? (
                 <div className="mt-4">
                   <EmptyState
+                    icon="domains"
                     title="Belum ada subdomain"
                     description="Buat subdomain pertama Anda untuk mulai menjalankan aplikasi PHP."
                     action={
@@ -529,9 +513,11 @@ export function PanelOverviewPage() {
                             PHP {dom.php_version}
                           </TableCell>
                           <TableCell className="px-2 text-right whitespace-nowrap">
-                            <Badge tone={dom.has_index ? "active" : "pending"}>
-                              {dom.has_index ? "Aktif" : "Tanpa index"}
-                            </Badge>
+                            <StatusIndicator
+                              tone={dom.has_index ? "active" : "pending"}
+                              label={dom.has_index ? "Aktif" : "Tanpa index"}
+                              className="justify-end"
+                            />
                           </TableCell>
                         </TableRow>
                       ))}

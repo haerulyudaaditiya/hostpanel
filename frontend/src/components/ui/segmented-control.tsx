@@ -12,7 +12,8 @@ interface SegmentedControlProps<T extends string> {
   options: SegmentedOption<T>[];
   value: T;
   onChange: (value: T) => void;
-  ariaLabel: string;
+  ariaLabel?: string;
+  ariaLabelledBy?: string;
   className?: string;
   mono?: boolean;
   size?: "sm" | "default";
@@ -24,6 +25,7 @@ export function SegmentedControl<T extends string>({
   value,
   onChange,
   ariaLabel,
+  ariaLabelledBy,
   className,
   mono = false,
   size = "default",
@@ -38,6 +40,7 @@ export function SegmentedControl<T extends string>({
     <div
       role="radiogroup"
       aria-label={ariaLabel}
+      aria-labelledby={ariaLabelledBy}
       className={cn(
         "inline-flex items-center gap-1 rounded-md border border-border-hairline bg-surface-inset p-1",
         className,

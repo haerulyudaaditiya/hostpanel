@@ -83,7 +83,7 @@ export function FileToolbar({
                     aria-current={isLast ? "location" : undefined}
                     onClick={() => onNavigate(crumb.path)}
                     className={cn(
-                      "min-h-9 sm:min-h-7 rounded-[6px] px-1.5 py-1 transition-colors focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent cursor-pointer",
+                      "min-h-11 sm:min-h-7 rounded-[6px] px-1.5 py-1 transition-colors focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent cursor-pointer",
                       isLast
                         ? "bg-surface-inset font-medium text-text-primary"
                         : "text-text-secondary hover:bg-surface-hover hover:text-text-primary",
@@ -129,7 +129,7 @@ export function FileToolbar({
             onChange={(e) => onQueryChange(e.target.value)}
             placeholder="Cari dalam folder ini..."
             autoComplete="off"
-            className="bg-white pl-9 pr-9 dark:bg-surface-inset"
+            className="pl-9 pr-9"
           />
           {query ? (
             <button
@@ -148,11 +148,25 @@ export function FileToolbar({
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
-          <Button type="button" variant="secondary" size="sm" onClick={onNewFolder} disabled={loading}>
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={onNewFolder}
+            disabled={loading}
+            className="h-11 sm:h-9"
+          >
             <FolderPlus className="h-3.5 w-3.5" strokeWidth={1.5} />
             <span>Folder Baru</span>
           </Button>
-          <Button type="button" variant="secondary" size="sm" onClick={onNewFile} disabled={loading}>
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={onNewFile}
+            disabled={loading}
+            className="h-11 sm:h-9"
+          >
             <FilePlus className="h-3.5 w-3.5" strokeWidth={1.5} />
             <span>File Baru</span>
           </Button>
@@ -163,6 +177,7 @@ export function FileToolbar({
             onClick={onRefresh}
             disabled={loading || refreshing}
             aria-label="Muat ulang direktori"
+            className="h-11 sm:h-9"
           >
             <RefreshCw
               className={cn("h-3.5 w-3.5", (loading || refreshing) && "animate-spin motion-reduce:animate-none")}

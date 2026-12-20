@@ -7,13 +7,9 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
+import { Modal } from "@/components/shared/modal";
+import { StatusIndicator, type StatusTone } from "@/components/shared/status-indicator";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { QuotaMeter, quotaTone } from "@/components/ui/quota-meter";
 import { SkeletonCard } from "@/components/ui/skeleton";
 import {
@@ -55,11 +51,11 @@ function formatWIBTime(iso: string): string {
   return `${formatted.replace(/\./g, ":")} WIB`;
 }
 
-function statusDotClass(state: string): string {
+function serviceStatusTone(state: string): StatusTone {
   const s = state.trim().toLowerCase();
-  if (s === "active" || s === "running") return "bg-status-active";
-  if (s === "activating" || s === "reloading") return "bg-status-pending";
-  return "bg-status-suspended";
+  if (s === "active" || s === "running") return "active";
+  if (s === "activating" || s === "reloading") return "pending";
+  return "danger";
 }
 
 function formatServiceStatusText(state: string): string {
@@ -289,6 +285,7 @@ export function AdminSystemHealthPage() {
             <Button
               type="button"
               variant="secondary"
+              aria-pressed={livePaused}
               onClick={() => setLivePaused((prev) => !prev)}
             >
               {livePaused ? (
@@ -545,12 +542,12 @@ export function AdminSystemHealthPage() {
                 </div>
                 <div className="flex items-center justify-between gap-2">
                   <dt className="text-text-secondary">Kontainer ({health.container.name})</dt>
-                  <dd className="inline-flex items-center gap-1.5 font-mono text-xs text-text-primary">
-                    <span
-                      aria-hidden="true"
-                      className={cn("h-2 w-2 rounded-full", statusDotClass(health.container.state))}
+                  <dd>
+                    <StatusIndicator
+                      tone={serviceStatusTone(health.container.state)}
+                      label={health.container.state}
+                      mono
                     />
-                    <span>{health.container.state}</span>
                   </dd>
                 </div>
               </dl>
@@ -622,13 +619,12 @@ export function AdminSystemHealthPage() {
                       </div>
 
                       <div className="flex flex-wrap items-center gap-4">
-                        <span className="inline-flex min-w-[96px] items-center gap-1.5 font-mono text-xs font-medium text-text-primary">
-                          <span
-                            aria-hidden="true"
-                            className={cn("h-2 w-2 shrink-0 rounded-full", statusDotClass(svc.active_state))}
-                          />
-                          <span>{formatServiceStatusText(svc.active_state)}</span>
-                        </span>
+                        <StatusIndicator
+                          tone={serviceStatusTone(svc.active_state)}
+                          label={formatServiceStatusText(svc.active_state)}
+                          mono
+                          className="min-w-[96px]"
+                        />
 
                         <div className="flex min-w-[144px] items-center justify-end gap-2">
                           {svc.controllable ? (
@@ -652,7 +648,7 @@ export function AdminSystemHealthPage() {
                                 variant="secondary"
                                 size="sm"
                                 disabled={disabled}
-                                className="hover:border-destructive/40 hover:text-destructive"
+                                className="[@media(hover:hover)]:hover:border-destructive/40 [@media(hover:hover)]:hover:text-destructive"
                                 onClick={() => setRestartTarget(svc)}
                               >
                                 Restart
@@ -672,20 +668,27 @@ export function AdminSystemHealthPage() {
         </>
       ) : null}
 
-      {/* Restart Confirmation Dialog */}
-      <Dialog open={restartTarget !== null} onOpenChange={(open) => !open && setRestartTarget(null)}>
-        <DialogContent>
-          <div className="space-y-1.5">
-            <DialogTitle>Restart {restartTarget?.label}?</DialogTitle>
-            <DialogDescription>
-              Layanan <span className="font-mono">{restartTarget?.name}</span> akan dimuat ulang
-              sepenuhnya di kontainer <span className="font-mono">{health?.container.name}</span>.
-              {restartTarget?.name === "apache2"
-                ? " Konfigurasi Apache akan diuji dengan apache2ctl configtest terlebih dahulu."
-                : " Koneksi aktif pada layanan ini dapat terputus sesaat."}
-            </DialogDescription>
-          </div>
-          <div className="mt-4 flex justify-end gap-2">
+      {/* Restart Confirmation Modal */}
+      <Modal
+        open={restartTarget !== null}
+        onClose={() => {
+          if (controllingKey === null) {
+            setRestartTarget(null);
+          }
+        }}
+        title={restartTarget ? `Restart ${restartTarget.label}?` : "Restart Layanan"}
+        dismissible={controllingKey === null}
+      >
+        <div className="space-y-4">
+          <p className="text-sm leading-relaxed text-text-secondary">
+            Layanan <span className="font-mono text-text-primary">{restartTarget?.name}</span> akan
+            dimuat ulang sepenuhnya di kontainer{" "}
+            <span className="font-mono text-text-primary">{health?.container.name}</span>.
+            {restartTarget?.name === "apache2"
+              ? " Konfigurasi Apache akan diuji dengan apache2ctl configtest terlebih dahulu."
+              : " Koneksi aktif pada layanan ini dapat terputus sesaat."}
+          </p>
+          <div className="flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:justify-end">
             <Button
               type="button"
               variant="secondary"
@@ -697,6 +700,7 @@ export function AdminSystemHealthPage() {
             <Button
               type="button"
               variant="destructive"
+              loading={controllingKey !== null}
               disabled={controllingKey !== null || !restartTarget}
               onClick={() =>
                 restartTarget && void executeServiceAction(restartTarget.name, "restart")
@@ -705,8 +709,8 @@ export function AdminSystemHealthPage() {
               {controllingKey ? "Memproses..." : "Ya, Restart"}
             </Button>
           </div>
-        </DialogContent>
-      </Dialog>
+        </div>
+      </Modal>
     </div>
   );
 }

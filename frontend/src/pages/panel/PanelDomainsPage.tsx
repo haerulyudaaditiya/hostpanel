@@ -1,7 +1,6 @@
 import {
   ExternalLink,
   FolderOpen,
-  Globe,
   Loader2,
   MoreHorizontal,
   Plus,
@@ -14,8 +13,9 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { CopyButton } from "@/components/shared/copy-button";
 import { DestructiveConfirmModal } from "@/components/shared/destructive-confirm-modal";
+import { EmptyState } from "@/components/shared/empty-state";
 import { Modal } from "@/components/shared/modal";
-import { Badge } from "@/components/ui/badge";
+import { StatusIndicator } from "@/components/shared/status-indicator";
 import { Button } from "@/components/ui/button";
 import {
   Drawer,
@@ -93,6 +93,7 @@ export function PanelDomainsPage() {
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const subdomainId = useId();
+  const phpVersionLabelId = useId();
   const searchId = useId();
   const deleteFilesId = useId();
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -299,13 +300,15 @@ export function PanelDomainsPage() {
   }
 
   const remainingSlots = Math.max(0, maxDomains - domains.length);
-  const quotaHint = atQuota
-    ? "Kuota penuh, hapus subdomain atau ubah paket"
-    : nearQuota
-      ? `Hampir penuh, sisa ${remainingSlots} slot`
-      : domainPct >= 70
-        ? `Tersisa ${remainingSlots} slot dari paket ${overview?.plan.name ?? ""}`
-        : `${remainingSlots} slot tersedia`;
+  const quotaHint = !overview
+    ? "Memuat kuota..."
+    : atQuota
+      ? "Kuota penuh, hapus subdomain atau ubah paket"
+      : nearQuota
+        ? `Hampir penuh, sisa ${remainingSlots} slot`
+        : domainPct >= 70
+          ? `Tersisa ${remainingSlots} slot dari paket ${overview.plan.name}`
+          : `${remainingSlots} slot tersedia`;
 
   const hasActiveFilter = query.trim() !== "" || statusFilter !== "all";
 
@@ -329,7 +332,10 @@ export function PanelDomainsPage() {
 
       {/* Quota Warning / Full Banner */}
       {atQuota ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-status-suspended/30 bg-status-suspended/10 px-4 py-3 text-sm text-text-primary">
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-status-suspended/30 bg-status-suspended/10 px-4 py-3 text-sm text-text-primary"
+        >
           <span className="tabular-nums">
             Kuota domain penuh ({domains.length}/{maxDomains}). Hapus subdomain yang tidak terpakai
             atau tingkatkan paket hosting Anda.
@@ -342,7 +348,10 @@ export function PanelDomainsPage() {
           </Link>
         </div>
       ) : nearQuota ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-status-pending/30 bg-status-pending/10 px-4 py-3 text-sm text-text-primary">
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-status-pending/30 bg-status-pending/10 px-4 py-3 text-sm text-text-primary"
+        >
           <span className="tabular-nums">
             Kuota domain hampir penuh ({domains.length}/{maxDomains}). Tersisa {remainingSlots} slot
             subdomain.
@@ -396,7 +405,7 @@ export function PanelDomainsPage() {
         <div className="border-b border-border-hairline px-5 py-4 lg:border-b-0">
           <p className="text-[12.5px] font-medium text-text-muted">Aktif</p>
           <p className="mt-1.5 font-mono text-[24px] font-semibold tracking-tight text-text-primary tabular-nums">
-            {activeCount}
+            {overview ? activeCount : "-"}
           </p>
           <p className="mt-1 text-[12.5px] text-text-secondary">index.html atau index.php siap</p>
         </div>
@@ -404,7 +413,7 @@ export function PanelDomainsPage() {
         <div className="border-r border-border-hairline px-5 py-4 lg:border-r-0">
           <p className="text-[12.5px] font-medium text-text-muted">Tanpa index</p>
           <p className="mt-1.5 font-mono text-[24px] font-semibold tracking-tight text-text-primary tabular-nums">
-            {noIndexCount}
+            {overview ? noIndexCount : "-"}
           </p>
           <p className="mt-1 text-[12.5px] text-text-secondary">Perlu file di public_html</p>
         </div>
@@ -440,7 +449,7 @@ export function PanelDomainsPage() {
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Cari domain, PHP, atau status..."
             autoComplete="off"
-            className="bg-white pl-9 pr-9 dark:bg-surface-inset"
+            className="pl-9 pr-9"
           />
           {query ? (
             <button
@@ -490,21 +499,22 @@ export function PanelDomainsPage() {
               <TableBody>
                 {filtered.length === 0 ? (
                   <TableRow className="hover:bg-transparent">
-                    <TableCell colSpan={5} className="py-12 text-center">
-                      <div className="mx-auto flex max-w-sm flex-col items-center">
-                        <Globe className="h-8 w-8 text-text-muted" strokeWidth={1.5} />
-                        <p className="mt-3 text-sm font-semibold text-text-primary">
-                          {domains.length === 0
+                    <TableCell colSpan={5} className="p-0">
+                      <EmptyState
+                        icon="domains"
+                        className="rounded-none border-0 bg-transparent py-12"
+                        title={
+                          domains.length === 0
                             ? "Belum ada subdomain"
-                            : "Tidak ada domain yang cocok"}
-                        </p>
-                        <p className="mt-1 text-sm text-text-secondary">
-                          {domains.length === 0
+                            : "Tidak ada domain yang cocok"
+                        }
+                        description={
+                          domains.length === 0
                             ? "Buat subdomain pertama untuk menyiapkan VirtualHost Apache dan folder public_html."
-                            : "Coba ubah kata kunci pencarian atau filter status yang aktif."}
-                        </p>
-                        <div className="mt-4">
-                          {domains.length === 0 ? (
+                            : "Coba ubah kata kunci pencarian atau filter status yang aktif."
+                        }
+                        action={
+                          domains.length === 0 ? (
                             <Button
                               type="button"
                               variant="secondary"
@@ -527,9 +537,9 @@ export function PanelDomainsPage() {
                             >
                               Reset filter
                             </Button>
-                          )}
-                        </div>
-                      </div>
+                          )
+                        }
+                      />
                     </TableCell>
                   </TableRow>
                 ) : (
@@ -561,11 +571,13 @@ export function PanelDomainsPage() {
                               className="h-11 w-11 sm:h-7 sm:w-7 shrink-0 text-text-muted hover:text-text-primary"
                             />
                             {isBusy ? (
-                              <Loader2
-                                className="h-3.5 w-3.5 shrink-0 animate-spin motion-reduce:animate-none text-text-muted"
-                                strokeWidth={1.5}
-                                aria-label="Mengganti PHP"
-                              />
+                              <span role="status" aria-label="Mengganti PHP" className="inline-flex shrink-0">
+                                <Loader2
+                                  className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none text-text-muted"
+                                  strokeWidth={1.5}
+                                  aria-hidden="true"
+                                />
+                              </span>
                             ) : null}
                           </div>
                           <p className="mt-0.5 font-mono text-[11px] text-text-muted">
@@ -587,9 +599,10 @@ export function PanelDomainsPage() {
                           />
                         </TableCell>
                         <TableCell className="whitespace-nowrap">
-                          <Badge tone={dom.has_index ? "active" : "pending"}>
-                            {dom.has_index ? "Aktif" : "Tanpa index"}
-                          </Badge>
+                          <StatusIndicator
+                            tone={dom.has_index ? "active" : "pending"}
+                            label={dom.has_index ? "Aktif" : "Tanpa index"}
+                          />
                         </TableCell>
                         <TableCell className="whitespace-nowrap font-mono text-xs tabular-nums text-text-secondary">
                           {formatTimestamp(dom.created_at)}
@@ -738,9 +751,14 @@ export function PanelDomainsPage() {
               </div>
 
               <div>
-                <Label className="block">Versi PHP</Label>
+                <span
+                  id={phpVersionLabelId}
+                  className="block text-xs font-medium text-text-secondary"
+                >
+                  Versi PHP
+                </span>
                 <SegmentedControl
-                  ariaLabel="Versi PHP subdomain baru"
+                  ariaLabelledBy={phpVersionLabelId}
                   mono
                   className="mt-2"
                   value={phpVersion}

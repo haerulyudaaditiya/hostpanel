@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, KeyRound, LogOut, Mail, MessageCircle, RefreshCw } from "lucide-react";
+import { ChevronLeft, ChevronRight, KeyRound, Mail, MessageCircle, RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useId, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
@@ -7,10 +7,12 @@ import { CopyButton } from "@/components/shared/copy-button";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Modal } from "@/components/shared/modal";
 import { OneTimePasswordModal } from "@/components/shared/one-time-password-modal";
+import { StatusIndicator } from "@/components/shared/status-indicator";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { SegmentedControl } from "@/components/ui/segmented-control";
+import { Select } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   ApiError,
@@ -221,12 +223,13 @@ export function PanelSettingsPage() {
               <p className="text-sm font-medium text-text-primary">Email</p>
               <p className="text-[13px] text-text-muted">Alamat email terdaftar untuk akun ini.</p>
             </div>
-            <div className="flex flex-wrap items-center gap-2 sm:justify-end">
-              <span className="text-sm text-text-primary">{user?.email ?? "-"}</span>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 sm:justify-end">
+              <span className="break-all text-sm text-text-primary">{user?.email ?? "-"}</span>
               {user ? (
-                <Badge tone={user.email_verified ? "active" : "pending"}>
-                  {user.email_verified ? "Terverifikasi" : "Belum terverifikasi"}
-                </Badge>
+                <StatusIndicator
+                  tone={user.email_verified ? "active" : "pending"}
+                  label={user.email_verified ? "Terverifikasi" : "Belum terverifikasi"}
+                />
               ) : null}
             </div>
           </div>
@@ -491,21 +494,20 @@ export function PanelSettingsPage() {
             <Label htmlFor={activityCategoryId} className="sr-only">
               Filter kategori aktivitas akun
             </Label>
-            <select
+            <Select
               id={activityCategoryId}
               value={activityCategory}
               onChange={(e) => {
                 setActivityCategory(e.target.value as AuditLogCategory);
                 setActivityPageNum(1);
               }}
-              className="h-11 rounded-[10px] border border-border-hairline bg-white px-3 text-sm text-text-primary transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent dark:bg-surface-inset sm:h-9"
             >
               {ACTIVITY_CATEGORY_OPTIONS.map((opt) => (
                 <option key={opt.value} value={opt.value}>
                   {opt.label}
                 </option>
               ))}
-            </select>
+            </Select>
             <Button
               type="button"
               variant="secondary"
@@ -534,6 +536,7 @@ export function PanelSettingsPage() {
               variant="secondary"
               size="sm"
               onClick={() => void loadActivity(activityPageNum, activityCategory)}
+              className="h-11 sm:h-9"
             >
               Coba lagi
             </Button>
@@ -548,8 +551,27 @@ export function PanelSettingsPage() {
           <div className="mt-4">
             <EmptyState
               icon="logs"
-              title="Belum ada aktivitas"
-              description="Riwayat masuk, perubahan kata sandi, domain, dan database pada akun Anda akan tampil di sini."
+              title={activityCategory !== "all" ? "Tidak ada aktivitas yang cocok" : "Belum ada aktivitas"}
+              description={
+                activityCategory !== "all"
+                  ? "Tidak ada catatan aktivitas pada kategori yang dipilih."
+                  : "Riwayat masuk, perubahan kata sandi, domain, dan database pada akun Anda akan tampil di sini."
+              }
+              action={
+                activityCategory !== "all" ? (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => {
+                      setActivityCategory("all");
+                      setActivityPageNum(1);
+                    }}
+                  >
+                    Reset filter
+                  </Button>
+                ) : undefined
+              }
             />
           </div>
         ) : (
@@ -654,7 +676,6 @@ export function PanelSettingsPage() {
               onClick={() => void handleSignOut()}
               className="h-11 sm:h-9"
             >
-              {!signingOut ? <LogOut className="h-3.5 w-3.5" strokeWidth={1.5} /> : null}
               <span>Keluar dari Panel</span>
             </Button>
           </div>
@@ -676,7 +697,6 @@ export function PanelSettingsPage() {
               onClick={() => setLogoutAllOpen(true)}
               className="h-11 sm:h-9"
             >
-              <LogOut className="h-3.5 w-3.5" strokeWidth={1.5} />
               <span>Keluar Semua Perangkat</span>
             </Button>
           </div>

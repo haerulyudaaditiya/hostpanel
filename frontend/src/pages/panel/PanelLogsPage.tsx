@@ -5,7 +5,6 @@ import {
   FileText,
   Pause,
   Play,
-  Radio,
   RefreshCw,
   Search,
   Trash2,
@@ -13,13 +12,15 @@ import {
   X,
 } from "lucide-react";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import { CopyButton } from "@/components/shared/copy-button";
 import { DestructiveConfirmModal } from "@/components/shared/destructive-confirm-modal";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { SegmentedControl } from "@/components/ui/segmented-control";
+import { Select } from "@/components/ui/select";
 import { SkeletonLogLines } from "@/components/ui/skeleton";
 import {
   ApiError,
@@ -358,24 +359,29 @@ export function PanelLogsPage() {
         <div className="flex flex-wrap items-center gap-2">
           <Button
             type="button"
-            variant={liveEnabled ? "primary" : "secondary"}
+            variant="secondary"
             onClick={toggleLive}
             aria-pressed={liveEnabled}
           >
-            <Radio
+            <span
+              aria-hidden="true"
               className={cn(
-                "h-4 w-4",
-                liveActive && "animate-pulse motion-reduce:animate-none",
+                "h-2 w-2 shrink-0 rounded-full",
+                !liveEnabled
+                  ? "bg-text-muted"
+                  : liveActive
+                    ? "bg-status-active animate-pulse motion-reduce:animate-none"
+                    : "bg-status-pending",
               )}
-              strokeWidth={1.5}
             />
-            <span>{liveEnabled ? "Live Aktif" : "Mode Live"}</span>
+            <span>{liveEnabled ? "Live · 3,5d" : "Live"}</span>
           </Button>
 
           {liveEnabled ? (
             <Button
               type="button"
               variant="secondary"
+              aria-pressed={livePaused}
               onClick={() => setLivePaused((prev) => !prev)}
             >
               {livePaused ? (
@@ -477,41 +483,21 @@ export function PanelLogsPage() {
               <Label htmlFor={subdomainId} className="sr-only">
                 Pilih subdomain
               </Label>
-              <select
+              <Select
                 id={subdomainId}
                 value={selectedSubdomain}
                 onChange={(e) => setSelectedSubdomain(e.target.value)}
-                className="h-11 rounded-[10px] border border-border-hairline bg-white px-3 font-mono text-xs text-text-primary transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent dark:bg-surface-inset sm:h-9"
+                className="font-mono text-xs"
               >
                 {domains.map((d) => (
                   <option key={d.id} value={d.subdomain}>
                     {d.full_domain}
                   </option>
                 ))}
-              </select>
+              </Select>
             </div>
           ) : null}
         </div>
-
-        {liveEnabled ? (
-          <div className="inline-flex items-center gap-2 rounded-full border border-border-hairline bg-surface-inset px-3 py-1 text-xs text-text-secondary">
-            <span
-              className={cn(
-                "h-2 w-2 rounded-full",
-                liveActive
-                  ? "bg-brand-accent animate-pulse motion-reduce:animate-none"
-                  : "bg-status-pending",
-              )}
-            />
-            <span>
-              {livePaused
-                ? "Live dijeda"
-                : tabHidden
-                  ? "Dijeda saat tab tersembunyi"
-                  : "Polling tiap 3,5 dtk"}
-            </span>
-          </div>
-        ) : null}
       </div>
 
       {/* Filter Toolbar */}
@@ -532,7 +518,7 @@ export function PanelLogsPage() {
             onChange={(e) => setQueryInput(e.target.value)}
             placeholder="Cari teks, IP, path, atau kode error..."
             autoComplete="off"
-            className="bg-white pl-9 pr-9 dark:bg-surface-inset"
+            className="pl-9 pr-9"
           />
           {queryInput ? (
             <button
@@ -558,31 +544,29 @@ export function PanelLogsPage() {
             {logType === "error" ? "Filter level error" : "Filter status HTTP"}
           </Label>
           {logType === "error" ? (
-            <select
+            <Select
               id={filterSelectId}
               value={levelFilter}
               onChange={(e) => setLevelFilter(e.target.value as PanelErrorLogLevel)}
-              className="h-11 rounded-[10px] border border-border-hairline bg-white px-3 text-sm text-text-primary transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent dark:bg-surface-inset sm:h-9"
             >
               {LEVEL_OPTIONS.map((opt) => (
                 <option key={opt.value} value={opt.value}>
                   {opt.label}
                 </option>
               ))}
-            </select>
+            </Select>
           ) : (
-            <select
+            <Select
               id={filterSelectId}
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value as PanelAccessLogStatus)}
-              className="h-11 rounded-[10px] border border-border-hairline bg-white px-3 text-sm text-text-primary transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent dark:bg-surface-inset sm:h-9"
             >
               {STATUS_OPTIONS.map((opt) => (
                 <option key={opt.value} value={opt.value}>
                   {opt.label}
                 </option>
               ))}
-            </select>
+            </Select>
           )}
 
           <SegmentedControl
@@ -601,6 +585,7 @@ export function PanelLogsPage() {
             aria-pressed={wrapLines}
             onClick={() => setWrapLines((prev) => !prev)}
             className={cn(
+              "h-11 sm:h-9",
               wrapLines && "border-brand-accent/40 bg-brand-accent/10 text-text-primary",
             )}
           >
@@ -615,6 +600,7 @@ export function PanelLogsPage() {
             aria-pressed={autoScroll}
             onClick={() => setAutoScroll((prev) => !prev)}
             className={cn(
+              "h-11 sm:h-9",
               autoScroll && "border-brand-accent/40 bg-brand-accent/10 text-text-primary",
             )}
           >
@@ -629,6 +615,7 @@ export function PanelLogsPage() {
             label="Salin"
             copiedMessage="Log disalin"
             disabled={parsedLines.length === 0}
+            className="h-11 sm:h-9"
           />
 
           <Button
@@ -637,6 +624,7 @@ export function PanelLogsPage() {
             size="sm"
             onClick={handleDownloadSnapshot}
             disabled={parsedLines.length === 0}
+            className="h-11 sm:h-9"
           >
             <Download className="h-3.5 w-3.5" strokeWidth={1.5} />
             <span>Unduh (.log)</span>
@@ -691,7 +679,19 @@ export function PanelLogsPage() {
               </>
             ) : null}
           </div>
-          <span>{lastLoadedAt || "Belum dimuat"}</span>
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+            {liveEnabled ? (
+              <span>
+                {livePaused
+                  ? "Live dijeda"
+                  : tabHidden
+                    ? "Dijeda saat tab tersembunyi"
+                    : "Pembaruan tiap 3,5 detik"}
+                {" · "}
+              </span>
+            ) : null}
+            <span>{lastLoadedAt || "Belum dimuat"}</span>
+          </div>
         </div>
 
         {loading && !logData ? (
@@ -713,6 +713,14 @@ export function PanelLogsPage() {
                   <p className="mt-1 text-sm text-text-secondary">
                     Buat subdomain terlebih dahulu di menu Domain untuk mulai merekam access log.
                   </p>
+                  <div className="mt-4">
+                    <Link
+                      to="/panel/domains"
+                      className={buttonVariants({ variant: "secondary", size: "sm" })}
+                    >
+                      Buka Menu Domain
+                    </Link>
+                  </div>
                 </div>
               </div>
             ) : !isAvailable ? (
@@ -789,7 +797,11 @@ export function PanelLogsPage() {
                 </div>
               </div>
             ) : (
-              <div ref={logContainerRef} className="max-h-[65vh] overflow-auto bg-surface-inset">
+              <div
+                ref={logContainerRef}
+                tabIndex={0}
+                className="max-h-[65vh] overflow-auto bg-surface-inset focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/40"
+              >
                 <table className="w-full border-collapse font-mono text-[12.5px] leading-relaxed">
                   <tbody>
                     {parsedLines.map((item) => (
@@ -798,9 +810,9 @@ export function PanelLogsPage() {
                         className={cn(
                           "align-top border-l-2 transition-colors hover:bg-surface-hover/60",
                           item.accent === "error"
-                            ? "border-l-destructive bg-[#FDECEC]/65 dark:bg-destructive/10"
+                            ? "border-l-destructive bg-destructive/10"
                             : item.accent === "warn"
-                              ? "border-l-status-pending bg-[#FEF3DC]/70 dark:bg-status-pending/10"
+                              ? "border-l-status-pending bg-status-pending/10"
                               : item.accent === "success"
                                 ? "border-l-brand-accent/70 bg-brand-accent/[0.04] dark:bg-brand-accent/[0.08]"
                                 : "border-l-transparent",

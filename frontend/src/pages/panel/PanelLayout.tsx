@@ -38,7 +38,7 @@ function PlanFooterCard({ overview }: { overview: PanelOverview | null }) {
   }
 
   return (
-    <div className="surface-card space-y-3 rounded-[12px] p-4">
+    <div className="surface-card space-y-3 rounded-lg p-4">
       <div>
         <p className="text-[12px] font-medium text-text-muted">Paket Aktif</p>
         <p className="mt-1 truncate text-[18px] font-semibold leading-tight tracking-[-0.02em] text-text-primary">
@@ -62,7 +62,7 @@ function PlanFooterCard({ overview }: { overview: PanelOverview | null }) {
         to="/panel/domains?create=1"
         className={cn(
           buttonVariants({ variant: "primary" }),
-          "h-11 sm:h-9 w-full rounded-[10px] px-3 text-[13px]",
+          "h-11 sm:h-9 w-full rounded-md px-3 text-[13px]",
         )}
       >
         <Plus className="h-4 w-4" strokeWidth={1.5} />

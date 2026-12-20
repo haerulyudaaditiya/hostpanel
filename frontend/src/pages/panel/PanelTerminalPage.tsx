@@ -127,7 +127,7 @@ export function PanelTerminalPage() {
                 showLabel={false}
                 label="Salin username terminal"
                 copiedMessage="Username disalin"
-                className="h-10 w-10 sm:h-7 sm:w-7"
+                className="h-11 w-11 sm:h-8 sm:w-8"
               />
             </div>
 
@@ -144,7 +144,7 @@ export function PanelTerminalPage() {
 
           <section
             aria-label="Sesi Web Terminal"
-            className="surface-card overflow-hidden rounded-[14px] border border-border-hairline"
+            className="surface-card overflow-hidden rounded-lg"
           >
             <div className="flex items-center justify-between gap-2 border-b border-white/10 bg-[#121615] px-4 py-2.5 font-mono text-xs text-[#9AA6A1]">
               <div className="flex min-w-0 items-center gap-2">

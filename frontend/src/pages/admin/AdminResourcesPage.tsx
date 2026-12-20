@@ -3,8 +3,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEven
 import { toast } from "sonner";
 import { CopyButton } from "@/components/shared/copy-button";
 import { EmptyState } from "@/components/shared/empty-state";
-import { UserStatusBadge } from "@/components/shared/status-indicator";
-import { Badge } from "@/components/ui/badge";
+import { StatusIndicator, UserStatusBadge } from "@/components/shared/status-indicator";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -66,6 +65,7 @@ export function AdminResourcesPage() {
   const [resources, setResources] = useState<AdminResources>({ domains: [], databases: [] });
   const [users, setUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
+  const [hasLoaded, setHasLoaded] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
@@ -98,6 +98,7 @@ export function AdminResourcesPage() {
       setUsers(userList);
       setAnnouncement(status.announcement);
       setSavedAnnouncement(status.announcement);
+      setHasLoaded(true);
     } catch (err) {
       const message = err instanceof ApiError ? err.message : "Gagal memuat inventaris sumber daya.";
       setError(message);
@@ -266,19 +267,19 @@ export function AdminResourcesPage() {
         <div className="px-5 py-4">
           <p className="text-[12.5px] font-medium text-text-muted">Kuota Pengguna</p>
           <p className="mt-1.5 font-mono text-[24px] font-semibold tracking-tight text-text-primary tabular-nums">
-            {userQuotaRows.length}
+            {loading && !hasLoaded ? "-" : userQuotaRows.length}
           </p>
         </div>
         <div className="px-5 py-4">
           <p className="text-[12.5px] font-medium text-text-muted">Domain Klien</p>
           <p className="mt-1.5 font-mono text-[24px] font-semibold tracking-tight text-text-primary tabular-nums">
-            {resources.domains.length}
+            {loading && !hasLoaded ? "-" : resources.domains.length}
           </p>
         </div>
         <div className="px-5 py-4">
           <p className="text-[12.5px] font-medium text-text-muted">Database MariaDB</p>
           <p className="mt-1.5 font-mono text-[24px] font-semibold tracking-tight text-text-primary tabular-nums">
-            {resources.databases.length}
+            {loading && !hasLoaded ? "-" : resources.databases.length}
           </p>
         </div>
       </section>
@@ -312,7 +313,7 @@ export function AdminResourcesPage() {
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Cari pengguna, domain, atau database..."
             autoComplete="off"
-            className="bg-white pl-9 pr-9 dark:bg-surface-inset"
+            className="pl-9 pr-9"
           />
           {query ? (
             <button
@@ -330,18 +331,21 @@ export function AdminResourcesPage() {
           )}
         </div>
 
-        <SegmentedControl
-          ariaLabel="Tampilan sumber daya"
-          size="sm"
-          value={activeTab}
-          onChange={setActiveTab}
-          options={TAB_OPTIONS}
-        />
+        <div className="min-w-0 max-w-full overflow-x-auto pb-0.5">
+          <SegmentedControl
+            ariaLabel="Tampilan sumber daya"
+            size="sm"
+            value={activeTab}
+            onChange={setActiveTab}
+            options={TAB_OPTIONS}
+            className="w-max"
+          />
+        </div>
       </div>
 
       {loading && users.length === 0 && resources.domains.length === 0 && resources.databases.length === 0 ? (
         <div className="surface-card overflow-hidden rounded-[14px]" aria-busy="true">
-          <SkeletonTableRows rows={5} cols={4} />
+          <SkeletonTableRows rows={5} cols={5} />
         </div>
       ) : activeTab === "quotas" ? (
         filteredQuotas.length === 0 ? (
@@ -482,9 +486,9 @@ export function AdminResourcesPage() {
                           target="_blank"
                           rel="noopener noreferrer"
                           aria-label={`Buka ${d.full_domain}`}
-                          className="inline-flex h-11 w-11 sm:h-6 sm:w-6 items-center justify-center rounded-[6px] text-text-muted transition-colors hover:bg-surface-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent"
+                          className="inline-flex h-11 w-11 sm:h-7 sm:w-7 items-center justify-center rounded-sm text-text-muted transition-colors hover:bg-surface-hover hover:text-text-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent"
                         >
-                          <ExternalLink className="h-3 w-3" strokeWidth={1.5} />
+                          <ExternalLink className="h-3.5 w-3.5" strokeWidth={1.5} />
                         </a>
                       </div>
                     </TableCell>
@@ -575,14 +579,14 @@ export function AdminResourcesPage() {
 
       <section id="announcement" className="surface-card rounded-[14px] p-5 scroll-mt-20">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <Megaphone className="h-4 w-4 text-text-secondary" strokeWidth={1.5} />
+          <div className="flex flex-wrap items-center gap-3">
             <h3 className="text-[15.5px] font-semibold tracking-[-0.015em] text-text-primary">
               Pengumuman Global
             </h3>
-            <Badge tone={savedAnnouncement ? "active" : "neutral"}>
-              {savedAnnouncement ? "Aktif" : "Nonaktif"}
-            </Badge>
+            <StatusIndicator
+              tone={savedAnnouncement ? "active" : "neutral"}
+              label={savedAnnouncement ? "Aktif" : "Nonaktif"}
+            />
           </div>
           <span className="font-mono text-xs text-text-muted tabular-nums">
             {announcement.length}/500 karakter
