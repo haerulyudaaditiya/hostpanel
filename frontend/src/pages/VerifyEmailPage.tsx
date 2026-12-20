@@ -137,7 +137,7 @@ export function VerifyEmailPage() {
   const displayEmail = user?.email ?? state?.email;
   const postVerifyRoute = user ? getDefaultRouteForUser(user) : "/login?verified=1";
   const postVerifyLabel = !user
-    ? "Masuk ke konsol"
+    ? "Masuk ke panel"
     : user.status === "pending"
       ? "Lihat status persetujuan"
       : user.status === "onboarding"
@@ -158,7 +158,7 @@ export function VerifyEmailPage() {
         }
         description={
           tokenState === "verifying"
-            ? "Mohon tunggu sebentar selagi kami memeriksa tautan verifikasi Anda."
+            ? "Mohon tunggu sebentar, tautan verifikasi Anda sedang diperiksa."
             : tokenState === "expired"
               ? "Tautan ini sudah tidak berlaku atau telah digunakan sebelumnya."
               : "Alamat email Anda telah dikonfirmasi."
@@ -185,12 +185,12 @@ export function VerifyEmailPage() {
             )}
             <p className="leading-relaxed">
               {tokenState === "verifying"
-                ? "Sistem sedang mencocokkan token verifikasi dengan akun Anda."
+                ? "Sedang memeriksa tautan verifikasi akun Anda."
                 : tokenState === "expired"
                   ? (tokenError ?? "Minta tautan verifikasi baru untuk melanjutkan aktivasi akun.")
                   : effectiveUser?.status === "pending"
-                    ? "Email sudah terkonfirmasi. Administrator kini dapat meninjau dan menyetujui akun Anda."
-                    : "Status akun Anda kini dapat diperiksa langsung di konsol."}
+                    ? "Email sudah terverifikasi. Admin kini dapat meninjau dan mengaktifkan akun Anda."
+                    : "Status akun Anda kini dapat dilihat langsung di panel."}
             </p>
           </div>
 
@@ -258,7 +258,7 @@ export function VerifyEmailPage() {
             <p className="font-medium text-text-primary">Buka tautan di email Anda</p>
             <p>
               Jika email belum muncul dalam beberapa menit, periksa folder spam atau promosi.
-              Administrator hanya dapat menyetujui akun setelah email Anda terverifikasi.
+              Admin hanya dapat mengaktifkan akun setelah email Anda terverifikasi.
             </p>
           </div>
         </div>

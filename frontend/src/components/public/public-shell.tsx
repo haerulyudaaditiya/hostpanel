@@ -348,8 +348,8 @@ export function PublicShell({
           <div className="space-y-3 md:col-span-5">
             <HostpanelLogo size="md" />
             <p className="max-w-xs text-[13px] leading-relaxed text-text-secondary">
-              Panel kontrol Shared Hosting untuk aplikasi PHP multi-versi,
-              database MariaDB, dan manajemen file dalam container terisolasi.
+              Panel shared hosting untuk aplikasi PHP multi-versi, database MariaDB, dan
+              pengelolaan file di ruang hosting terisolasi.
             </p>
           </div>
 
@@ -368,7 +368,7 @@ export function PublicShell({
                 ))}
                 <li>
                   <Link to="/login" className="hover:text-text-primary">
-                    Masuk Konsol
+                    Masuk Panel
                   </Link>
                 </li>
               </ul>

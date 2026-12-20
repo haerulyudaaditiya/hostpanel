@@ -97,7 +97,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setImpersonatedBy(null);
       if (err instanceof ApiError && err.code === "ACCOUNT_SUSPENDED") {
         setSuspendedMessage(
-          "Akun Anda sedang ditangguhkan oleh admin. Hubungi pengelola untuk mengaktifkan kembali.",
+          "Akun Anda sedang ditangguhkan. Hubungi admin untuk mengaktifkannya kembali.",
         );
       }
       return null;
@@ -122,7 +122,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setImpersonatedBy(null);
           if (err instanceof ApiError && err.code === "ACCOUNT_SUSPENDED") {
             setSuspendedMessage(
-              "Akun Anda sedang ditangguhkan oleh admin. Hubungi pengelola untuk mengaktifkan kembali.",
+              "Akun Anda sedang ditangguhkan. Hubungi admin untuk mengaktifkannya kembali.",
             );
           }
         }

@@ -29,7 +29,7 @@ export function OneTimePasswordModal({
   usernameLabel = "Username",
   username,
   extraFields,
-  passwordLabel = "One-Time Password",
+  passwordLabel = "Password Sekali Tampil",
   password,
   note,
   onAcknowledge,
@@ -40,7 +40,7 @@ export function OneTimePasswordModal({
         <div className="flex items-start gap-2.5 rounded-md border border-status-pending/35 bg-status-pending/10 px-3.5 py-3 text-xs text-text-primary">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-status-pending" strokeWidth={1.5} />
           <p>
-            Kredensial ini hanya ditampilkan sekali dan tidak disimpan dalam teks biasa. Simpan sekarang sebelum menutup dialog ini.
+            Password ini hanya tampil sekali dan tidak dapat dilihat lagi. Simpan sekarang sebelum menutup jendela ini.
           </p>
         </div>
 

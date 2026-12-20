@@ -100,7 +100,7 @@ export function AdminResourcesPage() {
       setSavedAnnouncement(status.announcement);
       setHasLoaded(true);
     } catch (err) {
-      const message = err instanceof ApiError ? err.message : "Gagal memuat inventaris sumber daya.";
+      const message = err instanceof ApiError ? err.message : "Gagal memuat data sumber daya.";
       setError(message);
       if (silent) {
         toast.error(message);
@@ -243,7 +243,7 @@ export function AdminResourcesPage() {
             Sumber Daya & Pengumuman
           </h2>
           <p className="mt-1 text-[14px] text-text-secondary">
-            Pantau penggunaan kuota klien, inventaris domain dan database global, serta pengumuman server.
+            Pantau penggunaan kuota pengguna, daftar domain dan database, serta pengumuman server.
           </p>
         </div>
         <Button
@@ -436,7 +436,7 @@ export function AdminResourcesPage() {
             description={
               trimmedQuery
                 ? "Tidak ada domain yang sesuai dengan kata kunci pencarian."
-                : "Seluruh Apache VirtualHost yang dibuat klien akan tampil di sini."
+                : "Semua domain yang dibuat pengguna akan tampil di sini."
             }
             action={
               trimmedQuery ? (
@@ -537,7 +537,7 @@ export function AdminResourcesPage() {
             <TableHeader>
               <TableRow className="hover:bg-transparent">
                 <TableHead>Nama Database</TableHead>
-                <TableHead>User Database</TableHead>
+                <TableHead>Username Database</TableHead>
                 <TableHead>Pemilik</TableHead>
                 <TableHead>Dibuat</TableHead>
               </TableRow>
@@ -593,7 +593,7 @@ export function AdminResourcesPage() {
           </span>
         </div>
         <p className="mt-1 text-xs text-text-secondary">
-          Ditampilkan pada halaman publik dan panel klien ketika pesan tidak kosong.
+          Ditampilkan di halaman publik dan panel pengguna selama pesan diisi.
         </p>
 
         <form onSubmit={handleBannerSubmit} className="mt-4 space-y-3">

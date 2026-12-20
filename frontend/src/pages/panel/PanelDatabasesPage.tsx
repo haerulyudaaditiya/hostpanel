@@ -175,7 +175,7 @@ export function PanelDatabasesPage() {
   function validateSuffix(raw: string): string | null {
     const trimmed = raw.trim();
     if (!trimmed) {
-      return "Suffix database wajib diisi.";
+      return "Nama database wajib diisi.";
     }
     if (!DB_SUFFIX_RE.test(trimmed)) {
       return "Gunakan 1 sampai 16 huruf kecil, angka, atau underscore.";
@@ -189,8 +189,8 @@ export function PanelDatabasesPage() {
   function buildCredentialFields(db: PanelDatabase, host: string): OneTimeExtraField[] {
     const hostDisplay = host === "localhost" ? "localhost / 127.0.0.1" : host;
     return [
-      { label: "Database Name", value: db.db_name, copyable: true },
-      { label: "Database User", value: db.db_user, copyable: true },
+      { label: "Nama Database", value: db.db_name, copyable: true },
+      { label: "Username Database", value: db.db_user, copyable: true },
       { label: "Host", value: hostDisplay, copyable: true },
     ];
   }
@@ -399,7 +399,7 @@ export function PanelDatabasesPage() {
         </div>
 
         <div className="px-5 py-4">
-          <p className="text-[12.5px] font-medium text-text-muted">Prefix akun</p>
+          <p className="text-[12.5px] font-medium text-text-muted">Awalan Nama Database</p>
           <p className="mt-1.5 truncate font-mono text-[24px] font-semibold tracking-tight text-text-primary">
             {username ? `${username}_` : "-"}
           </p>
@@ -639,7 +639,7 @@ export function PanelDatabasesPage() {
         <DrawerContent>
           <DrawerHeader
             title="Buat Database"
-            description="Menyiapkan database MariaDB terisolasi beserta user khusus dengan hak akses penuh ke database tersebut."
+            description="Buat database MariaDB baru beserta akun akses khusus untuk aplikasi Anda."
           />
           <form onSubmit={(e) => void handleCreateSubmit(e)} className="flex min-h-0 flex-1 flex-col">
             <DrawerBody className="space-y-5">
@@ -743,7 +743,7 @@ export function PanelDatabasesPage() {
         title="Hapus Database"
         description={
           deleteTarget
-            ? `Menghapus permanen database MariaDB "${deleteTarget.db_name}" dan mencabut user "${deleteTarget.db_user}". Seluruh tabel dan data akan hilang.`
+            ? `Database "${deleteTarget.db_name}" dan akun akses "${deleteTarget.db_user}" akan dihapus permanen beserta seluruh datanya.`
             : ""
         }
         targetLabel="nama database"

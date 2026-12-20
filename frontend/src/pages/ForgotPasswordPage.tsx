@@ -50,7 +50,7 @@ export function ForgotPasswordPage() {
       });
       setSent(true);
       setCooldown(RESEND_COOLDOWN_SEC);
-      toast.success("Permintaan atur ulang password telah diproses.");
+      toast.success("Permintaan reset password telah dikirim.");
     } catch (err) {
       setTurnstileResetSignal((prev) => prev + 1);
       if (err instanceof ApiError) {
@@ -94,8 +94,8 @@ export function ForgotPasswordPage() {
       title={sent ? "Periksa kotak masuk Anda" : "Lupa password?"}
       description={
         sent
-          ? `Jika ${email.trim()} terdaftar, kami akan mengirim tautan pengaturan ulang password.`
-          : "Masukkan email akun Anda untuk menerima tautan pengaturan ulang password."
+          ? `Jika ${email.trim()} terdaftar, kami akan mengirim tautan reset password.`
+          : "Masukkan email akun Anda untuk menerima tautan reset password."
       }
       artworkTitle={["Akses akun aman.", "Pulihkan kapan saja."]}
     >

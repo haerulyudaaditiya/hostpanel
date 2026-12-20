@@ -592,7 +592,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 
   const successPayload = parsed as ApiSuccessEnvelope<T> | null;
   if (!successPayload || !("data" in successPayload)) {
-    throw new ApiError(response.status, "INVALID_RESPONSE", "Format respons API tidak valid");
+    throw new ApiError(response.status, "INVALID_RESPONSE", "Respons server tidak valid");
   }
 
   return successPayload.data;
@@ -1010,7 +1010,7 @@ export const api = {
 
         const successPayload = parsed as ApiSuccessEnvelope<UploadResult> | null;
         if (!successPayload || !("data" in successPayload)) {
-          reject(new ApiError(xhr.status, "INVALID_RESPONSE", "Format respons API tidak valid"));
+          reject(new ApiError(xhr.status, "INVALID_RESPONSE", "Respons server tidak valid"));
           return;
         }
         resolve(successPayload.data);
@@ -1018,7 +1018,7 @@ export const api = {
 
       xhr.onerror = () => {
         cleanup();
-        reject(new ApiError(0, "NETWORK_ERROR", "Gangguan jaringan saat mengunggah berkas."));
+        reject(new ApiError(0, "NETWORK_ERROR", "Gangguan jaringan saat mengunggah file."));
       };
 
       xhr.onabort = () => {

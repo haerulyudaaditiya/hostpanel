@@ -64,11 +64,11 @@ const AUDIT_ACTION_META: Record<string, { label: string; tone: StatusTone }> = {
   "admin.impersonate_stop": { label: "Selesai Bantuan Admin", tone: "info" },
   "service.reload": { label: "Reload Layanan", tone: "info" },
   "service.restart": { label: "Restart Layanan", tone: "pending" },
-  "user.approve": { label: "Setujui Akun", tone: "active" },
+  "user.approve": { label: "Aktivasi Akun", tone: "active" },
   "user.suspend": { label: "Tangguhkan Akun", tone: "danger" },
   "user.unsuspend": { label: "Aktifkan Akun", tone: "active" },
   "user.update_plan": { label: "Ubah Paket Pengguna", tone: "info" },
-  "user.reset_password": { label: "Reset Password Admin", tone: "pending" },
+  "user.reset_password": { label: "Reset Password oleh Admin", tone: "pending" },
   "user.delete": { label: "Hapus Akun", tone: "danger" },
   "plan.create": { label: "Buat Paket", tone: "active" },
   "plan.update": { label: "Ubah Paket", tone: "info" },
@@ -76,7 +76,7 @@ const AUDIT_ACTION_META: Record<string, { label: string; tone: StatusTone }> = {
   "domain.switch_php": { label: "Ganti Versi PHP", tone: "info" },
   "domain.delete": { label: "Hapus Domain", tone: "danger" },
   "database.create": { label: "Buat Database", tone: "active" },
-  "database.reset_password": { label: "Reset Password DB", tone: "pending" },
+  "database.reset_password": { label: "Reset Password Database", tone: "pending" },
   "database.delete": { label: "Hapus Database", tone: "danger" },
   "announcement.update": { label: "Perbarui Pengumuman", tone: "info" },
   "billing.payment_accounts_update": { label: "Perbarui Rekening Pembayaran", tone: "info" },
@@ -224,7 +224,7 @@ export function AdminAuditLogsPage() {
             Log Audit
           </h2>
           <p className="mt-1 text-[14px] text-text-secondary">
-            Riwayat aktivitas administratif, target, dan alamat IP sumber (retensi bawaan 90 hari).
+            Riwayat aktivitas admin, target perubahan, dan alamat IP (disimpan selama 90 hari).
           </p>
         </div>
 
@@ -403,7 +403,7 @@ export function AdminAuditLogsPage() {
                       {formatTimestamp(entry.created_at)}
                     </TableCell>
                     <TableCell className="font-mono text-xs text-text-primary whitespace-nowrap">
-                      {entry.actor_username ?? "system"}
+                      {entry.actor_username ?? "Sistem"}
                     </TableCell>
                     <TableCell className="whitespace-nowrap">
                       <StatusIndicator
@@ -520,7 +520,7 @@ export function AdminAuditLogsPage() {
               <div>
                 <dt className="text-text-muted">Aktor</dt>
                 <dd className="mt-0.5 font-mono text-text-primary">
-                  {detailEntry.actor_username ?? "system"}
+                  {detailEntry.actor_username ?? "Sistem"}
                 </dd>
               </div>
               <div>

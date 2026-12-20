@@ -276,7 +276,7 @@ export function PanelDomainsPage() {
       toast.success(
         purgeFiles
           ? `${domain.full_domain} dan file terkait dihapus`
-          : `VirtualHost ${domain.full_domain} dihapus, file tetap tersimpan`,
+          : `Domain ${domain.full_domain} dihapus, file tetap tersimpan`,
       );
       await loadData(true);
     } catch (err) {
@@ -321,7 +321,7 @@ export function PanelDomainsPage() {
             Domain
           </h2>
           <p className="mt-1 text-[14px] text-text-secondary">
-            Kelola subdomain, versi PHP per VirtualHost, dan status document root Anda.
+            Kelola subdomain, versi PHP, dan status folder situs Anda.
           </p>
         </div>
         <Button type="button" onClick={openCreate} disabled={loading || atQuota}>
@@ -510,7 +510,7 @@ export function PanelDomainsPage() {
                         }
                         description={
                           domains.length === 0
-                            ? "Buat subdomain pertama untuk menyiapkan VirtualHost Apache dan folder public_html."
+                            ? "Buat subdomain pertama untuk menyiapkan alamat situs dan folder public_html."
                             : "Coba ubah kata kunci pencarian atau filter status yang aktif."
                         }
                         action={
@@ -715,7 +715,7 @@ export function PanelDomainsPage() {
         <DrawerContent>
           <DrawerHeader
             title="Buat Subdomain"
-            description="Siapkan VirtualHost Apache dan folder public_html untuk subdomain baru."
+            description="Siapkan subdomain baru beserta folder public_html dan versi PHP-nya."
           />
           <form onSubmit={(e) => void handleCreate(e)} className="flex min-h-0 flex-1 flex-col">
             <DrawerBody className="space-y-5">
@@ -821,7 +821,7 @@ export function PanelDomainsPage() {
         title="Hapus Domain"
         description={
           deleteOptionsTarget
-            ? `Hapus VirtualHost Apache untuk ${deleteOptionsTarget.full_domain}.`
+            ? `Hapus konfigurasi domain ${deleteOptionsTarget.full_domain}.`
             : undefined
         }
         dismissible={!deleting}
@@ -868,7 +868,7 @@ export function PanelDomainsPage() {
               Batal
             </Button>
             <Button type="submit" variant="destructive" loading={deleting}>
-              {deleting ? "Menghapus..." : deleteFiles ? "Lanjut Konfirmasi" : "Hapus VirtualHost"}
+              {deleting ? "Menghapus..." : deleteFiles ? "Lanjut Konfirmasi" : "Hapus Domain"}
             </Button>
           </div>
         </form>
@@ -881,7 +881,7 @@ export function PanelDomainsPage() {
         title="Konfirmasi Hapus Domain & File"
         description={
           confirmPurgeTarget
-            ? `Tindakan ini menghapus permanen ${confirmPurgeTarget.full_domain} beserta seluruh file di ${confirmPurgeTarget.subdomain}/.`
+            ? `${confirmPurgeTarget.full_domain} dan seluruh file di ${confirmPurgeTarget.subdomain}/ akan dihapus permanen.`
             : ""
         }
         targetLabel="subdomain"

@@ -69,7 +69,7 @@ export function PanelTerminalPage() {
             Web Terminal
           </h2>
           <p className="mt-1 text-[14px] text-text-secondary">
-            Akses shell Linux terisolasi langsung dari browser menggunakan kredensial SFTP akun
+            Akses terminal langsung dari browser menggunakan akun SFTP Anda.
             Anda.
           </p>
         </div>
@@ -132,7 +132,7 @@ export function PanelTerminalPage() {
             </div>
 
             <p className="text-[13px] text-text-secondary">
-              Autentikasi terminal menggunakan Password SFTP/OS akun Anda.{" "}
+              Masuk ke terminal menggunakan password SFTP akun Anda.{" "}
               <Link
                 to="/panel/settings"
                 className="rounded-sm font-medium text-brand-accent hover:underline focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent"
@@ -188,7 +188,7 @@ export function PanelTerminalPage() {
         <EmptyState
           icon="logs"
           title="Web Terminal Belum Diaktifkan"
-          description="Layanan Web Terminal (ttyd) belum dikonfigurasi oleh administrator server. Anda tetap dapat mengelola file proyek melalui File Manager atau membaca panduan koneksi SFTP."
+          description="Web Terminal belum diaktifkan oleh admin. Anda tetap bisa mengelola file lewat File Manager atau SFTP."
           className="surface-card rounded-[14px] border-solid border-border-hairline py-14"
           action={
             <div className="flex flex-wrap items-center justify-center gap-2.5">

@@ -52,7 +52,7 @@ export function QrisCard({
       },
     }).catch(() => {
       if (!cancelled) {
-        setRenderError("Gagal merender kode QRIS di browser.");
+        setRenderError("Kode QRIS gagal ditampilkan di browser.");
       }
     });
 
@@ -68,7 +68,7 @@ export function QrisCard({
     }
     canvas.toBlob((blob) => {
       if (!blob) {
-        toast.error("Gagal mengekspor gambar QRIS.");
+        toast.error("Gambar QRIS gagal diunduh.");
         return;
       }
       const rawInvoice = (invoiceNumber ?? "pembayaran").trim();
@@ -124,7 +124,7 @@ export function QrisCard({
       <div className="space-y-1.5">
         <p className="text-xs leading-relaxed text-text-secondary">
           {dynamicAmount
-            ? "Nominal tagihan terisi otomatis saat dipindai (QRIS dinamis)."
+            ? "Nominal tagihan otomatis terisi saat QR dipindai."
             : "Masukkan nominal tagihan secara manual saat memindai QRIS."}
         </p>
         {note ? <p className="text-[11px] leading-relaxed text-text-muted">{note}</p> : null}

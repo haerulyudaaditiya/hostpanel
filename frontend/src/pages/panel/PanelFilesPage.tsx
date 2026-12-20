@@ -305,7 +305,7 @@ export function PanelFilesPage() {
               ? {
                   ...item,
                   status: "error",
-                  error: `Ukuran berkas melebihi batas unggah ${effectiveUploadMB} MB.`,
+                  error: `Ukuran file melebihi batas unggah ${effectiveUploadMB} MB.`,
                 }
               : item,
           ),
@@ -344,7 +344,7 @@ export function PanelFilesPage() {
           );
           break;
         }
-        const message = err instanceof ApiError ? err.message : "Gagal mengunggah berkas.";
+        const message = err instanceof ApiError ? err.message : "Gagal mengunggah file.";
         setUploadItems((prev) =>
           prev.map((item) => (item.id === itemId ? { ...item, status: "error", error: message } : item)),
         );
@@ -357,7 +357,7 @@ export function PanelFilesPage() {
     if (cancelled) {
       toast.info("Unggahan dibatalkan");
     } else if (uploadedCount > 0) {
-      toast.success(`${uploadedCount} berkas diunggah ke ${currentPath}`);
+      toast.success(`${uploadedCount} file diunggah ke ${currentPath}`);
     }
 
     if (uploadedCount > 0) {
@@ -428,15 +428,15 @@ export function PanelFilesPage() {
     event.preventDefault();
     const trimmed = newFileName.trim();
     if (!trimmed) {
-      setNewFileError("Nama berkas wajib diisi.");
+      setNewFileError("Nama file wajib diisi.");
       return;
     }
     if (trimmed.includes("/") || trimmed.includes("\\")) {
-      setNewFileError("Masukkan nama berkas tanpa tanda garis miring.");
+      setNewFileError("Masukkan nama file tanpa tanda garis miring.");
       return;
     }
     if (entries.some((entry) => entry.name === trimmed)) {
-      setNewFileError(`Berkas atau folder "${trimmed}" sudah ada di direktori ini.`);
+      setNewFileError(`File atau folder "${trimmed}" sudah ada di folder ini.`);
       return;
     }
 
@@ -446,7 +446,7 @@ export function PanelFilesPage() {
     try {
       await api.panelSaveFileContent(fullPath, "");
       setNewFileOpen(false);
-      toast.success(`Berkas ${trimmed} dibuat`);
+      toast.success(`File ${trimmed} dibuat`);
       await loadDirectory(currentPath, true);
       const createdEntry: FileEntry = {
         name: trimmed,
@@ -457,7 +457,7 @@ export function PanelFilesPage() {
       };
       void openTextEditor(createdEntry);
     } catch (err) {
-      setNewFileError(err instanceof ApiError ? err.message : "Gagal membuat berkas.");
+      setNewFileError(err instanceof ApiError ? err.message : "Gagal membuat file.");
     } finally {
       setNewFileSaving(false);
     }
@@ -539,7 +539,7 @@ export function PanelFilesPage() {
       const res = await api.panelExtractArchive(extractTarget.path, dest);
       setExtractTarget(null);
       toast.success(
-        `${res.files_extracted} berkas diekstrak (${formatBytes(res.bytes_extracted)})`,
+        `${res.files_extracted} file diekstrak (${formatBytes(res.bytes_extracted)})`,
       );
       setTreeRefreshToken((prev) => prev + 1);
       await loadDirectory(currentPath, true);
@@ -561,7 +561,7 @@ export function PanelFilesPage() {
       if (entry.size > MAX_EDITABLE_BYTES) {
         setEditorLoading(false);
         setEditorLoadError(
-          "Berkas melebihi batas editor 1 MiB. Gunakan aksi Unduh untuk mengunduh berkas.",
+          "Ukuran file melebihi batas editor (1 MB). Silakan unduh untuk melihat atau mengeditnya.",
         );
         return;
       }
@@ -579,7 +579,7 @@ export function PanelFilesPage() {
         .catch((err) => {
           if (seq !== editorSeqRef.current) return;
           setEditorLoadError(
-            err instanceof ApiError ? err.message : "Tidak dapat membaca isi berkas.",
+            err instanceof ApiError ? err.message : "Tidak dapat membaca isi file.",
           );
         })
         .finally(() => {
@@ -595,7 +595,7 @@ export function PanelFilesPage() {
     }
     const byteLength = new TextEncoder().encode(editorDraft).length;
     if (byteLength > MAX_EDITABLE_BYTES) {
-      setEditorSaveError("Isi berkas melebihi batas editor 1 MiB UTF-8.");
+      setEditorSaveError("Ukuran isi file melebihi batas editor (1 MB).");
       return;
     }
 
@@ -608,7 +608,7 @@ export function PanelFilesPage() {
       toast.success(`${editorTarget.name} disimpan`);
       await loadDirectory(currentPath, true);
     } catch (err) {
-      setEditorSaveError(err instanceof ApiError ? err.message : "Gagal menyimpan berkas.");
+      setEditorSaveError(err instanceof ApiError ? err.message : "Gagal menyimpan file.");
     } finally {
       savingRef.current = false;
       setEditorSaving(false);
@@ -1004,12 +1004,12 @@ export function PanelFilesPage() {
         open={newFileOpen}
         onClose={() => setNewFileOpen(false)}
         title="File Baru"
-        description={`Buat berkas teks baru di dalam ${currentPath}`}
+        description={`Buat file teks baru di dalam ${currentPath}`}
         dismissible={!newFileSaving}
       >
         <form onSubmit={(e) => void handleNewFileSubmit(e)} className="space-y-4">
           <div>
-            <Label htmlFor={newFileInputId}>Nama Berkas</Label>
+            <Label htmlFor={newFileInputId}>Nama File</Label>
             <Input
               id={newFileInputId}
               value={newFileName}
@@ -1194,7 +1194,7 @@ export function PanelFilesPage() {
                   autoFocus
                 />
                 <p className="mt-2 text-xs leading-relaxed text-text-muted tabular-nums">
-                  Setiap entri arsip divalidasi terhadap Zip Slip, symlink, dan sisa kuota disk (
+                  Isi arsip diperiksa otomatis demi keamanan dan disesuaikan dengan sisa kuota disk (
                   {remainingQuotaMB.toFixed(1)} MB tersedia).
                 </p>
               </div>
@@ -1231,7 +1231,7 @@ export function PanelFilesPage() {
         title="Perubahan Belum Disimpan"
         description={
           editorTarget
-            ? `Berkas ${editorTarget.name} masih memiliki perubahan yang belum disimpan.`
+            ? `File ${editorTarget.name} masih memiliki perubahan yang belum disimpan.`
             : undefined
         }
       >
@@ -1293,7 +1293,7 @@ export function PanelFilesPage() {
           extraFields={sftpExtraFields}
           passwordLabel="Password SFTP Baru"
           password={sftpModal.password}
-          note="Sesi SFTP dibatasi pada direktori akun Anda (ChrootDirectory)."
+          note="Akses SFTP dibatasi hanya di dalam folder akun Anda."
           onAcknowledge={() => setSftpModal(null)}
         />
       ) : null}

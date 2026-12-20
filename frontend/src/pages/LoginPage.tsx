@@ -36,11 +36,11 @@ function resolveOAuthErrorMessage(code: string | null): string | null {
   switch (code) {
     case "disabled":
     case "oauth_disabled":
-      return "Masuk dengan Google belum diaktifkan di server ini.";
+      return "Masuk dengan Google saat ini belum tersedia.";
     case "admin_oauth_forbidden":
-      return "Akun administrator tidak dapat masuk dengan Google. Gunakan email dan password.";
+      return "Akun admin tidak dapat masuk dengan Google. Gunakan email dan password.";
     case "account_suspended":
-      return "Akun Anda sedang ditangguhkan oleh administrator. Hubungi pengelola untuk mengaktifkan kembali.";
+      return "Akun Anda sedang ditangguhkan. Hubungi admin untuk mengaktifkannya kembali.";
     case "email_not_verified":
       return "Email pada akun Google Anda belum terverifikasi.";
     case "oauth_conflict":
@@ -86,7 +86,7 @@ export function LoginPage() {
     : resetSuccess
       ? "Password berhasil diperbarui. Silakan masuk dengan password baru Anda."
       : verifiedSuccess
-        ? "Email berhasil diverifikasi. Silakan masuk ke konsol."
+        ? "Email berhasil diverifikasi. Silakan masuk ke panel."
         : registeredSuccess
           ? "Akun berhasil dibuat. Silakan masuk untuk memeriksa status persetujuan."
           : null;
@@ -141,7 +141,7 @@ export function LoginPage() {
 
   return (
     <AuthShell
-      title="Masuk ke konsol"
+      title="Masuk ke panel"
       description="Kelola domain, database, dan file hosting Anda."
     >
       <AuthAlert tone={alertTone} message={alertMessage} shakeKey={errorShakeKey} />

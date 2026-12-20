@@ -105,7 +105,7 @@ export function AdminPlansPage() {
   function validateForm(input: PlanInput): string | null {
     const trimmedName = input.name.trim();
     if (!trimmedName || trimmedName.length > 64) {
-      return "Nama paket harus antara 1 sampai 64 karakter.";
+      return "Nama paket harus terdiri dari 1 hingga 64 karakter.";
     }
     if (!Number.isInteger(input.price_idr) || input.price_idr < 0) {
       return "Harga (IDR) harus 0 atau lebih.";
@@ -124,7 +124,7 @@ export function AdminPlansPage() {
       input.max_upload_mb < 1 ||
       input.max_upload_mb > 95
     ) {
-      return "Batas upload harus bilangan bulat antara 1 dan 95 MB (di bawah batas unggahan 100 MB Cloudflare Tunnel).";
+      return "Batas unggah harus berupa angka 1 hingga 95 MB (di bawah batas 100 MB Cloudflare).";
     }
     return null;
   }
@@ -293,7 +293,7 @@ export function AdminPlansPage() {
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-text-muted">Batas Upload</dt>
+                  <dt className="text-text-muted">Batas Unggah</dt>
                   <dd className="mt-0.5 font-mono font-medium text-text-primary tabular-nums">
                     {p.max_upload_mb} MB
                   </dd>
@@ -338,7 +338,7 @@ export function AdminPlansPage() {
         >
           <DrawerHeader
             title={editingPlan ? `Ubah Paket: ${editingPlan.name}` : "Tambah Paket"}
-            description="Atur kuota per pengguna. Batas upload wajib berada pada rentang aman Cloudflare (1-95 MB)."
+            description="Atur kuota per pengguna. Batas unggah wajib berada di rentang 1-95 MB."
           />
           <form
             onSubmit={(e) => void handleSubmit(e)}
@@ -430,7 +430,7 @@ export function AdminPlansPage() {
                 </div>
 
                 <div className="sm:col-span-2">
-                  <Label htmlFor={uploadId}>Batas Upload (1-95 MB)</Label>
+                  <Label htmlFor={uploadId}>Batas Unggah (1-95 MB)</Label>
                   <Input
                     id={uploadId}
                     type="number"
@@ -455,8 +455,8 @@ export function AdminPlansPage() {
                     )}
                   >
                     {uploadOutOfBounds
-                      ? "Masukkan bilangan bulat antara 1 dan 95 MB."
-                      : "Dibatasi 1-95 MB agar tetap berada di bawah batas unggahan 100 MB Cloudflare Tunnel."}
+                      ? "Masukkan angka antara 1 hingga 95 MB."
+                      : "Maksimal 95 MB agar tetap di bawah batas 100 MB Cloudflare."}
                   </p>
                 </div>
               </div>

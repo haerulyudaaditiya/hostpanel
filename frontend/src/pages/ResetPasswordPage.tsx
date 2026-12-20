@@ -34,7 +34,7 @@ export function ResetPasswordPage() {
       return;
     }
     if (new TextEncoder().encode(password).length > 72) {
-      triggerError("Password baru maksimal 72 byte.");
+      triggerError("Password baru terlalu panjang.");
       return;
     }
     if (password !== confirmPassword) {
@@ -71,7 +71,7 @@ export function ResetPasswordPage() {
     return (
       <AuthShell
         title="Tautan tidak valid atau kedaluwarsa"
-        description="Tautan pengaturan ulang password tidak ditemukan atau sudah tidak berlaku."
+        description="Tautan reset password tidak ditemukan atau sudah tidak berlaku."
         artworkTitle={["Keamanan akun.", "Perlu tautan baru."]}
       >
         <div className="space-y-4">
@@ -81,8 +81,7 @@ export function ResetPasswordPage() {
               strokeWidth={1.5}
             />
             <p>
-              Demi keamanan, silakan ajukan tautan pengaturan ulang password baru melalui halaman
-              lupa password.
+              Demi keamanan, ajukan tautan reset password baru lewat halaman lupa password.
             </p>
           </div>
           <Link
@@ -106,9 +105,9 @@ export function ResetPasswordPage() {
 
   return (
     <AuthShell
-      title="Atur ulang password"
+      title="Reset password"
       description="Buat password baru yang kuat untuk mengamankan akses akun Anda."
-      artworkTitle={["Password baru.", "Perlindungan penuh."]}
+      artworkTitle={["Password baru.", "Akses akun aman kembali."]}
     >
       <AuthAlert tone="error" message={errorMessage} shakeKey={errorShakeKey} />
 

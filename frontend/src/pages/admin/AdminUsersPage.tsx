@@ -239,8 +239,8 @@ export function AdminUsersPage() {
           passwordLabel: "Password Awal SFTP",
           password: res.sftp_password,
           note: res.sftp_enabled
-            ? "Akses SFTP aktif di server ini. Kirim kredensial ini ke pengguna melalui saluran yang aman."
-            : "Akses SFTP saat ini nonaktif (SFTP_ENABLED=false), namun password akun OS telah dibuat.",
+            ? "Akses SFTP sudah aktif. Kirim data masuk ini ke pengguna secara pribadi dan aman."
+            : "Akses SFTP sedang nonaktif, tetapi password akun sistem telah dibuat.",
         });
       }
     } catch (err) {
@@ -249,7 +249,7 @@ export function AdminUsersPage() {
           ? err.code === "EMAIL_NOT_VERIFIED"
             ? "Pengguna belum memverifikasi alamat emailnya."
             : err.message
-          : "Gagal menyetujui akun.";
+          : "Gagal mengaktifkan akun.";
       setError(message);
       toast.error(message);
     } finally {
@@ -317,7 +317,7 @@ export function AdminUsersPage() {
       toast.success(`Password panel ${res.username} berhasil diatur ulang`);
       setOtpModal({
         title: "Reset Password Panel",
-        description: `Password login sementara telah dibuat untuk ${res.username}. Seluruh sesi sebelumnya telah dicabut.`,
+        description: `Password sementara telah dibuat untuk ${res.username}. Semua sesi masuk sebelumnya telah diakhiri.`,
         username: res.username,
         passwordLabel: "Password Panel Sementara",
         password: res.temporary_password,
@@ -923,7 +923,7 @@ export function AdminUsersPage() {
         description={
           suspendTarget
             ? suspendWillPause
-              ? `Akun ${userDisplayHandle(suspendTarget)} akan dihentikan sementara dari panel, situs web, dan akses SFTP.`
+              ? `Akses panel, situs web, dan SFTP untuk akun ${userDisplayHandle(suspendTarget)} akan dihentikan sementara.`
               : `Akses panel, situs web, dan SFTP untuk akun ${userDisplayHandle(suspendTarget)} akan dipulihkan.`
             : undefined
         }
@@ -966,7 +966,7 @@ export function AdminUsersPage() {
         title="Reset Password Panel"
         description={
           resetTarget
-            ? `Password login sementara akan dibuat untuk ${userDisplayHandle(resetTarget)} dan seluruh sesi login aktif sebelumnya akan dicabut.`
+            ? `Password sementara akan dibuat untuk ${userDisplayHandle(resetTarget)} dan semua sesi aktif sebelumnya akan diakhiri.`
             : undefined
         }
         dismissible={!resettingPassword}
@@ -1015,8 +1015,8 @@ export function AdminUsersPage() {
         title="Hapus Akun Pengguna"
         description={
           deleteTarget && (deleteTarget.status === "onboarding" || deleteTarget.status === "pending")
-            ? "Akun ini belum disiapkan di kontainer Linux. Tindakan ini akan menghapus permanen data akun dan token verifikasi dari database panel."
-            : "Tindakan ini akan menghapus permanen seluruh database MariaDB, Apache VirtualHost, akun SFTP Linux, file, dan data SQLite milik pengguna ini."
+            ? "Akun ini belum aktif di server hosting. Tindakan ini akan menghapus data akun secara permanen."
+            : "Tindakan ini akan menghapus permanen semua domain, database MariaDB, file, akses SFTP, dan data akun milik pengguna ini."
         }
         targetLabel={deleteTarget?.username ? "username" : "email"}
         targetValue={deleteTarget?.username || deleteTarget?.email || ""}

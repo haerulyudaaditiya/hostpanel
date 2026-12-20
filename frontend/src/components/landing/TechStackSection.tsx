@@ -105,7 +105,7 @@ const TECH_STACK_ITEMS: readonly TechStackItem[] = [
       { label: "arsip", value: "Unggah & ekstrak ZIP di File Manager" },
       { label: "database", value: "Kelola tabel & impor SQL via phpMyAdmin" },
     ],
-    footerNote: "Mendukung tema, plugin, dan impor basis data SQL",
+    footerNote: "Mendukung tema, plugin, dan impor database SQL",
   },
   {
     id: "native-php",
@@ -141,7 +141,7 @@ const TECH_STACK_ITEMS: readonly TechStackItem[] = [
         "Host      : 127.0.0.1",
         "Port      : 3306",
         "Database  : tokobatik_db",
-        "Pengguna  : tokobatik_db",
+        "Username  : tokobatik_db",
         `phpMyAdmin: https://pma.${domain}`,
       ].join("\n"),
     runtimeTitle: "Database terisolasi per akun",
@@ -165,10 +165,10 @@ const TECH_STACK_ITEMS: readonly TechStackItem[] = [
       ].join("\n"),
     runtimeTitle: "Akses file aman di ruang privat",
     runtimeLines: [
-      { label: "browser", value: "Ekstrak ZIP & editor kode hingga 1 MiB" },
-      { label: "upload", value: "Mengikuti kuota paket hingga 95 MB" },
+      { label: "browser", value: "Ekstrak ZIP & editor kode hingga 1 MB" },
+      { label: "unggah", value: "Mengikuti kuota paket hingga 95 MB" },
     ],
-    footerNote: "Akses SFTP port 2222 tersedia bila diaktifkan administrator",
+    footerNote: "Akses SFTP port 2222 tersedia bila diaktifkan admin",
   },
 ];
 
@@ -387,7 +387,7 @@ export function TechStackSection({ baseDomain }: TechStackSectionProps) {
                 <span className="text-text-muted">{activeItem.footerNote}</span>
                 <span className="inline-flex shrink-0 items-center gap-1.5 font-medium text-brand-accent">
                   <CheckCircle2 className="h-3.5 w-3.5 shrink-0" strokeWidth={1.5} aria-hidden="true" />
-                  <span>Tervalidasi</span>
+                  <span>Siap pakai</span>
                 </span>
               </div>
             </div>

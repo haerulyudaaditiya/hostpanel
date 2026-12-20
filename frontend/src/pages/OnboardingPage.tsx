@@ -88,12 +88,12 @@ export function OnboardingPage() {
             navigate(getDefaultRouteForUser(latest), { replace: true });
             return;
           }
-          triggerError("Konfigurasi awal akun ini sudah selesai.");
+          triggerError("Penyiapan akun ini sudah selesai.");
         } else {
           triggerError(err.message);
         }
       } else {
-        triggerError("Gagal menyelesaikan konfigurasi akun. Silakan coba lagi.");
+        triggerError("Gagal menyelesaikan penyiapan akun. Silakan coba lagi.");
       }
     } finally {
       setSubmitting(false);
@@ -113,9 +113,9 @@ export function OnboardingPage() {
   return (
     <AuthShell
       title="Siapkan ruang hosting Anda"
-      description="Pilih paket hosting yang sesuai sebelum pengajuan akun Anda ditinjau administrator."
+      description="Pilih paket hosting yang sesuai sebelum akun Anda ditinjau admin."
       contentMaxWidth="max-w-[440px]"
-      artworkTitle={["Konfigurasi awal.", "Ditinjau sebelum aktif."]}
+      artworkTitle={["Pilih paket hosting.", "Ditinjau sebelum aktif."]}
     >
       <AuthAlert tone="error" message={errorMessage} shakeKey={errorShakeKey} />
 
@@ -254,11 +254,6 @@ export function OnboardingPage() {
             })()}
           </fieldset>
         ) : null}
-
-        <p className="rounded-md border border-border-hairline bg-surface-inset px-3.5 py-2.5 text-xs leading-relaxed text-text-secondary">
-          ID Sistem Anda (format <span className="font-mono text-text-primary">hpXXXXX</span>)
-          dibuat otomatis oleh sistem untuk akses SFTP, Web Terminal, dan prefix database MariaDB.
-        </p>
 
         <Button
           type="submit"

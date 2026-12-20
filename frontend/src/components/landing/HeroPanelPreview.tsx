@@ -277,7 +277,7 @@ export function HeroPanelPreview({ baseDomain }: HeroPanelPreviewProps) {
 
                         <div
                           role="group"
-                          aria-label={`Versi runtime untuk ${row.subdomain}.${previewDomain}`}
+                          aria-label={`Versi PHP untuk ${row.subdomain}.${previewDomain}`}
                           className="inline-flex items-center gap-0.5 rounded-[8px] border border-border-hairline bg-[#F4F6F4] p-0.5 dark:bg-[#0B100E]"
                         >
                           {PHP_OPTIONS.map((ver) => {

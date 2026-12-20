@@ -59,7 +59,7 @@ export function FileToolbar({
             variant="secondary"
             size="sm"
             onClick={onOpenMobileTree}
-            aria-label="Buka pohon folder"
+            aria-label="Buka daftar folder"
             aria-expanded={mobileTreeOpen}
             className="min-h-11 lg:hidden shrink-0"
           >
@@ -68,7 +68,7 @@ export function FileToolbar({
           </Button>
 
           <nav
-            aria-label="Breadcrumb direktori"
+            aria-label="Lokasi folder"
             className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto whitespace-nowrap py-0.5 font-mono text-xs"
           >
             {breadcrumbs.map((crumb, index) => {
@@ -176,7 +176,7 @@ export function FileToolbar({
             size="sm"
             onClick={onRefresh}
             disabled={loading || refreshing}
-            aria-label="Muat ulang direktori"
+            aria-label="Muat ulang folder"
             className="h-11 sm:h-9"
           >
             <RefreshCw
