@@ -34,6 +34,9 @@ const VerifyEmailPage = lazy(() =>
 const AdminAuditLogsPage = lazy(() =>
   import("@/pages/admin/AdminAuditLogsPage").then((m) => ({ default: m.AdminAuditLogsPage })),
 );
+const AdminBillingPage = lazy(() =>
+  import("@/pages/admin/AdminBillingPage").then((m) => ({ default: m.AdminBillingPage })),
+);
 const AdminLayout = lazy(() =>
   import("@/pages/admin/AdminLayout").then((m) => ({ default: m.AdminLayout })),
 );
@@ -75,6 +78,9 @@ const PanelSettingsPage = lazy(() =>
 );
 const PanelSupportPage = lazy(() =>
   import("@/pages/panel/PanelSupportPage").then((m) => ({ default: m.PanelSupportPage })),
+);
+const PanelBillingPage = lazy(() =>
+  import("@/pages/panel/PanelBillingPage").then((m) => ({ default: m.PanelBillingPage })),
 );
 const PanelTerminalPage = lazy(() =>
   import("@/pages/panel/PanelTerminalPage").then((m) => ({ default: m.PanelTerminalPage })),
@@ -198,7 +204,7 @@ function PendingRoute({ children }: { children: ReactNode }) {
   return <>{children}</>;
 }
 
-function ActivePanelRoute({ children }: { children: ReactNode }) {
+function PanelShellRoute({ children }: { children: ReactNode }) {
   const { user, loading } = useAuth();
   const location = useLocation();
   if (loading) {
@@ -216,8 +222,16 @@ function ActivePanelRoute({ children }: { children: ReactNode }) {
   if (user.status === "pending") {
     return <Navigate to="/panel/pending" replace />;
   }
-  if (user.status === "suspended") {
+  if (user.status === "suspended" && user.suspend_reason !== "billing") {
     return <Navigate to="/login" replace />;
+  }
+  return <>{children}</>;
+}
+
+function ActiveOnlyGuard({ children }: { children: ReactNode }) {
+  const { user } = useAuth();
+  if (user && user.status === "suspended" && user.suspend_reason === "billing") {
+    return <Navigate to="/panel/billing" replace />;
   }
   return <>{children}</>;
 }
@@ -256,6 +270,7 @@ function resolveDocumentTitle(pathname: string): string {
     "/terms": "Ketentuan Layanan · HostPanel",
     "/privacy": "Kebijakan Privasi · HostPanel",
     "/panel": "Panel Klien · HostPanel",
+    "/panel/billing": "Tagihan · HostPanel",
     "/panel/domains": "Domain · HostPanel",
     "/panel/databases": "Database · HostPanel",
     "/panel/files": "File Manager · HostPanel",
@@ -265,6 +280,7 @@ function resolveDocumentTitle(pathname: string): string {
     "/panel/support": "Bantuan · HostPanel",
     "/admin": "Panel Admin · HostPanel",
     "/admin/users": "Pengguna · Panel Admin · HostPanel",
+    "/admin/billing": "Tagihan · Panel Admin · HostPanel",
     "/admin/plans": "Paket · Panel Admin · HostPanel",
     "/admin/resources": "Sumber Daya · Panel Admin · HostPanel",
     "/admin/system": "Kesehatan Sistem · Panel Admin · HostPanel",
@@ -365,22 +381,23 @@ export const router = createBrowserRouter([
       {
         path: "/panel",
         element: (
-          <ActivePanelRoute>
+          <PanelShellRoute>
             {withSuspense(<PanelLayout />, "shell")}
-          </ActivePanelRoute>
+          </PanelShellRoute>
         ),
         children: [
-          { index: true, element: withSuspense(<PanelOverviewPage />, "shell") },
-          { path: "domains", element: withSuspense(<PanelDomainsPage />, "shell") },
-          { path: "databases", element: withSuspense(<PanelDatabasesPage />, "shell") },
-          { path: "files", element: withSuspense(<PanelFilesPage />, "shell") },
-          { path: "terminal", element: withSuspense(<PanelTerminalPage />, "shell") },
-          { path: "logs", element: withSuspense(<PanelLogsPage />, "shell") },
+          { index: true, element: <ActiveOnlyGuard>{withSuspense(<PanelOverviewPage />, "shell")}</ActiveOnlyGuard> },
+          { path: "billing", element: withSuspense(<PanelBillingPage />, "shell") },
+          { path: "domains", element: <ActiveOnlyGuard>{withSuspense(<PanelDomainsPage />, "shell")}</ActiveOnlyGuard> },
+          { path: "databases", element: <ActiveOnlyGuard>{withSuspense(<PanelDatabasesPage />, "shell")}</ActiveOnlyGuard> },
+          { path: "files", element: <ActiveOnlyGuard>{withSuspense(<PanelFilesPage />, "shell")}</ActiveOnlyGuard> },
+          { path: "terminal", element: <ActiveOnlyGuard>{withSuspense(<PanelTerminalPage />, "shell")}</ActiveOnlyGuard> },
+          { path: "logs", element: <ActiveOnlyGuard>{withSuspense(<PanelLogsPage />, "shell")}</ActiveOnlyGuard> },
           { path: "usage", element: <Navigate to="/panel" replace /> },
-          { path: "plan", element: <Navigate to="/panel/settings" replace /> },
+          { path: "plan", element: <Navigate to="/panel/billing" replace /> },
           { path: "docs", element: <Navigate to="/docs" replace /> },
-          { path: "settings", element: withSuspense(<PanelSettingsPage />, "shell") },
-          { path: "support", element: withSuspense(<PanelSupportPage />, "shell") },
+          { path: "settings", element: <ActiveOnlyGuard>{withSuspense(<PanelSettingsPage />, "shell")}</ActiveOnlyGuard> },
+          { path: "support", element: <ActiveOnlyGuard>{withSuspense(<PanelSupportPage />, "shell")}</ActiveOnlyGuard> },
         ],
       },
       {
@@ -393,6 +410,7 @@ export const router = createBrowserRouter([
         children: [
           { index: true, element: withSuspense(<AdminOverviewPage />, "shell") },
           { path: "users", element: withSuspense(<AdminUsersPage />, "shell") },
+          { path: "billing", element: withSuspense(<AdminBillingPage />, "shell") },
           { path: "plans", element: withSuspense(<AdminPlansPage />, "shell") },
           { path: "resources", element: withSuspense(<AdminResourcesPage />, "shell") },
           { path: "system", element: withSuspense(<AdminSystemHealthPage />, "shell") },

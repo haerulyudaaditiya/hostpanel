@@ -1,0 +1,572 @@
+package service
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"math/big"
+	"net/http"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"hostpanel/internal/config"
+	"hostpanel/internal/executor"
+	"hostpanel/internal/mailer"
+	"hostpanel/internal/store"
+)
+
+const (
+	maxPaymentAccounts       = 10
+	maxAdminNoteLength       = 500
+	invoiceNumberMin         = 10000
+	invoiceNumberRange       = 90000 // [10000, 99999]
+	invoiceGenerateAttempts  = 10
+	billingCycleDaysPerMonth = 30
+)
+
+type PaymentAccount struct {
+	ID            string `json:"id"`
+	BankName      string `json:"bank_name"`
+	AccountNumber string `json:"account_number"`
+	AccountHolder string `json:"account_holder"`
+	Note          string `json:"note"`
+}
+
+type UpdatePaymentAccountsInput struct {
+	Accounts []PaymentAccount `json:"accounts"`
+}
+
+type CreateInvoiceInput struct {
+	Months int `json:"months"`
+}
+
+type InvoiceActionInput struct {
+	AdminNote string `json:"admin_note"`
+}
+
+type AdminInvoiceQuery struct {
+	Status string
+	Type   string
+	Query  string
+}
+
+type PanelSubscriptionSummary struct {
+	Plan          *store.Plan `json:"plan"`
+	Status        string      `json:"status"`
+	SuspendReason *string     `json:"suspend_reason"`
+	ExpiresAt     *string     `json:"expires_at"`
+	EmailVerified bool        `json:"email_verified"`
+	Username      string      `json:"username"`
+	Email         string      `json:"email"`
+}
+
+type PanelBillingResponse struct {
+	Subscription       PanelSubscriptionSummary `json:"subscription"`
+	PaymentAccounts    []PaymentAccount         `json:"payment_accounts"`
+	SupportWhatsAppURL string                   `json:"support_whatsapp_url"`
+	Invoices           []store.Invoice          `json:"invoices"`
+}
+
+type ApproveInvoiceResult struct {
+	Invoice      store.Invoice `json:"invoice"`
+	User         store.User    `json:"user"`
+	SFTPEnabled  bool          `json:"sftp_enabled"`
+	SFTPPassword string        `json:"sftp_password"`
+}
+
+type BillingService struct {
+	store     *store.Store
+	exec      executor.Executor
+	cfg       config.Config
+	mailer    mailer.Mailer
+	now       func() time.Time
+	approveMu sync.Mutex
+}
+
+func NewBillingService(st *store.Store, exec executor.Executor, cfg config.Config, m mailer.Mailer) *BillingService {
+	return &BillingService{
+		store:  st,
+		exec:   exec,
+		cfg:    cfg,
+		mailer: m,
+		now:    time.Now,
+	}
+}
+
+func isValidBillingMonths(months int) bool {
+	return months == 1 || months == 3 || months == 6
+}
+
+func generateInvoiceNumber(now time.Time) (string, error) {
+	n, err := rand.Int(rand.Reader, big.NewInt(invoiceNumberRange))
+	if err != nil {
+		return "", fmt.Errorf("generate invoice number: %w", err)
+	}
+	return fmt.Sprintf("INV-%s-%d", now.UTC().Format("0601"), invoiceNumberMin+n.Int64()), nil
+}
+
+func (s *BillingService) GetPaymentAccounts(ctx context.Context) ([]PaymentAccount, error) {
+	raw, err := s.store.GetSetting(ctx, store.SettingBillingPaymentAccounts)
+	if err != nil {
+		return nil, err
+	}
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return []PaymentAccount{}, nil
+	}
+	var accounts []PaymentAccount
+	if err := json.Unmarshal([]byte(trimmed), &accounts); err != nil {
+		slog.Warn("invalid billing_payment_accounts JSON in settings; returning empty list", "error", err)
+		return []PaymentAccount{}, nil
+	}
+	if accounts == nil {
+		return []PaymentAccount{}, nil
+	}
+	return accounts, nil
+}
+
+func (s *BillingService) UpdatePaymentAccounts(
+	ctx context.Context,
+	actor store.User,
+	accounts []PaymentAccount,
+	ip string,
+) ([]PaymentAccount, error) {
+	if len(accounts) > maxPaymentAccounts {
+		return nil, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", fmt.Sprintf("Maximum %d payment accounts allowed", maxPaymentAccounts))
+	}
+
+	normalized := make([]PaymentAccount, 0, len(accounts))
+	seenIDs := make(map[string]struct{}, len(accounts))
+
+	for i, acc := range accounts {
+		bankName := strings.TrimSpace(acc.BankName)
+		accountNumber := strings.TrimSpace(acc.AccountNumber)
+		accountHolder := strings.TrimSpace(acc.AccountHolder)
+		note := strings.TrimSpace(acc.Note)
+		id := strings.TrimSpace(acc.ID)
+
+		if bankName == "" || len(bankName) > 64 {
+			return nil, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "bank_name must be between 1 and 64 characters")
+		}
+		if accountNumber == "" || len(accountNumber) > 64 {
+			return nil, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "account_number must be between 1 and 64 characters")
+		}
+		if accountHolder == "" || len(accountHolder) > 100 {
+			return nil, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "account_holder must be between 1 and 100 characters")
+		}
+		if len(note) > 200 {
+			return nil, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "note must be 200 characters or fewer")
+		}
+		if id == "" {
+			id = fmt.Sprintf("acc-%d", i+1)
+		}
+		if len(id) > 64 {
+			return nil, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "id must be 64 characters or fewer")
+		}
+		if _, exists := seenIDs[id]; exists {
+			return nil, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "Duplicate payment account id")
+		}
+		seenIDs[id] = struct{}{}
+
+		normalized = append(normalized, PaymentAccount{
+			ID:            id,
+			BankName:      bankName,
+			AccountNumber: accountNumber,
+			AccountHolder: accountHolder,
+			Note:          note,
+		})
+	}
+
+	encoded, err := json.Marshal(normalized)
+	if err != nil {
+		return nil, fmt.Errorf("encode payment accounts: %w", err)
+	}
+	if err := s.store.SetSetting(ctx, store.SettingBillingPaymentAccounts, string(encoded)); err != nil {
+		return nil, err
+	}
+
+	actorID := actor.ID
+	if err := s.store.InsertAuditLog(ctx, store.AuditLogWrite{
+		ActorUserID: &actorID,
+		Action:      "billing.payment_accounts_update",
+		TargetType:  "setting",
+		TargetID:    store.SettingBillingPaymentAccounts,
+		Details:     fmt.Sprintf("count=%d", len(normalized)),
+		IPAddress:   ip,
+	}); err != nil {
+		return nil, err
+	}
+
+	return normalized, nil
+}
+
+func (s *BillingService) GetPanelBilling(ctx context.Context, user store.User) (PanelBillingResponse, error) {
+	accounts, err := s.GetPaymentAccounts(ctx)
+	if err != nil {
+		return PanelBillingResponse{}, err
+	}
+	invoices, err := s.store.ListUserInvoices(ctx, user.ID)
+	if err != nil {
+		return PanelBillingResponse{}, err
+	}
+	return PanelBillingResponse{
+		Subscription: PanelSubscriptionSummary{
+			Plan:          user.Plan,
+			Status:        user.Status,
+			SuspendReason: user.SuspendReason,
+			ExpiresAt:     user.ExpiresAt,
+			EmailVerified: user.EmailVerified,
+			Username:      user.Username,
+			Email:         user.Email,
+		},
+		PaymentAccounts:    accounts,
+		SupportWhatsAppURL: s.cfg.SupportWhatsAppURL,
+		Invoices:           invoices,
+	}, nil
+}
+
+func (s *BillingService) CreatePanelInvoice(ctx context.Context, user store.User, input CreateInvoiceInput, ip string) (store.Invoice, error) {
+	if !isValidBillingMonths(input.Months) {
+		return store.Invoice{}, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "months must be 1, 3, or 6")
+	}
+	if user.PlanID == nil {
+		return store.Invoice{}, newAppError(http.StatusConflict, "INVALID_STATE", "Account has no assigned hosting plan")
+	}
+
+	plan, err := s.store.GetPlanByID(ctx, *user.PlanID)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return store.Invoice{}, newAppError(http.StatusBadRequest, "INVALID_PLAN", "Assigned plan was not found")
+		}
+		return store.Invoice{}, err
+	}
+	if user.Status == store.UserStatusPending && !plan.IsActive {
+		return store.Invoice{}, newAppError(http.StatusBadRequest, "INVALID_PLAN", "Selected plan is no longer active")
+	}
+	if plan.PriceIDR <= 0 {
+		return store.Invoice{}, newAppError(http.StatusBadRequest, "INVALID_PLAN", "Plan price must be greater than zero")
+	}
+
+	invType := store.InvoiceTypeRenewal
+	if user.Status == store.UserStatusPending {
+		invType = store.InvoiceTypeRegistration
+	} else if user.Status != store.UserStatusActive && !user.IsBillingSuspended() {
+		return store.Invoice{}, newAppError(http.StatusForbidden, "FORBIDDEN", "Account cannot create invoices in its current state")
+	}
+
+	amountIDR := plan.PriceIDR * input.Months
+	now := s.now().UTC()
+	var created store.Invoice
+	for range invoiceGenerateAttempts {
+		invNum, err := generateInvoiceNumber(now)
+		if err != nil {
+			return store.Invoice{}, err
+		}
+		res, err := s.store.CreateInvoice(ctx, store.InvoiceCreate{
+			InvoiceNumber: invNum,
+			UserID:        user.ID,
+			PlanID:        plan.ID,
+			Type:          invType,
+			Months:        input.Months,
+			AmountIDR:     amountIDR,
+			BonusDays:     0,
+		})
+		if err == nil {
+			created = res
+			break
+		}
+		if errors.Is(err, store.ErrInvoiceNumberTaken) {
+			continue
+		}
+		if errors.Is(err, store.ErrUnpaidInvoiceExists) {
+			return store.Invoice{}, newAppError(http.StatusConflict, "UNPAID_INVOICE_EXISTS", "An unpaid invoice already exists for this account")
+		}
+		return store.Invoice{}, err
+	}
+	if created.ID == 0 {
+		return store.Invoice{}, newAppError(http.StatusInternalServerError, "INTERNAL_ERROR", "Unable to generate unique invoice number")
+	}
+
+	actorID := user.ID
+	targetUserID := user.ID
+	if err := s.store.InsertAuditLog(ctx, store.AuditLogWrite{
+		ActorUserID:  &actorID,
+		TargetUserID: &targetUserID,
+		Action:       "billing.invoice_create",
+		TargetType:   "invoice",
+		TargetID:     strconv.FormatInt(created.ID, 10),
+		Details:      fmt.Sprintf("invoice=%s type=%s months=%d amount=%d", created.InvoiceNumber, created.Type, created.Months, created.AmountIDR),
+		IPAddress:    ip,
+	}); err != nil {
+		return store.Invoice{}, err
+	}
+
+	return created, nil
+}
+
+func (s *BillingService) CancelPanelInvoice(ctx context.Context, user store.User, invoiceID int64, ip string) (store.Invoice, error) {
+	if invoiceID <= 0 {
+		return store.Invoice{}, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "Invalid invoice id")
+	}
+	cancelled, err := s.store.CancelUserInvoice(ctx, invoiceID, user.ID)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return store.Invoice{}, newAppError(http.StatusNotFound, "NOT_FOUND", "Invoice not found")
+		}
+		if errors.Is(err, store.ErrInvalidState) {
+			return store.Invoice{}, newAppError(http.StatusConflict, "INVALID_STATE", "Only unpaid invoices can be cancelled")
+		}
+		return store.Invoice{}, err
+	}
+
+	actorID := user.ID
+	targetUserID := user.ID
+	if err := s.store.InsertAuditLog(ctx, store.AuditLogWrite{
+		ActorUserID:  &actorID,
+		TargetUserID: &targetUserID,
+		Action:       "billing.invoice_cancel",
+		TargetType:   "invoice",
+		TargetID:     strconv.FormatInt(cancelled.ID, 10),
+		Details:      fmt.Sprintf("invoice=%s by=client", cancelled.InvoiceNumber),
+		IPAddress:    ip,
+	}); err != nil {
+		return store.Invoice{}, err
+	}
+	return cancelled, nil
+}
+
+func (s *BillingService) ListAdminInvoices(ctx context.Context, query AdminInvoiceQuery) ([]store.AdminInvoice, error) {
+	status := strings.ToLower(strings.TrimSpace(query.Status))
+	switch status {
+	case "", "all", store.InvoiceStatusUnpaid, store.InvoiceStatusPaid, store.InvoiceStatusCancelled, store.InvoiceStatusExpired:
+	default:
+		return nil, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "Invalid status filter")
+	}
+
+	invType := strings.ToLower(strings.TrimSpace(query.Type))
+	switch invType {
+	case "", "all", store.InvoiceTypeRegistration, store.InvoiceTypeRenewal, store.InvoiceTypeUpgrade:
+	default:
+		return nil, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "Invalid type filter")
+	}
+
+	return s.store.ListAdminInvoices(ctx, store.AdminInvoiceFilter{
+		Status: status,
+		Type:   invType,
+		Query:  strings.TrimSpace(query.Query),
+	})
+}
+
+func (s *BillingService) ApproveInvoice(
+	ctx context.Context,
+	actor store.User,
+	invoiceID int64,
+	rawNote string,
+	ip string,
+) (ApproveInvoiceResult, error) {
+	if invoiceID <= 0 {
+		return ApproveInvoiceResult{}, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "Invalid invoice id")
+	}
+	note := strings.TrimSpace(rawNote)
+	if len(note) > maxAdminNoteLength {
+		return ApproveInvoiceResult{}, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "admin_note must be 500 characters or fewer")
+	}
+
+	s.approveMu.Lock()
+	defer s.approveMu.Unlock()
+
+	inv, err := s.store.GetInvoiceByID(ctx, invoiceID)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return ApproveInvoiceResult{}, newAppError(http.StatusNotFound, "NOT_FOUND", "Invoice not found")
+		}
+		return ApproveInvoiceResult{}, err
+	}
+	if inv.Status != store.InvoiceStatusUnpaid {
+		return ApproveInvoiceResult{}, newAppError(http.StatusConflict, "INVALID_STATE", "Only unpaid invoices can be approved")
+	}
+
+	target, err := s.store.GetUserByID(ctx, inv.UserID)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return ApproveInvoiceResult{}, newAppError(http.StatusNotFound, "NOT_FOUND", "Target user not found")
+		}
+		return ApproveInvoiceResult{}, err
+	}
+	if target.Role == store.UserRoleAdmin {
+		return ApproveInvoiceResult{}, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "Cannot approve invoice for administrator account")
+	}
+	if target.Status == store.UserStatusSuspended && !target.IsBillingSuspended() {
+		return ApproveInvoiceResult{}, newAppError(http.StatusConflict, "ACCOUNT_ADMIN_SUSPENDED", "Account is suspended by an administrator and cannot be activated via billing")
+	}
+
+	now := s.now().UTC()
+	duration := time.Duration(inv.Months) * billingCycleDaysPerMonth * 24 * time.Hour
+
+	var (
+		expiresAt    string
+		sftpPassword string
+		sftpEnabled  bool
+	)
+
+	switch inv.Type {
+	case store.InvoiceTypeRegistration:
+		if target.Status != store.UserStatusPending {
+			return ApproveInvoiceResult{}, newAppError(http.StatusConflict, "INVALID_STATE", "Registration invoice requires pending account status")
+		}
+		if target.EmailVerifiedAt == nil {
+			return ApproveInvoiceResult{}, newAppError(http.StatusConflict, "EMAIL_NOT_VERIFIED", "User email must be verified before approval")
+		}
+		if target.Username == "" {
+			return ApproveInvoiceResult{}, newAppError(http.StatusConflict, "INVALID_STATE", "User onboarding is incomplete")
+		}
+
+		sftpPass, passErr := generateRandomPassword(generatedPasswordLength)
+		if passErr != nil {
+			return ApproveInvoiceResult{}, passErr
+		}
+		if err := s.exec.ProvisionUser(ctx, target.Username, sftpPass); err != nil {
+			return ApproveInvoiceResult{}, fmt.Errorf("provision user %s: %w", target.Username, err)
+		}
+		if s.cfg.SFTPEnabled {
+			sftpEnabled = true
+			sftpPassword = sftpPass
+		}
+		expiresAt = now.Add(duration).Format(time.RFC3339)
+
+	case store.InvoiceTypeRenewal:
+		if target.Status != store.UserStatusActive && !target.IsBillingSuspended() {
+			return ApproveInvoiceResult{}, newAppError(http.StatusConflict, "INVALID_STATE", "Renewal invoice requires active or billing-suspended account")
+		}
+		if target.IsBillingSuspended() {
+			if err := s.exec.UnsuspendUser(ctx, target.Username); err != nil {
+				return ApproveInvoiceResult{}, fmt.Errorf("unsuspend user %s: %w", target.Username, err)
+			}
+		}
+		base := now
+		if target.ExpiresAt != nil && strings.TrimSpace(*target.ExpiresAt) != "" {
+			if parsed, parseErr := time.Parse(time.RFC3339, *target.ExpiresAt); parseErr == nil && parsed.After(now) {
+				base = parsed.UTC()
+			}
+		}
+		expiresAt = base.Add(duration).Format(time.RFC3339)
+
+	default:
+		return ApproveInvoiceResult{}, newAppError(http.StatusConflict, "INVALID_STATE", "Unsupported invoice type for manual approval")
+	}
+
+	paidAt := now.Format(time.RFC3339)
+	updatedInv, updatedUser, err := s.store.ApproveInvoiceTx(ctx, store.ApproveInvoiceParams{
+		InvoiceID:  inv.ID,
+		UserID:     target.ID,
+		ApprovedBy: actor.ID,
+		AdminNote:  note,
+		PaidAt:     paidAt,
+		ExpiresAt:  expiresAt,
+	})
+	if err != nil {
+		if errors.Is(err, store.ErrInvalidState) {
+			return ApproveInvoiceResult{}, newAppError(http.StatusConflict, "INVALID_STATE", "Invoice is no longer unpaid")
+		}
+		return ApproveInvoiceResult{}, err
+	}
+
+	actorID := actor.ID
+	targetUserID := target.ID
+	if err := s.store.InsertAuditLog(ctx, store.AuditLogWrite{
+		ActorUserID:  &actorID,
+		TargetUserID: &targetUserID,
+		Action:       "billing.invoice_approve",
+		TargetType:   "invoice",
+		TargetID:     strconv.FormatInt(updatedInv.ID, 10),
+		Details:      fmt.Sprintf("invoice=%s type=%s months=%d expires_at=%s", updatedInv.InvoiceNumber, updatedInv.Type, updatedInv.Months, expiresAt),
+		IPAddress:    ip,
+	}); err != nil {
+		return ApproveInvoiceResult{}, err
+	}
+
+	if s.mailer != nil {
+		if inv.Type == store.InvoiceTypeRegistration {
+			if err := s.mailer.SendAccountApproved(ctx, updatedUser.Email, updatedUser.Name, updatedUser.Username, updatedInv.PlanName, s.loginURL()); err != nil {
+				slog.Warn("failed to send account approved email", "user_id", updatedUser.ID, "error", err)
+			}
+		}
+		if err := s.mailer.SendPaymentConfirmed(
+			ctx, updatedUser.Email, updatedUser.Name, updatedInv.InvoiceNumber,
+			updatedInv.PlanName, updatedInv.Months, updatedInv.AmountIDR, expiresAt, s.billingURL(),
+		); err != nil {
+			slog.Warn("failed to send payment confirmed email", "user_id", updatedUser.ID, "invoice", updatedInv.InvoiceNumber, "error", err)
+		}
+	}
+
+	return ApproveInvoiceResult{
+		Invoice:      updatedInv,
+		User:         updatedUser,
+		SFTPEnabled:  sftpEnabled,
+		SFTPPassword: sftpPassword,
+	}, nil
+}
+
+func (s *BillingService) CancelAdminInvoice(
+	ctx context.Context,
+	actor store.User,
+	invoiceID int64,
+	rawNote string,
+	ip string,
+) (store.Invoice, error) {
+	if invoiceID <= 0 {
+		return store.Invoice{}, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "Invalid invoice id")
+	}
+	note := strings.TrimSpace(rawNote)
+	if len(note) > maxAdminNoteLength {
+		return store.Invoice{}, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "admin_note must be 500 characters or fewer")
+	}
+
+	cancelled, err := s.store.CancelAdminInvoice(ctx, invoiceID, note)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return store.Invoice{}, newAppError(http.StatusNotFound, "NOT_FOUND", "Invoice not found")
+		}
+		if errors.Is(err, store.ErrInvalidState) {
+			return store.Invoice{}, newAppError(http.StatusConflict, "INVALID_STATE", "Only unpaid invoices can be cancelled")
+		}
+		return store.Invoice{}, err
+	}
+
+	actorID := actor.ID
+	targetUserID := cancelled.UserID
+	if err := s.store.InsertAuditLog(ctx, store.AuditLogWrite{
+		ActorUserID:  &actorID,
+		TargetUserID: &targetUserID,
+		Action:       "billing.invoice_cancel",
+		TargetType:   "invoice",
+		TargetID:     strconv.FormatInt(cancelled.ID, 10),
+		Details:      fmt.Sprintf("invoice=%s by=admin", cancelled.InvoiceNumber),
+		IPAddress:    ip,
+	}); err != nil {
+		return store.Invoice{}, err
+	}
+
+	return cancelled, nil
+}
+
+func (s *BillingService) loginURL() string {
+	origin := strings.TrimRight(strings.TrimSpace(s.cfg.AppOrigin), "/")
+	if origin == "" {
+		return "http://localhost:5173/login"
+	}
+	return origin + "/login"
+}
+
+func (s *BillingService) billingURL() string {
+	origin := strings.TrimRight(strings.TrimSpace(s.cfg.AppOrigin), "/")
+	if origin == "" {
+		return "http://localhost:5173/panel/billing"
+	}
+	return origin + "/panel/billing"
+}

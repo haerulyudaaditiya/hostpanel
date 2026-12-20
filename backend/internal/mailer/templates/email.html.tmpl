@@ -60,7 +60,7 @@
               <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:0 0 22px 0;background-color:#F4F6F4;border:1px solid #D5DED8;border-radius:8px;">
                 <tr>
                   <td style="padding:14px 16px;border-bottom:1px solid #E2E8E4;">
-                    <span style="display:block;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#5D6B65;margin-bottom:4px;">Username</span>
+                    <span style="display:block;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#5D6B65;margin-bottom:4px;">ID Sistem</span>
                     <code style="font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:14px;font-weight:600;color:#101A17;">{{.Username}}</code>
                   </td>
                 </tr>
@@ -70,6 +70,36 @@
                     <strong style="font-size:14px;font-weight:600;color:#101A17;">{{.PlanName}}</strong>
                   </td>
                 </tr>
+              </table>
+              {{end}}
+              {{if .InvoiceNumber}}
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:0 0 22px 0;background-color:#F4F6F4;border:1px solid #D5DED8;border-radius:8px;">
+                <tr>
+                  <td style="padding:12px 16px;border-bottom:1px solid #E2E8E4;">
+                    <span style="display:block;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#5D6B65;margin-bottom:4px;">Nomor Tagihan</span>
+                    <code style="font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:14px;font-weight:600;color:#101A17;">{{.InvoiceNumber}}</code>
+                  </td>
+                </tr>
+                <tr>
+                  <td style="padding:12px 16px;border-bottom:1px solid #E2E8E4;">
+                    <span style="display:block;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#5D6B65;margin-bottom:4px;">Paket &amp; Durasi</span>
+                    <strong style="font-size:14px;font-weight:600;color:#101A17;">{{.PlanName}} ({{.DurationLabel}})</strong>
+                  </td>
+                </tr>
+                <tr>
+                  <td style="padding:12px 16px;border-bottom:1px solid #E2E8E4;">
+                    <span style="display:block;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#5D6B65;margin-bottom:4px;">Total Dibayar</span>
+                    <strong style="font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:14px;font-weight:600;color:#101A17;">{{.AmountLabel}}</strong>
+                  </td>
+                </tr>
+                {{if .ExpiresAt}}
+                <tr>
+                  <td style="padding:12px 16px;">
+                    <span style="display:block;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#5D6B65;margin-bottom:4px;">Aktif Hingga</span>
+                    <code style="font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:13px;font-weight:600;color:#101A17;">{{.ExpiresAt}}</code>
+                  </td>
+                </tr>
+                {{end}}
               </table>
               {{end}}
               {{if .ActionURL}}

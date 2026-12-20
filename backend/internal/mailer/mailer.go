@@ -33,6 +33,7 @@ type Mailer interface {
 	SendAccountApproved(ctx context.Context, toEmail, name, username, planName, loginURL string) error
 	SendAccountSuspended(ctx context.Context, toEmail, name string) error
 	SendAccountReactivated(ctx context.Context, toEmail, name, loginURL string) error
+	SendPaymentConfirmed(ctx context.Context, toEmail, name, invoiceNumber, planName string, months, amountIDR int, expiresAt, billingURL string) error
 }
 
 func New(cfg config.Config) Mailer {
@@ -72,21 +73,25 @@ type resendPayload struct {
 }
 
 type emailData struct {
-	Subject      string
-	Preheader    string
-	BrandName    string
-	Category     string
-	Title        string
-	GreetingName string
-	Intro        string
-	Body         string
-	StatusTone   string
-	StatusLabel  string
-	Username     string
-	PlanName     string
-	ActionLabel  string
-	ActionURL    string
-	ExpiryNote   string
+	Subject       string
+	Preheader     string
+	BrandName     string
+	Category      string
+	Title         string
+	GreetingName  string
+	Intro         string
+	Body          string
+	StatusTone    string
+	StatusLabel   string
+	Username      string
+	PlanName      string
+	InvoiceNumber string
+	AmountLabel   string
+	DurationLabel string
+	ExpiresAt     string
+	ActionLabel   string
+	ActionURL     string
+	ExpiryNote    string
 }
 
 func (m *ResendMailer) SendVerifyEmail(ctx context.Context, toEmail, name, verifyURL string) error {
@@ -170,6 +175,30 @@ func (m *ResendMailer) SendAccountReactivated(ctx context.Context, toEmail, name
 		StatusLabel:  "Aktif kembali",
 		ActionLabel:  "Masuk ke Konsol",
 		ActionURL:    loginURL,
+	})
+}
+
+func (m *ResendMailer) SendPaymentConfirmed(ctx context.Context, toEmail, name, invoiceNumber, planName string, months, amountIDR int, expiresAt, billingURL string) error {
+	subject := fmt.Sprintf("Pembayaran %s Dikonfirmasi (%s)", invoiceNumber, m.brandName)
+	amountLabel := formatIDREmail(amountIDR)
+	durationLabel := fmt.Sprintf("%d bulan (%d hari)", months, months*30)
+	return m.renderAndSend(ctx, toEmail, emailData{
+		Subject:       subject,
+		Preheader:     fmt.Sprintf("Tagihan %s sebesar %s telah dikonfirmasi.", invoiceNumber, amountLabel),
+		BrandName:     m.brandName,
+		Category:      "Tagihan",
+		Title:         "Pembayaran Anda telah dikonfirmasi",
+		GreetingName:  displayName(name),
+		Intro:         fmt.Sprintf("Terima kasih. Pembayaran untuk tagihan %s pada layanan %s telah kami terima dan diverifikasi.", invoiceNumber, m.brandName),
+		StatusTone:    "active",
+		StatusLabel:   "Pembayaran Dikonfirmasi",
+		PlanName:      planName,
+		InvoiceNumber: invoiceNumber,
+		AmountLabel:   amountLabel,
+		DurationLabel: durationLabel,
+		ExpiresAt:     expiresAt,
+		ActionLabel:   "Lihat Tagihan",
+		ActionURL:     billingURL,
 	})
 }
 
@@ -283,6 +312,50 @@ func (m *DevLogMailer) SendAccountReactivated(_ context.Context, toEmail, name, 
 		"url", loginURL,
 	)
 	return nil
+}
+
+func (m *DevLogMailer) SendPaymentConfirmed(_ context.Context, toEmail, name, invoiceNumber, planName string, months, amountIDR int, expiresAt, billingURL string) error {
+	slog.Info("dev mailer: payment confirmed",
+		"brand", m.brandName,
+		"to", toEmail,
+		"name", displayName(name),
+		"invoice", invoiceNumber,
+		"plan", planName,
+		"months", months,
+		"amount_idr", amountIDR,
+		"expires_at", expiresAt,
+		"url", billingURL,
+	)
+	return nil
+}
+
+func formatIDREmail(amount int) string {
+	neg := amount < 0
+	if neg {
+		amount = -amount
+	}
+	raw := fmt.Sprintf("%d", amount)
+	if len(raw) <= 3 {
+		if neg {
+			return "-Rp " + raw
+		}
+		return "Rp " + raw
+	}
+	var out []byte
+	rem := len(raw) % 3
+	if rem > 0 {
+		out = append(out, raw[:rem]...)
+	}
+	for i := rem; i < len(raw); i += 3 {
+		if len(out) > 0 {
+			out = append(out, '.')
+		}
+		out = append(out, raw[i:i+3]...)
+	}
+	if neg {
+		return "-Rp " + string(out)
+	}
+	return "Rp " + string(out)
 }
 
 func displayName(name string) string {

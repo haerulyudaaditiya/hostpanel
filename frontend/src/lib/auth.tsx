@@ -64,6 +64,9 @@ export function getDefaultRouteForUser(user: User): string {
   if (user.status === "pending") {
     return "/panel/pending";
   }
+  if (user.status === "suspended" && user.suspend_reason === "billing") {
+    return "/panel/billing";
+  }
   return "/panel";
 }
 

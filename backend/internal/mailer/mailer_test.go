@@ -83,6 +83,9 @@ func TestDevLogMailerNoError(t *testing.T) {
 	if err := m.SendAccountReactivated(context.Background(), "a@example.test", "Alice", "https://example.test/login"); err != nil {
 		t.Fatalf("SendAccountReactivated() error = %v", err)
 	}
+	if err := m.SendPaymentConfirmed(context.Background(), "a@example.test", "Alice", "INV-2612-12345", "Starter Mahasiswa", 3, 60000, "2027-03-20T00:00:00Z", "https://example.test/panel/billing"); err != nil {
+		t.Fatalf("SendPaymentConfirmed() error = %v", err)
+	}
 }
 
 func TestResendMailerAdminStatusTemplatesEscape(t *testing.T) {
@@ -165,9 +168,12 @@ func TestResendMailerAllTemplatesFormatAndInvariants(t *testing.T) {
 	if err := m.SendAccountReactivated(ctx, "u@example.test", "Siti", "https://hostp.my.id/login"); err != nil {
 		t.Fatalf("SendAccountReactivated() error = %v", err)
 	}
+	if err := m.SendPaymentConfirmed(ctx, "u@example.test", "<Siti>", "INV-2612-54321", "Starter & Pro", 3, 60000, "2027-03-20T00:00:00Z", "https://hostp.my.id/panel/billing"); err != nil {
+		t.Fatalf("SendPaymentConfirmed() error = %v", err)
+	}
 
-	if len(payloads) != 5 {
-		t.Fatalf("got %d payloads, want 5", len(payloads))
+	if len(payloads) != 6 {
+		t.Fatalf("got %d payloads, want 6", len(payloads))
 	}
 
 	for i, p := range payloads {

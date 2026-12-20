@@ -243,9 +243,14 @@ RewriteRule ^ index.php [L]`;
                     "Buat akun dengan nama lengkap, email aktif, dan password minimal 8 karakter (atau gunakan login Google jika diaktifkan), lalu verifikasi email Anda.",
                 },
                 {
-                  title: "Pilih paket di /onboarding",
+                  title: "Pilih paket & durasi di /onboarding",
                   detail:
-                    "Pilih paket hosting yang sesuai. ID Sistem Anda (format hpXXXXX untuk SFTP, Web Terminal, dan prefix database) dibuat otomatis oleh sistem, lalu akun akan menunggu persetujuan administrator di /panel/pending sebelum aktif.",
+                    "Pilih paket hosting dan durasi langganan (1, 3, atau 6 bulan). ID Sistem Anda (format hpXXXXX untuk SFTP, Web Terminal, dan prefix database) beserta tagihan registrasi dibuat otomatis oleh sistem.",
+                },
+                {
+                  title: "Bayar & konfirmasi via WhatsApp di /panel/pending",
+                  detail:
+                    "Transfer nominal tagihan ke rekening yang tertera pada halaman /panel/pending, verifikasi email, lalu kirim bukti transfer melalui tombol WhatsApp agar administrator dapat mengaktifkan akun Anda.",
                 },
               ],
             },
@@ -335,9 +340,10 @@ RewriteRule ^ index.php [L]`;
               type: "table",
               headers: ["Status Akun", "Akses Panel", "Keterangan"],
               rows: [
-                ["pending", "Terbatas (/panel/pending)", "Menunggu peninjauan dan penyiapan direktori oleh administrator"],
-                ["active", "Penuh (/panel/*)", "Seluruh fitur hosting, database, file, dan log dapat digunakan"],
-                ["suspended", "Diblokir sementara", "Situs dinonaktifkan dan sesi login dicabut hingga diaktifkan kembali"],
+                ["pending", "Terbatas (/panel/pending)", "Menunggu verifikasi email, pembayaran tagihan, dan aktivasi administrator"],
+                ["active", "Penuh (/panel/*)", "Seluruh fitur hosting, tagihan, database, file, dan log dapat digunakan"],
+                ["suspended (tagihan)", "Khusus Tagihan (/panel/billing)", "Layanan web dihentikan sementara hingga pembayaran perpanjangan dikonfirmasi"],
+                ["suspended (admin)", "Diblokir penuh", "Situs dinonaktifkan dan sesi login dicabut oleh administrator"],
               ],
             },
           ],
@@ -880,7 +886,7 @@ RewriteRule ^ index.php [L]`;
             },
             {
               type: "p",
-              text: "Seluruh akun baru wajib menyelesaikan verifikasi email dan akan ditempatkan pada antrean persetujuan (`/panel/pending`). Lingkungan hosting (direktori akun, VirtualHost, dan akses SFTP) baru disiapkan setelah administrator menyetujui pendaftaran tersebut.",
+              text: "Seluruh akun baru wajib menyelesaikan verifikasi email dan melunasi tagihan registrasi (transfer bank atau e-wallet sesuai rekening yang tercantum di `/panel/pending` dan konfirmasi WhatsApp). Lingkungan hosting (direktori akun, VirtualHost, dan akses SFTP) disiapkan setelah administrator mengonfirmasi pembayaran.",
             },
           ],
         },

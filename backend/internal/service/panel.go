@@ -680,6 +680,21 @@ func formatClientActivityDescription(action, details string) string {
 			return "Menghapus database " + db
 		}
 		return "Menghapus database"
+	case "billing.invoice_create":
+		if inv := meta["invoice"]; inv != "" {
+			return "Membuat tagihan " + inv
+		}
+		return "Membuat tagihan"
+	case "billing.invoice_approve":
+		if inv := meta["invoice"]; inv != "" {
+			return "Pembayaran tagihan " + inv + " dikonfirmasi"
+		}
+		return "Pembayaran tagihan dikonfirmasi"
+	case "billing.invoice_cancel":
+		if inv := meta["invoice"]; inv != "" {
+			return "Membatalkan tagihan " + inv
+		}
+		return "Membatalkan tagihan"
 	case "user.approve":
 		return "Akun disetujui dan diaktifkan"
 	case "user.suspend":

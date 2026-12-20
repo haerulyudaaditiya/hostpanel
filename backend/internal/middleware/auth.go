@@ -132,6 +132,33 @@ func RequireActiveUser() echo.MiddlewareFunc {
 	}
 }
 
+func RequireBillingAccess() echo.MiddlewareFunc {
+	return func(next echo.HandlerFunc) echo.HandlerFunc {
+		return func(c echo.Context) error {
+			user, ok := CurrentUser(c)
+			if !ok {
+				return writeError(c, http.StatusUnauthorized, "UNAUTHORIZED", "Authentication required")
+			}
+			if user.Role != store.UserRoleUser {
+				return writeError(c, http.StatusForbidden, "FORBIDDEN", "Client account required")
+			}
+			switch user.Status {
+			case store.UserStatusPending, store.UserStatusActive:
+				return next(c)
+			case store.UserStatusSuspended:
+				if user.IsBillingSuspended() {
+					return next(c)
+				}
+				return writeError(c, http.StatusForbidden, "ACCOUNT_SUSPENDED", "Account is suspended")
+			case store.UserStatusOnboarding:
+				return writeError(c, http.StatusForbidden, "ACCOUNT_ONBOARDING", "Account setup is incomplete")
+			default:
+				return writeError(c, http.StatusForbidden, "FORBIDDEN", "Account is not permitted to access billing")
+			}
+		}
+	}
+}
+
 func BlockDuringImpersonation() echo.MiddlewareFunc {
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c echo.Context) error {

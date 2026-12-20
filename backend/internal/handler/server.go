@@ -116,10 +116,12 @@ func NewServer(cfg config.Config, st *store.Store, exec executor.Executor, opts 
 	})
 	adminSvc := service.NewAdminService(st, exec, cfg, sc.Mailer)
 	panelSvc := service.NewPanelService(st, exec, cfg)
+	billingSvc := service.NewBillingService(st, exec, cfg, sc.Mailer)
 	publicHandler := NewPublicHandler(st, cfg)
 	authHandler := NewAuthHandler(authSvc, cfg)
 	adminHandler := NewAdminHandler(adminSvc)
 	panelHandler := NewPanelHandler(panelSvc)
+	billingHandler := NewBillingHandler(billingSvc)
 
 	loginLimiter := middleware.NewIPRateLimiter(sc.LoginRateLimit, sc.RateWindow)
 	registerLimiter := middleware.NewIPRateLimiter(sc.RegisterRateLimit, sc.RateWindow)
@@ -158,6 +160,11 @@ func NewServer(cfg config.Config, st *store.Store, exec executor.Executor, opts 
 	authGroup.POST("/change-password", authHandler.ChangePassword, middleware.BlockDuringImpersonation())
 	authGroup.POST("/onboarding", authHandler.Onboarding, onboardingLimiter.Middleware())
 	authGroup.POST("/verify-email/resend", authHandler.ResendVerification, resendLimiter.Middleware())
+
+	panelBillingGroup := api.Group("/panel/billing", requireAuth, middleware.RequireBillingAccess())
+	panelBillingGroup.GET("", billingHandler.GetPanelBilling)
+	panelBillingGroup.POST("/invoices", billingHandler.CreatePanelInvoice, middleware.BlockDuringImpersonation())
+	panelBillingGroup.POST("/invoices/:id/cancel", billingHandler.CancelPanelInvoice, middleware.BlockDuringImpersonation())
 
 	panelGroup := api.Group("/panel", requireAuth, middleware.RequireActiveUser())
 	panelGroup.GET("/overview", panelHandler.Overview)
@@ -204,6 +211,11 @@ func NewServer(cfg config.Config, st *store.Store, exec executor.Executor, opts 
 	adminGroup.GET("/audit-logs", adminHandler.ListAuditLogs)
 	adminGroup.GET("/system/health", adminHandler.SystemHealth)
 	adminGroup.POST("/system/services/control", adminHandler.ControlService)
+	adminGroup.GET("/billing/payment-accounts", billingHandler.GetAdminPaymentAccounts)
+	adminGroup.PUT("/billing/payment-accounts", billingHandler.UpdateAdminPaymentAccounts)
+	adminGroup.GET("/billing/invoices", billingHandler.ListAdminInvoices)
+	adminGroup.POST("/billing/invoices/:id/approve", billingHandler.ApproveAdminInvoice)
+	adminGroup.POST("/billing/invoices/:id/cancel", billingHandler.CancelAdminInvoice)
 
 	if strings.TrimSpace(cfg.WebTerminalUpstream) != "" {
 		terminalHandler, err := NewTerminalProxyHandler(cfg.WebTerminalUpstream, cfg.AppOrigin)

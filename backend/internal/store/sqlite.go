@@ -81,7 +81,7 @@ func (s *Store) DB() *sql.DB {
 	return s.db
 }
 
-const currentSchemaVersion = 3
+const currentSchemaVersion = 4
 
 func (s *Store) Migrate(ctx context.Context) error {
 	var userVersion int
@@ -116,6 +116,11 @@ func (s *Store) Migrate(ctx context.Context) error {
 	}
 	if userVersion < 3 {
 		if err := s.migrateV2ToV3(ctx); err != nil {
+			return err
+		}
+	}
+	if userVersion < 4 {
+		if err := s.migrateV3ToV4(ctx); err != nil {
 			return err
 		}
 	}
@@ -272,7 +277,7 @@ func (s *Store) migrateV2ToV3(ctx context.Context) (retErr error) {
 		`CREATE INDEX IF NOT EXISTS idx_audit_logs_target_user_created ON audit_logs(target_user_id, created_at DESC)`,
 		`CREATE INDEX IF NOT EXISTS idx_audit_logs_actor_user_created ON audit_logs(actor_user_id, created_at DESC)`,
 		`CREATE INDEX IF NOT EXISTS idx_audit_logs_action_created ON audit_logs(action, created_at DESC)`,
-		fmt.Sprintf(`PRAGMA user_version = %d`, currentSchemaVersion),
+		`PRAGMA user_version = 3`,
 	}
 	for _, stmt := range indexStmts {
 		if _, err := tx.ExecContext(ctx, stmt); err != nil {
@@ -282,6 +287,75 @@ func (s *Store) migrateV2ToV3(ctx context.Context) (retErr error) {
 
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit v3 migration tx: %w", err)
+	}
+	return nil
+}
+
+func (s *Store) migrateV3ToV4(ctx context.Context) (retErr error) {
+	hasExpiresAt, err := s.hasColumn(ctx, "users", "expires_at")
+	if err != nil {
+		return err
+	}
+	hasRemindedAt, err := s.hasColumn(ctx, "users", "expiry_reminded_at")
+	if err != nil {
+		return err
+	}
+	hasSuspendReason, err := s.hasColumn(ctx, "users", "suspend_reason")
+	if err != nil {
+		return err
+	}
+
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin v4 migration tx: %w", err)
+	}
+	defer func() {
+		if rbErr := tx.Rollback(); rbErr != nil && !errors.Is(rbErr, sql.ErrTxDone) && retErr == nil {
+			retErr = fmt.Errorf("rollback v4 migration tx: %w", rbErr)
+		}
+	}()
+
+	var stmts []string
+	if !hasExpiresAt {
+		stmts = append(stmts, `ALTER TABLE users ADD COLUMN expires_at TEXT`)
+	}
+	if !hasRemindedAt {
+		stmts = append(stmts, `ALTER TABLE users ADD COLUMN expiry_reminded_at TEXT`)
+	}
+	if !hasSuspendReason {
+		stmts = append(stmts, `ALTER TABLE users ADD COLUMN suspend_reason TEXT CHECK (suspend_reason IN ('billing', 'admin'))`)
+	}
+
+	stmts = append(stmts,
+		`CREATE TABLE IF NOT EXISTS invoices (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			invoice_number TEXT NOT NULL UNIQUE,
+			user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+			plan_id INTEGER NOT NULL REFERENCES plans(id) ON DELETE RESTRICT,
+			type TEXT NOT NULL CHECK (type IN ('registration', 'renewal', 'upgrade')),
+			months INTEGER NOT NULL CHECK (months IN (1, 3, 6)),
+			amount_idr INTEGER NOT NULL CHECK (amount_idr > 0),
+			bonus_days INTEGER NOT NULL DEFAULT 0 CHECK (bonus_days >= 0),
+			status TEXT NOT NULL DEFAULT 'unpaid' CHECK (status IN ('unpaid', 'paid', 'cancelled', 'expired')),
+			admin_note TEXT NOT NULL DEFAULT '',
+			paid_at TEXT,
+			approved_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+			created_at TEXT NOT NULL DEFAULT (datetime('now')),
+			updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+		)`,
+		`CREATE INDEX IF NOT EXISTS idx_invoices_user_created ON invoices(user_id, created_at DESC)`,
+		`CREATE INDEX IF NOT EXISTS idx_invoices_status_created ON invoices(status, created_at DESC)`,
+		`PRAGMA user_version = 4`,
+	)
+
+	for _, stmt := range stmts {
+		if _, err := tx.ExecContext(ctx, stmt); err != nil {
+			return fmt.Errorf("v4 migration stmt failed: %w", err)
+		}
+	}
+
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit v4 migration tx: %w", err)
 	}
 	return nil
 }

@@ -264,7 +264,8 @@ func (s *AdminService) SuspendUser(ctx context.Context, actor store.User, target
 		return store.User{}, fmt.Errorf("suspend user %s: %w", target.Username, err)
 	}
 
-	updated, err := s.store.UpdateUserStatus(ctx, target.ID, store.UserStatusSuspended)
+	reasonAdmin := store.SuspendReasonAdmin
+	updated, err := s.store.UpdateUserStatusAndReason(ctx, target.ID, store.UserStatusSuspended, &reasonAdmin)
 	if err != nil {
 		return store.User{}, err
 	}
@@ -301,7 +302,7 @@ func (s *AdminService) UnsuspendUser(ctx context.Context, actor store.User, targ
 		return store.User{}, fmt.Errorf("unsuspend user %s: %w", target.Username, err)
 	}
 
-	updated, err := s.store.UpdateUserStatus(ctx, target.ID, store.UserStatusActive)
+	updated, err := s.store.UpdateUserStatusAndReason(ctx, target.ID, store.UserStatusActive, nil)
 	if err != nil {
 		return store.User{}, err
 	}

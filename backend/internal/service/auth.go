@@ -83,6 +83,7 @@ type RegisterInput struct {
 
 type OnboardingInput struct {
 	PlanID int64 `json:"plan_id"`
+	Months int   `json:"months"`
 }
 
 type VerifyEmailInput struct {
@@ -285,7 +286,7 @@ func (s *AuthService) AuthenticateSession(ctx context.Context, claims SessionCla
 		return user, &ImpersonatorInfo{ID: admin.ID, Username: admin.Username}, nil
 	}
 
-	if user.Status == store.UserStatusSuspended {
+	if user.Status == store.UserStatusSuspended && !user.IsBillingSuspended() {
 		return store.User{}, nil, newAuthError(http.StatusForbidden, "ACCOUNT_SUSPENDED", "Account is suspended")
 	}
 	return user, nil, nil
@@ -434,6 +435,25 @@ func (s *AuthService) CompleteOnboarding(ctx context.Context, user store.User, i
 	if input.PlanID <= 0 {
 		return store.User{}, newAuthError(http.StatusBadRequest, "INVALID_PLAN", "Valid plan_id is required")
 	}
+	months := input.Months
+	if months == 0 {
+		months = 1
+	}
+	if !isValidBillingMonths(months) {
+		return store.User{}, newAuthError(http.StatusBadRequest, "VALIDATION_ERROR", "months must be 1, 3, or 6")
+	}
+
+	plan, err := s.store.GetActivePlanByID(ctx, input.PlanID)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return store.User{}, newAuthError(http.StatusBadRequest, "INVALID_PLAN", "Selected plan is invalid or inactive")
+		}
+		return store.User{}, err
+	}
+	if plan.PriceIDR <= 0 {
+		return store.User{}, newAuthError(http.StatusBadRequest, "INVALID_PLAN", "Selected plan has no valid price")
+	}
+	amountIDR := plan.PriceIDR * months
 
 	gen := s.generateUsername
 	if gen == nil {
@@ -442,8 +462,10 @@ func (s *AuthService) CompleteOnboarding(ctx context.Context, user store.User, i
 
 	var (
 		updated  store.User
+		inv      store.Invoice
 		username string
 	)
+	now := s.now().UTC()
 	for range autoUsernameAttempts {
 		candidate, err := gen()
 		if err != nil {
@@ -452,13 +474,20 @@ func (s *AuthService) CompleteOnboarding(ctx context.Context, user store.User, i
 		if err := executor.ValidateUsername(candidate); err != nil {
 			return store.User{}, fmt.Errorf("validate generated username: %w", err)
 		}
-		res, err := s.store.CompleteOnboarding(ctx, user.ID, candidate, input.PlanID)
+		invoiceNumber, err := generateInvoiceNumber(now)
+		if err != nil {
+			return store.User{}, err
+		}
+		resUser, resInv, err := s.store.CompleteOnboardingWithInvoice(
+			ctx, user.ID, candidate, input.PlanID, invoiceNumber, months, amountIDR,
+		)
 		if err == nil {
-			updated = res
+			updated = resUser
+			inv = resInv
 			username = candidate
 			break
 		}
-		if errors.Is(err, store.ErrUsernameTaken) {
+		if errors.Is(err, store.ErrUsernameTaken) || errors.Is(err, store.ErrInvoiceNumberTaken) {
 			continue
 		}
 		switch {
@@ -474,7 +503,7 @@ func (s *AuthService) CompleteOnboarding(ctx context.Context, user store.User, i
 		return store.User{}, newAuthError(http.StatusInternalServerError, "INTERNAL_ERROR", "Unable to allocate system username. Please try again.")
 	}
 
-	details := fmt.Sprintf("username=%s plan_id=%d", username, input.PlanID)
+	details := fmt.Sprintf("username=%s plan_id=%d months=%d invoice=%s", username, input.PlanID, months, inv.InvoiceNumber)
 	if err := s.recordAuthAudit(ctx, user.ID, "auth.onboarding_completed", details, ip); err != nil {
 		return store.User{}, err
 	}
@@ -539,7 +568,7 @@ func (s *AuthService) ForgotPassword(ctx context.Context, input ForgotPasswordIn
 		}
 		return err
 	}
-	if user.Status == store.UserStatusSuspended {
+	if user.Status == store.UserStatusSuspended && !user.IsBillingSuspended() {
 		return nil
 	}
 	if err := s.enforceTokenCooldown(ctx, user.ID, store.TokenPurposeResetPassword); err != nil {
@@ -633,7 +662,7 @@ func (s *AuthService) Login(ctx context.Context, input LoginInput, ip string) (s
 		return store.User{}, "", newAuthError(http.StatusUnauthorized, "INVALID_CREDENTIALS", "Invalid credentials")
 	}
 
-	if user.Status == store.UserStatusSuspended {
+	if user.Status == store.UserStatusSuspended && !user.IsBillingSuspended() {
 		s.recordFailedLoginAudit(ctx, &user.ID, "account_suspended", ip)
 		return store.User{}, "", newAuthError(http.StatusForbidden, "ACCOUNT_SUSPENDED", "Account is suspended. Contact an administrator.")
 	}
@@ -718,7 +747,7 @@ func (s *AuthService) HandleGoogleCallback(ctx context.Context, code, codeVerifi
 			if existing.Role == store.UserRoleAdmin {
 				return store.User{}, "", "admin_oauth_forbidden", errors.New("admin auto-link forbidden")
 			}
-			if existing.Status == store.UserStatusSuspended {
+			if existing.Status == store.UserStatusSuspended && !existing.IsBillingSuspended() {
 				return store.User{}, "", "account_suspended", errors.New("account is suspended")
 			}
 			if existing.GoogleLinked && existing.GoogleSub != gUser.Sub {
@@ -771,7 +800,7 @@ func (s *AuthService) HandleGoogleCallback(ctx context.Context, code, codeVerifi
 	if user.Role == store.UserRoleAdmin {
 		return store.User{}, "", "admin_oauth_forbidden", errors.New("admin oauth forbidden")
 	}
-	if user.Status == store.UserStatusSuspended {
+	if user.Status == store.UserStatusSuspended && !user.IsBillingSuspended() {
 		return store.User{}, "", "account_suspended", errors.New("account is suspended")
 	}
 

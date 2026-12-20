@@ -79,6 +79,10 @@ const AUDIT_ACTION_META: Record<string, { label: string; tone: StatusTone }> = {
   "database.reset_password": { label: "Reset Password DB", tone: "pending" },
   "database.delete": { label: "Hapus Database", tone: "danger" },
   "announcement.update": { label: "Perbarui Pengumuman", tone: "info" },
+  "billing.payment_accounts_update": { label: "Perbarui Rekening Pembayaran", tone: "info" },
+  "billing.invoice_create": { label: "Buat Tagihan", tone: "info" },
+  "billing.invoice_approve": { label: "Konfirmasi Pembayaran", tone: "active" },
+  "billing.invoice_cancel": { label: "Batalkan Tagihan", tone: "warning" },
 };
 
 function auditActionMeta(action: string): { label: string; tone: StatusTone } {

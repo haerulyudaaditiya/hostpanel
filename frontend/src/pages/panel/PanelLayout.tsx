@@ -1,5 +1,6 @@
 import {
   BookOpen,
+  CreditCard,
   Database,
   FileText,
   FolderOpen,
@@ -23,6 +24,7 @@ import { cn } from "@/lib/utils";
 
 const PAGE_TITLES: Record<string, string> = {
   "/panel": "Ringkasan",
+  "/panel/billing": "Tagihan",
   "/panel/domains": "Domain",
   "/panel/databases": "Database",
   "/panel/files": "File Manager",
@@ -79,7 +81,13 @@ export function PanelLayout() {
   const [overview, setOverview] = useState<PanelOverview | null>(null);
   const [stoppingImpersonation, setStoppingImpersonation] = useState(false);
 
+  const isBillingSuspended = user?.status === "suspended" && user.suspend_reason === "billing";
+
   useEffect(() => {
+    if (user?.status !== "active") {
+      setOverview(null);
+      return;
+    }
     let cancelled = false;
     api
       .panelOverview()
@@ -94,11 +102,17 @@ export function PanelLayout() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [user?.status]);
 
   const webTerminalUrl = overview?.web_terminal_url.trim() ?? "";
 
   const navItems = useMemo<DashboardNavItem[]>(() => {
+    if (isBillingSuspended) {
+      return [
+        { to: "/panel/billing", label: "Tagihan", icon: CreditCard, group: "Akun" },
+        { to: "/docs", label: "Dokumentasi", icon: BookOpen, group: "Akun", external: true },
+      ];
+    }
     return [
       { to: "/panel", label: "Ringkasan", icon: LayoutDashboard, end: true },
       { to: "/panel/domains", label: "Domain", icon: Globe, group: "Hosting" },
@@ -106,11 +120,12 @@ export function PanelLayout() {
       { to: "/panel/files", label: "File Manager", icon: FolderOpen, group: "Hosting" },
       { to: "/panel/terminal", label: "Web Terminal", icon: Terminal, group: "Hosting" },
       { to: "/panel/logs", label: "Log", icon: FileText, group: "Pemantauan" },
+      { to: "/panel/billing", label: "Tagihan", icon: CreditCard, group: "Akun" },
       { to: "/docs", label: "Dokumentasi", icon: BookOpen, group: "Akun", external: true },
       { to: "/panel/support", label: "Bantuan", icon: LifeBuoy, group: "Akun" },
       { to: "/panel/settings", label: "Pengaturan", icon: Settings, group: "Akun" },
     ];
-  }, []);
+  }, [isBillingSuspended]);
 
   async function handleStopImpersonation() {
     setStoppingImpersonation(true);
@@ -152,6 +167,19 @@ export function PanelLayout() {
     </div>
   ) : null;
 
+  const billingSuspendedBanner = isBillingSuspended ? (
+    <div
+      role="status"
+      className="flex flex-wrap items-center justify-between gap-2.5 border-b border-status-suspended/30 bg-status-suspended/10 px-4 py-2.5 text-sm text-text-primary sm:px-6 lg:px-8"
+    >
+      <p className="text-[13px] leading-snug">
+        Layanan hosting Anda ditangguhkan sementara karena masa aktif berakhir. Selesaikan
+        pembayaran perpanjangan dan konfirmasi ke admin untuk mengaktifkan kembali.
+      </p>
+    </div>
+  ) : null;
+
+  const topBanner = impersonationBanner ?? billingSuspendedBanner;
   const pageTitle = PAGE_TITLES[location.pathname] ?? "Ringkasan";
 
   return (
@@ -159,10 +187,10 @@ export function PanelLayout() {
       sectionLabel="Panel"
       navItems={navItems}
       pageTitle={pageTitle}
-      topBanner={impersonationBanner}
+      topBanner={topBanner}
       webTerminalUrl={webTerminalUrl}
       panelOverview={overview}
-      sidebarFooter={<PlanFooterCard overview={overview} />}
+      sidebarFooter={isBillingSuspended ? undefined : <PlanFooterCard overview={overview} />}
     >
       <Outlet />
     </DashboardShell>
