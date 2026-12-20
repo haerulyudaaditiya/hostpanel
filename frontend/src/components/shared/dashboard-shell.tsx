@@ -196,9 +196,8 @@ export function DashboardShell({
                     target="_blank"
                     rel="noopener noreferrer"
                     title={rail ? item.label : undefined}
-                    aria-label={rail ? item.label : undefined}
                     className={cn(
-                      "group relative flex items-center gap-2.5 rounded-[10px] px-3 text-[13.5px] font-medium text-text-secondary transition-colors duration-150 ease-[var(--ease-out)] [@media(hover:hover)]:hover:bg-surface-hover [@media(hover:hover)]:hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas",
+                      "group relative flex items-center gap-2.5 rounded-md px-3 text-[13.5px] font-medium text-text-secondary transition-colors duration-150 ease-[var(--ease-out)] [@media(hover:hover)]:hover:bg-surface-hover [@media(hover:hover)]:hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas",
                       mode === "mobile" ? "min-h-11" : "min-h-9",
                       rail && "justify-center px-0",
                     )}
@@ -227,10 +226,9 @@ export function DashboardShell({
                   to={item.to}
                   end={item.end}
                   title={rail ? item.label : undefined}
-                  aria-label={rail ? item.label : undefined}
                   className={({ isActive }) =>
                     cn(
-                      "group relative flex items-center gap-2.5 rounded-[10px] px-3 text-[13.5px] font-medium transition-colors duration-150 ease-[var(--ease-out)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas",
+                      "group relative flex items-center gap-2.5 rounded-md px-3 text-[13.5px] font-medium transition-colors duration-150 ease-[var(--ease-out)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas",
                       mode === "mobile" ? "min-h-11" : "min-h-9",
                       rail && "justify-center px-0",
                       isActive
@@ -250,12 +248,12 @@ export function DashboardShell({
                               : { type: "spring", stiffness: 460, damping: 36 }
                           }
                           aria-hidden="true"
-                          className="absolute inset-0 rounded-[10px] bg-white shadow-[0_1px_2px_rgba(16,24,20,0.06)] dark:bg-surface-active dark:shadow-none"
+                          className="absolute inset-0 rounded-md bg-surface shadow-[0_1px_2px_rgba(16,24,20,0.06)] dark:bg-surface-active dark:shadow-none"
                         />
                       ) : isActive ? (
                         <span
                           aria-hidden="true"
-                          className="absolute inset-0 rounded-[10px] bg-white shadow-[0_1px_2px_rgba(16,24,20,0.06)] dark:bg-surface-active dark:shadow-none"
+                          className="absolute inset-0 rounded-md bg-surface shadow-[0_1px_2px_rgba(16,24,20,0.06)] dark:bg-surface-active dark:shadow-none"
                         />
                       ) : null}
                       <Icon
@@ -283,6 +281,75 @@ export function DashboardShell({
     );
   }
 
+  function renderUserMenuContent(side: "right" | "top") {
+    return (
+      <DropdownMenuContent
+        side={side}
+        align="end"
+        className="w-48"
+        onPointerDownOutside={() => {
+          closedUserMenuByPointerRef.current = true;
+        }}
+        onCloseAutoFocus={(event) => {
+          if (pendingPasswordModalRef.current) {
+            event.preventDefault();
+            pendingPasswordModalRef.current = false;
+            closedUserMenuByPointerRef.current = false;
+            return;
+          }
+          if (closedUserMenuByPointerRef.current) {
+            event.preventDefault();
+            closedUserMenuByPointerRef.current = false;
+          }
+        }}
+      >
+        {user?.role !== "admin" ? (
+          <DropdownMenuItem
+            onPointerDown={() => {
+              closedUserMenuByPointerRef.current = true;
+            }}
+            onSelect={() => {
+              setDrawerOpen(false);
+              navigate("/panel/settings");
+            }}
+          >
+            <Settings className="h-4 w-4 text-text-secondary" strokeWidth={1.5} aria-hidden="true" />
+            <span>Pengaturan</span>
+          </DropdownMenuItem>
+        ) : null}
+        {!impersonatedBy ? (
+          <DropdownMenuItem
+            onPointerDown={() => {
+              closedUserMenuByPointerRef.current = true;
+            }}
+            onSelect={() => {
+              setDrawerOpen(false);
+              pendingPasswordModalRef.current = true;
+              setPasswordModalOpen(true);
+            }}
+          >
+            <KeyRound className="h-4 w-4 text-text-secondary" strokeWidth={1.5} aria-hidden="true" />
+            <span>Ubah Password</span>
+          </DropdownMenuItem>
+        ) : null}
+        <DropdownMenuSeparator />
+        <DropdownMenuItem
+          onPointerDown={() => {
+            closedUserMenuByPointerRef.current = true;
+          }}
+          onSelect={() => {
+            setDrawerOpen(false);
+            void handleSignOut();
+          }}
+          className="text-destructive data-[highlighted]:bg-destructive/10"
+        >
+          <LogOut className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
+          <span>Keluar</span>
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    );
+  }
+
   function renderUserFooter(rail = false) {
     return (
       <div className={cn("border-t border-border-hairline", rail ? "flex justify-center p-2.5" : "px-2.5 py-2.5")}>
@@ -299,70 +366,7 @@ export function DashboardShell({
                   {(user?.username ?? "u").slice(0, 1)}
                 </button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent
-                side="right"
-                align="end"
-                className="w-48"
-                onPointerDownOutside={() => {
-                  closedUserMenuByPointerRef.current = true;
-                }}
-                onCloseAutoFocus={(event) => {
-                  if (pendingPasswordModalRef.current) {
-                    event.preventDefault();
-                    pendingPasswordModalRef.current = false;
-                    closedUserMenuByPointerRef.current = false;
-                    return;
-                  }
-                  if (closedUserMenuByPointerRef.current) {
-                    event.preventDefault();
-                    closedUserMenuByPointerRef.current = false;
-                  }
-                }}
-              >
-                {user?.role !== "admin" ? (
-                  <DropdownMenuItem
-                    onPointerDown={() => {
-                      closedUserMenuByPointerRef.current = true;
-                    }}
-                    onSelect={() => {
-                      setDrawerOpen(false);
-                      navigate("/panel/settings");
-                    }}
-                  >
-                    <Settings className="h-4 w-4 text-text-secondary" strokeWidth={1.5} />
-                    <span>Pengaturan</span>
-                  </DropdownMenuItem>
-                ) : null}
-                {!impersonatedBy ? (
-                  <DropdownMenuItem
-                    onPointerDown={() => {
-                      closedUserMenuByPointerRef.current = true;
-                    }}
-                    onSelect={() => {
-                      setDrawerOpen(false);
-                      pendingPasswordModalRef.current = true;
-                      setPasswordModalOpen(true);
-                    }}
-                  >
-                    <KeyRound className="h-4 w-4 text-text-secondary" strokeWidth={1.5} />
-                    <span>Ubah Password</span>
-                  </DropdownMenuItem>
-                ) : null}
-                <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  onPointerDown={() => {
-                    closedUserMenuByPointerRef.current = true;
-                  }}
-                  onSelect={() => {
-                    setDrawerOpen(false);
-                    void handleSignOut();
-                  }}
-                  className="text-destructive data-[highlighted]:bg-destructive/10"
-                >
-                  <LogOut className="h-4 w-4" strokeWidth={1.5} />
-                  <span>Keluar</span>
-                </DropdownMenuItem>
-              </DropdownMenuContent>
+              {renderUserMenuContent("right")}
             </DropdownMenu>
           ) : (
             <>
@@ -383,75 +387,12 @@ export function DashboardShell({
                   <button
                     type="button"
                     aria-label="Menu akun"
-                    className="inline-flex h-11 w-11 sm:h-8 sm:w-8 shrink-0 items-center justify-center rounded-[8px] text-text-muted transition-[color,background-color,transform] duration-150 ease-[var(--ease-out)] [@media(hover:hover)]:hover:bg-surface-hover [@media(hover:hover)]:hover:text-text-primary active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas cursor-pointer"
+                    className="inline-flex h-11 w-11 sm:h-8 sm:w-8 shrink-0 items-center justify-center rounded-sm text-text-muted transition-[color,background-color,transform] duration-150 ease-[var(--ease-out)] [@media(hover:hover)]:hover:bg-surface-hover [@media(hover:hover)]:hover:text-text-primary active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas cursor-pointer"
                   >
-                    <MoreHorizontal className="h-4 w-4" strokeWidth={1.5} />
+                    <MoreHorizontal className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
                   </button>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent
-                  side="top"
-                  align="end"
-                  className="w-48"
-                  onPointerDownOutside={() => {
-                    closedUserMenuByPointerRef.current = true;
-                  }}
-                  onCloseAutoFocus={(event) => {
-                    if (pendingPasswordModalRef.current) {
-                      event.preventDefault();
-                      pendingPasswordModalRef.current = false;
-                      closedUserMenuByPointerRef.current = false;
-                      return;
-                    }
-                    if (closedUserMenuByPointerRef.current) {
-                      event.preventDefault();
-                      closedUserMenuByPointerRef.current = false;
-                    }
-                  }}
-                >
-                  {user?.role !== "admin" ? (
-                    <DropdownMenuItem
-                      onPointerDown={() => {
-                        closedUserMenuByPointerRef.current = true;
-                      }}
-                      onSelect={() => {
-                        setDrawerOpen(false);
-                        navigate("/panel/settings");
-                      }}
-                    >
-                      <Settings className="h-4 w-4 text-text-secondary" strokeWidth={1.5} />
-                      <span>Pengaturan</span>
-                    </DropdownMenuItem>
-                  ) : null}
-                  {!impersonatedBy ? (
-                    <DropdownMenuItem
-                      onPointerDown={() => {
-                        closedUserMenuByPointerRef.current = true;
-                      }}
-                      onSelect={() => {
-                        setDrawerOpen(false);
-                        pendingPasswordModalRef.current = true;
-                        setPasswordModalOpen(true);
-                      }}
-                    >
-                      <KeyRound className="h-4 w-4 text-text-secondary" strokeWidth={1.5} />
-                      <span>Ubah Password</span>
-                    </DropdownMenuItem>
-                  ) : null}
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem
-                    onPointerDown={() => {
-                      closedUserMenuByPointerRef.current = true;
-                    }}
-                    onSelect={() => {
-                      setDrawerOpen(false);
-                      void handleSignOut();
-                    }}
-                    className="text-destructive data-[highlighted]:bg-destructive/10"
-                  >
-                    <LogOut className="h-4 w-4" strokeWidth={1.5} />
-                    <span>Keluar</span>
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
+                {renderUserMenuContent("top")}
               </DropdownMenu>
             </>
           )}

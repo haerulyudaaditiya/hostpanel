@@ -697,7 +697,7 @@ func categorySQLClause(category string) string {
 	case "database":
 		return `a.action LIKE 'database.%'`
 	case "admin":
-		return `(a.action LIKE 'user.%' OR a.action LIKE 'plan.%' OR a.action LIKE 'announcement.%')`
+		return `(a.action LIKE 'user.%' OR a.action LIKE 'plan.%' OR a.action LIKE 'announcement.%' OR a.action LIKE 'service.%')`
 	case "impersonation":
 		return `a.action LIKE 'admin.impersonate%'`
 	default:

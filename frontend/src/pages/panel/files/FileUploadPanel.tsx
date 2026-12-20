@@ -64,7 +64,7 @@ export function FileUploadPanel({
       {items.length > 0 ? (
         <div className="border-b border-border-hairline bg-surface-inset/70 px-4 py-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="text-xs">
+            <div role="status" aria-live="polite" className="text-xs">
               <span className="font-medium text-text-primary tabular-nums">
                 {uploading
                   ? `Mengunggah ${items.length} berkas...`
@@ -105,16 +105,22 @@ export function FileUploadPanel({
                       />
                     ) : item.status === "done" ? (
                       <CheckCircle2
+                        aria-hidden="true"
                         className="h-3.5 w-3.5 shrink-0 text-status-active"
                         strokeWidth={1.5}
                       />
                     ) : item.status === "error" || item.status === "cancelled" ? (
                       <AlertTriangle
+                        aria-hidden="true"
                         className="h-3.5 w-3.5 shrink-0 text-destructive"
                         strokeWidth={1.5}
                       />
                     ) : (
-                      <Upload className="h-3.5 w-3.5 shrink-0 text-text-muted" strokeWidth={1.5} />
+                      <Upload
+                        aria-hidden="true"
+                        className="h-3.5 w-3.5 shrink-0 text-text-muted"
+                        strokeWidth={1.5}
+                      />
                     )}
                     <span className="truncate font-mono text-text-primary">{item.name}</span>
                     <span className="shrink-0 font-mono text-[11px] text-text-muted tabular-nums">
@@ -132,7 +138,14 @@ export function FileUploadPanel({
                   </span>
                 </div>
                 {item.status === "uploading" || item.status === "done" ? (
-                  <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-surface-active">
+                  <div
+                    role="progressbar"
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={item.status === "done" ? 100 : item.percent}
+                    aria-label={`Progres unggah ${item.name}`}
+                    className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-surface-active"
+                  >
                     <div
                       className={cn(
                         "h-full rounded-full transition-[width] duration-150 ease-[var(--ease-out)]",

@@ -54,9 +54,10 @@ function AdminFooterCard({ overview }: { overview: AdminOverview | null }) {
   ].filter((status) => status.trim().toLowerCase() !== "disabled");
   const healthyCount = enabledServices.filter(isServiceHealthy).length;
   const pendingCount = overview.counts.users_pending;
+  const degraded = enabledServices.length > 0 && healthyCount < enabledServices.length;
 
   return (
-    <div className="surface-card space-y-3 rounded-[12px] p-4">
+    <div className="surface-card space-y-3 rounded-lg p-4">
       <div>
         <p className="text-[12px] font-medium text-text-muted">Status Infrastruktur</p>
         <p className="mt-1 truncate text-[18px] font-semibold leading-tight tracking-[-0.02em] text-text-primary tabular-nums">
@@ -71,18 +72,32 @@ function AdminFooterCard({ overview }: { overview: AdminOverview | null }) {
       </p>
 
       <Link
-        to={pendingCount > 0 ? "/admin/users?status=pending" : "/admin/users"}
+        to={
+          pendingCount > 0
+            ? "/admin/users?status=pending"
+            : degraded
+              ? "/admin/system"
+              : "/admin/users"
+        }
         className={cn(
           buttonVariants({ variant: "primary" }),
-          "h-11 sm:h-9 w-full rounded-[10px] px-3 text-[13px]",
+          "h-11 sm:h-9 w-full rounded-md px-3 text-[13px]",
         )}
       >
         {pendingCount > 0 ? (
-          <UserCheck className="h-4 w-4" strokeWidth={1.5} />
+          <UserCheck className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
+        ) : degraded ? (
+          <Activity className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
         ) : (
-          <Users className="h-4 w-4" strokeWidth={1.5} />
+          <Users className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
         )}
-        <span>{pendingCount > 0 ? "Tinjau Antrean" : "Kelola Pengguna"}</span>
+        <span>
+          {pendingCount > 0
+            ? "Tinjau Antrean"
+            : degraded
+              ? "Periksa Sistem"
+              : "Kelola Pengguna"}
+        </span>
       </Link>
     </div>
   );

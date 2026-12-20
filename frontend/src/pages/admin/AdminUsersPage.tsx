@@ -1,5 +1,4 @@
 import {
-  Check,
   KeyRound,
   Layers,
   LogIn,
@@ -38,6 +37,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { SegmentedControl, type SegmentedOption } from "@/components/ui/segmented-control";
+import { Select } from "@/components/ui/select";
 import { SkeletonTableRows } from "@/components/ui/skeleton";
 import {
   Table,
@@ -97,6 +97,8 @@ export function AdminUsersPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [users, setUsers] = useState<User[]>([]);
   const [plans, setPlans] = useState<Plan[]>([]);
+  const [plansLoading, setPlansLoading] = useState(false);
+  const [plansError, setPlansError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -107,6 +109,10 @@ export function AdminUsersPage() {
   const [selectedPlanId, setSelectedPlanId] = useState<number>(0);
   const [planError, setPlanError] = useState<string | null>(null);
   const [savingPlan, setSavingPlan] = useState(false);
+
+  const [resetTarget, setResetTarget] = useState<User | null>(null);
+  const [resettingPassword, setResettingPassword] = useState(false);
+  const [resetError, setResetError] = useState<string | null>(null);
 
   const [suspendTarget, setSuspendTarget] = useState<User | null>(null);
   const [suspending, setSuspending] = useState(false);
@@ -152,11 +158,17 @@ export function AdminUsersPage() {
   }, []);
 
   const loadPlans = useCallback(async () => {
+    setPlansLoading(true);
+    setPlansError(null);
     try {
       const allPlans = await api.adminListPlans();
-      setPlans(allPlans.filter((p) => p.is_active));
-    } catch {
-      // Loaded lazily when opening change-plan drawer.
+      const activePlans = allPlans.filter((p) => p.is_active);
+      setPlans(activePlans);
+      setSelectedPlanId((prev) => (prev > 0 ? prev : activePlans[0]?.id ?? 0));
+    } catch (err) {
+      setPlansError(err instanceof ApiError ? err.message : "Gagal memuat daftar paket aktif.");
+    } finally {
+      setPlansLoading(false);
     }
   }, []);
 
@@ -169,15 +181,17 @@ export function AdminUsersPage() {
   }, [loadPlans]);
 
   const counts = useMemo(() => {
+    let onboarding = 0;
     let active = 0;
     let pending = 0;
     let suspended = 0;
     for (const u of users) {
-      if (u.status === "active") active += 1;
+      if (u.status === "onboarding") onboarding += 1;
+      else if (u.status === "active") active += 1;
       else if (u.status === "pending") pending += 1;
       else if (u.status === "suspended") suspended += 1;
     }
-    return { total: users.length, active, pending, suspended };
+    return { total: users.length, onboarding, active, pending, suspended };
   }, [users]);
 
   const trimmedSearch = searchQuery.trim().toLowerCase();
@@ -288,11 +302,17 @@ export function AdminUsersPage() {
     }
   }
 
-  async function handleResetPassword(target: User) {
+  async function handleConfirmResetPassword() {
+    if (!resetTarget) {
+      return;
+    }
+    const target = resetTarget;
+    setResettingPassword(true);
+    setResetError(null);
     setBusyState({ userId: target.id, action: "reset" });
-    setError(null);
     try {
       const res = await api.adminResetUserPassword(target.id);
+      setResetTarget(null);
       toast.success(`Password panel ${res.username} berhasil diatur ulang`);
       setOtpModal({
         title: "Reset Password Panel",
@@ -303,9 +323,10 @@ export function AdminUsersPage() {
       });
     } catch (err) {
       const message = err instanceof ApiError ? err.message : "Gagal mengatur ulang password.";
-      setError(message);
+      setResetError(message);
       toast.error(message);
     } finally {
+      setResettingPassword(false);
       setBusyState(null);
     }
   }
@@ -315,6 +336,9 @@ export function AdminUsersPage() {
     setPlanModalUser(target);
     const fallbackPlanId = target.plan_id ?? plans[0]?.id ?? 0;
     setSelectedPlanId(fallbackPlanId);
+    if (plans.length === 0 && !plansLoading) {
+      void loadPlans();
+    }
   }
 
   async function handlePlanSubmit(event: FormEvent<HTMLFormElement>) {
@@ -390,13 +414,18 @@ export function AdminUsersPage() {
         <div className="border-b border-r border-border-hairline px-5 py-4 lg:border-b-0 lg:border-r-0">
           <p className="text-[12.5px] font-medium text-text-muted">Total Pengguna</p>
           <p className="mt-1.5 font-mono text-[24px] font-semibold tracking-tight text-text-primary tabular-nums">
-            {counts.total}
+            {loading && users.length === 0 ? "-" : counts.total}
           </p>
+          {counts.onboarding > 0 ? (
+            <p className="mt-1 text-xs text-text-muted tabular-nums">
+              {counts.onboarding} dalam penyiapan
+            </p>
+          ) : null}
         </div>
         <div className="border-b border-border-hairline px-5 py-4 lg:border-b-0">
           <p className="text-[12.5px] font-medium text-text-muted">Aktif</p>
           <p className="mt-1.5 font-mono text-[24px] font-semibold tracking-tight text-text-primary tabular-nums">
-            {counts.active}
+            {loading && users.length === 0 ? "-" : counts.active}
           </p>
         </div>
         <div className="border-r border-border-hairline px-5 py-4 lg:border-r-0">
@@ -407,13 +436,13 @@ export function AdminUsersPage() {
               counts.pending > 0 ? "text-status-pending" : "text-text-primary",
             )}
           >
-            {counts.pending}
+            {loading && users.length === 0 ? "-" : counts.pending}
           </p>
         </div>
         <div className="px-5 py-4">
           <p className="text-[12.5px] font-medium text-text-muted">Ditangguhkan</p>
           <p className="mt-1.5 font-mono text-[24px] font-semibold tracking-tight text-text-primary tabular-nums">
-            {counts.suspended}
+            {loading && users.length === 0 ? "-" : counts.suspended}
           </p>
         </div>
       </section>
@@ -435,7 +464,7 @@ export function AdminUsersPage() {
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Cari nama, username, email, atau paket..."
             autoComplete="off"
-            className="bg-white pl-9 pr-9 dark:bg-surface-inset"
+            className="pl-9 pr-9"
           />
           {searchQuery ? (
             <button
@@ -484,7 +513,7 @@ export function AdminUsersPage() {
       ) : filteredUsers.length === 0 ? (
         <EmptyState
           icon="users"
-          title={trimmedSearch ? "Tidak ada pengguna yang cocok" : "Belum ada akun pengguna"}
+          title={trimmedSearch || filter !== "all" ? "Tidak ada pengguna yang cocok" : "Belum ada akun pengguna"}
           description={
             trimmedSearch
               ? "Coba kata kunci nama, username, email, atau paket lain."
@@ -493,9 +522,17 @@ export function AdminUsersPage() {
                 : "Tidak ada akun dengan status yang dipilih saat ini."
           }
           action={
-            trimmedSearch ? (
-              <Button type="button" variant="secondary" size="sm" onClick={() => setSearchQuery("")}>
-                Bersihkan pencarian
+            trimmedSearch || filter !== "all" ? (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  setSearchQuery("");
+                  handleSelectFilter("all");
+                }}
+              >
+                Reset Filter
               </Button>
             ) : undefined
           }
@@ -602,15 +639,17 @@ export function AdminUsersPage() {
                               loading={isApproving}
                               disabled={isBusy}
                               onClick={() => void handleApprove(u)}
-                              className="border-brand-accent/40 text-brand-accent hover:border-brand-accent/60 hover:bg-brand-accent/10 dark:border-brand-accent/35 dark:text-brand-accent dark:hover:bg-brand-accent/12"
+                              className="border-brand-accent/40 text-brand-accent [@media(hover:hover)]:hover:border-brand-accent/60 [@media(hover:hover)]:hover:bg-brand-accent/10"
                             >
-                              {!isApproving ? <Check className="h-3.5 w-3.5" strokeWidth={1.5} /> : null}
                               <span>Setujui</span>
                             </Button>
                           ) : (
                             <Tooltip>
                               <TooltipTrigger asChild>
-                                <span tabIndex={0} className="inline-flex rounded-[10px]">
+                                <span
+                                  tabIndex={0}
+                                  className="inline-flex rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
+                                >
                                   <Button
                                     type="button"
                                     variant="secondary"
@@ -618,7 +657,6 @@ export function AdminUsersPage() {
                                     disabled
                                     className="pointer-events-none"
                                   >
-                                    <Check className="h-3.5 w-3.5" strokeWidth={1.5} />
                                     <span>Setujui</span>
                                   </Button>
                                 </span>
@@ -666,21 +704,6 @@ export function AdminUsersPage() {
                               }
                             }}
                           >
-                            {!isAdmin && u.status === "pending" && u.email_verified ? (
-                              <DropdownMenuItem
-                                onPointerDown={() => {
-                                  closedByPointerRef.current = true;
-                                }}
-                                onSelect={() => {
-                                  pendingModalRef.current = true;
-                                  void handleApprove(u);
-                                }}
-                              >
-                                <Check className="h-4 w-4 text-status-active" strokeWidth={1.5} />
-                                <span>Setujui Akun</span>
-                              </DropdownMenuItem>
-                            ) : null}
-
                             {!isAdmin && u.status === "active" ? (
                               <>
                                 <DropdownMenuItem
@@ -748,7 +771,8 @@ export function AdminUsersPage() {
                                 }}
                                 onSelect={() => {
                                   pendingModalRef.current = true;
-                                  void handleResetPassword(u);
+                                  setResetError(null);
+                                  setResetTarget(u);
                                 }}
                               >
                                 <KeyRound className="h-4 w-4 text-text-secondary" strokeWidth={1.5} />
@@ -819,12 +843,12 @@ export function AdminUsersPage() {
             <DrawerBody className="space-y-4">
               <div>
                 <Label htmlFor={planSelectId}>Paket Hosting</Label>
-                <select
+                <Select
                   id={planSelectId}
+                  wrapperClassName="mt-1.5 w-full"
                   value={selectedPlanId}
                   onChange={(e) => setSelectedPlanId(Number(e.target.value))}
-                  disabled={savingPlan}
-                  className="mt-1.5 flex min-h-10 w-full rounded-[10px] border border-input bg-surface-inset px-3 py-2 text-sm text-text-primary transition-[border-color,background-color,box-shadow] duration-150 ease-[var(--ease-out)] hover:border-border-strong focus-visible:border-brand-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/25"
+                  disabled={savingPlan || plansLoading || plans.length === 0}
                 >
                   {plans.map((p) => (
                     <option key={p.id} value={p.id}>
@@ -832,8 +856,26 @@ export function AdminUsersPage() {
                       {p.max_databases} database, {p.disk_quota_mb} MB)
                     </option>
                   ))}
-                </select>
+                </Select>
               </div>
+
+              {plansError ? (
+                <div
+                  role="alert"
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-destructive/35 bg-destructive/10 px-3 py-2 text-xs text-text-primary"
+                >
+                  <span>{plansError}</span>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => void loadPlans()}
+                    disabled={plansLoading}
+                  >
+                    Coba lagi
+                  </Button>
+                </div>
+              ) : null}
 
               {planError ? (
                 <p role="alert" className="text-xs text-destructive">
@@ -903,6 +945,48 @@ export function AdminUsersPage() {
         </div>
       </Modal>
 
+      <Modal
+        open={resetTarget !== null}
+        onClose={() => {
+          if (!resettingPassword) {
+            setResetTarget(null);
+          }
+        }}
+        title="Reset Password Panel"
+        description={
+          resetTarget
+            ? `Password login sementara akan dibuat untuk ${userDisplayHandle(resetTarget)} dan seluruh sesi login aktif sebelumnya akan dicabut.`
+            : undefined
+        }
+        dismissible={!resettingPassword}
+      >
+        <div className="space-y-4">
+          {resetError ? (
+            <p role="alert" className="text-xs text-destructive">
+              {resetError}
+            </p>
+          ) : null}
+          <div className="flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:justify-end">
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => setResetTarget(null)}
+              disabled={resettingPassword}
+            >
+              Batal
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              loading={resettingPassword}
+              onClick={() => void handleConfirmResetPassword()}
+            >
+              {resettingPassword ? "Memproses..." : "Ya, Reset Password"}
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
       <OneTimePasswordModal
         open={otpModal !== null}
         title={otpModal?.title ?? ""}
@@ -920,7 +1004,7 @@ export function AdminUsersPage() {
         title="Hapus Akun Pengguna"
         description={
           deleteTarget && (deleteTarget.status === "onboarding" || deleteTarget.status === "pending")
-            ? "Akun ini belum disiapkan di container Linux. Tindakan ini akan menghapus permanen data akun dan token verifikasi dari database panel."
+            ? "Akun ini belum disiapkan di kontainer Linux. Tindakan ini akan menghapus permanen data akun dan token verifikasi dari database panel."
             : "Tindakan ini akan menghapus permanen seluruh database MariaDB, Apache VirtualHost, akun SFTP Linux, file, dan data SQLite milik pengguna ini."
         }
         targetLabel={deleteTarget?.username ? "username" : "email"}

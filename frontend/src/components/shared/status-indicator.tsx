@@ -1,34 +1,62 @@
-import { Badge } from "@/components/ui/badge";
 import type { UserStatus } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
-export type StatusTone = "active" | "pending" | "danger" | "info" | "neutral";
+export type StatusTone =
+  | "active"
+  | "success"
+  | "pending"
+  | "warning"
+  | "danger"
+  | "error"
+  | "info"
+  | "neutral"
+  | "muted";
 
 const TONE_DOT: Record<StatusTone, string> = {
   active: "bg-status-active",
+  success: "bg-status-active",
   pending: "bg-status-pending",
+  warning: "bg-status-pending",
   danger: "bg-status-suspended",
-  info: "bg-[#2563EB] dark:bg-[#60A5FA]",
+  error: "bg-status-suspended",
+  info: "bg-status-info",
   neutral: "bg-text-muted",
+  muted: "bg-text-muted",
 };
 
-interface StatusBadgeProps {
+export interface StatusIndicatorProps {
   tone: StatusTone;
   label: string;
+  mono?: boolean;
+  pulse?: boolean;
+  title?: string;
   className?: string;
 }
 
-export function StatusBadge({ tone, label, className }: StatusBadgeProps) {
+export function StatusIndicator({
+  tone,
+  label,
+  mono = false,
+  pulse = false,
+  title,
+  className,
+}: StatusIndicatorProps) {
   return (
     <span
+      title={title}
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-[6px] border border-border-hairline bg-surface-inset px-2.5 py-1 text-[12px] font-medium leading-none text-text-primary",
+        "inline-flex items-center gap-1.5 text-xs font-medium text-text-primary",
+        mono && "font-mono",
         className,
       )}
     >
       <span
         aria-hidden="true"
-        className={cn("h-1.5 w-1.5 shrink-0 rounded-full", TONE_DOT[tone])}
+        className={cn(
+          "h-2 w-2 shrink-0 rounded-full",
+          TONE_DOT[tone],
+          pulse && "animate-pulse motion-reduce:animate-none",
+        )}
       />
       <span>{label}</span>
     </span>
@@ -53,7 +81,7 @@ const SERVICE_STATUS_LABELS: Record<string, string> = {
 
 export function UserStatusBadge({ status }: { status: UserStatus }) {
   const mapped = USER_STATUS_MAP[status];
-  return <Badge tone={mapped.tone}>{mapped.label}</Badge>;
+  return <StatusIndicator tone={mapped.tone} label={mapped.label} />;
 }
 
 export function ServiceStatusIndicator({ label, status }: { label: string; status: string }) {
@@ -68,15 +96,9 @@ export function ServiceStatusIndicator({ label, status }: { label: string; statu
         : "pending";
 
   return (
-    <div className="surface-card flex items-center justify-between gap-3 rounded-[14px] px-4 py-3">
+    <div className="surface-card flex items-center justify-between gap-3 rounded-lg px-4 py-3">
       <span className="font-mono text-xs text-text-secondary">{label}</span>
-      <span className="inline-flex items-center gap-1.5 font-mono text-xs font-medium text-text-primary">
-        <span
-          className={cn("h-2 w-2 rounded-full", TONE_DOT[tone])}
-          aria-hidden="true"
-        />
-        <span>{SERVICE_STATUS_LABELS[normalized] ?? status}</span>
-      </span>
+      <StatusIndicator tone={tone} label={SERVICE_STATUS_LABELS[normalized] ?? status} mono />
     </div>
   );
 }

@@ -4,12 +4,12 @@ import type { ButtonHTMLAttributes } from "react";
 import { cn } from "@/lib/utils";
 
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-[10px] text-sm font-medium transition-[color,background-color,border-color,transform,opacity] duration-150 ease-[var(--ease-out)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas disabled:pointer-events-none disabled:opacity-50 disabled:active:scale-100 active:scale-[0.98] cursor-pointer",
+  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-[color,background-color,border-color,transform,opacity] duration-150 ease-[var(--ease-out)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas disabled:pointer-events-none disabled:opacity-50 disabled:active:scale-100 active:scale-[0.98] cursor-pointer",
   {
     variants: {
       variant: {
         primary:
-          "bg-primary text-primary-foreground [@media(hover:hover)]:hover:bg-[#165A48] dark:[@media(hover:hover)]:hover:bg-primary dark:[@media(hover:hover)]:hover:opacity-92",
+          "bg-primary text-primary-foreground [@media(hover:hover)]:hover:bg-primary-hover",
         secondary:
           "bg-transparent text-text-primary border border-border-strong [@media(hover:hover)]:hover:bg-surface-hover",
         outline:
@@ -22,7 +22,7 @@ const buttonVariants = cva(
       },
       size: {
         default: "min-h-11 sm:min-h-9 px-3.5 py-2",
-        sm: "min-h-10 sm:min-h-8 px-3 py-1 text-xs",
+        sm: "min-h-11 sm:min-h-8 px-3 py-1 text-xs",
         icon: "h-11 w-11 sm:h-9 sm:w-9 active:scale-[0.96]",
       },
     },

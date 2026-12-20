@@ -147,7 +147,7 @@ export function ChangePasswordModal({ open, onClose }: ChangePasswordModalProps)
         ) : null}
 
         {saved ? (
-          <p className="text-xs text-status-active">
+          <p role="status" className="text-xs text-status-active">
             {hasPassword
               ? "Password berhasil diperbarui dan sesi saat ini disegarkan."
               : "Password lokal berhasil diatur dan sesi saat ini disegarkan."}

@@ -1,8 +1,19 @@
-import { ArrowRight, ArrowUpRight, BookOpen, ChevronDown, Gauge, Settings } from "lucide-react";
+import {
+  ArrowRight,
+  ArrowUpRight,
+  BookOpen,
+  ChevronDown,
+  Gauge,
+  Mail,
+  MessageCircle,
+  Settings,
+} from "lucide-react";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import { CopyButton } from "@/components/shared/copy-button";
 import { buttonVariants } from "@/components/ui/button";
+import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 const HERO_ARTWORK_MASK =
@@ -43,7 +54,7 @@ const FAQ_ITEMS: readonly FaqItem[] = [
     id: "error-500",
     question: "Bagaimana cara melihat penyebab halaman error 500 di aplikasi PHP saya?",
     answer:
-      "Buka menu Log untuk membaca baris terbaru dari .logs/error.log (Apache dan PHP-FPM). Di sana Anda dapat memilih jumlah baris (50 sampai 500), mengaktifkan mode wrap, memfilter baris Error atau Warning, dan menyalin pesan log untuk debugging.",
+      "Buka menu Log untuk memantau Error Log (.logs/error.log) dan Access Log per subdomain. Anda dapat memilih jumlah baris (100, 200, atau 500), memfilter berdasarkan level error, status HTTP, atau kata kunci, mengaktifkan mode Live, serta menyalin atau mengunduh snapshot .log untuk debugging.",
   },
   {
     id: "pending-account",
@@ -62,7 +73,7 @@ const SHORTCUTS = [
   },
   {
     title: "Pengaturan & Keamanan",
-    description: "Kelola password panel, reset kredensial SFTP, dan preferensi tema.",
+    description: "Kelola password panel, reset SFTP, aktivitas akun, dan preferensi tema.",
     to: "/panel/settings",
     icon: Settings,
   },
@@ -76,7 +87,26 @@ const SHORTCUTS = [
 
 export function PanelSupportPage() {
   const [openId, setOpenId] = useState<string | null>(FAQ_ITEMS[0].id);
+  const [supportWhatsAppUrl, setSupportWhatsAppUrl] = useState("");
+  const [supportEmail, setSupportEmail] = useState("");
   const reduceMotion = useReducedMotion();
+
+  useEffect(() => {
+    let active = true;
+    api
+      .publicStatus()
+      .then((status) => {
+        if (!active) return;
+        setSupportWhatsAppUrl(status.support_whatsapp_url.trim());
+        setSupportEmail(status.support_email.trim());
+      })
+      .catch(() => {
+        // Optional contact metadata; support page remains functional without it.
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   function toggleItem(id: string) {
     setOpenId((prev) => (prev === id ? null : id));
@@ -143,22 +173,9 @@ export function PanelSupportPage() {
           const content = (
             <>
               <div>
-                <div className="flex items-start justify-between gap-2">
-                  <span className="inline-flex h-9 w-9 items-center justify-center rounded-[10px] bg-brand-accent/12 text-brand-accent">
-                    <Icon className="h-4 w-4" strokeWidth={1.5} />
-                  </span>
-                  {isDocs ? (
-                    <ArrowUpRight
-                      className="h-4 w-4 text-text-muted transition-colors group-hover:text-text-primary"
-                      strokeWidth={1.5}
-                    />
-                  ) : (
-                    <ArrowRight
-                      className="h-4 w-4 text-text-muted transition-colors group-hover:text-text-primary"
-                      strokeWidth={1.5}
-                    />
-                  )}
-                </div>
+                <span className="inline-flex h-9 w-9 items-center justify-center rounded-[10px] bg-brand-accent/12 text-brand-accent">
+                  <Icon className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
+                </span>
                 <h3 className="mt-3.5 text-[15px] font-semibold text-text-primary">{card.title}</h3>
                 <p className="mt-1 text-[13px] leading-relaxed text-text-secondary">
                   {card.description}
@@ -195,6 +212,68 @@ export function PanelSupportPage() {
         })}
       </section>
 
+      {/* Admin Contact (when configured) */}
+      {supportWhatsAppUrl || supportEmail ? (
+        <section aria-labelledby="support-contact" className="surface-card rounded-[14px] p-5">
+          <h3
+            id="support-contact"
+            className="text-[15.5px] font-semibold tracking-[-0.015em] text-text-primary"
+          >
+            Kontak Administrator
+          </h3>
+          <div className="mt-3 divide-y divide-border-hairline">
+            {supportWhatsAppUrl ? (
+              <div className="flex flex-col gap-3 py-3.5 first:pt-1 last:pb-0 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <p className="text-sm font-medium text-text-primary">WhatsApp Administrator</p>
+                  <p className="text-[13px] text-text-muted">
+                    Hubungi pengelola server untuk kendala akun, kuota, atau subdomain.
+                  </p>
+                </div>
+                <a
+                  href={supportWhatsAppUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={cn(buttonVariants({ variant: "secondary", size: "sm" }), "h-11 sm:h-9")}
+                >
+                  <MessageCircle className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+                  <span>Hubungi melalui WhatsApp</span>
+                </a>
+              </div>
+            ) : null}
+
+            {supportEmail ? (
+              <div className="flex flex-col gap-3 py-3.5 first:pt-1 last:pb-0 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0">
+                  <p className="text-sm font-medium text-text-primary">Email Administrator</p>
+                  <div className="mt-0.5 flex items-center gap-1.5">
+                    <span className="break-all font-mono text-[13px] text-text-secondary">
+                      {supportEmail}
+                    </span>
+                    <CopyButton
+                      value={supportEmail}
+                      variant="ghost"
+                      size="icon"
+                      showLabel={false}
+                      label="Salin email bantuan"
+                      copiedMessage="Email bantuan disalin"
+                      className="h-11 w-11 sm:h-7 sm:w-7"
+                    />
+                  </div>
+                </div>
+                <a
+                  href={`mailto:${supportEmail}`}
+                  className={cn(buttonVariants({ variant: "secondary", size: "sm" }), "h-11 sm:h-9")}
+                >
+                  <Mail className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+                  <span>Kirim Email</span>
+                </a>
+              </div>
+            ) : null}
+          </div>
+        </section>
+      ) : null}
+
       {/* FAQ Accordion */}
       <section aria-labelledby="support-faq" className="space-y-3">
         <div>
@@ -209,10 +288,12 @@ export function PanelSupportPage() {
         <div className="surface-card divide-y divide-border-hairline overflow-hidden rounded-[14px]">
           {FAQ_ITEMS.map((item) => {
             const expanded = openId === item.id;
+            const triggerId = `faq-trigger-${item.id}`;
             const panelId = `faq-panel-${item.id}`;
             return (
               <div key={item.id}>
                 <button
+                  id={triggerId}
                   type="button"
                   aria-expanded={expanded}
                   aria-controls={panelId}
@@ -221,6 +302,7 @@ export function PanelSupportPage() {
                 >
                   <span>{item.question}</span>
                   <ChevronDown
+                    aria-hidden="true"
                     className={cn(
                       "h-4 w-4 shrink-0 text-text-muted transition-transform duration-150",
                       expanded && "rotate-180",
@@ -233,6 +315,7 @@ export function PanelSupportPage() {
                     <m.div
                       id={panelId}
                       role="region"
+                      aria-labelledby={triggerId}
                       initial={reduceMotion ? { opacity: 0 } : { height: 0, opacity: 0 }}
                       animate={reduceMotion ? { opacity: 1 } : { height: "auto", opacity: 1 }}
                       exit={reduceMotion ? { opacity: 0 } : { height: 0, opacity: 0 }}

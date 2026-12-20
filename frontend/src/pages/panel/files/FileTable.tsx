@@ -162,7 +162,7 @@ export function FileTable({
                     </Button>
                     <Button type="button" variant="secondary" size="sm" onClick={onNewFolderClick}>
                       <FolderPlus className="h-3.5 w-3.5" strokeWidth={1.5} />
-                      <span>Buat Folder</span>
+                      <span>Folder Baru</span>
                     </Button>
                   </div>
                 </div>
@@ -299,7 +299,7 @@ export function FileTable({
                             }}
                           >
                             <PackageOpen className="h-4 w-4 text-text-secondary" strokeWidth={1.5} />
-                            <span>Extract ZIP</span>
+                            <span>Ekstrak ZIP</span>
                           </DropdownMenuItem>
                         ) : null}
 
@@ -313,7 +313,7 @@ export function FileTable({
                               }}
                             >
                               <Download className="h-4 w-4 text-text-secondary" strokeWidth={1.5} />
-                              <span>Download</span>
+                              <span>Unduh</span>
                             </a>
                           </DropdownMenuItem>
                         ) : null}
@@ -330,7 +330,7 @@ export function FileTable({
                           }}
                         >
                           <Pencil className="h-4 w-4 text-text-secondary" strokeWidth={1.5} />
-                          <span>Rename</span>
+                          <span>Ubah Nama</span>
                         </DropdownMenuItem>
 
                         <DropdownMenuItem
@@ -343,7 +343,7 @@ export function FileTable({
                           }}
                         >
                           <FolderInput className="h-4 w-4 text-text-secondary" strokeWidth={1.5} />
-                          <span>Pindah</span>
+                          <span>Pindahkan</span>
                         </DropdownMenuItem>
 
                         <DropdownMenuSeparator />

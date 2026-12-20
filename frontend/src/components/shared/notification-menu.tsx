@@ -234,13 +234,13 @@ export function NotificationMenu({ role, panelOverview, adminOverview }: Notific
           type="button"
           aria-label={unreadCount > 0 ? `Notifikasi (${unreadCount} baru)` : "Notifikasi"}
           className={cn(
-            "relative inline-flex h-11 w-11 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-[10px] border transition-[color,background-color,border-color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas cursor-pointer",
+            "relative inline-flex h-11 w-11 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-md border transition-[color,background-color,border-color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas cursor-pointer",
             open
               ? "border-brand-accent/60 bg-surface-hover text-text-primary"
               : "border-transparent text-text-secondary [@media(hover:hover)]:hover:bg-surface-hover [@media(hover:hover)]:hover:text-text-primary",
           )}
         >
-          <Bell className="h-4 w-4" strokeWidth={1.5} />
+          <Bell className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
           {unreadCount > 0 ? (
             <span
               aria-hidden="true"
@@ -251,7 +251,7 @@ export function NotificationMenu({ role, panelOverview, adminOverview }: Notific
       </DropdownMenuTrigger>
       <DropdownMenuContent
         align="end"
-        className="w-[380px] max-w-[calc(100vw-1.5rem)] rounded-[14px] border border-border-hairline bg-white p-0 shadow-[0_14px_36px_-6px_rgba(16,24,20,0.12),0_2px_6px_-2px_rgba(16,24,20,0.05)] dark:bg-surface dark:shadow-[0_16px_40px_rgba(0,0,0,0.45)]"
+        className="w-[380px] max-w-[calc(100vw-1.5rem)] rounded-lg p-0"
         onPointerDownOutside={() => {
           closedByPointerRef.current = true;
         }}
@@ -269,7 +269,7 @@ export function NotificationMenu({ role, panelOverview, adminOverview }: Notific
               type="button"
               disabled={unreadCount === 0}
               onClick={markAllRead}
-              className="rounded-sm text-xs font-medium text-brand-accent transition-opacity duration-150 hover:opacity-80 disabled:pointer-events-none disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas cursor-pointer"
+              className="inline-flex min-h-11 sm:min-h-8 items-center rounded-sm px-2 text-xs font-medium text-brand-accent transition-opacity duration-150 hover:opacity-80 disabled:pointer-events-none disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas cursor-pointer"
             >
               Tandai semua dibaca
             </button>
@@ -317,16 +317,16 @@ export function NotificationMenu({ role, panelOverview, adminOverview }: Notific
                   }}
                   className={cn(
                     "flex items-start gap-3 rounded-none px-4 py-3.5 transition-colors duration-200 focus:bg-surface-hover data-[highlighted]:bg-surface-hover",
-                    unread ? "bg-[#EEF7F3] dark:bg-[#172420]" : "bg-transparent",
+                    unread ? "bg-surface-unread" : "bg-transparent",
                   )}
                 >
                   <div
                     className={cn(
-                      "flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px]",
+                      "flex h-9 w-9 shrink-0 items-center justify-center rounded-md",
                       iconBoxClass,
                     )}
                   >
-                    <Icon className="h-4 w-4" strokeWidth={1.5} />
+                    <Icon className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
                   </div>
                   <div className="min-w-0 flex-1">
                     <p className="text-[13.5px] font-semibold leading-snug text-text-primary">

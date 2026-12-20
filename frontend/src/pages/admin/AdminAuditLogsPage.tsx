@@ -3,10 +3,12 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { CopyButton } from "@/components/shared/copy-button";
 import { EmptyState } from "@/components/shared/empty-state";
-import { Badge, type BadgeTone } from "@/components/ui/badge";
+import { Modal } from "@/components/shared/modal";
+import { StatusIndicator, type StatusTone } from "@/components/shared/status-indicator";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select } from "@/components/ui/select";
 import { SkeletonTableRows } from "@/components/ui/skeleton";
 import {
   Table,
@@ -27,6 +29,8 @@ import { formatTimestamp } from "@/lib/format";
 import { useSlashFocus } from "@/lib/use-slash-focus";
 import { cn } from "@/lib/utils";
 
+type AuditLogItem = AuditLogPage["items"][number];
+
 const PAGE_SIZE = 25;
 
 const CATEGORY_OPTIONS: { value: AuditLogCategory; label: string }[] = [
@@ -45,7 +49,7 @@ const RANGE_OPTIONS: { value: AuditLogRange; label: string }[] = [
   { value: "all", label: "Semua" },
 ];
 
-const AUDIT_ACTION_META: Record<string, { label: string; tone: BadgeTone }> = {
+const AUDIT_ACTION_META: Record<string, { label: string; tone: StatusTone }> = {
   "auth.register": { label: "Daftar Akun", tone: "info" },
   "auth.onboarding_completed": { label: "Penyiapan Selesai", tone: "active" },
   "auth.email_verified": { label: "Email Terverifikasi", tone: "active" },
@@ -58,9 +62,26 @@ const AUDIT_ACTION_META: Record<string, { label: string; tone: BadgeTone }> = {
   "sftp.reset_password": { label: "Reset Password SFTP", tone: "pending" },
   "admin.impersonate_start": { label: "Mulai Bantuan Admin", tone: "pending" },
   "admin.impersonate_stop": { label: "Selesai Bantuan Admin", tone: "info" },
+  "service.reload": { label: "Reload Layanan", tone: "info" },
+  "service.restart": { label: "Restart Layanan", tone: "pending" },
+  "user.approve": { label: "Setujui Akun", tone: "active" },
+  "user.suspend": { label: "Tangguhkan Akun", tone: "danger" },
+  "user.unsuspend": { label: "Aktifkan Akun", tone: "active" },
+  "user.update_plan": { label: "Ubah Paket Pengguna", tone: "info" },
+  "user.reset_password": { label: "Reset Password Admin", tone: "pending" },
+  "user.delete": { label: "Hapus Akun", tone: "danger" },
+  "plan.create": { label: "Buat Paket", tone: "active" },
+  "plan.update": { label: "Ubah Paket", tone: "info" },
+  "domain.create": { label: "Buat Domain", tone: "active" },
+  "domain.switch_php": { label: "Ganti Versi PHP", tone: "info" },
+  "domain.delete": { label: "Hapus Domain", tone: "danger" },
+  "database.create": { label: "Buat Database", tone: "active" },
+  "database.reset_password": { label: "Reset Password DB", tone: "pending" },
+  "database.delete": { label: "Hapus Database", tone: "danger" },
+  "announcement.update": { label: "Perbarui Pengumuman", tone: "info" },
 };
 
-function auditActionMeta(action: string): { label: string; tone: BadgeTone } {
+function auditActionMeta(action: string): { label: string; tone: StatusTone } {
   const mapped = AUDIT_ACTION_META[action];
   if (mapped) {
     return mapped;
@@ -107,6 +128,7 @@ export function AdminAuditLogsPage() {
   const [refreshing, setRefreshing] = useState(false);
   const [hasLoaded, setHasLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [detailEntry, setDetailEntry] = useState<AuditLogItem | null>(null);
 
   const hasLoadedRef = useRef(false);
   const searchId = useId();
@@ -196,7 +218,7 @@ export function AdminAuditLogsPage() {
             Log Audit
           </h2>
           <p className="mt-1 text-[14px] text-text-secondary">
-            Catatan permanen aktivitas administratif, target, dan alamat IP sumber.
+            Riwayat aktivitas administratif, target, dan alamat IP sumber (retensi bawaan 90 hari).
           </p>
         </div>
 
@@ -231,7 +253,7 @@ export function AdminAuditLogsPage() {
             onChange={(e) => setQueryInput(e.target.value)}
             placeholder="Cari username, email, IP, aksi..."
             autoComplete="off"
-            className="bg-white pl-9 pr-9 dark:bg-surface-inset"
+            className="pl-9 pr-9"
           />
           {queryInput ? (
             <button
@@ -257,40 +279,38 @@ export function AdminAuditLogsPage() {
           <Label htmlFor={categoryId} className="sr-only">
             Filter kategori audit
           </Label>
-          <select
+          <Select
             id={categoryId}
             value={category}
             onChange={(e) => {
               setCategory(e.target.value as AuditLogCategory);
               setOffset(0);
             }}
-            className="h-11 rounded-[10px] border border-border-hairline bg-white px-3 text-sm text-text-primary transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent dark:bg-surface-inset sm:h-9"
           >
             {CATEGORY_OPTIONS.map((opt) => (
               <option key={opt.value} value={opt.value}>
                 {opt.label}
               </option>
             ))}
-          </select>
+          </Select>
 
           <Label htmlFor={rangeId} className="sr-only">
             Rentang waktu audit
           </Label>
-          <select
+          <Select
             id={rangeId}
             value={range}
             onChange={(e) => {
               setRange(e.target.value as AuditLogRange);
               setOffset(0);
             }}
-            className="h-11 rounded-[10px] border border-border-hairline bg-white px-3 text-sm text-text-primary transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent dark:bg-surface-inset sm:h-9"
           >
             {RANGE_OPTIONS.map((opt) => (
               <option key={opt.value} value={opt.value}>
                 {opt.label}
               </option>
             ))}
-          </select>
+          </Select>
 
           {hasActiveFilter ? (
             <Button
@@ -348,7 +368,6 @@ export function AdminAuditLogsPage() {
         />
       ) : (
         <div
-          tabIndex={0}
           role="region"
           aria-label="Tabel Log Audit"
           className={cn(
@@ -381,13 +400,12 @@ export function AdminAuditLogsPage() {
                       {entry.actor_username ?? "system"}
                     </TableCell>
                     <TableCell className="whitespace-nowrap">
-                      <Badge
+                      <StatusIndicator
                         tone={auditActionMeta(entry.action).tone}
+                        label={auditActionMeta(entry.action).label}
+                        mono={!AUDIT_ACTION_META[entry.action]}
                         title={entry.action}
-                        className={cn(!AUDIT_ACTION_META[entry.action] && "font-mono")}
-                      >
-                        {auditActionMeta(entry.action).label}
-                      </Badge>
+                      />
                     </TableCell>
                     <TableCell className="whitespace-nowrap">
                       <div className="flex items-center gap-1">
@@ -405,12 +423,15 @@ export function AdminAuditLogsPage() {
                     </TableCell>
                     <TableCell>
                       {entry.details ? (
-                        <span
+                        <button
+                          type="button"
+                          onClick={() => setDetailEntry(entry)}
                           title={entry.details}
-                          className="block max-w-xs truncate font-mono text-xs text-text-secondary"
+                          aria-label={`Lihat detail lengkap untuk ${auditActionMeta(entry.action).label}`}
+                          className="block max-w-xs cursor-pointer truncate rounded-sm text-left font-mono text-xs text-text-secondary underline-offset-2 [@media(hover:hover)]:hover:text-text-primary [@media(hover:hover)]:hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
                         >
                           {entry.details}
-                        </span>
+                        </button>
                       ) : (
                         <span className="font-mono text-xs text-text-muted">-</span>
                       )}
@@ -473,6 +494,69 @@ export function AdminAuditLogsPage() {
           </div>
         </div>
       ) : null}
+
+      <Modal
+        open={detailEntry !== null}
+        onClose={() => setDetailEntry(null)}
+        title={detailEntry ? auditActionMeta(detailEntry.action).label : "Detail Entri Audit"}
+        description={detailEntry ? `Aksi: ${detailEntry.action}` : undefined}
+        maxWidthClass="max-w-lg"
+      >
+        {detailEntry ? (
+          <div className="space-y-4">
+            <dl className="grid gap-2.5 text-xs sm:grid-cols-2">
+              <div>
+                <dt className="text-text-muted">Waktu</dt>
+                <dd className="mt-0.5 font-mono text-text-primary tabular-nums">
+                  {formatTimestamp(detailEntry.created_at)}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-text-muted">Aktor</dt>
+                <dd className="mt-0.5 font-mono text-text-primary">
+                  {detailEntry.actor_username ?? "system"}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-text-muted">Target</dt>
+                <dd className="mt-0.5 font-mono text-text-primary break-all">
+                  {detailEntry.target_username
+                    ? `${detailEntry.target_type}:${detailEntry.target_username}`
+                    : `${detailEntry.target_type}:${detailEntry.target_id}`}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-text-muted">Alamat IP</dt>
+                <dd className="mt-0.5 font-mono text-text-primary tabular-nums">
+                  {detailEntry.ip_address || "-"}
+                </dd>
+              </div>
+            </dl>
+
+            <div>
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-medium text-text-secondary">Detail Lengkap</p>
+                <CopyButton
+                  value={detailEntry.details}
+                  variant="ghost"
+                  size="sm"
+                  label="Salin Detail"
+                  copiedMessage="Detail disalin"
+                />
+              </div>
+              <pre className="mt-1.5 max-h-60 overflow-auto whitespace-pre-wrap break-all rounded-md border border-border-hairline bg-surface-inset p-3 font-mono text-xs text-text-primary">
+                {detailEntry.details}
+              </pre>
+            </div>
+
+            <div className="flex justify-end">
+              <Button type="button" variant="secondary" onClick={() => setDetailEntry(null)}>
+                Tutup
+              </Button>
+            </div>
+          </div>
+        ) : null}
+      </Modal>
     </div>
   );
 }

@@ -1,11 +1,15 @@
 import type { HTMLAttributes, TdHTMLAttributes, ThHTMLAttributes } from "react";
 import { cn } from "@/lib/utils";
 
-export function Table({ className, ...props }: HTMLAttributes<HTMLTableElement>) {
+export function Table({
+  className,
+  focusable = false,
+  ...props
+}: HTMLAttributes<HTMLTableElement> & { focusable?: boolean }) {
   return (
     <div
-      tabIndex={0}
-      className="w-full overflow-x-auto rounded-[10px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
+      tabIndex={focusable ? 0 : undefined}
+      className="w-full overflow-x-auto rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
     >
       <table className={cn("w-full caption-bottom text-sm", className)} {...props} />
     </div>

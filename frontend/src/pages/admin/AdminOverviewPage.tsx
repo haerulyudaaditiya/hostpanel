@@ -1,7 +1,6 @@
 import {
-  Activity,
+  AlertTriangle,
   ArrowRight,
-  ChevronRight,
   Megaphone,
   RefreshCw,
 } from "lucide-react";
@@ -170,8 +169,8 @@ export function AdminOverviewPage() {
     pendingCount > 0
       ? "Tinjau pendaftaran baru agar akun klien segera dapat menggunakan layanan hosting."
       : !allServicesHealthy
-        ? "Periksa panel layanan container di samping untuk memastikan seluruh proses kembali aktif."
-        : "Seluruh container, web server, dan database berjalan normal tanpa antrean persetujuan.";
+        ? "Periksa panel layanan kontainer di samping untuk memastikan seluruh proses kembali aktif."
+        : "Seluruh kontainer, web server, dan database berjalan normal tanpa antrean persetujuan.";
 
   return (
     <div className="space-y-5">
@@ -181,17 +180,17 @@ export function AdminOverviewPage() {
             Ringkasan Infrastruktur
           </h2>
           <p className="mt-1 text-[14px] text-text-secondary">
-            Pantau kesehatan layanan container, telemetri host, dan aktivitas platform.
+            Pantau kesehatan layanan kontainer, telemetri host, dan aktivitas platform.
           </p>
         </div>
         <Button
           type="button"
           variant="secondary"
           onClick={() => void loadData(true)}
-          disabled={refreshing}
+          disabled={loading || refreshing}
         >
           <RefreshCw
-            className={cn("h-4 w-4", refreshing && "animate-spin motion-reduce:animate-none")}
+            className={cn("h-4 w-4", (loading || refreshing) && "animate-spin motion-reduce:animate-none")}
             strokeWidth={1.5}
           />
           <span>{refreshing ? "Memuat..." : "Muat ulang"}</span>
@@ -214,64 +213,59 @@ export function AdminOverviewPage() {
         <OverviewSkeleton />
       ) : overview ? (
         <>
-          {systemHealth ? (
-            <Link
-              to="/admin/system"
-              className="surface-card flex flex-wrap items-center justify-between gap-3 rounded-[14px] px-4 py-3 transition-colors hover:bg-surface-hover/60"
-            >
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 font-mono text-xs text-text-secondary tabular-nums">
-                <span className="inline-flex items-center gap-1.5 font-sans text-[13px] font-medium text-text-primary">
-                  <Activity className="h-4 w-4 text-brand-accent" strokeWidth={1.5} />
-                  <span>Kesehatan Sistem</span>
-                </span>
-                <span>CPU {clampPercent(systemHealth.host.cpu_percent).toFixed(1)}%</span>
-                <span>RAM {clampPercent(systemHealth.host.ram.percent).toFixed(1)}%</span>
-                <span>
-                  Disk Host {clampPercent(systemHealth.host.disks[0]?.percent ?? overview.host.disk_used_percent).toFixed(1)}%
-                </span>
-                <span>
-                  Disk Kontainer{" "}
-                  {systemHealth.container.disk.available
-                    ? `${clampPercent(systemHealth.container.disk.percent).toFixed(1)}%`
-                    : "N/A"}
-                </span>
+          {(() => {
+            if (!systemHealth) return null;
+            const containerDown = systemHealth.container.state !== "running";
+            const inactiveSvc = systemHealth.container.services.some(
+              (s) => s.active_state !== "active" && !(s.name === "ssh" && s.active_state === "inactive"),
+            );
+            const highLoad =
+              systemHealth.host.ram.percent >= 90 ||
+              (systemHealth.host.disks[0]?.percent ?? 0) >= 90 ||
+              (systemHealth.container.disk.available && systemHealth.container.disk.percent >= 90);
+            const warnLoad =
+              systemHealth.host.ram.percent >= 75 ||
+              (systemHealth.host.disks[0]?.percent ?? 0) >= 75 ||
+              (systemHealth.container.disk.available && systemHealth.container.disk.percent >= 75);
+            const isCritical = containerDown || inactiveSvc || highLoad;
+            const isWarning = !isCritical && warnLoad;
+            if (!isCritical && !isWarning) return null;
+
+            const summary = containerDown
+              ? `Kontainer ${systemHealth.container.name} berstatus "${systemHealth.container.state}".`
+              : inactiveSvc
+                ? "Sebagian layanan inti kontainer sedang tidak aktif."
+                : isCritical
+                  ? "Penggunaan RAM atau disk telah mencapai ambang kritis (>= 90%)."
+                  : "Penggunaan RAM atau disk mendekati batas tinggi (>= 75%).";
+
+            return (
+              <div
+                role="alert"
+                className={cn(
+                  "flex flex-wrap items-center justify-between gap-3 rounded-[14px] border px-4 py-3 text-sm text-text-primary",
+                  isCritical
+                    ? "border-destructive/35 bg-destructive/10"
+                    : "border-status-pending/40 bg-status-pending/10",
+                )}
+              >
+                <div className="flex items-center gap-2.5">
+                  <AlertTriangle
+                    className={cn("h-4 w-4 shrink-0", isCritical ? "text-destructive" : "text-status-pending")}
+                    strokeWidth={1.5}
+                  />
+                  <span>{summary}</span>
+                </div>
+                <Link
+                  to="/admin/system"
+                  className="inline-flex items-center gap-1 rounded-sm text-xs font-medium text-text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
+                >
+                  <span>Detail sistem</span>
+                  <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.5} />
+                </Link>
               </div>
-              <div className="flex items-center gap-2">
-                {(() => {
-                  const containerDown = systemHealth.container.state !== "running";
-                  const inactiveSvc = systemHealth.container.services.some(
-                    (s) => s.active_state !== "active" && !(s.name === "ssh" && s.active_state === "inactive"),
-                  );
-                  const highLoad =
-                    systemHealth.host.ram.percent >= 90 ||
-                    (systemHealth.host.disks[0]?.percent ?? 0) >= 90 ||
-                    (systemHealth.container.disk.available && systemHealth.container.disk.percent >= 90);
-                  const warnLoad =
-                    systemHealth.host.ram.percent >= 75 ||
-                    (systemHealth.host.disks[0]?.percent ?? 0) >= 75 ||
-                    (systemHealth.container.disk.available && systemHealth.container.disk.percent >= 75);
-                  const badgeClass =
-                    containerDown || inactiveSvc || highLoad
-                      ? "border-destructive/35 bg-destructive/10 text-destructive"
-                      : warnLoad
-                        ? "border-status-pending/40 bg-status-pending/10 text-status-pending"
-                        : "border-brand-accent/35 bg-brand-accent/10 text-brand-accent";
-                  const badgeText =
-                    containerDown || inactiveSvc || highLoad
-                      ? "Perlu Perhatian"
-                      : warnLoad
-                        ? "Beban Tinggi"
-                        : "Semua Sehat";
-                  return (
-                    <span className={cn("rounded-full border px-2.5 py-0.5 text-[11px] font-medium", badgeClass)}>
-                      {badgeText}
-                    </span>
-                  );
-                })()}
-                <ChevronRight className="h-4 w-4 text-text-muted" strokeWidth={1.5} />
-              </div>
-            </Link>
-          ) : null}
+            );
+          })()}
 
           <div className="grid items-stretch gap-4 lg:grid-cols-12">
             <section className="hero-centerpiece-card relative flex h-full min-h-[248px] flex-col justify-between overflow-hidden rounded-[14px] p-6 lg:col-span-8">
@@ -435,9 +429,18 @@ export function AdminOverviewPage() {
           </section>
 
           <section aria-label="Telemetri host" className="space-y-3">
-            <h3 className="text-[15.5px] font-semibold tracking-[-0.015em] text-text-primary">
-              Telemetri Host
-            </h3>
+            <div className="flex items-baseline justify-between gap-3">
+              <h3 className="text-[15.5px] font-semibold tracking-[-0.015em] text-text-primary">
+                Telemetri Host
+              </h3>
+              <Link
+                to="/admin/system"
+                className="inline-flex items-center gap-1 text-xs font-medium text-text-muted transition-colors hover:text-text-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent rounded-sm"
+              >
+                <span>Detail & kontrol layanan</span>
+                <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.5} />
+              </Link>
+            </div>
             <div className="grid gap-4 md:grid-cols-3">
               <TelemetryCard
                 label="CPU"

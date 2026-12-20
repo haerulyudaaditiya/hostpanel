@@ -86,12 +86,17 @@ export function detectLanguageLabel(filename: string): string {
 export function EntryIcon({ entry, className }: { entry: FileEntry; className?: string }) {
   if (entry.type === "dir") {
     return (
-      <Folder className={cn("h-4 w-4 shrink-0 text-brand-accent", className)} strokeWidth={1.5} />
+      <Folder
+        aria-hidden="true"
+        className={cn("h-4 w-4 shrink-0 text-brand-accent", className)}
+        strokeWidth={1.5}
+      />
     );
   }
   if (isZipFile(entry)) {
     return (
       <FileArchive
+        aria-hidden="true"
         className={cn("h-4 w-4 shrink-0 text-status-pending", className)}
         strokeWidth={1.5}
       />
@@ -100,12 +105,17 @@ export function EntryIcon({ entry, className }: { entry: FileEntry; className?: 
   if (isCodeFile(entry.name)) {
     return (
       <FileCode2
+        aria-hidden="true"
         className={cn("h-4 w-4 shrink-0 text-text-secondary", className)}
         strokeWidth={1.5}
       />
     );
   }
   return (
-    <FileText className={cn("h-4 w-4 shrink-0 text-text-muted", className)} strokeWidth={1.5} />
+    <FileText
+      aria-hidden="true"
+      className={cn("h-4 w-4 shrink-0 text-text-muted", className)}
+      strokeWidth={1.5}
+    />
   );
 }

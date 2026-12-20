@@ -30,6 +30,9 @@
   --status-active: #1e8e6e;
   --status-pending: #9a6214;
   --status-suspended: #c62f36;
+  --status-info: #1d4ed8;
+  --primary-hover: #165a48;
+  --surface-unread: #eef7f3;
 
   --shadow-surface: 0 1px 2px rgba(16, 24, 20, 0.04), 0 6px 20px -6px rgba(16, 24, 20, 0.06);
   --shadow-raised: 0 12px 32px -8px rgba(16, 24, 20, 0.12), 0 2px 6px -2px rgba(16, 24, 20, 0.05);
@@ -87,6 +90,9 @@
   --status-active: #74e3be;
   --status-pending: #e8a33d;
   --status-suspended: #e55353;
+  --status-info: #60a5fa;
+  --primary-hover: #63d7b0;
+  --surface-unread: #172420;
 
   --shadow-surface: none;
   --shadow-raised: 0 16px 40px -8px rgba(0, 0, 0, 0.52), inset 0 1px 0 rgba(255, 255, 255, 0.05);
@@ -136,6 +142,9 @@
   --color-status-active: var(--status-active);
   --color-status-pending: var(--status-pending);
   --color-status-suspended: var(--status-suspended);
+  --color-status-info: var(--status-info);
+  --color-primary-hover: var(--primary-hover);
+  --color-surface-unread: var(--surface-unread);
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);

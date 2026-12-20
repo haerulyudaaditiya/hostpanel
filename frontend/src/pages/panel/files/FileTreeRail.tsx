@@ -113,7 +113,7 @@ export function FileTreeRail({ currentPath, refreshToken, onNavigate }: FileTree
             className={cn(
               "group flex min-h-11 items-center gap-0.5 rounded-[8px] pr-2 transition-colors lg:min-h-8",
               active
-                ? "bg-white font-medium text-text-primary shadow-[0_1px_2px_rgba(16,24,20,0.06)] dark:bg-surface-active dark:shadow-none"
+                ? "bg-surface font-medium text-text-primary shadow-[0_1px_2px_rgba(16,24,20,0.06)] dark:bg-surface-active dark:shadow-none"
                 : "text-text-secondary hover:bg-surface-hover hover:text-text-primary",
             )}
             style={{ paddingLeft: `${depth * 12 + 4}px` }}
@@ -129,6 +129,7 @@ export function FileTreeRail({ currentPath, refreshToken, onNavigate }: FileTree
               )}
             >
               <ChevronRight
+                aria-hidden="true"
                 className={cn(
                   "h-3.5 w-3.5 transition-transform duration-150",
                   expanded && "rotate-90",
@@ -138,11 +139,13 @@ export function FileTreeRail({ currentPath, refreshToken, onNavigate }: FileTree
             </button>
             <button
               type="button"
+              aria-current={active ? "location" : undefined}
               onClick={() => onNavigate(dir.path)}
               className="flex min-w-0 flex-1 items-center gap-2 py-1 text-left font-mono text-xs focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent rounded cursor-pointer"
             >
               {active || expanded ? (
                 <FolderOpen
+                  aria-hidden="true"
                   className={cn(
                     "h-3.5 w-3.5 shrink-0",
                     active ? "text-brand-accent" : "text-text-muted",
@@ -150,7 +153,11 @@ export function FileTreeRail({ currentPath, refreshToken, onNavigate }: FileTree
                   strokeWidth={1.5}
                 />
               ) : (
-                <Folder className="h-3.5 w-3.5 shrink-0 text-text-muted" strokeWidth={1.5} />
+                <Folder
+                  aria-hidden="true"
+                  className="h-3.5 w-3.5 shrink-0 text-text-muted"
+                  strokeWidth={1.5}
+                />
               )}
               <span className="truncate">{dir.name}</span>
             </button>
@@ -175,15 +182,17 @@ export function FileTreeRail({ currentPath, refreshToken, onNavigate }: FileTree
       <nav aria-label="Pohon direktori" className="flex-1 space-y-0.5 overflow-y-auto p-2">
         <button
           type="button"
+          aria-current={rootActive ? "location" : undefined}
           onClick={() => onNavigate("/")}
           className={cn(
             "flex min-h-11 w-full items-center gap-2 rounded-[8px] px-2.5 py-1.5 text-left font-mono text-xs transition-colors focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent cursor-pointer lg:min-h-8",
             rootActive
-              ? "bg-white font-medium text-text-primary shadow-[0_1px_2px_rgba(16,24,20,0.06)] dark:bg-surface-active dark:shadow-none"
+              ? "bg-surface font-medium text-text-primary shadow-[0_1px_2px_rgba(16,24,20,0.06)] dark:bg-surface-active dark:shadow-none"
               : "text-text-secondary hover:bg-surface-hover hover:text-text-primary",
           )}
         >
           <HardDrive
+            aria-hidden="true"
             className={cn(
               "h-3.5 w-3.5 shrink-0",
               rootActive ? "text-brand-accent" : "text-text-muted",

@@ -22,7 +22,7 @@ export function DrawerContent({
           side === "left"
             ? "drawer-left-content left-0 border-r"
             : "drawer-content right-0 border-l",
-          "fixed inset-y-0 z-50 flex w-full max-w-[460px] flex-col border-border-hairline bg-surface text-text-primary shadow-[var(--shadow-raised)] focus-visible:outline-none",
+          "fixed inset-y-0 z-50 flex w-full max-w-[460px] flex-col border-border-hairline bg-surface text-text-primary shadow-[var(--shadow-raised)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
           className,
         )}
         {...props}
@@ -61,9 +61,9 @@ export function DrawerHeader({
       </div>
       <DialogPrimitive.Close
         aria-label="Tutup"
-        className="inline-flex h-11 w-11 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-[8px] text-text-secondary transition-[color,background-color,transform] duration-150 ease-[var(--ease-out)] [@media(hover:hover)]:hover:bg-surface-hover [@media(hover:hover)]:hover:text-text-primary active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas cursor-pointer"
+        className="inline-flex h-11 w-11 sm:h-8 sm:w-8 shrink-0 items-center justify-center rounded-sm text-text-secondary transition-[color,background-color,transform] duration-150 ease-[var(--ease-out)] [@media(hover:hover)]:hover:bg-surface-hover [@media(hover:hover)]:hover:text-text-primary active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas cursor-pointer"
       >
-        <X className="h-4 w-4" strokeWidth={1.5} />
+        <X className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
       </DialogPrimitive.Close>
     </div>
   );

@@ -1,4 +1,4 @@
-import { KeyRound, Terminal, Upload } from "lucide-react";
+import { Upload } from "lucide-react";
 import {
   useCallback,
   useEffect,
@@ -561,7 +561,7 @@ export function PanelFilesPage() {
       if (entry.size > MAX_EDITABLE_BYTES) {
         setEditorLoading(false);
         setEditorLoadError(
-          "Berkas melebihi batas editor 1 MiB. Gunakan aksi Download untuk mengunduh berkas.",
+          "Berkas melebihi batas editor 1 MiB. Gunakan aksi Unduh untuk mengunduh berkas.",
         );
         return;
       }
@@ -664,6 +664,7 @@ export function PanelFilesPage() {
     try {
       const result = await api.panelResetSFTPPassword();
       setSftpModal(result);
+      toast.success("Password SFTP berhasil diatur ulang");
     } catch (err) {
       const message = err instanceof ApiError ? err.message : "Gagal mengatur ulang password SFTP.";
       toast.error(message);
@@ -852,16 +853,13 @@ export function PanelFilesPage() {
           className="surface-card rounded-[14px] p-4 sm:p-5"
         >
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5">
-              <Terminal className="h-4 w-4 text-text-muted" strokeWidth={1.5} />
-              <div>
-                <h3 className="text-[15.5px] font-semibold tracking-[-0.015em] text-text-primary">
-                  Akses SFTP (FileZilla)
-                </h3>
-                <p className="text-[13px] text-text-secondary">
-                  Gunakan protokol SFTP untuk mengelola direktori akun Anda dari klien desktop.
-                </p>
-              </div>
+            <div>
+              <h3 className="text-[15.5px] font-semibold tracking-[-0.015em] text-text-primary">
+                Akses SFTP (FileZilla)
+              </h3>
+              <p className="text-[13px] text-text-secondary">
+                Gunakan protokol SFTP untuk mengelola direktori akun Anda dari klien desktop.
+              </p>
             </div>
             <Button
               type="button"
@@ -869,9 +867,8 @@ export function PanelFilesPage() {
               size="sm"
               loading={resettingSftp}
               onClick={() => void handleResetSFTP()}
-              className="h-11 sm:h-8"
+              className="h-11 sm:h-9"
             >
-              {resettingSftp ? null : <KeyRound className="h-3.5 w-3.5" strokeWidth={1.5} />}
               <span>{resettingSftp ? "Mengatur ulang..." : "Reset Password SFTP"}</span>
             </Button>
           </div>
@@ -1048,11 +1045,11 @@ export function PanelFilesPage() {
         </form>
       </Modal>
 
-      {/* Rename Modal */}
+      {/* Ubah Nama Modal */}
       <Modal
         open={renameTarget !== null}
         onClose={() => setRenameTarget(null)}
-        title="Rename Item"
+        title="Ubah Nama Item"
         description={renameTarget ? `Path saat ini: ${renameTarget.path}` : undefined}
         dismissible={!renameSaving}
       >
@@ -1087,7 +1084,7 @@ export function PanelFilesPage() {
               Batal
             </Button>
             <Button type="submit" loading={renameSaving}>
-              {renameSaving ? "Menyimpan..." : "Rename"}
+              {renameSaving ? "Menyimpan..." : "Ubah Nama"}
             </Button>
           </div>
         </form>
@@ -1176,7 +1173,7 @@ export function PanelFilesPage() {
       >
         <DrawerContent>
           <DrawerHeader
-            title="Extract ZIP"
+            title="Ekstrak ZIP"
             description={extractTarget ? `Arsip: ${extractTarget.path}` : undefined}
           />
           <form onSubmit={(e) => void handleExtractSubmit(e)} className="flex min-h-0 flex-1 flex-col">
@@ -1217,7 +1214,7 @@ export function PanelFilesPage() {
                 Batal
               </Button>
               <Button type="submit" loading={extracting}>
-                {extracting ? "Mengekstrak..." : "Extract ZIP"}
+                {extracting ? "Mengekstrak..." : "Ekstrak ZIP"}
               </Button>
             </DrawerFooter>
           </form>

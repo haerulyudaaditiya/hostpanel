@@ -260,7 +260,7 @@ function resolveDocumentTitle(pathname: string): string {
     "/panel/databases": "Database · HostPanel",
     "/panel/files": "File Manager · HostPanel",
     "/panel/terminal": "Web Terminal · HostPanel",
-    "/panel/logs": "Log Error · HostPanel",
+    "/panel/logs": "Log · HostPanel",
     "/panel/settings": "Pengaturan · HostPanel",
     "/panel/support": "Bantuan · HostPanel",
     "/admin": "Panel Admin · HostPanel",

@@ -1,8 +1,8 @@
-import { Pencil, Plus, RefreshCw } from "lucide-react";
+import { Plus, RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useId, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { EmptyState } from "@/components/shared/empty-state";
-import { Badge } from "@/components/ui/badge";
+import { StatusIndicator } from "@/components/shared/status-indicator";
 import { Button } from "@/components/ui/button";
 import {
   Drawer,
@@ -46,6 +46,7 @@ export function AdminPlansPage() {
   const dbsId = useId();
   const diskId = useId();
   const uploadId = useId();
+  const uploadHelpId = useId();
   const activeId = useId();
 
   const loadPlans = useCallback(async (silent = false) => {
@@ -170,7 +171,7 @@ export function AdminPlansPage() {
             Atur kuota sumber daya, harga bulanan dalam IDR, dan ketersediaan paket saat pendaftaran.
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Button
             type="button"
             variant="secondary"
@@ -197,19 +198,19 @@ export function AdminPlansPage() {
         <div className="px-5 py-4">
           <p className="text-[12.5px] font-medium text-text-muted">Total Paket</p>
           <p className="mt-1.5 font-mono text-[24px] font-semibold tracking-tight text-text-primary tabular-nums">
-            {plans.length}
+            {loading && plans.length === 0 ? "-" : plans.length}
           </p>
         </div>
         <div className="px-5 py-4">
           <p className="text-[12.5px] font-medium text-text-muted">Paket Aktif</p>
           <p className="mt-1.5 font-mono text-[24px] font-semibold tracking-tight text-text-primary tabular-nums">
-            {activeCount}
+            {loading && plans.length === 0 ? "-" : activeCount}
           </p>
         </div>
         <div className="px-5 py-4">
           <p className="text-[12.5px] font-medium text-text-muted">Paket Nonaktif</p>
           <p className="mt-1.5 font-mono text-[24px] font-semibold tracking-tight text-text-primary tabular-nums">
-            {inactiveCount}
+            {loading && plans.length === 0 ? "-" : inactiveCount}
           </p>
         </div>
       </section>
@@ -263,9 +264,10 @@ export function AdminPlansPage() {
                       {p.name}
                     </h3>
                     <div className="mt-2">
-                      <Badge tone={p.is_active ? "active" : "neutral"}>
-                        {p.is_active ? "Aktif" : "Nonaktif"}
-                      </Badge>
+                      <StatusIndicator
+                        tone={p.is_active ? "active" : "neutral"}
+                        label={p.is_active ? "Aktif" : "Nonaktif"}
+                      />
                     </div>
                   </div>
                   <Button
@@ -274,8 +276,7 @@ export function AdminPlansPage() {
                     size="sm"
                     onClick={() => openEditDrawer(p)}
                   >
-                    <Pencil className="h-3.5 w-3.5" strokeWidth={1.5} />
-                    <span>Ubah</span>
+                    Ubah
                   </Button>
                 </div>
 
@@ -441,11 +442,13 @@ export function AdminPlansPage() {
                       setForm((prev) => ({ ...prev, max_upload_mb: Number(e.target.value) }))
                     }
                     aria-invalid={uploadOutOfBounds || undefined}
+                    aria-describedby={uploadHelpId}
                     required
                     disabled={saving}
                     className="mt-1.5 font-mono tabular-nums"
                   />
                   <p
+                    id={uploadHelpId}
                     className={cn(
                       "mt-1 text-xs",
                       uploadOutOfBounds ? "text-destructive" : "text-text-muted",
@@ -458,19 +461,23 @@ export function AdminPlansPage() {
                 </div>
               </div>
 
-              <div className="flex items-center justify-between gap-3 rounded-[10px] border border-border-hairline bg-surface-inset px-3.5 py-3">
-                <label htmlFor={activeId} className="min-w-0 cursor-pointer">
-                  <p className="text-sm font-medium text-text-primary">Aktif di Pendaftaran</p>
+              <div className="flex items-center justify-between gap-3 rounded-md border border-border-hairline bg-surface-inset px-3.5 py-3">
+                <div className="min-w-0">
+                  <label
+                    htmlFor={activeId}
+                    className="block cursor-pointer text-sm font-medium text-text-primary"
+                  >
+                    Aktif di Pendaftaran
+                  </label>
                   <p className="text-xs text-text-muted">
                     Paket nonaktif disembunyikan dari halaman pendaftaran publik.
                   </p>
-                </label>
+                </div>
                 <Switch
                   id={activeId}
                   checked={form.is_active}
                   onCheckedChange={(checked) => setForm((prev) => ({ ...prev, is_active: checked }))}
                   disabled={saving}
-                  ariaLabel="Aktif di pendaftaran"
                 />
               </div>
 

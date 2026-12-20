@@ -1,5 +1,4 @@
 import {
-  Database,
   ExternalLink,
   KeyRound,
   MoreHorizontal,
@@ -13,6 +12,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { CopyButton } from "@/components/shared/copy-button";
 import { DestructiveConfirmModal } from "@/components/shared/destructive-confirm-modal";
+import { EmptyState } from "@/components/shared/empty-state";
 import {
   OneTimePasswordModal,
   type OneTimeExtraField,
@@ -264,13 +264,15 @@ export function PanelDatabasesPage() {
     }
   }
 
-  const quotaHint = atQuota
-    ? "Kuota penuh, hapus database atau ubah paket"
-    : nearQuota
-      ? `Hampir penuh, sisa ${remainingSlots} slot`
-      : dbPct >= 70
-        ? `Tersisa ${remainingSlots} slot dari paket ${overview?.plan.name ?? ""}`
-        : `${remainingSlots} slot tersedia`;
+  const quotaHint = !overview
+    ? "Memuat kuota..."
+    : atQuota
+      ? "Kuota penuh, hapus database atau ubah paket"
+      : nearQuota
+        ? `Hampir penuh, sisa ${remainingSlots} slot`
+        : dbPct >= 70
+          ? `Tersisa ${remainingSlots} slot dari paket ${overview.plan.name}`
+          : `${remainingSlots} slot tersedia`;
 
   const hasActiveFilter = query.trim() !== "";
 
@@ -307,7 +309,10 @@ export function PanelDatabasesPage() {
 
       {/* Quota Warning / Full Banner */}
       {atQuota ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-status-suspended/30 bg-status-suspended/10 px-4 py-3 text-sm text-text-primary">
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-status-suspended/30 bg-status-suspended/10 px-4 py-3 text-sm text-text-primary"
+        >
           <span className="tabular-nums">
             Kuota database penuh ({databases.length}/{maxDatabases}). Hapus database yang tidak
             terpakai atau tingkatkan paket hosting Anda.
@@ -320,7 +325,10 @@ export function PanelDatabasesPage() {
           </Link>
         </div>
       ) : nearQuota ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-status-pending/30 bg-status-pending/10 px-4 py-3 text-sm text-text-primary">
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-status-pending/30 bg-status-pending/10 px-4 py-3 text-sm text-text-primary"
+        >
           <span className="tabular-nums">
             Kuota database hampir penuh ({databases.length}/{maxDatabases}). Tersisa{" "}
             {remainingSlots} slot database.
@@ -418,7 +426,7 @@ export function PanelDatabasesPage() {
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Cari nama database atau username..."
           autoComplete="off"
-          className="bg-white pl-9 pr-9 dark:bg-surface-inset"
+          className="pl-9 pr-9"
         />
         {query ? (
           <button
@@ -459,21 +467,22 @@ export function PanelDatabasesPage() {
               <TableBody>
                 {filtered.length === 0 ? (
                   <TableRow className="hover:bg-transparent">
-                    <TableCell colSpan={5} className="py-12 text-center">
-                      <div className="mx-auto flex max-w-sm flex-col items-center">
-                        <Database className="h-8 w-8 text-text-muted" strokeWidth={1.5} />
-                        <p className="mt-3 text-sm font-semibold text-text-primary">
-                          {databases.length === 0
+                    <TableCell colSpan={5} className="p-0">
+                      <EmptyState
+                        icon="databases"
+                        className="rounded-none border-0 bg-transparent py-12"
+                        title={
+                          databases.length === 0
                             ? "Belum ada database"
-                            : "Tidak ada database yang cocok"}
-                        </p>
-                        <p className="mt-1 text-sm text-text-secondary">
-                          {databases.length === 0
+                            : "Tidak ada database yang cocok"
+                        }
+                        description={
+                          databases.length === 0
                             ? "Buat database MariaDB pertama Anda untuk mendapatkan kredensial terisolasi bagi aplikasi PHP."
-                            : "Coba ubah kata kunci pencarian untuk melihat database lain."}
-                        </p>
-                        <div className="mt-4">
-                          {databases.length === 0 ? (
+                            : "Coba ubah kata kunci pencarian untuk melihat database lain."
+                        }
+                        action={
+                          databases.length === 0 ? (
                             <Button
                               type="button"
                               variant="secondary"
@@ -493,9 +502,9 @@ export function PanelDatabasesPage() {
                             >
                               Reset filter
                             </Button>
-                          )}
-                        </div>
-                      </div>
+                          )
+                        }
+                      />
                     </TableCell>
                   </TableRow>
                 ) : (

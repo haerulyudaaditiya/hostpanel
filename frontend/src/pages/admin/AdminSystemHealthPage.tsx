@@ -1,26 +1,15 @@
 import {
-  Activity,
   AlertTriangle,
-  Cpu,
-  Database,
-  HardDrive,
   Pause,
   Play,
-  Radio,
   RefreshCw,
-  RotateCw,
-  Server,
   ShieldAlert,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
+import { Modal } from "@/components/shared/modal";
+import { StatusIndicator, type StatusTone } from "@/components/shared/status-indicator";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { QuotaMeter, quotaTone } from "@/components/ui/quota-meter";
 import { SkeletonCard } from "@/components/ui/skeleton";
 import {
@@ -62,15 +51,19 @@ function formatWIBTime(iso: string): string {
   return `${formatted.replace(/\./g, ":")} WIB`;
 }
 
-function serviceBadgeTone(activeState: string): string {
-  const s = activeState.trim().toLowerCase();
-  if (s === "active" || s === "running") {
-    return "border-brand-accent/35 bg-brand-accent/10 text-brand-accent";
-  }
-  if (s === "activating" || s === "reloading") {
-    return "border-status-pending/40 bg-status-pending/10 text-status-pending";
-  }
-  return "border-destructive/35 bg-destructive/10 text-destructive";
+function serviceStatusTone(state: string): StatusTone {
+  const s = state.trim().toLowerCase();
+  if (s === "active" || s === "running") return "active";
+  if (s === "activating" || s === "reloading") return "pending";
+  return "danger";
+}
+
+function formatServiceStatusText(state: string): string {
+  const s = state.trim().toLowerCase();
+  if (s === "active" || s === "running") return "Aktif";
+  if (s === "inactive" || s === "stopped") return "Tidak aktif";
+  if (s === "activating" || s === "reloading") return "Memuat";
+  return state;
 }
 
 export function AdminSystemHealthPage() {
@@ -242,6 +235,7 @@ export function AdminSystemHealthPage() {
   }, [health]);
 
   const liveActive = liveEnabled && !livePaused && !tabHidden;
+  const runtimeSpanTwoCols = (health?.host.disks.length ?? 1) === 1;
 
   return (
     <div className="space-y-5">
@@ -259,7 +253,7 @@ export function AdminSystemHealthPage() {
         <div className="flex flex-wrap items-center gap-2">
           <Button
             type="button"
-            variant={liveEnabled ? "primary" : "secondary"}
+            variant="secondary"
             onClick={() => {
               if (!liveEnabled) {
                 setLiveNotice(null);
@@ -273,20 +267,25 @@ export function AdminSystemHealthPage() {
             }}
             aria-pressed={liveEnabled}
           >
-            <Radio
+            <span
+              aria-hidden="true"
               className={cn(
-                "h-4 w-4",
-                liveActive && "animate-pulse motion-reduce:animate-none",
+                "h-2 w-2 shrink-0 rounded-full",
+                !liveEnabled
+                  ? "bg-text-muted"
+                  : liveActive
+                    ? "bg-status-active animate-pulse motion-reduce:animate-none"
+                    : "bg-status-pending",
               )}
-              strokeWidth={1.5}
             />
-            <span>{liveEnabled ? "Live Aktif (5d)" : "Mode Live"}</span>
+            <span>{liveEnabled ? "Live · 5d" : "Live"}</span>
           </Button>
 
           {liveEnabled ? (
             <Button
               type="button"
               variant="secondary"
+              aria-pressed={livePaused}
               onClick={() => setLivePaused((prev) => !prev)}
             >
               {livePaused ? (
@@ -374,24 +373,21 @@ export function AdminSystemHealthPage() {
       ) : null}
 
       {loading && !health ? (
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3" aria-busy="true">
+        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3" aria-busy="true">
           <SkeletonCard className="h-36 rounded-[14px]" />
           <SkeletonCard className="h-36 rounded-[14px]" />
           <SkeletonCard className="h-36 rounded-[14px]" />
           <SkeletonCard className="h-36 rounded-[14px]" />
-          <SkeletonCard className="h-36 rounded-[14px]" />
+          <SkeletonCard className="h-36 rounded-[14px] lg:col-span-2" />
         </div>
       ) : health ? (
         <>
           {/* Resource Cards */}
-          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
             {/* CPU Card */}
             <div className="surface-card rounded-[14px] p-5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-2 text-[13px] font-medium text-text-secondary">
-                  <Cpu className="h-4 w-4 text-text-muted" strokeWidth={1.5} />
-                  <span>CPU Host</span>
-                </span>
+              <div className="flex items-baseline justify-between gap-2">
+                <p className="text-[12.5px] font-medium text-text-secondary">CPU Host</p>
                 <span
                   className={cn(
                     "font-mono text-xs font-medium tabular-nums",
@@ -415,11 +411,8 @@ export function AdminSystemHealthPage() {
 
             {/* RAM Card */}
             <div className="surface-card rounded-[14px] p-5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-2 text-[13px] font-medium text-text-secondary">
-                  <Activity className="h-4 w-4 text-text-muted" strokeWidth={1.5} />
-                  <span>RAM Host</span>
-                </span>
+              <div className="flex items-baseline justify-between gap-2">
+                <p className="text-[12.5px] font-medium text-text-secondary">RAM Host</p>
                 <span
                   className={cn(
                     "font-mono text-xs font-medium tabular-nums",
@@ -446,11 +439,8 @@ export function AdminSystemHealthPage() {
               const pct = clampPercent(d.percent);
               return (
                 <div key={d.mount} className="surface-card rounded-[14px] p-5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-2 text-[13px] font-medium text-text-secondary">
-                      <HardDrive className="h-4 w-4 text-text-muted" strokeWidth={1.5} />
-                      <span>{d.label}</span>
-                    </span>
+                  <div className="flex items-baseline justify-between gap-2">
+                    <p className="text-[12.5px] font-medium text-text-secondary">{d.label}</p>
                     <span className={cn("font-mono text-xs font-medium tabular-nums", quotaTone(pct).text)}>
                       {pct.toFixed(1)}%
                     </span>
@@ -470,11 +460,10 @@ export function AdminSystemHealthPage() {
 
             {/* Container LXD Disk */}
             <div className="surface-card rounded-[14px] p-5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-2 text-[13px] font-medium text-text-secondary">
-                  <Server className="h-4 w-4 text-text-muted" strokeWidth={1.5} />
-                  <span>Disk Kontainer LXD (/ ZFS)</span>
-                </span>
+              <div className="flex items-baseline justify-between gap-2">
+                <p className="text-[12.5px] font-medium text-text-secondary">
+                  Disk Kontainer LXD (/ ZFS)
+                </p>
                 {health.container.disk.available ? (
                   <span
                     className={cn(
@@ -514,17 +503,24 @@ export function AdminSystemHealthPage() {
             </div>
 
             {/* HostPanel Runtime Card */}
-            <div className="surface-card rounded-[14px] p-5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-2 text-[13px] font-medium text-text-secondary">
-                  <Database className="h-4 w-4 text-text-muted" strokeWidth={1.5} />
-                  <span>Runtime HostPanel</span>
-                </span>
+            <div
+              className={cn(
+                "surface-card flex flex-col justify-between rounded-[14px] p-5",
+                runtimeSpanTwoCols && "md:col-span-2 lg:col-span-2",
+              )}
+            >
+              <div className="flex items-baseline justify-between gap-2">
+                <p className="text-[12.5px] font-medium text-text-secondary">Runtime HostPanel</p>
                 <span className="font-mono text-[11px] text-text-muted tabular-nums">
                   {formatWIBTime(health.collected_at)}
                 </span>
               </div>
-              <dl className="mt-3 space-y-2 text-xs">
+              <dl
+                className={cn(
+                  "mt-3.5 grid gap-y-2.5 text-xs",
+                  runtimeSpanTwoCols && "sm:grid-cols-2 sm:gap-x-8",
+                )}
+              >
                 <div className="flex items-center justify-between gap-2">
                   <dt className="text-text-secondary">Uptime Host</dt>
                   <dd className="font-mono text-text-primary tabular-nums">
@@ -547,14 +543,11 @@ export function AdminSystemHealthPage() {
                 <div className="flex items-center justify-between gap-2">
                   <dt className="text-text-secondary">Kontainer ({health.container.name})</dt>
                   <dd>
-                    <span
-                      className={cn(
-                        "rounded-full border px-2 py-0.5 font-mono text-[11px]",
-                        serviceBadgeTone(health.container.state),
-                      )}
-                    >
-                      {health.container.state}
-                    </span>
+                    <StatusIndicator
+                      tone={serviceStatusTone(health.container.state)}
+                      label={health.container.state}
+                      mono
+                    />
                   </dd>
                 </div>
               </dl>
@@ -569,7 +562,7 @@ export function AdminSystemHealthPage() {
                   Layanan Inti Kontainer
                 </h3>
                 <p className="text-xs text-text-secondary">
-                  Apache2 dan PHP-FPM dapat di-reload/restart aman; MariaDB dan SSH hanya dipantau.
+                  Apache2 dan PHP-FPM dapat di-reload atau restart aman; MariaDB dan SSH hanya dipantau.
                 </p>
               </div>
               {liveEnabled ? (
@@ -615,67 +608,56 @@ export function AdminSystemHealthPage() {
                       key={svc.name}
                       className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5"
                     >
-                      <div className="flex flex-wrap items-center gap-3">
-                        <span
-                          className={cn(
-                            "rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-medium",
-                            serviceBadgeTone(svc.active_state),
-                          )}
-                        >
-                          {svc.active_state}
-                        </span>
-                        <div>
-                          <p className="text-sm font-medium text-text-primary">{svc.label}</p>
-                          <p className="font-mono text-xs text-text-muted tabular-nums">
-                            {svc.name} · {svc.sub_state}
-                            {svc.uptime_seconds > 0
-                              ? ` · uptime ${formatDuration(svc.uptime_seconds)}`
-                              : ""}
-                          </p>
-                        </div>
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium text-text-primary">{svc.label}</p>
+                        <p className="font-mono text-xs text-text-muted tabular-nums">
+                          {svc.name} · {svc.sub_state}
+                          {svc.uptime_seconds > 0
+                            ? ` · uptime ${formatDuration(svc.uptime_seconds)}`
+                            : ""}
+                        </p>
                       </div>
 
-                      <div className="flex items-center gap-2">
-                        {svc.controllable ? (
-                          <>
-                            {cooldownSec > 0 ? (
-                              <span className="font-mono text-xs text-text-muted tabular-nums">
-                                Jeda {cooldownSec}d
-                              </span>
-                            ) : null}
-                            <Button
-                              type="button"
-                              variant="secondary"
-                              size="sm"
-                              disabled={disabled}
-                              onClick={() => void executeServiceAction(svc.name, "reload")}
-                            >
-                              <RefreshCw
-                                className={cn(
-                                  "h-3.5 w-3.5",
-                                  controllingKey === `${svc.name}:reload` &&
-                                    "animate-spin motion-reduce:animate-none",
-                                )}
-                                strokeWidth={1.5}
-                              />
-                              <span>Reload</span>
-                            </Button>
-                            <Button
-                              type="button"
-                              variant="destructive-outline"
-                              size="sm"
-                              disabled={disabled}
-                              onClick={() => setRestartTarget(svc)}
-                            >
-                              <RotateCw className="h-3.5 w-3.5" strokeWidth={1.5} />
-                              <span>Restart</span>
-                            </Button>
-                          </>
-                        ) : (
-                          <span className="rounded-full border border-border-hairline bg-surface-inset px-2.5 py-1 text-xs text-text-muted">
-                            Pantau saja
-                          </span>
-                        )}
+                      <div className="flex flex-wrap items-center gap-4">
+                        <StatusIndicator
+                          tone={serviceStatusTone(svc.active_state)}
+                          label={formatServiceStatusText(svc.active_state)}
+                          mono
+                          className="min-w-[96px]"
+                        />
+
+                        <div className="flex min-w-[144px] items-center justify-end gap-2">
+                          {svc.controllable ? (
+                            <>
+                              {cooldownSec > 0 ? (
+                                <span className="font-mono text-xs text-text-muted tabular-nums">
+                                  {cooldownSec}d
+                                </span>
+                              ) : null}
+                              <Button
+                                type="button"
+                                variant="secondary"
+                                size="sm"
+                                disabled={disabled}
+                                onClick={() => void executeServiceAction(svc.name, "reload")}
+                              >
+                                {controllingKey === `${svc.name}:reload` ? "Memuat..." : "Reload"}
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="secondary"
+                                size="sm"
+                                disabled={disabled}
+                                className="[@media(hover:hover)]:hover:border-destructive/40 [@media(hover:hover)]:hover:text-destructive"
+                                onClick={() => setRestartTarget(svc)}
+                              >
+                                Restart
+                              </Button>
+                            </>
+                          ) : (
+                            <span className="text-xs text-text-muted">Pantau saja</span>
+                          )}
+                        </div>
                       </div>
                     </div>
                   );
@@ -686,20 +668,27 @@ export function AdminSystemHealthPage() {
         </>
       ) : null}
 
-      {/* Restart Confirmation Dialog */}
-      <Dialog open={restartTarget !== null} onOpenChange={(open) => !open && setRestartTarget(null)}>
-        <DialogContent>
-          <div className="space-y-1.5">
-            <DialogTitle>Restart {restartTarget?.label}?</DialogTitle>
-            <DialogDescription>
-              Layanan <span className="font-mono">{restartTarget?.name}</span> akan dimuat ulang
-              sepenuhnya di kontainer <span className="font-mono">{health?.container.name}</span>.
-              {restartTarget?.name === "apache2"
-                ? " Konfigurasi Apache akan diuji dengan apache2ctl configtest terlebih dahulu."
-                : " Koneksi aktif pada layanan ini dapat terputus sesaat."}
-            </DialogDescription>
-          </div>
-          <div className="mt-4 flex justify-end gap-2">
+      {/* Restart Confirmation Modal */}
+      <Modal
+        open={restartTarget !== null}
+        onClose={() => {
+          if (controllingKey === null) {
+            setRestartTarget(null);
+          }
+        }}
+        title={restartTarget ? `Restart ${restartTarget.label}?` : "Restart Layanan"}
+        dismissible={controllingKey === null}
+      >
+        <div className="space-y-4">
+          <p className="text-sm leading-relaxed text-text-secondary">
+            Layanan <span className="font-mono text-text-primary">{restartTarget?.name}</span> akan
+            dimuat ulang sepenuhnya di kontainer{" "}
+            <span className="font-mono text-text-primary">{health?.container.name}</span>.
+            {restartTarget?.name === "apache2"
+              ? " Konfigurasi Apache akan diuji dengan apache2ctl configtest terlebih dahulu."
+              : " Koneksi aktif pada layanan ini dapat terputus sesaat."}
+          </p>
+          <div className="flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:justify-end">
             <Button
               type="button"
               variant="secondary"
@@ -711,6 +700,7 @@ export function AdminSystemHealthPage() {
             <Button
               type="button"
               variant="destructive"
+              loading={controllingKey !== null}
               disabled={controllingKey !== null || !restartTarget}
               onClick={() =>
                 restartTarget && void executeServiceAction(restartTarget.name, "restart")
@@ -719,8 +709,8 @@ export function AdminSystemHealthPage() {
               {controllingKey ? "Memproses..." : "Ya, Restart"}
             </Button>
           </div>
-        </DialogContent>
-      </Dialog>
+        </div>
+      </Modal>
     </div>
   );
 }

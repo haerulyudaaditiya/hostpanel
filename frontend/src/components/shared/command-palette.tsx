@@ -94,10 +94,10 @@ export function CommandPalette({
         <DialogTitle className="sr-only">Palet perintah</DialogTitle>
         <Command
           label={`Perintah ${sectionLabel}`}
-          className="bg-white text-text-primary dark:bg-surface-raised"
+          className="bg-surface-raised text-text-primary"
         >
-          <div className="flex items-center gap-2.5 border-b border-border-hairline px-4">
-            <Search className="h-4 w-4 shrink-0 text-text-muted" strokeWidth={1.5} />
+          <div className="flex items-center gap-2.5 border-b border-border-hairline px-4 focus-within:ring-2 focus-within:ring-inset focus-within:ring-ring/35">
+            <Search className="h-4 w-4 shrink-0 text-text-muted" strokeWidth={1.5} aria-hidden="true" />
             <Command.Input
               aria-label="Cari halaman atau aksi"
               placeholder={`Cari halaman atau aksi ${sectionLabel.toLowerCase()}...`}

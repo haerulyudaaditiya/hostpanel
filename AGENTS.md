@@ -95,3 +95,15 @@ Read `SPEC.md` and `TASKS.md` before coding. Treat `backend/db/schema.sql`, `doc
 1. Run `make check` (`go vet`, `golangci-lint`, `gosec`, `shellcheck`, `tsc --noEmit`).
 2. Run `make test` (must include negative security tests for path traversal, Zip Slip, invalid identifiers, and RBAC/IDOR checks).
 3. Update checkboxes in `TASKS.md`.
+
+---
+
+## 6. Frontend UI Guardrails
+
+1. **Zero-Badge Policy (`StatusIndicator` & Plain Typography):** Do NOT introduce `<Badge>` or bordered/filled pill tags anywhere in the UI. Use `<StatusIndicator>` (colored dot + plain text) for operational statuses, audit categories, and actor markers (e.g., `Admin HostPanel`), or plain semantic typography for metadata.
+2. **Plain Typographic Card & Section Headers:** Keep card `<h3>` titles and metric labels plain text without decorative icons. Keep icons only inside alert, announcement, or callout banners.
+3. **Unified Toolbar Controls & Live Toggle:** Standardize `<Input>`, `<Select>`, `<Button>`, and `<SegmentedControl>` in toolbars to `h-11 sm:h-9` (or `min-h-11 sm:min-h-9`). Render Live polling toggles as `variant="secondary"` with a status dot (`h-2 w-2 rounded-full`), concise label, and `aria-pressed`; show polling cadence as plain `font-mono text-xs text-text-muted` text in the header, never a `rounded-full` status pill.
+4. **No Repeated Icons on Row Text Buttons:** Avoid repeating identical icons inside consecutive text buttons in lists/tables (e.g., `Setujui`, `Ubah`, `Reload`, `Restart`, session sign-out buttons). Use clean text buttons or icon-only `DropdownMenu` / `CopyButton` controls.
+5. **Modal Wrapper & Destructive Confirmations:** Always wrap dialogs in `<Modal>` (never raw `<DialogContent>`). Require explicit confirmation modals (`<Modal>` or `<DestructiveConfirmModal>`) before destructive or security-sensitive actions (`Reset Password`, `Restart`, `Delete`, `Logout All`).
+6. **Semantic CSS Tokens & Radius Scale Only:** Use semantic tokens (`bg-surface`, `bg-surface-inset`, `bg-destructive/10`, `bg-status-pending/10`) and the radius scale (`rounded-sm`, `rounded-md`, `rounded-lg`, `rounded-xl`). Never hardcode `bg-white` or light-mode-only hex backgrounds.
+7. **Complete Loading, Empty, Error & A11y States:** Never flash `0` in summary strips while loading (`"-"` or skeleton instead); provide a `Reset Filter` action on filtered empty states; use `role="alert"` / `role="status"`, `aria-labelledby`, `aria-describedby`, and `aria-current`; enforce 44px mobile touch targets and `[@media(hover:hover)]:hover:` on hover accents.

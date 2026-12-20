@@ -12,7 +12,8 @@ interface SegmentedControlProps<T extends string> {
   options: SegmentedOption<T>[];
   value: T;
   onChange: (value: T) => void;
-  ariaLabel: string;
+  ariaLabel?: string;
+  ariaLabelledBy?: string;
   className?: string;
   mono?: boolean;
   size?: "sm" | "default";
@@ -24,6 +25,7 @@ export function SegmentedControl<T extends string>({
   value,
   onChange,
   ariaLabel,
+  ariaLabelledBy,
   className,
   mono = false,
   size = "default",
@@ -38,8 +40,9 @@ export function SegmentedControl<T extends string>({
     <div
       role="radiogroup"
       aria-label={ariaLabel}
+      aria-labelledby={ariaLabelledBy}
       className={cn(
-        "inline-flex items-center gap-1 rounded-[10px] border border-[rgba(16,26,23,0.08)] bg-[#E9ECE9] p-1 dark:border-border-hairline dark:bg-surface-inset",
+        "inline-flex items-center gap-1 rounded-md border border-border-hairline bg-surface-inset p-1",
         className,
       )}
     >
@@ -82,8 +85,8 @@ export function SegmentedControl<T extends string>({
               }
             }}
             className={cn(
-              "relative inline-flex items-center justify-center whitespace-nowrap rounded-[8px] py-1",
-              size === "sm" ? "min-h-10 sm:min-h-7 px-2.5" : "min-h-10 sm:min-h-8 px-3",
+              "relative inline-flex items-center justify-center whitespace-nowrap rounded-sm py-1",
+              size === "sm" ? "min-h-9 sm:min-h-6 px-2.5" : "min-h-9 sm:min-h-7 px-3",
               "text-xs font-medium transition-colors duration-150 ease-[var(--ease-out)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas disabled:pointer-events-none disabled:opacity-50 cursor-pointer",
               mono && "font-mono tabular-nums",
               selected
@@ -100,7 +103,7 @@ export function SegmentedControl<T extends string>({
                     : { type: "spring", stiffness: 440, damping: 35 }
                 }
                 aria-hidden="true"
-                className="absolute inset-0 rounded-[8px] bg-white shadow-[0_1px_2px_rgba(16,24,20,0.08)] dark:bg-surface-active dark:shadow-none"
+                className="absolute inset-0 rounded-sm bg-surface shadow-xs dark:bg-surface-active dark:shadow-none"
               />
             ) : null}
             <span className="relative z-10">{option.label}</span>
