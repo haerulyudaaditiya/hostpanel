@@ -164,9 +164,9 @@ func TestMigrateV1ToV2PreservesDataAndConstraints(t *testing.T) {
 		t.Fatalf("unexpected google user: %+v", gUser)
 	}
 
-	// Empty identifier must not match NULL username rows.
-	if _, err := st.GetUserByIdentifier(ctx, ""); err == nil {
-		t.Fatalf("expected ErrNotFound for empty identifier")
+	// Empty email must not match NULL username rows.
+	if _, err := st.GetUserByEmail(ctx, ""); err == nil {
+		t.Fatalf("expected ErrNotFound for empty email")
 	}
 }
 

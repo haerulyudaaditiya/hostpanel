@@ -243,9 +243,9 @@ RewriteRule ^ index.php [L]`;
                     "Buat akun dengan nama lengkap, email aktif, dan password minimal 8 karakter (atau gunakan login Google jika diaktifkan), lalu verifikasi email Anda.",
                 },
                 {
-                  title: "Pilih username & paket di /onboarding",
+                  title: "Pilih paket di /onboarding",
                   detail:
-                    "Tentukan username hosting (3 sampai 16 karakter, diawali huruf kecil) dan pilih paket yang sesuai. Akun akan menunggu persetujuan administrator di /panel/pending sebelum aktif.",
+                    "Pilih paket hosting yang sesuai. ID Sistem Anda (format hpXXXXX untuk SFTP, Web Terminal, dan prefix database) dibuat otomatis oleh sistem, lalu akun akan menunggu persetujuan administrator di /panel/pending sebelum aktif.",
                 },
               ],
             },

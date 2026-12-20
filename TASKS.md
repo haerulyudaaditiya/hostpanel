@@ -70,3 +70,8 @@ Work one phase/slice at a time. Run `make check` and `make test` before marking 
 - [x] `DONE` Phase 1.1 - Audit Log & Aktivitas Akun
 - [x] `DONE` Phase 1.2 - Live Error & Access Logs Viewer
 - [x] `DONE` Phase 1.3 - System Health & Resource Monitor
+
+## v1.2 - Automated Onboarding & Lightweight Billing
+- [x] `DONE` Phase 2.1 - Auto-Generated Username (`hp` + 5 digits) & Email-Only Login/Onboarding
+- [ ] `TODO` Phase 2.2 - Manual Billing (Bank Transfer/E-Wallet + WhatsApp Confirmation), Invoices, `suspend_reason` Billing-Only Access & Admin Payment Approval
+- [ ] `TODO` Phase 2.3 - Plan Upgrade (Full Cycle + Remaining Days Conversion), H-7 Reminder & Auto-Suspend Worker

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -141,23 +142,25 @@ func (s *spyExecutor) Close() error {
 	return nil
 }
 
-func loginCookie(t *testing.T, srv *Server, identifier, password string) *http.Cookie {
+func loginCookie(t *testing.T, srv *Server, email, password string) *http.Cookie {
 	t.Helper()
 	rec := doAPIRequest(t, srv, http.MethodPost, "/api/auth/login", map[string]string{
-		"identifier": identifier,
-		"password":   password,
+		"email":    email,
+		"password": password,
 	})
 	if rec.Code != http.StatusOK {
-		t.Fatalf("login %q failed: status=%d body=%s", identifier, rec.Code, rec.Body.String())
+		t.Fatalf("login %q failed: status=%d body=%s", email, rec.Code, rec.Body.String())
 	}
 	ck := findCookie(rec, "hp_session")
 	if ck == nil {
-		t.Fatalf("missing session cookie for %q", identifier)
+		t.Fatalf("missing session cookie for %q", email)
 	}
 	return ck
 }
 
-func registerUser(t *testing.T, srv *Server, name, username, email string, planID int64) store.User {
+var testAutoUsernameRe = regexp.MustCompile(`^hp[1-9][0-9]{4}$`)
+
+func registerUser(t *testing.T, srv *Server, name, email string, planID int64) store.User {
 	t.Helper()
 	rec := doAPIRequest(t, srv, http.MethodPost, "/api/auth/register", map[string]any{
 		"name":     name,
@@ -172,11 +175,10 @@ func registerUser(t *testing.T, srv *Server, name, username, email string, planI
 		t.Fatalf("missing session cookie after register %q", email)
 	}
 	onb := doAPIRequest(t, srv, http.MethodPost, "/api/auth/onboarding", map[string]any{
-		"username": username,
-		"plan_id":  planID,
+		"plan_id": planID,
 	}, ck)
 	if onb.Code != http.StatusOK {
-		t.Fatalf("onboarding %q failed: status=%d body=%s", username, onb.Code, onb.Body.String())
+		t.Fatalf("onboarding %q failed: status=%d body=%s", email, onb.Code, onb.Body.String())
 	}
 	var payload struct {
 		Data struct {
@@ -186,6 +188,9 @@ func registerUser(t *testing.T, srv *Server, name, username, email string, planI
 	if err := json.Unmarshal(onb.Body.Bytes(), &payload); err != nil {
 		t.Fatalf("unmarshal onboarding response: %v", err)
 	}
+	if !testAutoUsernameRe.MatchString(payload.Data.User.Username) {
+		t.Fatalf("generated username %q does not match ^hp[1-9][0-9]{4}$", payload.Data.User.Username)
+	}
 	return payload.Data.User
 }
 
@@ -194,13 +199,13 @@ func TestAdminRBACBlocksNonAdmin(t *testing.T) {
 	env := newTestEnv(t, false, WithRateLimits(50, 50, time.Minute))
 	planID := firstPlanID(t, env.store)
 
-	user := registerUser(t, env.server, "Client One", "client01", "client01@example.test", planID)
-	pendingCookie := loginCookie(t, env.server, "client01", "Password123!")
+	user := registerUser(t, env.server, "Client One", "client01@example.test", planID)
+	pendingCookie := loginCookie(t, env.server, "client01@example.test", "Password123!")
 
 	if _, err := env.store.UpdateUserStatus(context.Background(), user.ID, store.UserStatusActive); err != nil {
 		t.Fatalf("activate client01: %v", err)
 	}
-	activeCookie := loginCookie(t, env.server, "client01", "Password123!")
+	activeCookie := loginCookie(t, env.server, "client01@example.test", "Password123!")
 
 	endpoints := []struct {
 		method string
@@ -248,8 +253,8 @@ func TestAdminOverviewUsersAndAuditLogs(t *testing.T) {
 		t.Fatalf("ListActivePlans() len=%d err=%v", len(plans), err)
 	}
 
-	adminCookie := loginCookie(t, env.server, "admin", "AdminPassword123!")
-	alice := registerUser(t, env.server, "Alice", "alice01", "alice01@example.test", plans[0].ID)
+	adminCookie := loginCookie(t, env.server, "admin@example.my.id", "AdminPassword123!")
+	alice := registerUser(t, env.server, "Alice", "alice01@example.test", plans[0].ID)
 	aliceIDStr := strconv.FormatInt(alice.ID, 10)
 
 	// Overview returns real gopsutil host metrics + services + counts.
@@ -284,7 +289,7 @@ func TestAdminOverviewUsersAndAuditLogs(t *testing.T) {
 	if err := json.Unmarshal(pendRec.Body.Bytes(), &usersResp); err != nil {
 		t.Fatalf("unmarshal users: %v", err)
 	}
-	if len(usersResp.Data) != 1 || usersResp.Data[0].Username != "alice01" || usersResp.Data[0].Plan == nil {
+	if len(usersResp.Data) != 1 || usersResp.Data[0].Username != alice.Username || usersResp.Data[0].Plan == nil {
 		t.Fatalf("unexpected pending users list: %+v", usersResp.Data)
 	}
 
@@ -311,7 +316,7 @@ func TestAdminOverviewUsersAndAuditLogs(t *testing.T) {
 	if appPayload.Data.User.Status != store.UserStatusActive || len(appPayload.Data.SFTPPassword) < 12 {
 		t.Fatalf("unexpected approve result: %+v", appPayload.Data)
 	}
-	if len(spy.provisionCalls) != 1 || spy.provisionCalls[0] != "alice01:"+appPayload.Data.SFTPPassword {
+	if len(spy.provisionCalls) != 1 || spy.provisionCalls[0] != alice.Username+":"+appPayload.Data.SFTPPassword {
 		t.Fatalf("expected spy ProvisionUser with returned password, got %v", spy.provisionCalls)
 	}
 	if reApp := doAPIRequest(t, env.server, http.MethodPost, "/api/admin/users/"+aliceIDStr+"/approve", map[string]any{}, adminCookie); reApp.Code != http.StatusConflict {
@@ -319,7 +324,7 @@ func TestAdminOverviewUsersAndAuditLogs(t *testing.T) {
 	}
 
 	// Self-suspend rejected.
-	adminUser, err := env.store.GetUserByIdentifier(context.Background(), "admin")
+	adminUser, err := env.store.GetUserByEmail(context.Background(), "admin@example.my.id")
 	if err != nil {
 		t.Fatalf("get admin user: %v", err)
 	}
@@ -329,7 +334,7 @@ func TestAdminOverviewUsersAndAuditLogs(t *testing.T) {
 	}
 
 	// Alice logs in, then gets suspended -> active JWT is immediately revoked (401) and stays revoked after unsuspend.
-	aliceCookie := loginCookie(t, env.server, "alice01", "Password123!")
+	aliceCookie := loginCookie(t, env.server, "alice01@example.test", "Password123!")
 	if suspRec := doAPIRequest(t, env.server, http.MethodPost, "/api/admin/users/"+aliceIDStr+"/suspend", map[string]any{}, adminCookie); suspRec.Code != http.StatusOK {
 		t.Fatalf("suspend user = %d (%s)", suspRec.Code, suspRec.Body.String())
 	}
@@ -342,7 +347,7 @@ func TestAdminOverviewUsersAndAuditLogs(t *testing.T) {
 	if staleAfterUnsusp := doAPIRequest(t, env.server, http.MethodGet, "/api/panel/ping", nil, aliceCookie); staleAfterUnsusp.Code != http.StatusUnauthorized {
 		t.Fatalf("pre-suspend JWT after unsuspend = %d, want 401", staleAfterUnsusp.Code)
 	}
-	aliceCookie = loginCookie(t, env.server, "alice01", "Password123!")
+	aliceCookie = loginCookie(t, env.server, "alice01@example.test", "Password123!")
 	if panelRec := doAPIRequest(t, env.server, http.MethodGet, "/api/panel/ping", nil, aliceCookie); panelRec.Code != http.StatusOK {
 		t.Fatalf("unsuspended alice fresh login /api/panel/ping = %d, want 200", panelRec.Code)
 	}
@@ -372,7 +377,7 @@ func TestAdminOverviewUsersAndAuditLogs(t *testing.T) {
 	if staleRec := doAPIRequest(t, env.server, http.MethodGet, "/api/auth/me", nil, aliceCookie); staleRec.Code != http.StatusUnauthorized {
 		t.Fatalf("old JWT after reset-password = %d, want 401", staleRec.Code)
 	}
-	_ = loginCookie(t, env.server, "alice01", resetPayload.Data.TemporaryPassword)
+	_ = loginCookie(t, env.server, "alice01@example.test", resetPayload.Data.TemporaryPassword)
 
 	// Audit logs recorded all mutations without leaking passwords.
 	logRec := doAPIRequest(t, env.server, http.MethodGet, "/api/admin/audit-logs?limit=20&offset=0", nil, adminCookie)
@@ -402,9 +407,9 @@ func TestAdminDeleteUserOrderAndSelfDeleteGuard(t *testing.T) {
 	spy := newSpyExecutor(t)
 	env := newTestEnvWithExecutor(t, false, spy, WithRateLimits(50, 50, time.Minute))
 	planID := firstPlanID(t, env.store)
-	adminCookie := loginCookie(t, env.server, "admin", "AdminPassword123!")
+	adminCookie := loginCookie(t, env.server, "admin@example.my.id", "AdminPassword123!")
 
-	adminUser, err := env.store.GetUserByIdentifier(context.Background(), "admin")
+	adminUser, err := env.store.GetUserByEmail(context.Background(), "admin@example.my.id")
 	if err != nil {
 		t.Fatalf("get admin: %v", err)
 	}
@@ -412,7 +417,7 @@ func TestAdminDeleteUserOrderAndSelfDeleteGuard(t *testing.T) {
 		t.Fatalf("self-delete = %d, want 400", selfDel.Code)
 	}
 
-	bob := registerUser(t, env.server, "Bob", "bobuser", "bob@example.test", planID)
+	bob := registerUser(t, env.server, "Bob", "bob@example.test", planID)
 	bobIDStr := strconv.FormatInt(bob.ID, 10)
 	ctx := context.Background()
 	if _, err := env.store.UpdateUserStatus(ctx, bob.ID, store.UserStatusActive); err != nil {
@@ -421,10 +426,12 @@ func TestAdminDeleteUserOrderAndSelfDeleteGuard(t *testing.T) {
 	if _, err := env.store.DB().ExecContext(ctx, `INSERT INTO domains (user_id, subdomain, php_version) VALUES (?, 'bobsite', '8.3')`, bob.ID); err != nil {
 		t.Fatalf("insert domain: %v", err)
 	}
-	if _, err := env.store.DB().ExecContext(ctx, `INSERT INTO client_databases (user_id, db_name, db_user) VALUES (?, 'bobuser_app', 'bobuser_app')`, bob.ID); err != nil {
+	dbApp := bob.Username + "_app"
+	dbShop := bob.Username + "_shop"
+	if _, err := env.store.DB().ExecContext(ctx, `INSERT INTO client_databases (user_id, db_name, db_user) VALUES (?, ?, ?)`, bob.ID, dbApp, dbApp); err != nil {
 		t.Fatalf("insert db 1: %v", err)
 	}
-	if _, err := env.store.DB().ExecContext(ctx, `INSERT INTO client_databases (user_id, db_name, db_user) VALUES (?, 'bobuser_shop', 'bobuser_shop')`, bob.ID); err != nil {
+	if _, err := env.store.DB().ExecContext(ctx, `INSERT INTO client_databases (user_id, db_name, db_user) VALUES (?, ?, ?)`, bob.ID, dbShop, dbShop); err != nil {
 		t.Fatalf("insert db 2: %v", err)
 	}
 
@@ -448,9 +455,9 @@ func TestAdminDeleteUserOrderAndSelfDeleteGuard(t *testing.T) {
 	}
 
 	wantOrder := []string{
-		"delete_db:bobuser_app:bobuser_app",
-		"delete_db:bobuser_shop:bobuser_shop",
-		"delete_user:bobuser",
+		"delete_db:" + dbApp + ":" + dbApp,
+		"delete_db:" + dbShop + ":" + dbShop,
+		"delete_user:" + bob.Username,
 	}
 	if len(spy.calls) != len(wantOrder) {
 		t.Fatalf("executor calls = %v, want %v", spy.calls, wantOrder)
@@ -469,7 +476,7 @@ func TestAdminDeleteUserOrderAndSelfDeleteGuard(t *testing.T) {
 	}
 
 	// Failure in DeleteDatabase must abort before DeleteUser or SQLite cascade.
-	carol := registerUser(t, env.server, "Carol", "carol01", "carol@example.test", planID)
+	carol := registerUser(t, env.server, "Carol", "carol@example.test", planID)
 	if _, err := env.store.DB().ExecContext(ctx, `INSERT INTO client_databases (user_id, db_name, db_user) VALUES (?, 'carol01_db', 'carol01_db')`, carol.ID); err != nil {
 		t.Fatalf("insert carol db: %v", err)
 	}
@@ -495,7 +502,7 @@ func TestAdminDeleteUserOrderAndSelfDeleteGuard(t *testing.T) {
 func TestAdminPlansResourcesAndAnnouncement(t *testing.T) {
 	t.Parallel()
 	env := newTestEnv(t, false, WithRateLimits(50, 50, time.Minute))
-	adminCookie := loginCookie(t, env.server, "admin", "AdminPassword123!")
+	adminCookie := loginCookie(t, env.server, "admin@example.my.id", "AdminPassword123!")
 
 	// Reject max_upload_mb > 95 and <= 0.
 	for _, uploadMB := range []int{0, 96} {
@@ -590,7 +597,7 @@ func TestAdminPlansResourcesAndAnnouncement(t *testing.T) {
 
 	// Resources endpoint returns domains and databases across users.
 	planID := firstPlanID(t, env.store)
-	dave := registerUser(t, env.server, "Dave", "dave01", "dave01@example.test", planID)
+	dave := registerUser(t, env.server, "Dave", "dave01@example.test", planID)
 	ctx := context.Background()
 	if _, err := env.store.DB().ExecContext(ctx, `INSERT INTO domains (user_id, subdomain, php_version) VALUES (?, 'davesite', '8.4')`, dave.ID); err != nil {
 		t.Fatalf("insert domain: %v", err)
@@ -608,7 +615,7 @@ func TestAdminPlansResourcesAndAnnouncement(t *testing.T) {
 	if err := json.Unmarshal(resRec.Body.Bytes(), &resPayload); err != nil {
 		t.Fatalf("unmarshal resources: %v", err)
 	}
-	if len(resPayload.Data.Domains) != 1 || resPayload.Data.Domains[0].FullDomain != "davesite.example.my.id" || resPayload.Data.Domains[0].Username != "dave01" {
+	if len(resPayload.Data.Domains) != 1 || resPayload.Data.Domains[0].FullDomain != "davesite.example.my.id" || resPayload.Data.Domains[0].Username != dave.Username {
 		t.Fatalf("unexpected resources domains: %+v", resPayload.Data.Domains)
 	}
 	if len(resPayload.Data.Databases) != 1 || resPayload.Data.Databases[0].DBName != "dave01_app" {
@@ -647,7 +654,7 @@ func TestAdminDeleteOnboardingUserSkipsExecutor(t *testing.T) {
 	t.Parallel()
 	spy := newSpyExecutor(t)
 	env := newTestEnvWithExecutor(t, false, spy, WithRateLimits(50, 50, time.Minute))
-	adminCookie := loginCookie(t, env.server, "admin", "AdminPassword123!")
+	adminCookie := loginCookie(t, env.server, "admin@example.my.id", "AdminPassword123!")
 
 	reg := doAPIRequest(t, env.server, http.MethodPost, "/api/auth/register", map[string]any{
 		"name":     "Newbie",
@@ -686,9 +693,9 @@ func TestAdminStatusEmailNotificationsBestEffort(t *testing.T) {
 	mailSpy := &captureMailer{}
 	env := newTestEnvWithExecutor(t, false, spy, WithRateLimits(50, 50, time.Minute), WithMailer(mailSpy))
 	planID := firstPlanID(t, env.store)
-	adminCookie := loginCookie(t, env.server, "admin", "AdminPassword123!")
+	adminCookie := loginCookie(t, env.server, "admin@example.my.id", "AdminPassword123!")
 
-	user := registerUser(t, env.server, "Notify User", "notify01", "notify01@example.test", planID)
+	user := registerUser(t, env.server, "Notify User", "notify01@example.test", planID)
 	if _, err := env.store.MarkEmailVerified(context.Background(), user.ID); err != nil {
 		t.Fatalf("mark email verified: %v", err)
 	}
@@ -711,8 +718,9 @@ func TestAdminStatusEmailNotificationsBestEffort(t *testing.T) {
 		t.Fatalf("unexpected mailer counts: approved=%d suspended=%d reactivated=%d",
 			mailSpy.approvedCount, mailSpy.suspendedCount, mailSpy.reactivatedCount)
 	}
-	if mailSpy.lastApproved != "notify01@example.test:notify01:Starter Mahasiswa" {
-		t.Fatalf("lastApproved = %q, want notify01@example.test:notify01:Starter Mahasiswa", mailSpy.lastApproved)
+	wantApproved := "notify01@example.test:" + user.Username + ":Starter Mahasiswa"
+	if mailSpy.lastApproved != wantApproved {
+		t.Fatalf("lastApproved = %q, want %s", mailSpy.lastApproved, wantApproved)
 	}
 	if mailSpy.lastLoginURL != testOrigin+"/login" {
 		t.Fatalf("lastLoginURL = %q, want %s/login", mailSpy.lastLoginURL, testOrigin)
@@ -726,8 +734,8 @@ func TestAdminImpersonationFlowAndGuards(t *testing.T) {
 	env := newTestEnvWithExecutor(t, false, spy, WithRateLimits(50, 50, time.Minute))
 	planID := firstPlanID(t, env.store)
 
-	adminCookie := loginCookie(t, env.server, "admin", "AdminPassword123!")
-	adminUser, err := env.store.GetUserByIdentifier(ctx, "admin")
+	adminCookie := loginCookie(t, env.server, "admin@example.my.id", "AdminPassword123!")
+	adminUser, err := env.store.GetUserByEmail(ctx, "admin@example.my.id")
 	if err != nil {
 		t.Fatalf("load admin: %v", err)
 	}
@@ -741,7 +749,7 @@ func TestAdminImpersonationFlowAndGuards(t *testing.T) {
 		t.Fatalf("promote second admin: %v", err)
 	}
 
-	activeUser := registerUser(t, env.server, "Client Active", "client01", "client01@example.test", planID)
+	activeUser := registerUser(t, env.server, "Client Active", "client01@example.test", planID)
 	if _, err := env.store.MarkEmailVerified(ctx, activeUser.ID); err != nil {
 		t.Fatalf("verify client01: %v", err)
 	}
@@ -750,10 +758,10 @@ func TestAdminImpersonationFlowAndGuards(t *testing.T) {
 		t.Fatalf("approve client01 = %d (%s)", rec.Code, rec.Body.String())
 	}
 
-	pendingUser := registerUser(t, env.server, "Client Pending", "client02", "client02@example.test", planID)
+	pendingUser := registerUser(t, env.server, "Client Pending", "client02@example.test", planID)
 	pendingID := strconv.FormatInt(pendingUser.ID, 10)
 
-	suspendedUser := registerUser(t, env.server, "Client Suspended", "client03", "client03@example.test", planID)
+	suspendedUser := registerUser(t, env.server, "Client Suspended", "client03@example.test", planID)
 	if _, err := env.store.MarkEmailVerified(ctx, suspendedUser.ID); err != nil {
 		t.Fatalf("verify client03: %v", err)
 	}
@@ -766,7 +774,7 @@ func TestAdminImpersonationFlowAndGuards(t *testing.T) {
 	}
 
 	// Non-admin rejected.
-	clientCookie := loginCookie(t, env.server, "client01", "Password123!")
+	clientCookie := loginCookie(t, env.server, "client01@example.test", "Password123!")
 	if rec := doAPIRequest(t, env.server, http.MethodPost, "/api/admin/users/"+activeID+"/impersonate", map[string]any{}, clientCookie); rec.Code != http.StatusForbidden {
 		t.Fatalf("non-admin impersonate = %d, want 403", rec.Code)
 	}
@@ -820,8 +828,8 @@ func TestAdminImpersonationFlowAndGuards(t *testing.T) {
 	if err := json.Unmarshal(meRec.Body.Bytes(), &mePayload); err != nil {
 		t.Fatalf("unmarshal impersonated me: %v", err)
 	}
-	if mePayload.Data.User.Username != "client01" {
-		t.Fatalf("impersonated user = %q, want client01", mePayload.Data.User.Username)
+	if mePayload.Data.User.Username != activeUser.Username {
+		t.Fatalf("impersonated user = %q, want %s", mePayload.Data.User.Username, activeUser.Username)
 	}
 	if mePayload.Data.ImpersonatedBy == nil || mePayload.Data.ImpersonatedBy.ID != adminUser.ID || mePayload.Data.ImpersonatedBy.Username != "admin" {
 		t.Fatalf("unexpected impersonated_by: %+v", mePayload.Data.ImpersonatedBy)
@@ -908,7 +916,7 @@ func TestAdminAuditLogFiltersAndWildcardEscaping(t *testing.T) {
 	ctx := context.Background()
 	env := newTestEnv(t, false, WithRateLimits(50, 50, time.Minute))
 
-	adminCookie := loginCookie(t, env.server, "admin", "AdminPassword123!")
+	adminCookie := loginCookie(t, env.server, "admin@example.my.id", "AdminPassword123!")
 	adminUser, err := env.store.GetUserByEmail(ctx, "admin@example.my.id")
 	if err != nil {
 		t.Fatalf("get admin user: %v", err)
@@ -990,7 +998,7 @@ func TestAdminSystemHealthCacheCooldownAndAudit(t *testing.T) {
 
 	spy := newSpyExecutor(t)
 	env := newTestEnvWithExecutor(t, false, spy, WithRateLimits(100, 100, time.Minute))
-	adminCookie := loginCookie(t, env.server, "admin", "AdminPassword123!")
+	adminCookie := loginCookie(t, env.server, "admin@example.my.id", "AdminPassword123!")
 
 	healthCallCount := 0
 	spy.onGetContainerHealth = func() (executor.ContainerHealth, error) {

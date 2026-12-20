@@ -8,6 +8,7 @@ import {
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { ChangePasswordModal } from "@/components/shared/change-password-modal";
+import { CopyButton } from "@/components/shared/copy-button";
 import { EmptyState } from "@/components/shared/empty-state";
 import { StatusIndicator } from "@/components/shared/status-indicator";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -22,6 +23,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { ApiError, api, formatIDR, type PanelDomain, type PanelOverview } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 
 const HERO_ARTWORK_MASK =
@@ -108,6 +110,7 @@ function OverviewSkeleton() {
 }
 
 export function PanelOverviewPage() {
+  const { user } = useAuth();
   const [overview, setOverview] = useState<PanelOverview | null>(null);
   const [domains, setDomains] = useState<PanelDomain[]>([]);
   const [apiOnline, setApiOnline] = useState<boolean>(true);
@@ -165,6 +168,7 @@ export function PanelOverviewPage() {
   const activeDomainsCount = domains.filter((d) => d.has_index).length;
   const recentDomains = domains.slice(0, 5);
   const webTerminalUrl = overview?.web_terminal_url.trim() ?? "";
+  const systemId = overview?.sftp_username || user?.username || "";
 
   const diskNote =
     diskPct >= 100
@@ -323,6 +327,31 @@ export function PanelOverviewPage() {
                 </span>
               </div>
               <div className="mt-3.5 divide-y divide-border-hairline">
+                <div className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium text-text-primary">ID Sistem</p>
+                    <p className="truncate text-[11px] text-text-muted">
+                      SFTP · Terminal · Prefix DB
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <span className="font-mono text-xs text-text-primary">
+                      {systemId || "-"}
+                    </span>
+                    {systemId ? (
+                      <CopyButton
+                        value={systemId}
+                        variant="ghost"
+                        size="icon"
+                        showLabel={false}
+                        label="Salin ID Sistem"
+                        copiedMessage="ID Sistem disalin"
+                        className="h-11 w-11 sm:h-8 sm:w-8"
+                      />
+                    ) : null}
+                  </div>
+                </div>
+
                 <div className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0">
                   <div className="min-w-0">
                     <p className="truncate text-sm font-medium text-text-primary">

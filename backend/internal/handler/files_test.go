@@ -113,8 +113,8 @@ func TestPhase7AuthAndStatusGuards(t *testing.T) {
 	env := newTestEnv(t, false, WithRateLimits(50, 50, time.Minute))
 	planID := firstPlanID(t, env.store)
 
-	registerUser(t, env.server, "Pending User", "pendf1", "pendf1@example.test", planID)
-	pendCookie := loginCookie(t, env.server, "pendf1", "Password123!")
+	registerUser(t, env.server, "Pending User", "pendf1@example.test", planID)
+	pendCookie := loginCookie(t, env.server, "pendf1@example.test", "Password123!")
 
 	suspUser, suspCookie := createActivePanelUser(t, env, "suspf1", "suspf1@example.test", planID)
 	if _, err := env.store.UpdateUserStatus(context.Background(), suspUser.ID, store.UserStatusSuspended); err != nil {
@@ -162,10 +162,10 @@ func TestFileManagerCRUDAndMoveIntoSelf(t *testing.T) {
 	t.Parallel()
 	env := newTestEnv(t, false, WithRateLimits(50, 50, time.Minute))
 	planID := firstPlanID(t, env.store)
-	_, aliceCookie := createActivePanelUser(t, env, "alicef1", "alicef1@example.test", planID)
+	aliceUser, aliceCookie := createActivePanelUser(t, env, "alicef1", "alicef1@example.test", planID)
 
 	// Prepare .logs and .tmp at alice's root; both must be hidden from directory listing.
-	aliceRoot := filepath.Join(env.cfg.DataDir, "alicef1")
+	aliceRoot := filepath.Join(env.cfg.DataDir, aliceUser.Username)
 	if err := os.MkdirAll(filepath.Join(aliceRoot, ".logs"), 0o750); err != nil {
 		t.Fatalf("mkdir .logs: %v", err)
 	}
@@ -285,7 +285,7 @@ func TestFileManagerTraversalSymlinkAndInternalDirSecurity(t *testing.T) {
 	t.Parallel()
 	env := newTestEnv(t, false, WithRateLimits(50, 50, time.Minute))
 	planID := firstPlanID(t, env.store)
-	_, aliceCookie := createActivePanelUser(t, env, "alicef2", "alicef2@example.test", planID)
+	aliceUser, aliceCookie := createActivePanelUser(t, env, "alicef2", "alicef2@example.test", planID)
 
 	outsideDir := t.TempDir()
 	outsideFile := filepath.Join(outsideDir, "secret.txt")
@@ -293,7 +293,7 @@ func TestFileManagerTraversalSymlinkAndInternalDirSecurity(t *testing.T) {
 		t.Fatalf("write outside file: %v", err)
 	}
 
-	aliceRoot := filepath.Join(env.cfg.DataDir, "alicef2")
+	aliceRoot := filepath.Join(env.cfg.DataDir, aliceUser.Username)
 	pubDir := filepath.Join(aliceRoot, "app", "public_html")
 	logsDir := filepath.Join(aliceRoot, ".logs")
 	tmpDir := filepath.Join(aliceRoot, ".tmp")
@@ -433,10 +433,10 @@ func TestUploadAndZipSecurityLimits(t *testing.T) {
 		t.Fatalf("EffectiveMaxUploadMB(120) = %d, want 95", capPlan)
 	}
 
-	_, aliceCookie := createActivePanelUser(t, env, "alicef3", "alicef3@example.test", tightPlan.ID)
+	aliceUser, aliceCookie := createActivePanelUser(t, env, "alicef3", "alicef3@example.test", tightPlan.ID)
 
 	// Pre-populate 8 MiB file so remaining disk quota is 2 MiB.
-	aliceRoot := filepath.Join(env.cfg.DataDir, "alicef3")
+	aliceRoot := filepath.Join(env.cfg.DataDir, aliceUser.Username)
 	if err := os.MkdirAll(aliceRoot, 0o750); err != nil {
 		t.Fatalf("mkdir aliceRoot: %v", err)
 	}
@@ -583,7 +583,7 @@ func TestErrorLogTailClearAndSFTPResetGating(t *testing.T) {
 	// Part A: SFTP_ENABLED=false + error log tailing/clearing.
 	spyOff := &spyExecutor{}
 	envOff := newTestEnvWithExecutor(t, false, spyOff, WithRateLimits(50, 50, time.Minute))
-	_, aliceCookie := createActivePanelUser(t, envOff, "alicef4", "alicef4@example.test", firstPlanID(t, envOff.store))
+	aliceUser, aliceCookie := createActivePanelUser(t, envOff, "alicef4", "alicef4@example.test", firstPlanID(t, envOff.store))
 
 	// Missing error.log returns empty cleanly.
 	rMissing := doAPIRequest(t, envOff.server, http.MethodGet, "/api/panel/logs/error", nil, aliceCookie)
@@ -601,7 +601,7 @@ func TestErrorLogTailClearAndSFTPResetGating(t *testing.T) {
 	}
 
 	// Write > 80 KiB error.log (larger than 64 KiB tail cap) and verify bounded tail.
-	logsDir := filepath.Join(envOff.cfg.DataDir, "alicef4", ".logs")
+	logsDir := filepath.Join(envOff.cfg.DataDir, aliceUser.Username, ".logs")
 	if err := os.MkdirAll(logsDir, 0o750); err != nil {
 		t.Fatalf("mkdir .logs: %v", err)
 	}
@@ -694,11 +694,11 @@ func TestErrorLogTailClearAndSFTPResetGating(t *testing.T) {
 		}
 	})
 	srv := NewServer(cfg, st, exec, WithRateLimits(50, 50, time.Minute))
-	bob := registerUser(t, srv, "Bob", "bobf4", "bobf4@example.test", firstPlanID(t, st))
+	bob := registerUser(t, srv, "Bob", "bobf4@example.test", firstPlanID(t, st))
 	if _, err := st.UpdateUserStatus(ctx, bob.ID, store.UserStatusActive); err != nil {
 		t.Fatalf("activate bob: %v", err)
 	}
-	bobCookie := loginCookie(t, srv, "bobf4", "Password123!")
+	bobCookie := loginCookie(t, srv, "bobf4@example.test", "Password123!")
 
 	rSFTPOn := doAPIRequest(t, srv, http.MethodPost, "/api/panel/sftp/reset-password", map[string]string{}, bobCookie)
 	if rSFTPOn.Code != http.StatusOK {
@@ -710,7 +710,7 @@ func TestErrorLogTailClearAndSFTPResetGating(t *testing.T) {
 	if err := json.Unmarshal(rSFTPOn.Body.Bytes(), &sftpPayload); err != nil {
 		t.Fatalf("unmarshal sftp result: %v", err)
 	}
-	if sftpPayload.Data.Username != "bobf4" || len(sftpPayload.Data.Password) < 12 || sftpPayload.Data.Host != "sftp.example.my.id" || sftpPayload.Data.Port != 2222 {
+	if sftpPayload.Data.Username != bob.Username || len(sftpPayload.Data.Password) < 12 || sftpPayload.Data.Host != "sftp.example.my.id" || sftpPayload.Data.Port != 2222 {
 		t.Fatalf("unexpected sftp reset response: %+v", sftpPayload.Data)
 	}
 
@@ -783,7 +783,7 @@ func TestLiveErrorAndAccessLogsSecurityAndFilters(t *testing.T) {
 	}
 
 	// 4. Write > 600 KiB error.log + ANSI/control chars and verify 512 KiB cap, line clamp, sanitization & filters.
-	logsDir := filepath.Join(env.cfg.DataDir, "alicelog1", ".logs")
+	logsDir := filepath.Join(env.cfg.DataDir, aliceUser.Username, ".logs")
 	if err := os.MkdirAll(logsDir, 0o750); err != nil {
 		t.Fatalf("mkdir .logs: %v", err)
 	}

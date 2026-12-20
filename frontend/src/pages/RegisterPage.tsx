@@ -102,7 +102,7 @@ export function RegisterPage() {
   return (
     <AuthShell
       title="Buat akun baru"
-      description="Buat akun terlebih dahulu, lalu tentukan username SFTP dan paket hosting Anda."
+      description="Buat akun terlebih dahulu, lalu pilih paket hosting Anda."
       artworkTitle={["Ruang hosting siap pakai.", "Terisolasi per akun."]}
     >
       <AuthAlert tone="error" message={errorMessage} shakeKey={errorShakeKey} />

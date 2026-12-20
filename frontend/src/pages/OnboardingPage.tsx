@@ -3,28 +3,10 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { AuthAlert, AuthShell } from "@/components/auth/auth-shell";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError, api, formatIDR, type Plan } from "@/lib/api";
 import { getDefaultRouteForUser, useAuth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
-
-const USERNAME_PATTERN = /^[a-z][a-z0-9]{2,15}$/;
-const RESERVED_USERNAMES = new Set([
-  "root",
-  "admin",
-  "www-data",
-  "ubuntu",
-  "pma",
-  "panel",
-  "system",
-  "mysql",
-  "nobody",
-  "sftponly",
-  "hosting",
-  "hostpanel",
-]);
 
 export function OnboardingPage() {
   const navigate = useNavigate();
@@ -32,7 +14,6 @@ export function OnboardingPage() {
   const { user, setUser, refresh, logout } = useAuth();
   const requestedPlanId = Number(searchParams.get("plan"));
 
-  const [username, setUsername] = useState("");
   const [plans, setPlans] = useState<Plan[]>([]);
   const [plansLoading, setPlansLoading] = useState(true);
   const [plansError, setPlansError] = useState<string | null>(null);
@@ -70,20 +51,9 @@ export function OnboardingPage() {
     void loadPlans();
   }, [loadPlans]);
 
-  const previewHandle = username.trim() || "namapengguna";
-
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
-    const cleanUsername = username.trim().toLowerCase();
-    if (!USERNAME_PATTERN.test(cleanUsername)) {
-      triggerError("Username harus terdiri dari 3 sampai 16 huruf kecil atau angka, diawali huruf.");
-      return;
-    }
-    if (RESERVED_USERNAMES.has(cleanUsername)) {
-      triggerError("Username ini dicadangkan oleh sistem.");
-      return;
-    }
     if (!selectedPlanId) {
       triggerError("Pilih paket hosting terlebih dahulu.");
       return;
@@ -93,7 +63,6 @@ export function OnboardingPage() {
     setErrorMessage(null);
     try {
       const updated = await api.onboarding({
-        username: cleanUsername,
         plan_id: selectedPlanId,
       });
       setUser(updated);
@@ -108,9 +77,7 @@ export function OnboardingPage() {
       }
     } catch (err) {
       if (err instanceof ApiError) {
-        if (err.code === "USERNAME_TAKEN") {
-          triggerError("Username ini sudah digunakan. Silakan pilih username lain.");
-        } else if (err.code === "INVALID_PLAN") {
+        if (err.code === "INVALID_PLAN") {
           triggerError("Paket yang dipilih tidak valid atau sudah tidak aktif.");
         } else if (err.code === "INVALID_STATE") {
           const latest = await refresh();
@@ -143,39 +110,13 @@ export function OnboardingPage() {
   return (
     <AuthShell
       title="Siapkan ruang hosting Anda"
-      description="Tentukan username SFTP dan pilih paket sebelum pengajuan ditinjau administrator."
+      description="Pilih paket hosting yang sesuai sebelum pengajuan akun Anda ditinjau administrator."
       contentMaxWidth="max-w-[440px]"
       artworkTitle={["Konfigurasi awal.", "Ditinjau sebelum aktif."]}
     >
       <AuthAlert tone="error" message={errorMessage} shakeKey={errorShakeKey} />
 
       <form onSubmit={(e) => void handleSubmit(e)} className="space-y-5" noValidate>
-        <div className="space-y-1.5">
-          <Label htmlFor="onboard-username">Username Hosting / SFTP</Label>
-          <Input
-            id="onboard-username"
-            name="username"
-            type="text"
-            autoComplete="username"
-            autoCapitalize="none"
-            autoCorrect="off"
-            spellCheck={false}
-            autoFocus
-            placeholder="namapengguna"
-            value={username}
-            onChange={(e) => setUsername(e.target.value.toLowerCase())}
-            disabled={submitting}
-            className="h-11 sm:h-10 bg-white font-mono dark:bg-surface-inset"
-            required
-          />
-          <p className="min-w-0 break-all font-mono text-[11px] text-text-muted">
-            SFTP: {previewHandle} · Home: /home/{previewHandle}
-          </p>
-          <p className="text-[11.5px] text-text-muted">
-            3-16 karakter huruf kecil (a-z) atau angka (0-9), diawali huruf.
-          </p>
-        </div>
-
         <fieldset className="space-y-2">
           <legend className="text-xs font-medium text-text-secondary">Paket Hosting</legend>
 
@@ -261,6 +202,11 @@ export function OnboardingPage() {
             </div>
           )}
         </fieldset>
+
+        <p className="rounded-md border border-border-hairline bg-surface-inset px-3.5 py-2.5 text-xs leading-relaxed text-text-secondary">
+          ID Sistem Anda (format <span className="font-mono text-text-primary">hpXXXXX</span>)
+          dibuat otomatis oleh sistem untuk akses SFTP, Web Terminal, dan prefix database MariaDB.
+        </p>
 
         <Button
           type="submit"

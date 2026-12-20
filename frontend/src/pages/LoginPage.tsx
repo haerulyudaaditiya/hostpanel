@@ -38,7 +38,7 @@ function resolveOAuthErrorMessage(code: string | null): string | null {
     case "oauth_disabled":
       return "Masuk dengan Google belum diaktifkan di server ini.";
     case "admin_oauth_forbidden":
-      return "Akun administrator tidak dapat masuk dengan Google. Gunakan username dan password.";
+      return "Akun administrator tidak dapat masuk dengan Google. Gunakan email dan password.";
     case "account_suspended":
       return "Akun Anda sedang ditangguhkan oleh administrator. Hubungi pengelola untuk mengaktifkan kembali.";
     case "email_not_verified":
@@ -52,7 +52,7 @@ function resolveOAuthErrorMessage(code: string | null): string | null {
       return "Sesi Google tidak dapat diverifikasi. Silakan coba masuk kembali.";
     case "oauth_failed":
     default:
-      return "Gagal masuk dengan Google. Silakan coba lagi atau gunakan username dan password.";
+      return "Gagal masuk dengan Google. Silakan coba lagi atau gunakan email dan password.";
   }
 }
 
@@ -71,7 +71,7 @@ export function LoginPage() {
   const oauthError = resolveOAuthErrorMessage(searchParams.get("oauth_error"));
   const locationState = (location.state as LoginLocationState | null) ?? null;
 
-  const [identifier, setIdentifier] = useState("");
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
@@ -106,9 +106,9 @@ export function LoginPage() {
     event.preventDefault();
     clearSuspendedMessage();
 
-    const trimmedIdentifier = identifier.trim();
-    if (!trimmedIdentifier || !password) {
-      triggerError("Masukkan username atau email serta password Anda.");
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail || !password) {
+      triggerError("Masukkan email dan password Anda.");
       return;
     }
     if (requiresTurnstile && !turnstileToken) {
@@ -120,7 +120,7 @@ export function LoginPage() {
     setErrorMessage(null);
     try {
       const user = await api.login({
-        identifier: trimmedIdentifier,
+        email: trimmedEmail,
         password,
         turnstile_token: turnstileToken ?? undefined,
       });
@@ -152,21 +152,21 @@ export function LoginPage() {
 
       <form onSubmit={handleSubmit} className="space-y-4" noValidate>
         <div className="space-y-1.5">
-          <Label htmlFor="login-identifier">Username atau Email</Label>
+          <Label htmlFor="login-email">Email</Label>
           <Input
-            id="login-identifier"
-            name="identifier"
-            type="text"
-            autoComplete="username"
+            id="login-email"
+            name="email"
+            type="email"
+            autoComplete="email"
             autoCapitalize="none"
             autoCorrect="off"
             spellCheck={false}
             enterKeyHint="next"
             aria-invalid={Boolean(visibleError)}
             autoFocus
-            placeholder="username atau anda@contoh.com"
-            value={identifier}
-            onChange={(e) => setIdentifier(e.target.value)}
+            placeholder="nama@email.com"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
             disabled={submitting}
             className="h-11 sm:h-10 bg-white dark:bg-surface-inset"
             required

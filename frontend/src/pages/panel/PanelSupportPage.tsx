@@ -30,7 +30,7 @@ const FAQ_ITEMS: readonly FaqItem[] = [
     id: "upgrade-plan",
     question: "Bagaimana cara meningkatkan paket atau menambah kuota disk/domain?",
     answer:
-      "Perubahan paket hosting dikelola oleh administrator server. Hubungi administrator dan sertakan username akun Anda beserta paket tujuan. Setelah paket diperbarui, batas disk, domain, database, dan upload langsung berlaku tanpa menghapus file atau database Anda.",
+      "Perubahan paket hosting dikelola oleh administrator server. Hubungi administrator dan sertakan ID Sistem atau email akun Anda beserta paket tujuan. Setelah paket diperbarui, batas disk, domain, database, dan upload langsung berlaku tanpa menghapus file atau database Anda.",
   },
   {
     id: "upload-limit",
@@ -148,7 +148,7 @@ export function PanelSupportPage() {
           <p className="mt-1.5 text-[14px] text-text-secondary">
             Periksa panduan teknis dan FAQ di bawah terlebih dahulu. Untuk perubahan paket,
             persetujuan akun, atau kendala server, hubungi administrator hosting Anda dengan
-            menyertakan username akun.
+            menyertakan ID Sistem atau email akun.
           </p>
           <div className="mt-4">
             <a

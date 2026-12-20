@@ -18,13 +18,13 @@ import (
 	"hostpanel/internal/store"
 )
 
-func createActivePanelUser(t *testing.T, env *testEnv, username, email string, planID int64) (store.User, *http.Cookie) {
+func createActivePanelUser(t *testing.T, env *testEnv, name, email string, planID int64) (store.User, *http.Cookie) {
 	t.Helper()
-	u := registerUser(t, env.server, "Client "+username, username, email, planID)
+	u := registerUser(t, env.server, "Client "+name, email, planID)
 	if _, err := env.store.UpdateUserStatus(context.Background(), u.ID, store.UserStatusActive); err != nil {
-		t.Fatalf("activate %s: %v", username, err)
+		t.Fatalf("activate %s: %v", name, err)
 	}
-	ck := loginCookie(t, env.server, username, "Password123!")
+	ck := loginCookie(t, env.server, email, "Password123!")
 	return u, ck
 }
 
@@ -33,8 +33,8 @@ func TestPanelBlocksPendingSuspendedAndUnauth(t *testing.T) {
 	env := newTestEnv(t, false, WithRateLimits(50, 50, time.Minute))
 	planID := firstPlanID(t, env.store)
 
-	pendUser := registerUser(t, env.server, "Pending User", "pend01", "pend01@example.test", planID)
-	pendCookie := loginCookie(t, env.server, "pend01", "Password123!")
+	pendUser := registerUser(t, env.server, "Pending User", "pend01@example.test", planID)
+	pendCookie := loginCookie(t, env.server, "pend01@example.test", "Password123!")
 
 	_, activeCookie := createActivePanelUser(t, env, "susp01", "susp01@example.test", planID)
 	if _, err := env.store.UpdateUserStatus(context.Background(), pendUser.ID+1, store.UserStatusSuspended); err != nil {
@@ -82,15 +82,15 @@ func TestPanelOverviewDiskUsageAndSFTPGating(t *testing.T) {
 	// Test with SFTP disabled (default in newTestEnv).
 	env := newTestEnv(t, false, WithRateLimits(50, 50, time.Minute))
 	planID := firstPlanID(t, env.store)
-	_, aliceCookie := createActivePanelUser(t, env, "alice01", "alice01@example.test", planID)
+	aliceUser, aliceCookie := createActivePanelUser(t, env, "alice01", "alice01@example.test", planID)
 
 	if err := env.store.SetSetting(ctx, store.SettingAnnouncement, "Scheduled upgrade Sunday"); err != nil {
 		t.Fatalf("set announcement: %v", err)
 	}
 
-	// Write 1 MiB regular file in alice01/app/public_html and 2 MiB file in .logs (should be ignored).
-	pubDir := filepath.Join(env.cfg.DataDir, "alice01", "app", "public_html")
-	logsDir := filepath.Join(env.cfg.DataDir, "alice01", ".logs")
+	// Write 1 MiB regular file in alice/app/public_html and 2 MiB file in .logs (should be ignored).
+	pubDir := filepath.Join(env.cfg.DataDir, aliceUser.Username, "app", "public_html")
+	logsDir := filepath.Join(env.cfg.DataDir, aliceUser.Username, ".logs")
 	if err := os.MkdirAll(pubDir, 0o750); err != nil {
 		t.Fatalf("mkdir pubDir: %v", err)
 	}
@@ -172,11 +172,11 @@ func TestPanelOverviewDiskUsageAndSFTPGating(t *testing.T) {
 		}
 	})
 	srv := NewServer(cfg, st, exec, WithRateLimits(50, 50, time.Minute))
-	bob := registerUser(t, srv, "Bob", "bobuser", "bob@example.test", firstPlanID(t, st))
+	bob := registerUser(t, srv, "Bob", "bob@example.test", firstPlanID(t, st))
 	if _, err := st.UpdateUserStatus(ctx, bob.ID, store.UserStatusActive); err != nil {
 		t.Fatalf("activate bob: %v", err)
 	}
-	bobCookie := loginCookie(t, srv, "bobuser", "Password123!")
+	bobCookie := loginCookie(t, srv, "bob@example.test", "Password123!")
 
 	sftpRec := doAPIRequest(t, srv, http.MethodGet, "/api/panel/overview", nil, bobCookie)
 	if sftpRec.Code != http.StatusOK {
@@ -188,7 +188,7 @@ func TestPanelOverviewDiskUsageAndSFTPGating(t *testing.T) {
 	if err := json.Unmarshal(sftpRec.Body.Bytes(), &sftpPayload); err != nil {
 		t.Fatalf("unmarshal sftp overview: %v", err)
 	}
-	if !sftpPayload.Data.SFTPEnabled || sftpPayload.Data.SFTPHost != "sftp.example.my.id" || sftpPayload.Data.SFTPPort != 2222 || sftpPayload.Data.SFTPUsername != "bobuser" {
+	if !sftpPayload.Data.SFTPEnabled || sftpPayload.Data.SFTPHost != "sftp.example.my.id" || sftpPayload.Data.SFTPPort != 2222 || sftpPayload.Data.SFTPUsername != bob.Username {
 		t.Fatalf("expected SFTP details when enabled, got %+v", sftpPayload.Data)
 	}
 	if sftpPayload.Data.WebTerminalURL != "https://term.example.my.id" {
@@ -204,7 +204,7 @@ func TestPanelDomainsCRUDWithMockExecutor(t *testing.T) {
 		t.Fatalf("ListActivePlans() len=%d err=%v", len(plans), err)
 	}
 	// Use Bisnis UMKM plan (max_domains = 3).
-	_, aliceCookie := createActivePanelUser(t, env, "alice01", "alice01@example.test", plans[1].ID)
+	aliceUser, aliceCookie := createActivePanelUser(t, env, "alice01", "alice01@example.test", plans[1].ID)
 
 	// Create first subdomain.
 	createRec := doAPIRequest(t, env.server, http.MethodPost, "/api/panel/domains", map[string]string{
@@ -228,7 +228,7 @@ func TestPanelDomainsCRUDWithMockExecutor(t *testing.T) {
 	}
 
 	// Verify starter index.html exists in MockExecutor dataDir.
-	indexPath := filepath.Join(env.cfg.DataDir, "alice01", "shop", "public_html", "index.html")
+	indexPath := filepath.Join(env.cfg.DataDir, aliceUser.Username, "shop", "public_html", "index.html")
 	if _, statErr := os.Stat(indexPath); statErr != nil {
 		t.Fatalf("expected starter index.html at %s: %v", indexPath, statErr)
 	}
@@ -309,7 +309,7 @@ func TestPanelDomainsCRUDWithMockExecutor(t *testing.T) {
 	if delPurge.Code != http.StatusOK {
 		t.Fatalf("DELETE domain (delete_files=true) = %d (%s)", delPurge.Code, delPurge.Body.String())
 	}
-	if _, statErr := os.Stat(filepath.Join(env.cfg.DataDir, "alice01", "blog")); !os.IsNotExist(statErr) {
+	if _, statErr := os.Stat(filepath.Join(env.cfg.DataDir, aliceUser.Username, "blog")); !os.IsNotExist(statErr) {
 		t.Fatalf("expected blog directory removed when delete_files=true, statErr=%v", statErr)
 	}
 }
@@ -450,8 +450,7 @@ func TestPanelDatabasesCRUDAndAudit(t *testing.T) {
 	if err != nil || len(plans) < 2 {
 		t.Fatalf("ListActivePlans() len=%d err=%v", len(plans), err)
 	}
-	_, aliceCookie := createActivePanelUser(t, env, "alice01", "alice01@example.test", plans[1].ID)
-
+	aliceUser, aliceCookie := createActivePanelUser(t, env, "alice01", "alice01@example.test", plans[1].ID)
 	// Empty list includes pma_url and db_host.
 	listRec := doAPIRequest(t, env.server, http.MethodGet, "/api/panel/databases", nil, aliceCookie)
 	if listRec.Code != http.StatusOK {
@@ -481,7 +480,8 @@ func TestPanelDatabasesCRUDAndAudit(t *testing.T) {
 		t.Fatalf("unmarshal create: %v", err)
 	}
 	created := createPayload.Data
-	if created.Database.DBName != "alice01_shop_db" || created.Database.DBUser != "alice01_shop_db" {
+	expectedDB := aliceUser.Username + "_shop_db"
+	if created.Database.DBName != expectedDB || created.Database.DBUser != expectedDB {
 		t.Fatalf("unexpected db identifiers: %+v", created.Database)
 	}
 	if len(created.Password) < 12 {
@@ -503,7 +503,7 @@ func TestPanelDatabasesCRUDAndAudit(t *testing.T) {
 	if len(resetPayload.Data.Password) < 12 || resetPayload.Data.Password == created.Password {
 		t.Fatalf("expected distinct new password")
 	}
-	if len(spy.calls) != 1 || spy.calls[0] != "reset_db:alice01_shop_db" {
+	if len(spy.calls) != 1 || spy.calls[0] != "reset_db:"+expectedDB {
 		t.Fatalf("unexpected executor calls on reset: %v", spy.calls)
 	}
 
@@ -524,7 +524,7 @@ func TestPanelDatabasesCRUDAndAudit(t *testing.T) {
 	if delRec.Code != http.StatusOK {
 		t.Fatalf("DELETE /api/panel/databases/:id = %d (%s)", delRec.Code, delRec.Body.String())
 	}
-	if len(spy.calls) != 1 || spy.calls[0] != "delete_db:alice01_shop_db:alice01_shop_db" {
+	if len(spy.calls) != 1 || spy.calls[0] != "delete_db:"+expectedDB+":"+expectedDB {
 		t.Fatalf("expected Executor.DeleteDatabase before SQLite delete, got %v", spy.calls)
 	}
 
@@ -544,8 +544,11 @@ func TestPanelDatabasesNegativeSecurity(t *testing.T) {
 	env := newTestEnvWithExecutor(t, false, spy, WithRateLimits(50, 50, time.Minute))
 	planID := firstPlanID(t, env.store) // Starter Mahasiswa: max_databases = 2.
 
-	// 16-char username so 16 + '_' + 16 = 33 chars (> 32 max identifier length).
-	_, aliceCookie := createActivePanelUser(t, env, "alice12345678901", "alice16@example.test", planID)
+	// Set 16-char legacy username so 16 + '_' + 16 = 33 chars (> 32 max identifier length).
+	alice16, aliceCookie := createActivePanelUser(t, env, "alice16", "alice16@example.test", planID)
+	if _, err := env.store.DB().ExecContext(ctx, `UPDATE users SET username = 'alice12345678901' WHERE id = ?`, alice16.ID); err != nil {
+		t.Fatalf("set 16-char username: %v", err)
+	}
 	_, bobCookie := createActivePanelUser(t, env, "bobuser01", "bob01@example.test", planID)
 
 	badSuffixes := []string{
@@ -642,7 +645,7 @@ func TestPanelActivityIsolationRedactionAndFailedLogin(t *testing.T) {
 
 	alice, aliceCookie := createActivePanelUser(t, env, "alice02", "alice02@example.test", planID)
 	bob, bobCookie := createActivePanelUser(t, env, "bob02", "bob02@example.test", planID)
-	adminCookie := loginCookie(t, env.server, "admin", "AdminPassword123!")
+	adminCookie := loginCookie(t, env.server, "admin@example.my.id", "AdminPassword123!")
 
 	// Admin updates Alice's plan and starts impersonation.
 	if rec := doAPIRequest(t, env.server, http.MethodPatch, "/api/admin/users/"+strconv.FormatInt(alice.ID, 10)+"/plan", map[string]int64{"plan_id": planID}, adminCookie); rec.Code != http.StatusOK {
@@ -663,8 +666,8 @@ func TestPanelActivityIsolationRedactionAndFailedLogin(t *testing.T) {
 	// Failed login attempt against Alice must never store the wrong password secret.
 	const wrongSecret = "SuperSecretWrongPass!99"
 	if rec := doAPIRequest(t, env.server, http.MethodPost, "/api/auth/login", map[string]string{
-		"identifier": "alice02",
-		"password":   wrongSecret,
+		"email":    "alice02@example.test",
+		"password": wrongSecret,
 	}); rec.Code != http.StatusUnauthorized {
 		t.Fatalf("wrong login = %d, want 401", rec.Code)
 	}
@@ -676,7 +679,7 @@ func TestPanelActivityIsolationRedactionAndFailedLogin(t *testing.T) {
 	}
 
 	rawBody := actRec.Body.String()
-	if strings.Contains(rawBody, "bobsite") || strings.Contains(rawBody, "bob02") {
+	if strings.Contains(rawBody, "bobsite") || strings.Contains(rawBody, bob.Username) {
 		t.Fatalf("IDOR leak in /api/panel/activity: %s", rawBody)
 	}
 	if strings.Contains(rawBody, "admin@example.my.id") || strings.Contains(rawBody, "actor_username") || strings.Contains(rawBody, `"actor_label":"admin"`) {

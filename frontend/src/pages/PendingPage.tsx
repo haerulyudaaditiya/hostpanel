@@ -65,7 +65,7 @@ export function PendingPage() {
               <dd className="font-medium text-text-primary">{user.name}</dd>
             </div>
             <div className="flex items-center justify-between gap-4">
-              <dt className="text-text-muted">Username</dt>
+              <dt className="text-text-muted">ID Sistem</dt>
               <dd className="font-mono text-text-primary">{user.username}</dd>
             </div>
             <div className="flex items-center justify-between gap-4">

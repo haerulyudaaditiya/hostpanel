@@ -251,14 +251,14 @@ func TestTerminalProxyAuthAndRBAC(t *testing.T) {
 	srv, st, cfg := newTerminalTestServer(t, upstream.URL)
 	planID := firstPlanID(t, st)
 
-	pendUser := registerUser(t, srv, "Pending Term", "termpen", "termpen@example.test", planID)
-	pendCookie := loginCookie(t, srv, "termpen", "Password123!")
+	pendUser := registerUser(t, srv, "Pending Term", "termpen@example.test", planID)
+	pendCookie := loginCookie(t, srv, "termpen@example.test", "Password123!")
 
-	suspUser := registerUser(t, srv, "Suspended Term", "termsus", "termsus@example.test", planID)
+	suspUser := registerUser(t, srv, "Suspended Term", "termsus@example.test", planID)
 	if _, err := st.UpdateUserStatus(context.Background(), suspUser.ID, store.UserStatusActive); err != nil {
 		t.Fatalf("activate termsus: %v", err)
 	}
-	suspCookie := loginCookie(t, srv, "termsus", "Password123!")
+	suspCookie := loginCookie(t, srv, "termsus@example.test", "Password123!")
 	if _, err := st.UpdateUserStatus(context.Background(), suspUser.ID, store.UserStatusSuspended); err != nil {
 		t.Fatalf("suspend termsus: %v", err)
 	}
@@ -326,11 +326,11 @@ func TestTerminalProxyHTTPAndOverview(t *testing.T) {
 
 	srv, st, _ := newTerminalTestServer(t, upstream.URL)
 	planID := firstPlanID(t, st)
-	actUser := registerUser(t, srv, "Active Term", "termact", "termact@example.test", planID)
+	actUser := registerUser(t, srv, "Active Term", "termact@example.test", planID)
 	if _, err := st.UpdateUserStatus(context.Background(), actUser.ID, store.UserStatusActive); err != nil {
 		t.Fatalf("activate termact: %v", err)
 	}
-	actCookie := loginCookie(t, srv, "termact", "Password123!")
+	actCookie := loginCookie(t, srv, "termact@example.test", "Password123!")
 
 	// /api/panel/overview exposes /terminal/
 	ovRec := doAPIRequest(t, srv, http.MethodGet, "/api/panel/overview", nil, actCookie)
@@ -394,11 +394,11 @@ func TestTerminalProxyWebSocketAndAntiCSWSH(t *testing.T) {
 
 	srv, st, cfg := newTerminalTestServer(t, upstream.URL)
 	planID := firstPlanID(t, st)
-	actUser := registerUser(t, srv, "WS Term", "termws", "termws@example.test", planID)
+	actUser := registerUser(t, srv, "WS Term", "termws@example.test", planID)
 	if _, err := st.UpdateUserStatus(context.Background(), actUser.ID, store.UserStatusActive); err != nil {
 		t.Fatalf("activate termws: %v", err)
 	}
-	actCookie := loginCookie(t, srv, "termws", "Password123!")
+	actCookie := loginCookie(t, srv, "termws@example.test", "Password123!")
 
 	// Missing Origin on WS upgrade -> 403
 	noOrigin := doTerminalRequest(t, srv, http.MethodGet, "/terminal/ws", map[string]string{
@@ -483,11 +483,11 @@ func TestTerminalProxyUpstreamUnavailableReturnsGeneric502(t *testing.T) {
 
 	srv, st, _ := newTerminalTestServer(t, upstreamURL)
 	planID := firstPlanID(t, st)
-	actUser := registerUser(t, srv, "Down Term", "termdwn", "termdwn@example.test", planID)
+	actUser := registerUser(t, srv, "Down Term", "termdwn@example.test", planID)
 	if _, err := st.UpdateUserStatus(context.Background(), actUser.ID, store.UserStatusActive); err != nil {
 		t.Fatalf("activate termdwn: %v", err)
 	}
-	actCookie := loginCookie(t, srv, "termdwn", "Password123!")
+	actCookie := loginCookie(t, srv, "termdwn@example.test", "Password123!")
 
 	rec := doTerminalRequest(t, srv, http.MethodGet, "/terminal/", nil, actCookie)
 	if rec.Code != http.StatusBadGateway {

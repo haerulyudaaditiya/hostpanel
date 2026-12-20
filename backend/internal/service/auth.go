@@ -2,11 +2,13 @@ package service
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"log/slog"
+	"math/big"
 	"net/http"
 	"net/mail"
 	"net/url"
@@ -32,11 +34,14 @@ const (
 	resetPasswordTTL    = 30 * time.Minute
 	emailResendCooldown = 60 * time.Second
 
-	bcryptCost        = 12
-	minPasswordLength = 8
-	maxPasswordLength = 72
-	jwtIssuer         = "hostpanel"
-	oauthJWTIssuer    = "hostpanel-oauth"
+	bcryptCost           = 12
+	minPasswordLength    = 8
+	maxPasswordLength    = 72
+	autoUsernameMin      = 10000
+	autoUsernameRange    = 90000 // [10000, 99999]
+	autoUsernameAttempts = 10
+	jwtIssuer            = "hostpanel"
+	oauthJWTIssuer       = "hostpanel-oauth"
 )
 
 // #nosec G101 -- dummy bcrypt hash used only for constant-time missing-user/no-password login checks
@@ -77,8 +82,7 @@ type RegisterInput struct {
 }
 
 type OnboardingInput struct {
-	Username string `json:"username"`
-	PlanID   int64  `json:"plan_id"`
+	PlanID int64 `json:"plan_id"`
 }
 
 type VerifyEmailInput struct {
@@ -96,7 +100,7 @@ type ResetPasswordInput struct {
 }
 
 type LoginInput struct {
-	Identifier     string `json:"identifier"`
+	Email          string `json:"email"`
 	Password       string `json:"password"`
 	TurnstileToken string `json:"turnstile_token"`
 }
@@ -114,13 +118,14 @@ type AuthDeps struct {
 }
 
 type AuthService struct {
-	store     *store.Store
-	jwtSecret []byte
-	appOrigin string
-	mailer    mailer.Mailer
-	turnstile turnstile.Verifier
-	google    oauth.GoogleProvider
-	now       func() time.Time
+	store            *store.Store
+	jwtSecret        []byte
+	appOrigin        string
+	mailer           mailer.Mailer
+	turnstile        turnstile.Verifier
+	google           oauth.GoogleProvider
+	now              func() time.Time
+	generateUsername func() (string, error)
 }
 
 func NewAuthService(st *store.Store, jwtSecret string, deps ...AuthDeps) *AuthService {
@@ -135,13 +140,14 @@ func NewAuthService(st *store.Store, jwtSecret string, deps ...AuthDeps) *AuthSe
 		d.Turnstile = turnstile.NoopVerifier{}
 	}
 	return &AuthService{
-		store:     st,
-		jwtSecret: []byte(jwtSecret),
-		appOrigin: strings.TrimRight(strings.TrimSpace(d.AppOrigin), "/"),
-		mailer:    d.Mailer,
-		turnstile: d.Turnstile,
-		google:    d.Google,
-		now:       time.Now,
+		store:            st,
+		jwtSecret:        []byte(jwtSecret),
+		appOrigin:        strings.TrimRight(strings.TrimSpace(d.AppOrigin), "/"),
+		mailer:           d.Mailer,
+		turnstile:        d.Turnstile,
+		google:           d.Google,
+		now:              time.Now,
+		generateUsername: generateAutoUsername,
 	}
 }
 
@@ -409,24 +415,53 @@ func (s *AuthService) Register(ctx context.Context, input RegisterInput, ip stri
 	return user, token, nil
 }
 
+func generateAutoUsername() (string, error) {
+	n, err := rand.Int(rand.Reader, big.NewInt(autoUsernameRange))
+	if err != nil {
+		return "", fmt.Errorf("generate auto username: %w", err)
+	}
+	username := fmt.Sprintf("hp%d", autoUsernameMin+n.Int64())
+	if err := executor.ValidateUsername(username); err != nil {
+		return "", fmt.Errorf("validate generated username: %w", err)
+	}
+	return username, nil
+}
+
 func (s *AuthService) CompleteOnboarding(ctx context.Context, user store.User, input OnboardingInput, ip string) (store.User, error) {
 	if user.Status != store.UserStatusOnboarding {
 		return store.User{}, newAuthError(http.StatusConflict, "INVALID_STATE", "Onboarding has already been completed")
-	}
-
-	username := strings.TrimSpace(input.Username)
-	if err := executor.ValidateUsername(username); err != nil {
-		return store.User{}, newAuthError(http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
 	}
 	if input.PlanID <= 0 {
 		return store.User{}, newAuthError(http.StatusBadRequest, "INVALID_PLAN", "Valid plan_id is required")
 	}
 
-	updated, err := s.store.CompleteOnboarding(ctx, user.ID, username, input.PlanID)
-	if err != nil {
+	gen := s.generateUsername
+	if gen == nil {
+		gen = generateAutoUsername
+	}
+
+	var (
+		updated  store.User
+		username string
+	)
+	for range autoUsernameAttempts {
+		candidate, err := gen()
+		if err != nil {
+			return store.User{}, err
+		}
+		if err := executor.ValidateUsername(candidate); err != nil {
+			return store.User{}, fmt.Errorf("validate generated username: %w", err)
+		}
+		res, err := s.store.CompleteOnboarding(ctx, user.ID, candidate, input.PlanID)
+		if err == nil {
+			updated = res
+			username = candidate
+			break
+		}
+		if errors.Is(err, store.ErrUsernameTaken) {
+			continue
+		}
 		switch {
-		case errors.Is(err, store.ErrUsernameTaken):
-			return store.User{}, newAuthError(http.StatusConflict, "USERNAME_TAKEN", "Username is already taken")
 		case errors.Is(err, store.ErrPlanNotFound):
 			return store.User{}, newAuthError(http.StatusBadRequest, "INVALID_PLAN", "Selected plan is invalid or inactive")
 		case errors.Is(err, store.ErrInvalidState):
@@ -434,6 +469,9 @@ func (s *AuthService) CompleteOnboarding(ctx context.Context, user store.User, i
 		default:
 			return store.User{}, err
 		}
+	}
+	if username == "" {
+		return store.User{}, newAuthError(http.StatusInternalServerError, "INTERNAL_ERROR", "Unable to allocate system username. Please try again.")
 	}
 
 	details := fmt.Sprintf("username=%s plan_id=%d", username, input.PlanID)
@@ -555,36 +593,39 @@ func (s *AuthService) ResetPassword(ctx context.Context, input ResetPasswordInpu
 	return s.recordAuthAudit(ctx, userID, "auth.password_reset", "", ip)
 }
 
+func (s *AuthService) rejectInvalidLogin(ctx context.Context, targetUserID *int64, password, ip string) (store.User, string, error) {
+	candidate := password
+	if candidate == "" || len(candidate) > maxPasswordLength {
+		candidate = "invalid-login-placeholder"
+	}
+	if cmpErr := bcrypt.CompareHashAndPassword(dummyBcryptHash, []byte(candidate)); cmpErr != nil {
+		s.recordFailedLoginAudit(ctx, targetUserID, "invalid_credentials", ip)
+		return store.User{}, "", newAuthError(http.StatusUnauthorized, "INVALID_CREDENTIALS", "Invalid credentials")
+	}
+	s.recordFailedLoginAudit(ctx, targetUserID, "invalid_credentials", ip)
+	return store.User{}, "", newAuthError(http.StatusUnauthorized, "INVALID_CREDENTIALS", "Invalid credentials")
+}
+
 func (s *AuthService) Login(ctx context.Context, input LoginInput, ip string) (store.User, string, error) {
 	if err := s.verifyTurnstile(ctx, input.TurnstileToken, ip); err != nil {
 		return store.User{}, "", err
 	}
 
-	identifier := strings.ToLower(strings.TrimSpace(input.Identifier))
-	if identifier == "" || input.Password == "" || len(input.Password) > maxPasswordLength {
-		return store.User{}, "", newAuthError(http.StatusUnauthorized, "INVALID_CREDENTIALS", "Invalid credentials")
+	email := normalizeEmail(input.Email)
+	if !isValidEmail(email) || input.Password == "" || len(input.Password) > maxPasswordLength {
+		return s.rejectInvalidLogin(ctx, nil, input.Password, ip)
 	}
 
-	user, err := s.store.GetUserByIdentifier(ctx, identifier)
+	user, err := s.store.GetUserByEmail(ctx, email)
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
-			if cmpErr := bcrypt.CompareHashAndPassword(dummyBcryptHash, []byte(input.Password)); cmpErr != nil {
-				s.recordFailedLoginAudit(ctx, nil, "invalid_credentials", ip)
-				return store.User{}, "", newAuthError(http.StatusUnauthorized, "INVALID_CREDENTIALS", "Invalid credentials")
-			}
-			s.recordFailedLoginAudit(ctx, nil, "invalid_credentials", ip)
-			return store.User{}, "", newAuthError(http.StatusUnauthorized, "INVALID_CREDENTIALS", "Invalid credentials")
+			return s.rejectInvalidLogin(ctx, nil, input.Password, ip)
 		}
 		return store.User{}, "", err
 	}
 
 	if !user.HasPassword {
-		if cmpErr := bcrypt.CompareHashAndPassword(dummyBcryptHash, []byte(input.Password)); cmpErr != nil {
-			s.recordFailedLoginAudit(ctx, &user.ID, "invalid_credentials", ip)
-			return store.User{}, "", newAuthError(http.StatusUnauthorized, "INVALID_CREDENTIALS", "Invalid credentials")
-		}
-		s.recordFailedLoginAudit(ctx, &user.ID, "invalid_credentials", ip)
-		return store.User{}, "", newAuthError(http.StatusUnauthorized, "INVALID_CREDENTIALS", "Invalid credentials")
+		return s.rejectInvalidLogin(ctx, &user.ID, input.Password, ip)
 	}
 
 	if err := bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(input.Password)); err != nil {
