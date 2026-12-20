@@ -542,3 +542,52 @@ func TestPruneAuditLogsRetention(t *testing.T) {
 		t.Fatalf("remaining = %d, want 1", remaining)
 	}
 }
+
+func TestListAuditLogsFilteredAdminIncludesServiceActions(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	st := openTestStore(t)
+	if err := st.Migrate(ctx); err != nil {
+		t.Fatalf("Migrate() error = %v", err)
+	}
+
+	if err := st.InsertAuditLog(ctx, AuditLogWrite{
+		Action:     "service.reload",
+		TargetType: "service",
+		TargetID:   "apache2",
+		Details:    "outcome=ok state=active",
+	}); err != nil {
+		t.Fatalf("insert service.reload: %v", err)
+	}
+	if err := st.InsertAuditLog(ctx, AuditLogWrite{
+		Action:     "service.restart",
+		TargetType: "service",
+		TargetID:   "php8.3-fpm",
+		Details:    "outcome=ok state=active",
+	}); err != nil {
+		t.Fatalf("insert service.restart: %v", err)
+	}
+	if err := st.InsertAuditLog(ctx, AuditLogWrite{
+		Action:     "domain.create",
+		TargetType: "domain",
+		TargetID:   "app1",
+	}); err != nil {
+		t.Fatalf("insert domain.create: %v", err)
+	}
+
+	logs, total, err := st.ListAuditLogsFiltered(ctx, AuditLogFilter{
+		Category: "admin",
+		Limit:    20,
+	})
+	if err != nil {
+		t.Fatalf("ListAuditLogsFiltered(admin) error = %v", err)
+	}
+	if total != 2 || len(logs) != 2 {
+		t.Fatalf("expected 2 admin audit logs, got total=%d len=%d", total, len(logs))
+	}
+	for _, entry := range logs {
+		if entry.Category != "admin" {
+			t.Fatalf("expected category admin for %q, got %q", entry.Action, entry.Category)
+		}
+	}
+}
