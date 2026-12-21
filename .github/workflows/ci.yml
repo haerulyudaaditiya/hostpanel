@@ -42,7 +42,7 @@ jobs:
 
       - name: Install and run gosec
         run: |
-          go install github.com/securego/gosec/v2/cmd/gosec@latest
+          go install github.com/securego/gosec/v2/cmd/gosec@v2.31.0
           "$(go env GOPATH)/bin/gosec" -quiet ./...
 
       - name: Run Go tests

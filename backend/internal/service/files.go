@@ -503,6 +503,7 @@ func (s *PanelService) SaveFileContent(ctx context.Context, user store.User, inp
 		return 0, "", newAppError(http.StatusForbidden, "QUOTA_EXCEEDED", fmt.Sprintf("Disk quota exceeded (%d MB limit)", user.Plan.DiskQuotaMB))
 	}
 
+	// #nosec G306 -- 0660 is required for shared hostpanel group/ACL access with LXD client user (other bits are 0)
 	if err := root.WriteFile(res.relSlash, []byte(input.Content), 0o660); err != nil {
 		return 0, "", fmt.Errorf("write file %s: %w", res.relSlash, err)
 	}
@@ -553,6 +554,7 @@ func (s *PanelService) CreateDir(ctx context.Context, user store.User, input Cre
 		return FileEntry{}, fmt.Errorf("check destination directory: %w", lerr)
 	}
 
+	// #nosec G301 -- 0770 is required for shared hostpanel group/ACL access with LXD client user (other bits are 0)
 	if err := root.Mkdir(targetRes.relSlash, 0o770); err != nil {
 		return FileEntry{}, fmt.Errorf("create directory %s: %w", targetRes.relSlash, err)
 	}
@@ -963,6 +965,7 @@ func writeMultipartTarget(root *os.Root, fh *multipart.FileHeader, relSlash stri
 		}
 	}()
 
+	// #nosec G302 -- 0660 is required for shared hostpanel group/ACL access with LXD client user (other bits are 0)
 	dst, err := root.OpenFile(relSlash, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o660)
 	if err != nil {
 		return 0, time.Time{}, fmt.Errorf("create upload destination %s: %w", relSlash, err)
@@ -1189,6 +1192,7 @@ func extractPlannedEntries(root *os.Root, entries []plannedZipEntry, remainingQu
 			if !errors.Is(lerr, os.ErrNotExist) {
 				return fmt.Errorf("stat extract parent %s: %w", cur, lerr)
 			}
+			// #nosec G301 -- 0770 is required for shared hostpanel group/ACL access with LXD client user (other bits are 0)
 			if err := root.Mkdir(cur, 0o770); err != nil {
 				return fmt.Errorf("mkdir extract dir %s: %w", cur, err)
 			}
@@ -1255,6 +1259,7 @@ func writeZipEntryFile(root *os.Root, zf *zip.File, relSlash string, remainingQu
 		}
 	}()
 
+	// #nosec G302 -- 0660 is required for shared hostpanel group/ACL access with LXD client user (other bits are 0)
 	dst, err := root.OpenFile(relSlash, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o660)
 	if err != nil {
 		return 0, fmt.Errorf("create extracted file %s: %w", relSlash, err)
@@ -1676,6 +1681,7 @@ func (s *PanelService) ClearErrorLog(ctx context.Context, user store.User, ip st
 		return newAppError(http.StatusForbidden, "SYMLINK_FORBIDDEN", "Invalid error.log target")
 	}
 
+	// #nosec G302 -- 0660 matches shared hostpanel group/ACL policy (other bits are 0; O_CREATE is not set)
 	f, err := root.OpenFile(logRel, os.O_WRONLY|os.O_TRUNC, 0o660)
 	if err != nil {
 		return fmt.Errorf("truncate error.log: %w", err)
