@@ -580,6 +580,25 @@ func scanInvoiceRow(row rowScanner) (Invoice, error) {
 	return inv, nil
 }
 
+func (s *Store) GetUnpaidRegistrationInvoiceNumber(ctx context.Context, userID int64) (string, error) {
+	var invNum string
+	err := s.db.QueryRowContext(ctx, `
+		SELECT invoice_number
+		FROM invoices
+		WHERE user_id = ? AND type = 'registration' AND status = 'unpaid'
+		ORDER BY created_at DESC, id DESC
+		LIMIT 1`,
+		userID,
+	).Scan(&invNum)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("check unpaid registration invoice for user %d: %w", userID, err)
+	}
+	return invNum, nil
+}
+
 func mapInvoiceOrUserWriteError(err error) error {
 	msg := err.Error()
 	if strings.Contains(msg, "UNIQUE constraint failed: invoices.invoice_number") {

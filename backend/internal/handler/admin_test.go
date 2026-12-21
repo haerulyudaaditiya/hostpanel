@@ -194,6 +194,39 @@ func registerUser(t *testing.T, srv *Server, name, email string, planID int64) s
 	return payload.Data.User
 }
 
+func findUnpaidRegistrationInvoiceID(t *testing.T, st *store.Store, userID int64) int64 {
+	t.Helper()
+	invoices, err := st.ListUserInvoices(context.Background(), userID)
+	if err != nil {
+		t.Fatalf("list invoices for user %d: %v", userID, err)
+	}
+	for _, inv := range invoices {
+		if inv.Type == store.InvoiceTypeRegistration && inv.Status == store.InvoiceStatusUnpaid {
+			return inv.ID
+		}
+	}
+	t.Fatalf("expected unpaid registration invoice for user %d", userID)
+	return 0
+}
+
+func approveRegistrationInvoiceForUser(t *testing.T, srv *Server, st *store.Store, userID int64, adminCookie *http.Cookie) {
+	t.Helper()
+	invID := findUnpaidRegistrationInvoiceID(t, st, userID)
+	rec := doAPIRequest(t, srv, http.MethodPost, "/api/admin/billing/invoices/"+strconv.FormatInt(invID, 10)+"/approve", map[string]any{}, adminCookie)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("approve registration invoice %d = %d (%s), want 200", invID, rec.Code, rec.Body.String())
+	}
+}
+
+func cancelRegistrationInvoiceForUser(t *testing.T, srv *Server, st *store.Store, userID int64, adminCookie *http.Cookie) {
+	t.Helper()
+	invID := findUnpaidRegistrationInvoiceID(t, st, userID)
+	rec := doAPIRequest(t, srv, http.MethodPost, "/api/admin/billing/invoices/"+strconv.FormatInt(invID, 10)+"/cancel", map[string]any{}, adminCookie)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("cancel registration invoice %d = %d (%s), want 200", invID, rec.Code, rec.Body.String())
+	}
+}
+
 func TestAdminRBACBlocksNonAdmin(t *testing.T) {
 	t.Parallel()
 	env := newTestEnv(t, false, WithRateLimits(50, 50, time.Minute))
@@ -289,7 +322,7 @@ func TestAdminOverviewUsersAndAuditLogs(t *testing.T) {
 	if err := json.Unmarshal(pendRec.Body.Bytes(), &usersResp); err != nil {
 		t.Fatalf("unmarshal users: %v", err)
 	}
-	if len(usersResp.Data) != 1 || usersResp.Data[0].Username != alice.Username || usersResp.Data[0].Plan == nil {
+	if len(usersResp.Data) != 1 || usersResp.Data[0].Username != alice.Username || usersResp.Data[0].Plan == nil || usersResp.Data[0].UnpaidRegistrationInvoiceNumber == "" {
 		t.Fatalf("unexpected pending users list: %+v", usersResp.Data)
 	}
 
@@ -301,6 +334,16 @@ func TestAdminOverviewUsersAndAuditLogs(t *testing.T) {
 	if _, err := env.store.MarkEmailVerified(context.Background(), alice.ID); err != nil {
 		t.Fatalf("mark alice email verified: %v", err)
 	}
+
+	// Direct manual approval is blocked while an unpaid registration invoice exists.
+	blockedApp := doAPIRequest(t, env.server, http.MethodPost, "/api/admin/users/"+aliceIDStr+"/approve", map[string]any{}, adminCookie)
+	if blockedApp.Code != http.StatusConflict || decodeErrorCode(t, blockedApp) != "BILLING_APPROVAL_REQUIRED" {
+		t.Fatalf("approve user with unpaid registration invoice = %d (%s), want 409 BILLING_APPROVAL_REQUIRED", blockedApp.Code, blockedApp.Body.String())
+	}
+	if len(spy.provisionCalls) != 0 {
+		t.Fatalf("expected 0 ProvisionUser calls when blocked by unpaid invoice, got %v", spy.provisionCalls)
+	}
+	cancelRegistrationInvoiceForUser(t, env.server, env.store, alice.ID, adminCookie)
 
 	// Approve user -> ProvisionUser called, returns one-time SFTP password, re-approve -> 409.
 	appRec := doAPIRequest(t, env.server, http.MethodPost, "/api/admin/users/"+aliceIDStr+"/approve", map[string]any{}, adminCookie)
@@ -390,8 +433,8 @@ func TestAdminOverviewUsersAndAuditLogs(t *testing.T) {
 	if err := json.Unmarshal(logRec.Body.Bytes(), &logPayload); err != nil {
 		t.Fatalf("unmarshal audit logs: %v", err)
 	}
-	if logPayload.Data.Total != 11 || len(logPayload.Data.Items) != 11 {
-		t.Fatalf("expected 11 audit logs, got total=%d items=%d", logPayload.Data.Total, len(logPayload.Data.Items))
+	if logPayload.Data.Total != 12 || len(logPayload.Data.Items) != 12 {
+		t.Fatalf("expected 12 audit logs, got total=%d items=%d", logPayload.Data.Total, len(logPayload.Data.Items))
 	}
 	rawLogs := logRec.Body.String()
 	if strings.Contains(rawLogs, appPayload.Data.SFTPPassword) || strings.Contains(rawLogs, resetPayload.Data.TemporaryPassword) {
@@ -701,6 +744,8 @@ func TestAdminStatusEmailNotificationsBestEffort(t *testing.T) {
 	}
 	idStr := strconv.FormatInt(user.ID, 10)
 
+	cancelRegistrationInvoiceForUser(t, env.server, env.store, user.ID, adminCookie)
+
 	// Force mailer failures; approve, suspend, and unsuspend must still succeed.
 	mailSpy.returnErr = errors.New("resend unavailable")
 
@@ -754,9 +799,7 @@ func TestAdminImpersonationFlowAndGuards(t *testing.T) {
 		t.Fatalf("verify client01: %v", err)
 	}
 	activeID := strconv.FormatInt(activeUser.ID, 10)
-	if rec := doAPIRequest(t, env.server, http.MethodPost, "/api/admin/users/"+activeID+"/approve", map[string]any{}, adminCookie); rec.Code != http.StatusOK {
-		t.Fatalf("approve client01 = %d (%s)", rec.Code, rec.Body.String())
-	}
+	approveRegistrationInvoiceForUser(t, env.server, env.store, activeUser.ID, adminCookie)
 
 	pendingUser := registerUser(t, env.server, "Client Pending", "client02@example.test", planID)
 	pendingID := strconv.FormatInt(pendingUser.ID, 10)
@@ -766,9 +809,7 @@ func TestAdminImpersonationFlowAndGuards(t *testing.T) {
 		t.Fatalf("verify client03: %v", err)
 	}
 	suspendedID := strconv.FormatInt(suspendedUser.ID, 10)
-	if rec := doAPIRequest(t, env.server, http.MethodPost, "/api/admin/users/"+suspendedID+"/approve", map[string]any{}, adminCookie); rec.Code != http.StatusOK {
-		t.Fatalf("approve client03 = %d (%s)", rec.Code, rec.Body.String())
-	}
+	approveRegistrationInvoiceForUser(t, env.server, env.store, suspendedUser.ID, adminCookie)
 	if rec := doAPIRequest(t, env.server, http.MethodPost, "/api/admin/users/"+suspendedID+"/suspend", map[string]any{}, adminCookie); rec.Code != http.StatusOK {
 		t.Fatalf("suspend client03 = %d (%s)", rec.Code, rec.Body.String())
 	}
@@ -1100,5 +1141,89 @@ func TestAdminSystemHealthCacheCooldownAndAudit(t *testing.T) {
 	}
 	if !sawOK || !sawFailed {
 		t.Fatalf("missing service control audit logs: sawOK=%v sawFailed=%v", sawOK, sawFailed)
+	}
+}
+
+func TestAdminApproveUserBlockedByUnpaidRegistrationInvoice(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	spy := newSpyExecutor(t)
+	env := newTestEnvWithExecutor(t, false, spy, WithRateLimits(50, 50, time.Minute))
+	planID := firstPlanID(t, env.store)
+	adminCookie := loginCookie(t, env.server, "admin@example.my.id", "AdminPassword123!")
+
+	user := registerUser(t, env.server, "Billing Guard User", "guard01@example.test", planID)
+	if _, err := env.store.MarkEmailVerified(ctx, user.ID); err != nil {
+		t.Fatalf("mark email verified: %v", err)
+	}
+
+	invoices, err := env.store.ListUserInvoices(ctx, user.ID)
+	if err != nil {
+		t.Fatalf("list user invoices: %v", err)
+	}
+	if len(invoices) != 1 {
+		t.Fatalf("expected 1 registration invoice, got %d", len(invoices))
+	}
+	regInv := invoices[0]
+
+	listRec := doAPIRequest(t, env.server, http.MethodGet, "/api/admin/users?status=pending", nil, adminCookie)
+	if listRec.Code != http.StatusOK {
+		t.Fatalf("list pending users = %d (%s)", listRec.Code, listRec.Body.String())
+	}
+	var listResp struct {
+		Data []store.User `json:"data"`
+	}
+	if err := json.Unmarshal(listRec.Body.Bytes(), &listResp); err != nil {
+		t.Fatalf("unmarshal users: %v", err)
+	}
+	if len(listResp.Data) != 1 || listResp.Data[0].UnpaidRegistrationInvoiceNumber != regInv.InvoiceNumber {
+		t.Fatalf("expected unpaid_registration_invoice_number=%q, got %+v", regInv.InvoiceNumber, listResp.Data)
+	}
+
+	userIDStr := strconv.FormatInt(user.ID, 10)
+	blocked := doAPIRequest(t, env.server, http.MethodPost, "/api/admin/users/"+userIDStr+"/approve", map[string]any{}, adminCookie)
+	if blocked.Code != http.StatusConflict || decodeErrorCode(t, blocked) != "BILLING_APPROVAL_REQUIRED" {
+		t.Fatalf("approve blocked = %d (%s), want 409 BILLING_APPROVAL_REQUIRED", blocked.Code, blocked.Body.String())
+	}
+	if len(spy.provisionCalls) != 0 {
+		t.Fatalf("expected 0 provision calls while blocked, got %v", spy.provisionCalls)
+	}
+	stillPending, err := env.store.GetUserByID(ctx, user.ID)
+	if err != nil {
+		t.Fatalf("reload user: %v", err)
+	}
+	if stillPending.Status != store.UserStatusPending {
+		t.Fatalf("expected user status pending, got %q", stillPending.Status)
+	}
+
+	cancelRegistrationInvoiceForUser(t, env.server, env.store, user.ID, adminCookie)
+
+	listAfterCancel := doAPIRequest(t, env.server, http.MethodGet, "/api/admin/users?status=pending", nil, adminCookie)
+	if listAfterCancel.Code != http.StatusOK {
+		t.Fatalf("list pending users after cancel = %d (%s)", listAfterCancel.Code, listAfterCancel.Body.String())
+	}
+	var listAfterResp struct {
+		Data []store.User `json:"data"`
+	}
+	if err := json.Unmarshal(listAfterCancel.Body.Bytes(), &listAfterResp); err != nil {
+		t.Fatalf("unmarshal users after cancel: %v", err)
+	}
+	if len(listAfterResp.Data) != 1 || listAfterResp.Data[0].UnpaidRegistrationInvoiceNumber != "" {
+		t.Fatalf("expected empty unpaid_registration_invoice_number after cancel, got %+v", listAfterResp.Data)
+	}
+
+	approved := doAPIRequest(t, env.server, http.MethodPost, "/api/admin/users/"+userIDStr+"/approve", map[string]any{}, adminCookie)
+	if approved.Code != http.StatusOK {
+		t.Fatalf("approve after cancel = %d (%s), want 200", approved.Code, approved.Body.String())
+	}
+	if len(spy.provisionCalls) != 1 {
+		t.Fatalf("expected 1 provision call after cancel, got %v", spy.provisionCalls)
+	}
+	activated, err := env.store.GetUserByID(ctx, user.ID)
+	if err != nil {
+		t.Fatalf("reload activated user: %v", err)
+	}
+	if activated.Status != store.UserStatusActive {
+		t.Fatalf("expected user status active, got %q", activated.Status)
 	}
 }

@@ -37,10 +37,13 @@ const (
 	InvoiceStatusCancelled = "cancelled"
 	InvoiceStatusExpired   = "expired"
 
+	userSelectFields = `
+		u.id, u.name, u.username, u.email, u.password_hash, u.google_sub, u.email_verified_at,
+		u.role, u.status, u.plan_id, u.token_version, u.expires_at, u.expiry_reminded_at, u.suspend_reason, u.created_at, u.updated_at,
+		p.id, p.name, p.price_idr, p.max_domains, p.max_databases, p.disk_quota_mb, p.max_upload_mb, p.is_active, p.created_at, p.updated_at`
+
 	userSelectColumns = `
-		SELECT u.id, u.name, u.username, u.email, u.password_hash, u.google_sub, u.email_verified_at,
-		       u.role, u.status, u.plan_id, u.token_version, u.expires_at, u.expiry_reminded_at, u.suspend_reason, u.created_at, u.updated_at,
-		       p.id, p.name, p.price_idr, p.max_domains, p.max_databases, p.disk_quota_mb, p.max_upload_mb, p.is_active, p.created_at, p.updated_at
+		SELECT ` + userSelectFields + `
 		FROM users u
 		LEFT JOIN plans p ON p.id = u.plan_id`
 )
@@ -91,9 +94,10 @@ type User struct {
 	ExpiresAt        *string `json:"expires_at"`
 	ExpiryRemindedAt *string `json:"-"`
 	SuspendReason    *string `json:"suspend_reason"`
-	CreatedAt        string  `json:"created_at"`
-	UpdatedAt        string  `json:"updated_at"`
-	Plan             *Plan   `json:"plan,omitempty"`
+	CreatedAt                       string  `json:"created_at"`
+	UpdatedAt                       string  `json:"updated_at"`
+	Plan                            *Plan   `json:"plan,omitempty"`
+	UnpaidRegistrationInvoiceNumber string  `json:"unpaid_registration_invoice_number,omitempty"`
 }
 
 func (u User) IsBillingSuspended() bool {
@@ -459,6 +463,10 @@ type rowScanner interface {
 }
 
 func (s *Store) scanUserRow(row rowScanner) (User, error) {
+	return s.scanUserRowWithExtra(row)
+}
+
+func (s *Store) scanUserRowWithExtra(row rowScanner, extraDest ...any) (User, error) {
 	var (
 		u                User
 		username         sql.NullString
@@ -481,12 +489,15 @@ func (s *Store) scanUserRow(row rowScanner) (User, error) {
 		pUpdatedAt       sql.NullString
 	)
 
-	err := row.Scan(
+	dest := []any{
 		&u.ID, &u.Name, &username, &u.Email, &passwordHash, &googleSub, &emailVerifiedAt,
 		&u.Role, &u.Status, &userPlanID, &u.TokenVersion, &expiresAt, &expiryRemindedAt, &suspendReason, &u.CreatedAt, &u.UpdatedAt,
 		&pID, &pName, &pPriceIDR, &pMaxDomains, &pMaxDBs,
 		&pDiskQuotaMB, &pMaxUploadMB, &pIsActive, &pCreatedAt, &pUpdatedAt,
-	)
+	}
+	dest = append(dest, extraDest...)
+
+	err := row.Scan(dest...)
 	if errors.Is(err, sql.ErrNoRows) {
 		return User{}, ErrNotFound
 	}
