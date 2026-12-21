@@ -94,7 +94,8 @@ Read `SPEC.md` and `TASKS.md` before coding. Treat `backend/db/schema.sql`, `doc
 
 1. Run `make check` (`go vet`, `golangci-lint`, `gosec`, `shellcheck`, `tsc --noEmit`).
 2. Run `make test` (must include negative security tests for path traversal, Zip Slip, invalid identifiers, and RBAC/IDOR checks).
-3. Update checkboxes in `TASKS.md`.
+3. Check `git diff` for UI/copywriting guardrail regressions before committing: zero `<Badge` / `components/ui/badge`, zero hardcoded `bg-white` or `transition-all`, zero em dashes (`U+2014`), zero forbidden Indonesian UI/email terms (`kata sandi`, `berkas`, `administrator`, `konsol`, `ID Sistem`), and `backend/internal/webui/dist` contains `.gitkeep` only.
+4. Update checkboxes in `TASKS.md`.
 
 ---
 
@@ -107,3 +108,22 @@ Read `SPEC.md` and `TASKS.md` before coding. Treat `backend/db/schema.sql`, `doc
 5. **Modal Wrapper & Destructive Confirmations:** Always wrap dialogs in `<Modal>` (never raw `<DialogContent>`). Require explicit confirmation modals (`<Modal>` or `<DestructiveConfirmModal>`) before destructive or security-sensitive actions (`Reset Password`, `Restart`, `Delete`, `Logout All`).
 6. **Semantic CSS Tokens & Radius Scale Only:** Use semantic tokens (`bg-surface`, `bg-surface-inset`, `bg-destructive/10`, `bg-status-pending/10`) and the radius scale (`rounded-sm`, `rounded-md`, `rounded-lg`, `rounded-xl`). Never hardcode `bg-white` or light-mode-only hex backgrounds.
 7. **Complete Loading, Empty, Error & A11y States:** Never flash `0` in summary strips while loading (`"-"` or skeleton instead); provide a `Reset Filter` action on filtered empty states; use `role="alert"` / `role="status"`, `aria-labelledby`, `aria-describedby`, and `aria-current`; enforce 44px mobile touch targets and `[@media(hover:hover)]:hover:` on hover accents.
+
+---
+
+## 7. Indonesian Copywriting & Glossary Guardrails
+
+Applies to all user-facing Indonesian copy in `frontend/src/`, `backend/internal/mailer/`, `backend/internal/service/` (user-facing activity/error strings), and `scripts/templates/default-index.html.tmpl`.
+
+1. **Locked Glossary (Use -> Avoid):**
+   - `admin` / `Admin` -> avoid `administrator`, `pengelola`, `pengelola server`
+   - `password` / `Password`, `Reset Password`, `Ubah Password` -> avoid `kata sandi`, `atur ulang`, `pengaturan ulang`
+   - `Username` (account, SFTP, Web Terminal; keep `Username Database` for MariaDB) -> avoid `ID Sistem`, `SFTP Username`, `user:`
+   - `file` / `File` -> avoid `berkas`
+   - `unggah` / `Unggah` and `unduh` / `Unduh` -> avoid `upload` / `download` in Indonesian prose/labels
+   - `panel` / `Panel` -> avoid `konsol`
+   - `shared hosting` (keep lowercase mid-sentence) -> do not over-translate into stiff literal Indonesian
+   - Intentional exceptions to preserve: `UTF-8` in `FileEditorPane` status bar and `Reload` / `Restart` service action buttons on `/admin/system`.
+2. **No Internal Jargon Leakage:** Write for panel users, not engineers reading the codebase. Never expose protocol, storage, or implementation internals in UI copy, emails, or client docs (e.g., `CRC-16`, `EMVCo`, `tag 54`, `merchant acquirer`, `nominal injeksi`, `payload`, `VirtualHost`, `soket PHP-FPM`, `ChrootDirectory`, `mpm_event`, `Zip Slip`, `apache2ctl configtest`, `SFTP_ENABLED=false`, `Uptime Proses Go`, `(/ ZFS)`, `72 byte`, `1 MiB`/`64 KiB`, or raw HTTP status numbers like `(429)`/`(401)`).
+3. **Natural Indonesian & Punctuation:** Avoid literal AI calques (e.g., `mendekati batas tinggi` -> `sudah tinggi`). Never use the em dash character (`U+2014`) in UI copy, emails, code comments, or `.md` files; use colons, commas, parentheses, or standard hyphens instead.
+4. **Truthful Technical Claims:** Never describe limits or capabilities inaccurately (e.g., use `"Password terlalu panjang."` instead of `"maksimal 72 karakter"` for bcrypt's 72-byte limit; never claim clients can change Apache `DocumentRoot` via UI).
