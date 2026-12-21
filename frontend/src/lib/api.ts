@@ -35,6 +35,7 @@ export interface User {
   created_at: string;
   updated_at: string;
   plan?: Plan;
+  unpaid_registration_invoice_number?: string;
 }
 
 export interface RegisterInput {

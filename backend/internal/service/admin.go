@@ -210,6 +210,18 @@ func (s *AdminService) ApproveUser(ctx context.Context, actor store.User, target
 		return ApproveUserResult{}, newAppError(http.StatusConflict, "INVALID_STATE", "User onboarding is incomplete")
 	}
 
+	unpaidInvoiceNumber, err := s.store.GetUnpaidRegistrationInvoiceNumber(ctx, target.ID)
+	if err != nil {
+		return ApproveUserResult{}, err
+	}
+	if unpaidInvoiceNumber != "" {
+		return ApproveUserResult{}, newAppError(
+			http.StatusConflict,
+			"BILLING_APPROVAL_REQUIRED",
+			"Pending user has an unpaid registration invoice; confirm payment in Billing instead.",
+		)
+	}
+
 	sftpPass, err := generateRandomPassword(generatedPasswordLength)
 	if err != nil {
 		return ApproveUserResult{}, err

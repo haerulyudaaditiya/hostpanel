@@ -132,14 +132,26 @@ func (s *Store) GetAdminCounts(ctx context.Context) (AdminCounts, error) {
 }
 
 func (s *Store) ListUsers(ctx context.Context, status string) (users []User, retErr error) {
+	const listUsersSelect = `
+		SELECT ` + userSelectFields + `,
+		       (
+		           SELECT i.invoice_number
+		           FROM invoices i
+		           WHERE i.user_id = u.id AND i.type = 'registration' AND i.status = 'unpaid'
+		           ORDER BY i.created_at DESC, i.id DESC
+		           LIMIT 1
+		       )
+		FROM users u
+		LEFT JOIN plans p ON p.id = u.plan_id`
+
 	var (
 		rows *sql.Rows
 		err  error
 	)
 	if status != "" {
-		rows, err = s.db.QueryContext(ctx, userSelectColumns+` WHERE u.status = ? ORDER BY u.created_at DESC, u.id DESC`, status)
+		rows, err = s.db.QueryContext(ctx, listUsersSelect+` WHERE u.status = ? ORDER BY u.created_at DESC, u.id DESC`, status)
 	} else {
-		rows, err = s.db.QueryContext(ctx, userSelectColumns+` ORDER BY u.created_at DESC, u.id DESC`)
+		rows, err = s.db.QueryContext(ctx, listUsersSelect+` ORDER BY u.created_at DESC, u.id DESC`)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("query users: %w", err)
@@ -152,9 +164,13 @@ func (s *Store) ListUsers(ctx context.Context, status string) (users []User, ret
 
 	users = make([]User, 0)
 	for rows.Next() {
-		u, scanErr := s.scanUserRow(rows)
+		var unpaidRegInvoice sql.NullString
+		u, scanErr := s.scanUserRowWithExtra(rows, &unpaidRegInvoice)
 		if scanErr != nil {
 			return nil, scanErr
+		}
+		if unpaidRegInvoice.Valid && unpaidRegInvoice.String != "" {
+			u.UnpaidRegistrationInvoiceNumber = unpaidRegInvoice.String
 		}
 		users = append(users, u)
 	}

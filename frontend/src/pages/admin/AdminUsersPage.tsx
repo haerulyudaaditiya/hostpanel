@@ -11,7 +11,7 @@ import {
   X,
 } from "lucide-react";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { CopyButton } from "@/components/shared/copy-button";
 import { DestructiveConfirmModal } from "@/components/shared/destructive-confirm-modal";
@@ -19,7 +19,7 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { Modal } from "@/components/shared/modal";
 import { OneTimePasswordModal } from "@/components/shared/one-time-password-modal";
 import { UserStatusBadge } from "@/components/shared/status-indicator";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Drawer,
   DrawerBody,
@@ -642,7 +642,17 @@ export function AdminUsersPage() {
                     <TableCell className="align-top">
                       <div className="flex items-center justify-end gap-1.5">
                         {!isAdmin && u.status === "pending" ? (
-                          u.email_verified ? (
+                          u.unpaid_registration_invoice_number ? (
+                            <Link
+                              to={`/admin/billing?q=${encodeURIComponent(u.unpaid_registration_invoice_number)}`}
+                              className={cn(
+                                buttonVariants({ variant: "secondary", size: "sm" }),
+                                "border-brand-accent/40 text-brand-accent [@media(hover:hover)]:hover:border-brand-accent/60 [@media(hover:hover)]:hover:bg-brand-accent/10",
+                              )}
+                            >
+                              Proses di Tagihan
+                            </Link>
+                          ) : u.email_verified ? (
                             <Button
                               type="button"
                               variant="secondary"

@@ -1,5 +1,6 @@
 import { Plus, RefreshCw, Search, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { QrisCard } from "@/components/QrisCard";
 import { CopyButton } from "@/components/shared/copy-button";
@@ -64,6 +65,8 @@ interface OtpModalState {
 }
 
 export function AdminBillingPage() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const urlQuery = searchParams.get("q") ?? "";
   const [tab, setTab] = useState<BillingTab>("invoices");
 
   const [invoices, setInvoices] = useState<AdminInvoice[]>([]);
@@ -72,7 +75,14 @@ export function AdminBillingPage() {
   const [invoicesError, setInvoicesError] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("unpaid");
   const [typeFilter, setTypeFilter] = useState<TypeFilter>("all");
-  const [searchQuery, setSearchQuery] = useState("");
+  const [searchQuery, setSearchQuery] = useState(() => urlQuery);
+
+  useEffect(() => {
+    if (urlQuery) {
+      setSearchQuery(urlQuery);
+      setTab("invoices");
+    }
+  }, [urlQuery]);
 
   const [actionTarget, setActionTarget] = useState<{
     invoice: AdminInvoice;
@@ -406,7 +416,14 @@ export function AdminBillingPage() {
               {searchQuery ? (
                 <button
                   type="button"
-                  onClick={() => setSearchQuery("")}
+                  onClick={() => {
+                    setSearchQuery("");
+                    if (searchParams.has("q")) {
+                      const next = new URLSearchParams(searchParams);
+                      next.delete("q");
+                      setSearchParams(next, { replace: true });
+                    }
+                  }}
                   aria-label="Bersihkan pencarian"
                   className="absolute right-0 top-1/2 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-[6px] text-text-muted hover:bg-surface-hover hover:text-text-primary cursor-pointer sm:right-2 sm:h-6 sm:w-6"
                 >
@@ -484,6 +501,11 @@ export function AdminBillingPage() {
                       setSearchQuery("");
                       setStatusFilter("all");
                       setTypeFilter("all");
+                      if (searchParams.has("q")) {
+                        const next = new URLSearchParams(searchParams);
+                        next.delete("q");
+                        setSearchParams(next, { replace: true });
+                      }
                     }}
                   >
                     Reset Filter
