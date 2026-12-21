@@ -138,6 +138,7 @@ func NewServer(cfg config.Config, st *store.Store, exec executor.Executor, opts 
 	oauthLimiter := middleware.NewIPRateLimiter(15, sc.RateWindow)
 	panelLogsLimiter := middleware.NewIPRateLimiter(45, sc.RateWindow)
 	panelActivityLimiter := middleware.NewIPRateLimiter(60, sc.RateWindow)
+	panelSFTPLimiter := middleware.NewIPRateLimiter(5, sc.RateWindow)
 	requireAuth := middleware.RequireAuth(authSvc, cfg.SessionCookieName())
 
 	api := e.Group("/api", middleware.StrictCSRF(cfg.AppOrigin))
@@ -191,7 +192,7 @@ func NewServer(cfg config.Config, st *store.Store, exec executor.Executor, opts 
 	panelGroup.POST("/files/upload", panelHandler.UploadFiles)
 	panelGroup.POST("/files/extract", panelHandler.ExtractArchive)
 	panelGroup.GET("/files/download", panelHandler.DownloadFile)
-	panelGroup.POST("/sftp/reset-password", panelHandler.ResetSFTPPassword)
+	panelGroup.POST("/sftp/reset-password", panelHandler.ResetSFTPPassword, middleware.BlockDuringImpersonation(), panelSFTPLimiter.UserMiddleware())
 	panelGroup.GET("/logs", panelHandler.GetErrorLog, panelLogsLimiter.UserMiddleware())
 	panelGroup.GET("/logs/error", panelHandler.GetErrorLog, panelLogsLimiter.UserMiddleware())
 	panelGroup.DELETE("/logs", panelHandler.ClearErrorLog)

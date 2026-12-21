@@ -49,9 +49,8 @@ type AdminOverview struct {
 }
 
 type ApproveUserResult struct {
-	User         store.User `json:"user"`
-	SFTPEnabled  bool       `json:"sftp_enabled"`
-	SFTPPassword string     `json:"sftp_password"`
+	User        store.User `json:"user"`
+	SFTPEnabled bool       `json:"sftp_enabled"`
 }
 
 type ResetPasswordResult struct {
@@ -251,9 +250,8 @@ func (s *AdminService) ApproveUser(ctx context.Context, actor store.User, target
 	}
 
 	return ApproveUserResult{
-		User:         updated,
-		SFTPEnabled:  s.cfg.SFTPEnabled,
-		SFTPPassword: sftpPass,
+		User:        updated,
+		SFTPEnabled: s.cfg.SFTPEnabled,
 	}, nil
 }
 

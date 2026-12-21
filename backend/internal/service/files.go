@@ -1694,6 +1694,9 @@ func (s *PanelService) ClearErrorLog(ctx context.Context, user store.User, ip st
 }
 
 func (s *PanelService) ResetSFTPPassword(ctx context.Context, user store.User, ip string) (SFTPResetResult, error) {
+	if user.Role != store.UserRoleUser || user.Status != store.UserStatusActive || strings.TrimSpace(user.Username) == "" {
+		return SFTPResetResult{}, newAppError(http.StatusForbidden, "FORBIDDEN", "Active client account required")
+	}
 	if !s.cfg.SFTPEnabled {
 		return SFTPResetResult{}, newAppError(http.StatusForbidden, "FEATURE_DISABLED", "SFTP access is disabled on this server")
 	}

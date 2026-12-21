@@ -6,7 +6,6 @@ import { QrisCard } from "@/components/QrisCard";
 import { CopyButton } from "@/components/shared/copy-button";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Modal } from "@/components/shared/modal";
-import { OneTimePasswordModal } from "@/components/shared/one-time-password-modal";
 import { StatusIndicator } from "@/components/shared/status-indicator";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -55,15 +54,6 @@ const EMPTY_QRIS_CONFIG: QRISConfig = {
   note: "",
 };
 
-interface OtpModalState {
-  title: string;
-  description: string;
-  username: string;
-  passwordLabel: string;
-  password: string;
-  note?: string;
-}
-
 export function AdminBillingPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const urlQuery = searchParams.get("q") ?? "";
@@ -91,7 +81,6 @@ export function AdminBillingPage() {
   const [adminNote, setAdminNote] = useState("");
   const [submittingAction, setSubmittingAction] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
-  const [otpModal, setOtpModal] = useState<OtpModalState | null>(null);
 
   const [accounts, setAccounts] = useState<PaymentAccount[]>([]);
   const [loadingAccounts, setLoadingAccounts] = useState(true);
@@ -220,18 +209,12 @@ export function AdminBillingPage() {
       if (actionTarget.mode === "approve") {
         const res = await api.adminApproveInvoice(actionTarget.invoice.id, adminNote);
         setActionTarget(null);
-        toast.success(`Tagihan ${res.invoice.invoice_number} dikonfirmasi lunas`);
+        toast.success(
+          res.invoice.type === "registration" && res.sftp_enabled
+            ? `Tagihan ${res.invoice.invoice_number} lunas dan akun aktif. Pengguna dapat membuat password SFTP sendiri dari menu Pengaturan.`
+            : `Tagihan ${res.invoice.invoice_number} dikonfirmasi lunas.`,
+        );
         await loadInvoices(true);
-        if (res.sftp_password) {
-          setOtpModal({
-            title: "Akun Diaktifkan & Disiapkan",
-            description: `Pembayaran ${res.invoice.invoice_number} diterima. Akun ${res.user.username ?? res.user.email} aktif hingga ${formatDateID(res.user.expires_at)}.`,
-            username: res.user.username ?? res.user.email,
-            passwordLabel: "Password Awal SFTP",
-            password: res.sftp_password,
-            note: "Akses SFTP sudah aktif. Kirim data masuk ini ke pengguna secara pribadi dan aman.",
-          });
-        }
       } else {
         const cancelled = await api.adminCancelInvoice(actionTarget.invoice.id, adminNote);
         setActionTarget(null);
@@ -966,18 +949,6 @@ export function AdminBillingPage() {
           </div>
         </div>
       </Modal>
-
-      <OneTimePasswordModal
-        open={otpModal !== null}
-        title={otpModal?.title ?? ""}
-        description={otpModal?.description ?? ""}
-        usernameLabel="Username"
-        username={otpModal?.username}
-        passwordLabel={otpModal?.passwordLabel}
-        password={otpModal?.password ?? ""}
-        note={otpModal?.note}
-        onAcknowledge={() => setOtpModal(null)}
-      />
     </div>
   );
 }

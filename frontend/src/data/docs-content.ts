@@ -644,7 +644,7 @@ RewriteRule ^ index.php [L]`;
       group: "DATABASE & AKSES",
       title: "Akses SFTP & Web Terminal",
       description:
-        "Panduan menyambungkan FileZilla atau WinSCP melalui SFTP chroot serta membuka Web Terminal bila diaktifkan pada server.",
+        "Panduan menyambungkan FileZilla atau WinSCP melalui SFTP serta membuka Web Terminal bila diaktifkan pada server.",
       keywords: "sftp filezilla winscp ssh port 2222 chroot web terminal ttyd",
       sections: [
         {
@@ -689,11 +689,11 @@ RewriteRule ^ index.php [L]`;
         },
         {
           id: "reset-password-sftp",
-          heading: "Reset Password SFTP",
+          heading: "Membuat & Reset Password SFTP",
           blocks: [
             {
               type: "p",
-              text: "Bila SFTP aktif, Anda dapat membuat ulang password melalui kartu SFTP di halaman `File Manager` atau bagian Keamanan di halaman `Pengaturan`. Password baru dikirim aman ke sistem dan hanya ditampilkan satu kali.",
+              text: "Demi keamanan, password SFTP tidak disimpan di server dan tidak dapat dilihat oleh admin. Bila SFTP aktif, buat atau reset password SFTP Anda sendiri melalui bagian Akses SFTP di halaman `Pengaturan`. Password baru hanya ditampilkan satu kali, termasuk untuk koneksi pertama kali.",
             },
           ],
         },

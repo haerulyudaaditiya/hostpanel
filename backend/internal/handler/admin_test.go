@@ -24,6 +24,7 @@ type spyExecutor struct {
 	onGetContainerHealth func() (executor.ContainerHealth, error)
 	onControlService    func(service, action string) (string, error)
 	provisionCalls      []string
+	resetSFTPCalls      []string
 }
 
 func newSpyExecutor(t *testing.T) *spyExecutor {
@@ -72,8 +73,9 @@ func (s *spyExecutor) DeleteVhost(_ context.Context, username, subdomain string,
 	return nil
 }
 
-func (s *spyExecutor) ResetSFTPPassword(_ context.Context, username, _ string) error {
+func (s *spyExecutor) ResetSFTPPassword(_ context.Context, username, password string) error {
 	s.calls = append(s.calls, "reset_sftp:"+username)
+	s.resetSFTPCalls = append(s.resetSFTPCalls, username+":"+password)
 	return nil
 }
 
@@ -345,10 +347,14 @@ func TestAdminOverviewUsersAndAuditLogs(t *testing.T) {
 	}
 	cancelRegistrationInvoiceForUser(t, env.server, env.store, alice.ID, adminCookie)
 
-	// Approve user -> ProvisionUser called, returns one-time SFTP password, re-approve -> 409.
+	// Approve user -> ProvisionUser called internally with strong password, but response never exposes SFTP password, re-approve -> 409.
 	appRec := doAPIRequest(t, env.server, http.MethodPost, "/api/admin/users/"+aliceIDStr+"/approve", map[string]any{}, adminCookie)
 	if appRec.Code != http.StatusOK {
 		t.Fatalf("approve user = %d (%s)", appRec.Code, appRec.Body.String())
+	}
+	appBody := appRec.Body.String()
+	if strings.Contains(appBody, "sftp_password") || strings.Contains(appBody, "initial_sftp_password") {
+		t.Fatalf("approve user response must not expose SFTP password: %s", appBody)
 	}
 	var appPayload struct {
 		Data service.ApproveUserResult `json:"data"`
@@ -356,11 +362,19 @@ func TestAdminOverviewUsersAndAuditLogs(t *testing.T) {
 	if err := json.Unmarshal(appRec.Body.Bytes(), &appPayload); err != nil {
 		t.Fatalf("unmarshal approve: %v", err)
 	}
-	if appPayload.Data.User.Status != store.UserStatusActive || len(appPayload.Data.SFTPPassword) < 12 {
+	if appPayload.Data.User.Status != store.UserStatusActive {
 		t.Fatalf("unexpected approve result: %+v", appPayload.Data)
 	}
-	if len(spy.provisionCalls) != 1 || spy.provisionCalls[0] != alice.Username+":"+appPayload.Data.SFTPPassword {
-		t.Fatalf("expected spy ProvisionUser with returned password, got %v", spy.provisionCalls)
+	if len(spy.provisionCalls) != 1 {
+		t.Fatalf("expected 1 spy ProvisionUser call, got %v", spy.provisionCalls)
+	}
+	parts := strings.SplitN(spy.provisionCalls[0], ":", 2)
+	if len(parts) != 2 || parts[0] != alice.Username || len(parts[1]) < 12 {
+		t.Fatalf("unexpected ProvisionUser call %q", spy.provisionCalls[0])
+	}
+	provisionedSFTPPass := parts[1]
+	if strings.Contains(appBody, provisionedSFTPPass) {
+		t.Fatal("approve response leaked internally generated SFTP password")
 	}
 	if reApp := doAPIRequest(t, env.server, http.MethodPost, "/api/admin/users/"+aliceIDStr+"/approve", map[string]any{}, adminCookie); reApp.Code != http.StatusConflict {
 		t.Fatalf("re-approve active user = %d, want 409", reApp.Code)
@@ -437,7 +451,7 @@ func TestAdminOverviewUsersAndAuditLogs(t *testing.T) {
 		t.Fatalf("expected 12 audit logs, got total=%d items=%d", logPayload.Data.Total, len(logPayload.Data.Items))
 	}
 	rawLogs := logRec.Body.String()
-	if strings.Contains(rawLogs, appPayload.Data.SFTPPassword) || strings.Contains(rawLogs, resetPayload.Data.TemporaryPassword) {
+	if strings.Contains(rawLogs, provisionedSFTPPass) || strings.Contains(rawLogs, resetPayload.Data.TemporaryPassword) {
 		t.Fatal("audit logs must never contain generated passwords")
 	}
 	if badLimit := doAPIRequest(t, env.server, http.MethodGet, "/api/admin/audit-logs?limit=999", nil, adminCookie); badLimit.Code != http.StatusBadRequest {

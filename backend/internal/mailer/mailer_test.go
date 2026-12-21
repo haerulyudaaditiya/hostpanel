@@ -131,8 +131,8 @@ func TestResendMailerAdminStatusTemplatesEscape(t *testing.T) {
 			t.Fatalf("payload %d HTML did not escape name: %s", i, p.HTML)
 		}
 	}
-	if !strings.Contains(payloads[0].Text, "bob01") || !strings.Contains(payloads[0].Text, "Starter") {
-		t.Fatalf("approved text missing username or plan: %s", payloads[0].Text)
+	if !strings.Contains(payloads[0].Text, "bob01") || !strings.Contains(payloads[0].Text, "Starter") || !strings.Contains(payloads[0].Text, "Pengaturan") {
+		t.Fatalf("approved text missing username, plan, or Pengaturan SFTP hint: %s", payloads[0].Text)
 	}
 	if !strings.Contains(payloads[2].Text, "https://panel.example.test/login") {
 		t.Fatalf("reactivated text missing login URL: %s", payloads[2].Text)

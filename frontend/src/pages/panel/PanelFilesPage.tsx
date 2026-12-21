@@ -9,16 +9,12 @@ import {
   type DragEvent,
   type FormEvent,
 } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { CopyButton } from "@/components/shared/copy-button";
 import { DestructiveConfirmModal } from "@/components/shared/destructive-confirm-modal";
 import { Modal } from "@/components/shared/modal";
-import {
-  OneTimePasswordModal,
-  type OneTimeExtraField,
-} from "@/components/shared/one-time-password-modal";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Drawer,
   DrawerBody,
@@ -34,7 +30,6 @@ import {
   api,
   type FileEntry,
   type PanelOverview,
-  type SFTPResetResult,
 } from "@/lib/api";
 import { formatBytes } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -118,9 +113,6 @@ export function PanelFilesPage() {
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
-
-  const [resettingSftp, setResettingSftp] = useState(false);
-  const [sftpModal, setSftpModal] = useState<SFTPResetResult | null>(null);
 
   const mkdirInputId = useId();
   const newFileInputId = useId();
@@ -658,29 +650,6 @@ export function PanelFilesPage() {
     }
   }
 
-  async function handleResetSFTP() {
-    setResettingSftp(true);
-    setError(null);
-    try {
-      const result = await api.panelResetSFTPPassword();
-      setSftpModal(result);
-      toast.success("Password SFTP berhasil diatur ulang");
-    } catch (err) {
-      const message = err instanceof ApiError ? err.message : "Gagal mengatur ulang password SFTP.";
-      toast.error(message);
-    } finally {
-      setResettingSftp(false);
-    }
-  }
-
-  const sftpExtraFields: OneTimeExtraField[] = sftpModal
-    ? [
-        { label: "SFTP Host", value: sftpModal.host, copyable: true },
-        { label: "Port", value: String(sftpModal.port), copyable: true },
-        { label: "Username", value: sftpModal.username, copyable: true },
-      ]
-    : [];
-
   return (
     <div className={cn("space-y-5", selectedPaths.length > 0 && !editorTarget && "pb-32 sm:pb-24")}>
       {/* Header */}
@@ -858,19 +827,18 @@ export function PanelFilesPage() {
                 Akses SFTP (FileZilla)
               </h3>
               <p className="text-[13px] text-text-secondary">
-                Gunakan protokol SFTP untuk mengelola direktori akun Anda dari klien desktop.
+                Gunakan protokol SFTP untuk mengelola file akun Anda dari FileZilla atau WinSCP. Buat atau reset password SFTP melalui menu Pengaturan.
               </p>
             </div>
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              loading={resettingSftp}
-              onClick={() => void handleResetSFTP()}
-              className="h-11 sm:h-9"
+            <Link
+              to="/panel/settings"
+              className={cn(
+                buttonVariants({ variant: "secondary", size: "sm" }),
+                "h-11 sm:h-9",
+              )}
             >
-              <span>{resettingSftp ? "Mengatur ulang..." : "Reset Password SFTP"}</span>
-            </Button>
+              Kelola di Pengaturan
+            </Link>
           </div>
           <dl className="mt-3.5 grid gap-3 border-t border-border-hairline pt-3.5 text-xs sm:grid-cols-3">
             <div>
@@ -1283,20 +1251,6 @@ export function PanelFilesPage() {
         error={deleteError}
         onConfirm={handleConfirmBulkDelete}
       />
-
-      {/* SFTP One-Time Password Modal */}
-      {sftpModal ? (
-        <OneTimePasswordModal
-          open={true}
-          title="Password SFTP Diatur Ulang"
-          description="Gunakan kredensial ini di FileZilla atau klien SFTP pilihan Anda."
-          extraFields={sftpExtraFields}
-          passwordLabel="Password SFTP Baru"
-          password={sftpModal.password}
-          note="Akses SFTP dibatasi hanya di dalam folder akun Anda."
-          onAcknowledge={() => setSftpModal(null)}
-        />
-      ) : null}
     </div>
   );
 }
