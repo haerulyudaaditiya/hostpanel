@@ -79,6 +79,16 @@ type BulkMoveInput struct {
 	DestDir string   `json:"dest_dir"`
 }
 
+type BulkCopyInput struct {
+	Paths   []string `json:"paths"`
+	DestDir string   `json:"dest_dir"`
+}
+
+type BulkCopyResult struct {
+	Copied int      `json:"copied"`
+	Paths  []string `json:"paths"`
+}
+
 type BulkDeleteInput struct {
 	Paths []string `json:"paths"`
 }
@@ -92,6 +102,19 @@ type ExtractResult struct {
 	DestDir        string `json:"dest_dir"`
 	FilesExtracted int    `json:"files_extracted"`
 	BytesExtracted int64  `json:"bytes_extracted"`
+}
+
+type CompressFilesInput struct {
+	Paths       []string `json:"paths"`
+	DestDir     string   `json:"dest_dir"`
+	ArchiveName string   `json:"archive_name"`
+}
+
+type CompressResult struct {
+	Path          string `json:"path"`
+	Name          string `json:"name"`
+	Size          int64  `json:"size"`
+	FilesArchived int    `json:"files_archived"`
 }
 
 type UploadResult struct {
@@ -1362,10 +1385,12 @@ func writeZipEntryFile(root *os.Root, zf *zip.File, relSlash string, remainingQu
 }
 
 type DownloadFileHandle struct {
-	Root    *os.Root
-	File    *os.File
-	Name    string
-	ModTime time.Time
+	Root       *os.Root
+	File       *os.File
+	Name       string
+	ModTime    time.Time
+	IsDir      bool
+	zipEntries []rootZipEntry
 }
 
 func (d *DownloadFileHandle) Close() error {
@@ -1379,6 +1404,11 @@ func (d *DownloadFileHandle) Close() error {
 		}
 	}
 	return firstErr
+}
+
+func (d *DownloadFileHandle) WriteZipTo(w io.Writer) error {
+	_, err := writeRootZipEntries(d.Root, d.zipEntries, w)
+	return err
 }
 
 func (s *PanelService) OpenDownloadFile(_ context.Context, user store.User, rawPath string) (*DownloadFileHandle, error) {
@@ -1408,8 +1438,18 @@ func (s *PanelService) OpenDownloadFile(_ context.Context, user store.User, rawP
 		return nil, newAppError(http.StatusForbidden, "SYMLINK_FORBIDDEN", "Symlinks are not allowed")
 	}
 	if info.IsDir() {
-		closeRoot(root)
-		return nil, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "Cannot download a directory")
+		entries, walkErr := collectRootZipEntries(root, res.relSlash, path.Base(res.relSlash), 0)
+		if walkErr != nil {
+			closeRoot(root)
+			return nil, walkErr
+		}
+		return &DownloadFileHandle{
+			Root:       root,
+			Name:       path.Base(res.relSlash),
+			ModTime:    info.ModTime(),
+			IsDir:      true,
+			zipEntries: entries,
+		}, nil
 	}
 
 	f, err := root.Open(res.relSlash)
@@ -1423,6 +1463,564 @@ func (s *PanelService) OpenDownloadFile(_ context.Context, user store.User, rawP
 		File:    f,
 		Name:    path.Base(res.relSlash),
 		ModTime: info.ModTime(),
+	}, nil
+}
+
+type rootZipEntry struct {
+	relSlash string
+	zipName  string
+	isDir    bool
+	info     os.FileInfo
+}
+
+type quotaWriter struct {
+	w           io.Writer
+	limit       int64
+	written     int64
+	diskQuotaMB int
+}
+
+func (q *quotaWriter) Write(p []byte) (int, error) {
+	if q.written+int64(len(p)) > q.limit {
+		return 0, newAppError(http.StatusForbidden, "QUOTA_EXCEEDED", fmt.Sprintf("Compressed archive exceeds remaining disk quota (%d MB limit)", q.diskQuotaMB))
+	}
+	n, err := q.w.Write(p)
+	q.written += int64(n)
+	return n, err
+}
+
+func walkInRoot(root *os.Root, relPath string, visit func(rel string, info os.FileInfo) error) error {
+	info, err := root.Lstat(relPath)
+	if err != nil {
+		return err
+	}
+	if info.Mode()&os.ModeSymlink != 0 {
+		return newAppError(http.StatusForbidden, "SYMLINK_FORBIDDEN", "Symlinks are not allowed")
+	}
+	if !info.IsDir() && !info.Mode().IsRegular() {
+		return nil
+	}
+	if err := visit(relPath, info); err != nil {
+		return err
+	}
+	if !info.IsDir() {
+		return nil
+	}
+
+	dirFile, err := root.Open(relPath)
+	if err != nil {
+		return fmt.Errorf("open directory %s: %w", relPath, err)
+	}
+	entries, readErr := dirFile.ReadDir(-1)
+	if closeErr := dirFile.Close(); closeErr != nil {
+		slog.Warn("close directory during root walk failed", "path", relPath, "error", closeErr)
+	}
+	if readErr != nil {
+		return fmt.Errorf("read directory %s: %w", relPath, readErr)
+	}
+
+	sort.Slice(entries, func(i, j int) bool {
+		return entries[i].Name() < entries[j].Name()
+	})
+	for _, entry := range entries {
+		name := entry.Name()
+		if strings.HasPrefix(name, atomicTempPrefix) {
+			continue
+		}
+		if err := walkInRoot(root, relPath+"/"+name, visit); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func collectRootZipEntries(root *os.Root, srcRel, zipPrefix string, currentCount int) ([]rootZipEntry, error) {
+	var out []rootZipEntry
+	err := walkInRoot(root, srcRel, func(rel string, info os.FileInfo) error {
+		if currentCount+len(out)+1 > maxZipEntries {
+			return newAppError(http.StatusRequestEntityTooLarge, "ARCHIVE_TOO_LARGE", fmt.Sprintf("Archive exceeds maximum entry count (%d)", maxZipEntries))
+		}
+		zipName := zipPrefix
+		if rel != srcRel {
+			zipName = zipPrefix + "/" + strings.TrimPrefix(rel, srcRel+"/")
+		}
+		out = append(out, rootZipEntry{
+			relSlash: rel,
+			zipName:  zipName,
+			isDir:    info.IsDir(),
+			info:     info,
+		})
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func writeRootZipEntries(root *os.Root, entries []rootZipEntry, dst io.Writer) (filesArchived int, retErr error) {
+	zw := zip.NewWriter(dst)
+	closed := false
+	defer func() {
+		if !closed {
+			if closeErr := zw.Close(); closeErr != nil && retErr == nil {
+				retErr = closeErr
+			}
+		}
+	}()
+
+	for _, entry := range entries {
+		info, err := root.Lstat(entry.relSlash)
+		if err != nil {
+			return filesArchived, fmt.Errorf("stat archive entry %s: %w", entry.relSlash, err)
+		}
+		if info.Mode()&os.ModeSymlink != 0 {
+			return filesArchived, newAppError(http.StatusForbidden, "SYMLINK_FORBIDDEN", "Symlinks are not allowed")
+		}
+		hdr, err := zip.FileInfoHeader(info)
+		if err != nil {
+			return filesArchived, fmt.Errorf("build zip header for %s: %w", entry.relSlash, err)
+		}
+		if entry.isDir {
+			hdr.Name = strings.TrimSuffix(entry.zipName, "/") + "/"
+			hdr.Method = zip.Store
+			if _, err := zw.CreateHeader(hdr); err != nil {
+				return filesArchived, fmt.Errorf("write zip dir header %s: %w", entry.zipName, err)
+			}
+			continue
+		}
+
+		hdr.Name = entry.zipName
+		hdr.Method = zip.Deflate
+		w, err := zw.CreateHeader(hdr)
+		if err != nil {
+			return filesArchived, fmt.Errorf("write zip file header %s: %w", entry.zipName, err)
+		}
+		f, err := root.Open(entry.relSlash)
+		if err != nil {
+			return filesArchived, fmt.Errorf("open file for zip %s: %w", entry.relSlash, err)
+		}
+		_, copyErr := io.Copy(w, f)
+		closeErr := f.Close()
+		if copyErr != nil {
+			return filesArchived, fmt.Errorf("compress %s: %w", entry.relSlash, copyErr)
+		}
+		if closeErr != nil {
+			return filesArchived, fmt.Errorf("close file after zip %s: %w", entry.relSlash, closeErr)
+		}
+		filesArchived++
+	}
+
+	closed = true
+	if err := zw.Close(); err != nil {
+		return filesArchived, err
+	}
+	return filesArchived, nil
+}
+
+func (s *PanelService) CompressFiles(ctx context.Context, user store.User, input CompressFilesInput, ip string) (CompressResult, error) {
+	if user.Plan == nil {
+		return CompressResult{}, newAppError(http.StatusForbidden, "FORBIDDEN", "No hosting plan assigned to account")
+	}
+	if len(input.Paths) == 0 {
+		return CompressResult{}, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "At least one path is required")
+	}
+
+	archiveName := strings.TrimSpace(input.ArchiveName)
+	if err := validateEntryName(archiveName); err != nil {
+		return CompressResult{}, err
+	}
+	if strings.HasPrefix(archiveName, atomicTempPrefix) {
+		return CompressResult{}, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "Reserved archive name")
+	}
+	if !strings.HasSuffix(strings.ToLower(archiveName), ".zip") {
+		archiveName += ".zip"
+	}
+	if strings.EqualFold(archiveName, ".zip") {
+		return CompressResult{}, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "Archive name is required")
+	}
+
+	destInput := input.DestDir
+	if strings.TrimSpace(destInput) == "" {
+		destInput = "/"
+	}
+	destRes, err := s.resolveUserPath(user.Username, destInput, true)
+	if err != nil {
+		return CompressResult{}, err
+	}
+
+	root, err := openUserRoot(destRes.userRoot, false)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return CompressResult{}, newAppError(http.StatusNotFound, "NOT_FOUND", "Destination directory not found")
+		}
+		return CompressResult{}, fmt.Errorf("open user root: %w", err)
+	}
+	defer closeRoot(root)
+
+	destInfo, err := root.Lstat(rootRel(destRes.relSlash))
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return CompressResult{}, newAppError(http.StatusNotFound, "NOT_FOUND", "Destination directory not found")
+		}
+		return CompressResult{}, fmt.Errorf("stat destination directory: %w", err)
+	}
+	if destInfo.Mode()&os.ModeSymlink != 0 {
+		return CompressResult{}, newAppError(http.StatusForbidden, "SYMLINK_FORBIDDEN", "Symlinks are not allowed")
+	}
+	if !destInfo.IsDir() {
+		return CompressResult{}, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "Destination must be a directory")
+	}
+
+	archiveRel := archiveName
+	if destRes.relSlash != "" {
+		archiveRel = destRes.relSlash + "/" + archiveName
+	}
+	archiveRes, err := s.resolveUserPath(user.Username, archiveRel, false)
+	if err != nil {
+		return CompressResult{}, err
+	}
+	if _, lerr := root.Lstat(archiveRes.relSlash); lerr == nil {
+		return CompressResult{}, newAppError(http.StatusConflict, "CONFLICT", fmt.Sprintf("Archive %q already exists", apiDisplayPath(archiveRes.relSlash)))
+	} else if !errors.Is(lerr, os.ErrNotExist) {
+		return CompressResult{}, fmt.Errorf("stat archive destination: %w", lerr)
+	}
+
+	var allEntries []rootZipEntry
+	seenSrc := make(map[string]struct{}, len(input.Paths))
+	seenTopNames := make(map[string]struct{}, len(input.Paths))
+	for _, rawSrc := range input.Paths {
+		srcRes, rerr := s.resolveUserPath(user.Username, rawSrc, false)
+		if rerr != nil {
+			return CompressResult{}, rerr
+		}
+		if _, dup := seenSrc[srcRes.relSlash]; dup {
+			return CompressResult{}, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", fmt.Sprintf("Duplicate source path %q", apiDisplayPath(srcRes.relSlash)))
+		}
+		seenSrc[srcRes.relSlash] = struct{}{}
+
+		topName := path.Base(srcRes.relSlash)
+		if _, dup := seenTopNames[topName]; dup {
+			return CompressResult{}, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", fmt.Sprintf("Duplicate archive entry name %q", topName))
+		}
+		seenTopNames[topName] = struct{}{}
+
+		srcInfo, serr := root.Lstat(srcRes.relSlash)
+		if serr != nil {
+			if errors.Is(serr, os.ErrNotExist) {
+				return CompressResult{}, newAppError(http.StatusNotFound, "NOT_FOUND", fmt.Sprintf("Source %q not found", apiDisplayPath(srcRes.relSlash)))
+			}
+			return CompressResult{}, fmt.Errorf("stat source %s: %w", srcRes.relSlash, serr)
+		}
+		if srcInfo.Mode()&os.ModeSymlink != 0 {
+			return CompressResult{}, newAppError(http.StatusForbidden, "SYMLINK_FORBIDDEN", "Symlinks are not allowed")
+		}
+
+		collected, cerr := collectRootZipEntries(root, srcRes.relSlash, topName, len(allEntries))
+		if cerr != nil {
+			return CompressResult{}, cerr
+		}
+		allEntries = append(allEntries, collected...)
+	}
+
+	usedBytes, err := s.calculateUserDiskBytes(user.Username)
+	if err != nil {
+		return CompressResult{}, err
+	}
+	quotaBytes := int64(user.Plan.DiskQuotaMB) * 1024 * 1024
+	remainingQuota := quotaBytes - usedBytes
+	if remainingQuota <= 0 {
+		return CompressResult{}, newAppError(http.StatusForbidden, "QUOTA_EXCEEDED", fmt.Sprintf("Disk quota exceeded (%d MB limit)", user.Plan.DiskQuotaMB))
+	}
+
+	var filesArchived int
+	archiveInfo, err := atomicWriteInRoot(root, archiveRes.relSlash, func(dst *os.File) error {
+		qw := &quotaWriter{
+			w:           dst,
+			limit:       remainingQuota,
+			diskQuotaMB: user.Plan.DiskQuotaMB,
+		}
+		n, zerr := writeRootZipEntries(root, allEntries, qw)
+		filesArchived = n
+		return zerr
+	})
+	if err != nil {
+		return CompressResult{}, err
+	}
+
+	archiveDisplay := apiDisplayPath(archiveRes.relSlash)
+	details := fmt.Sprintf("archive=%s count=%d files=%d size=%d", archiveDisplay, len(input.Paths), filesArchived, archiveInfo.Size())
+	if err := s.recordAuditWithType(ctx, user.ID, "file.compress", "file", archiveDisplay, details, ip); err != nil {
+		return CompressResult{}, err
+	}
+	return CompressResult{
+		Path:          archiveDisplay,
+		Name:          archiveName,
+		Size:          archiveInfo.Size(),
+		FilesArchived: filesArchived,
+	}, nil
+}
+
+type plannedCopyItem struct {
+	srcRel string
+	dstRel string
+	isDir  bool
+}
+
+func nextDuplicateName(root *os.Root, destRel, baseName string, isDir bool, reserved map[string]struct{}) (string, error) {
+	stem := baseName
+	ext := ""
+	if !isDir {
+		e := path.Ext(baseName)
+		s := strings.TrimSuffix(baseName, e)
+		if s != "" {
+			stem = s
+			ext = e
+		}
+	}
+
+	for n := 1; n <= 1000; n++ {
+		var candidateName string
+		if n == 1 {
+			candidateName = stem + " (salinan)" + ext
+		} else {
+			candidateName = fmt.Sprintf("%s (salinan %d)%s", stem, n, ext)
+		}
+		candidateRel := candidateName
+		if destRel != "" {
+			candidateRel = destRel + "/" + candidateName
+		}
+		if _, taken := reserved[candidateRel]; taken {
+			continue
+		}
+		if _, err := root.Lstat(candidateRel); errors.Is(err, os.ErrNotExist) {
+			return candidateRel, nil
+		} else if err != nil {
+			return "", fmt.Errorf("stat duplicate candidate %s: %w", candidateRel, err)
+		}
+	}
+	return "", newAppError(http.StatusConflict, "CONFLICT", "Too many duplicate copies exist in this directory")
+}
+
+func copyFileInRoot(root *os.Root, srcRel, dstRel string, remainingQuota int64, diskQuotaMB int) (written int64, retErr error) {
+	srcInfo, err := root.Lstat(srcRel)
+	if err != nil {
+		return 0, fmt.Errorf("stat source file %s: %w", srcRel, err)
+	}
+	if srcInfo.Mode()&os.ModeSymlink != 0 {
+		return 0, newAppError(http.StatusForbidden, "SYMLINK_FORBIDDEN", "Symlinks are not allowed")
+	}
+
+	src, err := root.Open(srcRel)
+	if err != nil {
+		return 0, fmt.Errorf("open source file %s: %w", srcRel, err)
+	}
+	defer func() {
+		if closeErr := src.Close(); closeErr != nil && retErr == nil {
+			retErr = fmt.Errorf("close source file %s: %w", srcRel, closeErr)
+		}
+	}()
+
+	var n int64
+	if _, err := atomicWriteInRoot(root, dstRel, func(dst *os.File) error {
+		copied, copyErr := io.Copy(dst, io.LimitReader(src, remainingQuota+1))
+		if copyErr != nil {
+			return fmt.Errorf("copy %s to %s: %w", srcRel, dstRel, copyErr)
+		}
+		if copied > remainingQuota {
+			return newAppError(http.StatusForbidden, "QUOTA_EXCEEDED", fmt.Sprintf("Copy exceeds remaining disk quota (%d MB limit)", diskQuotaMB))
+		}
+		n = copied
+		return nil
+	}); err != nil {
+		return 0, err
+	}
+	return n, nil
+}
+
+func (s *PanelService) BulkCopyFiles(ctx context.Context, user store.User, input BulkCopyInput, ip string) (BulkCopyResult, error) {
+	if user.Plan == nil {
+		return BulkCopyResult{}, newAppError(http.StatusForbidden, "FORBIDDEN", "No hosting plan assigned to account")
+	}
+	if len(input.Paths) == 0 {
+		return BulkCopyResult{}, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "At least one path is required")
+	}
+
+	destInput := input.DestDir
+	if strings.TrimSpace(destInput) == "" {
+		destInput = "/"
+	}
+	destRes, err := s.resolveUserPath(user.Username, destInput, true)
+	if err != nil {
+		return BulkCopyResult{}, err
+	}
+
+	root, err := openUserRoot(destRes.userRoot, false)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return BulkCopyResult{}, newAppError(http.StatusNotFound, "NOT_FOUND", "Destination directory not found")
+		}
+		return BulkCopyResult{}, fmt.Errorf("open user root: %w", err)
+	}
+	defer closeRoot(root)
+
+	destInfo, err := root.Lstat(rootRel(destRes.relSlash))
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return BulkCopyResult{}, newAppError(http.StatusNotFound, "NOT_FOUND", "Destination directory not found")
+		}
+		return BulkCopyResult{}, fmt.Errorf("stat destination directory: %w", err)
+	}
+	if destInfo.Mode()&os.ModeSymlink != 0 {
+		return BulkCopyResult{}, newAppError(http.StatusForbidden, "SYMLINK_FORBIDDEN", "Symlinks are not allowed")
+	}
+	if !destInfo.IsDir() {
+		return BulkCopyResult{}, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "Destination must be a directory")
+	}
+
+	var (
+		plannedItems []plannedCopyItem
+		topDstPaths  []string
+		totalEntries int
+		totalBytes   int64
+	)
+	seenSrc := make(map[string]struct{}, len(input.Paths))
+	reservedDst := make(map[string]struct{}, len(input.Paths))
+
+	for _, rawSrc := range input.Paths {
+		srcRes, rerr := s.resolveUserPath(user.Username, rawSrc, false)
+		if rerr != nil {
+			return BulkCopyResult{}, rerr
+		}
+		if _, dup := seenSrc[srcRes.relSlash]; dup {
+			return BulkCopyResult{}, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", fmt.Sprintf("Duplicate source path %q", apiDisplayPath(srcRes.relSlash)))
+		}
+		seenSrc[srcRes.relSlash] = struct{}{}
+
+		srcInfo, serr := root.Lstat(srcRes.relSlash)
+		if serr != nil {
+			if errors.Is(serr, os.ErrNotExist) {
+				return BulkCopyResult{}, newAppError(http.StatusNotFound, "NOT_FOUND", fmt.Sprintf("Source %q not found", apiDisplayPath(srcRes.relSlash)))
+			}
+			return BulkCopyResult{}, fmt.Errorf("stat source %s: %w", srcRes.relSlash, serr)
+		}
+		if srcInfo.Mode()&os.ModeSymlink != 0 {
+			return BulkCopyResult{}, newAppError(http.StatusForbidden, "SYMLINK_FORBIDDEN", "Symlinks are not allowed")
+		}
+		if srcInfo.IsDir() && (destRes.relSlash == srcRes.relSlash || strings.HasPrefix(destRes.relSlash, srcRes.relSlash+"/")) {
+			return BulkCopyResult{}, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "Cannot copy a directory into itself")
+		}
+
+		srcParent := path.Dir(srcRes.relSlash)
+		if srcParent == "." {
+			srcParent = ""
+		}
+
+		baseName := path.Base(srcRes.relSlash)
+		var dstTopRel string
+		if destRes.relSlash == srcParent {
+			dupRel, derr := nextDuplicateName(root, destRes.relSlash, baseName, srcInfo.IsDir(), reservedDst)
+			if derr != nil {
+				return BulkCopyResult{}, derr
+			}
+			dstTopRel = dupRel
+		} else {
+			dstTopRel = baseName
+			if destRes.relSlash != "" {
+				dstTopRel = destRes.relSlash + "/" + baseName
+			}
+		}
+
+		dstRes, derr := s.resolveUserPath(user.Username, dstTopRel, false)
+		if derr != nil {
+			return BulkCopyResult{}, derr
+		}
+		if _, dup := reservedDst[dstRes.relSlash]; dup {
+			return BulkCopyResult{}, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", fmt.Sprintf("Duplicate target path %q", apiDisplayPath(dstRes.relSlash)))
+		}
+		if destRes.relSlash != srcParent {
+			if _, lerr := root.Lstat(dstRes.relSlash); lerr == nil {
+				return BulkCopyResult{}, newAppError(http.StatusConflict, "CONFLICT", fmt.Sprintf("Destination %q already exists", apiDisplayPath(dstRes.relSlash)))
+			} else if !errors.Is(lerr, os.ErrNotExist) {
+				return BulkCopyResult{}, fmt.Errorf("stat destination: %w", lerr)
+			}
+		}
+		reservedDst[dstRes.relSlash] = struct{}{}
+		topDstPaths = append(topDstPaths, apiDisplayPath(dstRes.relSlash))
+
+		walkErr := walkInRoot(root, srcRes.relSlash, func(rel string, info os.FileInfo) error {
+			totalEntries++
+			if totalEntries > maxZipEntries {
+				return newAppError(http.StatusRequestEntityTooLarge, "TOO_MANY_ENTRIES", fmt.Sprintf("Copy exceeds maximum entry count (%d)", maxZipEntries))
+			}
+			itemDstRel := dstRes.relSlash
+			if rel != srcRes.relSlash {
+				itemDstRel = dstRes.relSlash + "/" + strings.TrimPrefix(rel, srcRes.relSlash+"/")
+			}
+			if !info.IsDir() {
+				totalBytes += info.Size()
+			}
+			plannedItems = append(plannedItems, plannedCopyItem{
+				srcRel: rel,
+				dstRel: itemDstRel,
+				isDir:  info.IsDir(),
+			})
+			return nil
+		})
+		if walkErr != nil {
+			return BulkCopyResult{}, walkErr
+		}
+	}
+
+	usedBytes, err := s.calculateUserDiskBytes(user.Username)
+	if err != nil {
+		return BulkCopyResult{}, err
+	}
+	quotaBytes := int64(user.Plan.DiskQuotaMB) * 1024 * 1024
+	remainingQuota := quotaBytes - usedBytes
+	if totalBytes > remainingQuota {
+		return BulkCopyResult{}, newAppError(http.StatusForbidden, "QUOTA_EXCEEDED", fmt.Sprintf("Copy exceeds remaining disk quota (%d MB limit)", user.Plan.DiskQuotaMB))
+	}
+
+	var (
+		createdRel  []string
+		copiedBytes int64
+	)
+	rollback := func() {
+		for i := len(createdRel) - 1; i >= 0; i-- {
+			if rmErr := root.Remove(createdRel[i]); rmErr != nil && !errors.Is(rmErr, os.ErrNotExist) {
+				slog.Warn("rollback copied entry failed", "path", createdRel[i], "error", rmErr)
+			}
+		}
+	}
+
+	for _, item := range plannedItems {
+		if item.isDir {
+			// #nosec G301 -- 0770 is required for shared hostpanel group/ACL access with LXD client user (other bits are 0)
+			if err := root.Mkdir(item.dstRel, 0o770); err != nil {
+				rollback()
+				return BulkCopyResult{}, fmt.Errorf("create dir %s: %w", item.dstRel, err)
+			}
+			createdRel = append(createdRel, item.dstRel)
+			continue
+		}
+
+		n, copyErr := copyFileInRoot(root, item.srcRel, item.dstRel, remainingQuota-copiedBytes, user.Plan.DiskQuotaMB)
+		if copyErr != nil {
+			rollback()
+			return BulkCopyResult{}, copyErr
+		}
+		copiedBytes += n
+		createdRel = append(createdRel, item.dstRel)
+	}
+
+	details := fmt.Sprintf("count=%d dest=%s bytes=%d", len(topDstPaths), apiDisplayPath(destRes.relSlash), copiedBytes)
+	if err := s.recordAuditWithType(ctx, user.ID, "file.copy", "file", apiDisplayPath(destRes.relSlash), details, ip); err != nil {
+		return BulkCopyResult{}, err
+	}
+	return BulkCopyResult{
+		Copied: len(topDstPaths),
+		Paths:  topDstPaths,
 	}, nil
 }
 

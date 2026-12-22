@@ -1258,3 +1258,367 @@ func TestUploadAndDownloadExtendHTTPDeadlines(t *testing.T) {
 		t.Fatalf("download writeDeadline = %v, want >= %v", dlRec.writeDeadline, beforeDownload.Add(4*time.Minute))
 	}
 }
+
+func readZipMap(t *testing.T, raw []byte) map[string]string {
+	t.Helper()
+	zr, err := zip.NewReader(bytes.NewReader(raw), int64(len(raw)))
+	if err != nil {
+		t.Fatalf("zip.NewReader: %v", err)
+	}
+	out := make(map[string]string, len(zr.File))
+	for _, f := range zr.File {
+		if f.FileInfo().IsDir() {
+			out[f.Name] = "<DIR>"
+			continue
+		}
+		rc, err := f.Open()
+		if err != nil {
+			t.Fatalf("open zip entry %s: %v", f.Name, err)
+		}
+		var buf bytes.Buffer
+		if _, err := buf.ReadFrom(rc); err != nil {
+			if closeErr := rc.Close(); closeErr != nil {
+				t.Errorf("close zip entry %s after read error: %v", f.Name, closeErr)
+			}
+			t.Fatalf("read zip entry %s: %v", f.Name, err)
+		}
+		if err := rc.Close(); err != nil {
+			t.Fatalf("close zip entry %s: %v", f.Name, err)
+		}
+		out[f.Name] = buf.String()
+	}
+	return out
+}
+
+func TestCompressFilesAndSecurity(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	env := newTestEnv(t, false, WithRateLimits(50, 50, time.Minute))
+	tightPlan, err := env.store.CreatePlan(ctx, store.PlanWrite{
+		Name:         "ZipPlan",
+		PriceIDR:     10000,
+		MaxDomains:   1,
+		MaxDatabases: 1,
+		DiskQuotaMB:  10,
+		MaxUploadMB:  1,
+		IsActive:     true,
+	})
+	if err != nil {
+		t.Fatalf("CreatePlan: %v", err)
+	}
+	aliceUser, aliceCookie := createActivePanelUser(t, env, "alicezip", "alicezip@example.test", tightPlan.ID)
+	aliceRoot := filepath.Join(env.cfg.DataDir, aliceUser.Username)
+	if err := os.MkdirAll(filepath.Join(aliceRoot, "site", "empty"), 0o770); err != nil {
+		t.Fatalf("mkdir site/empty: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(aliceRoot, "site", "index.php"), []byte("<?php echo 'hi';"), 0o660); err != nil {
+		t.Fatalf("write index.php: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(aliceRoot, "note.txt"), []byte("hello note"), 0o660); err != nil {
+		t.Fatalf("write note.txt: %v", err)
+	}
+
+	// Bulk compress folder + file with auto .zip suffix and deadline extension.
+	payload, err := json.Marshal(map[string]any{
+		"paths":        []string{"/site", "/note.txt"},
+		"dest_dir":     "/",
+		"archive_name": "bundle",
+	})
+	if err != nil {
+		t.Fatalf("marshal payload: %v", err)
+	}
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/api/panel/files/compress", bytes.NewReader(payload))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Origin", env.cfg.AppOrigin)
+	req.Header.Set("X-Requested-With", "XMLHttpRequest")
+	req.AddCookie(aliceCookie)
+
+	rec := &deadlineRecorder{ResponseRecorder: httptest.NewRecorder()}
+	beforeCompress := time.Now()
+	env.server.Echo.ServeHTTP(rec, req)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("compress status = %d (%s), want 201", rec.Code, rec.Body.String())
+	}
+	if rec.writeDeadline.Before(beforeCompress.Add(4 * time.Minute)) {
+		t.Fatalf("compress writeDeadline = %v, want >= %v", rec.writeDeadline, beforeCompress.Add(4*time.Minute))
+	}
+	var compResp struct {
+		Data service.CompressResult `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &compResp); err != nil {
+		t.Fatalf("unmarshal compress resp: %v", err)
+	}
+	if compResp.Data.Name != "bundle.zip" || compResp.Data.Path != "/bundle.zip" || compResp.Data.FilesArchived != 2 {
+		t.Fatalf("unexpected compress result: %+v", compResp.Data)
+	}
+
+	rawZip, err := os.ReadFile(filepath.Join(aliceRoot, "bundle.zip"))
+	if err != nil {
+		t.Fatalf("read bundle.zip: %v", err)
+	}
+	contents := readZipMap(t, rawZip)
+	if contents["site/index.php"] != "<?php echo 'hi';" || contents["note.txt"] != "hello note" || contents["site/empty/"] != "<DIR>" {
+		t.Fatalf("unexpected zip contents: %+v", contents)
+	}
+	assertNoAtomicTempFiles(t, aliceRoot)
+
+	// 409 CONFLICT when archive already exists.
+	dupRec := doAPIRequest(t, env.server, http.MethodPost, "/api/panel/files/compress", map[string]any{
+		"paths":        []string{"/note.txt"},
+		"dest_dir":     "/",
+		"archive_name": "bundle.zip",
+	}, aliceCookie)
+	if dupRec.Code != http.StatusConflict || decodeErrorCode(t, dupRec) != "CONFLICT" {
+		t.Fatalf("duplicate archive = %d (%s), want 409 CONFLICT", dupRec.Code, dupRec.Body.String())
+	}
+
+	// 403 SYMLINK_FORBIDDEN when folder contains a symlink.
+	outsideFile := filepath.Join(t.TempDir(), "secret.txt")
+	if err := os.WriteFile(outsideFile, []byte("secret"), 0o600); err != nil {
+		t.Fatalf("write outside: %v", err)
+	}
+	symPath := filepath.Join(aliceRoot, "site", "evil-link")
+	if err := os.Symlink(outsideFile, symPath); err != nil {
+		t.Fatalf("symlink: %v", err)
+	}
+	symRec := doAPIRequest(t, env.server, http.MethodPost, "/api/panel/files/compress", map[string]any{
+		"paths":        []string{"/site"},
+		"dest_dir":     "/",
+		"archive_name": "bad.zip",
+	}, aliceCookie)
+	if symRec.Code != http.StatusForbidden || decodeErrorCode(t, symRec) != "SYMLINK_FORBIDDEN" {
+		t.Fatalf("compress symlink = %d (%s), want 403 SYMLINK_FORBIDDEN", symRec.Code, symRec.Body.String())
+	}
+	if _, err := os.Lstat(filepath.Join(aliceRoot, "bad.zip")); !os.IsNotExist(err) {
+		t.Fatalf("bad.zip should not exist after symlink rejection")
+	}
+	if err := os.Remove(symPath); err != nil {
+		t.Fatalf("remove symlink: %v", err)
+	}
+	assertNoAtomicTempFiles(t, aliceRoot)
+
+	// 403 QUOTA_EXCEEDED when compressed archive exceeds remaining disk quota.
+	// Fill ~9.9 MiB with pseudo-random bytes that do not compress well.
+	incompressible := make([]byte, 9*1024*1024+900*1024)
+	for i := range incompressible {
+		incompressible[i] = byte((i*1103515245 + 12345) >> 16)
+	}
+	// Mix stronger entropy via XOR with bit-shifts so deflate output stays > 200 KiB.
+	var x uint64 = 0x9e3779b97f4a7c15
+	for i := range incompressible {
+		x ^= x << 13
+		x ^= x >> 7
+		x ^= x << 17
+		incompressible[i] = byte(x)
+	}
+	if err := os.WriteFile(filepath.Join(aliceRoot, "big.bin"), incompressible, 0o660); err != nil {
+		t.Fatalf("write big.bin: %v", err)
+	}
+	quotaRec := doAPIRequest(t, env.server, http.MethodPost, "/api/panel/files/compress", map[string]any{
+		"paths":        []string{"/big.bin"},
+		"dest_dir":     "/",
+		"archive_name": "big.zip",
+	}, aliceCookie)
+	if quotaRec.Code != http.StatusForbidden || decodeErrorCode(t, quotaRec) != "QUOTA_EXCEEDED" {
+		t.Fatalf("compress over quota = %d (%s), want 403 QUOTA_EXCEEDED", quotaRec.Code, quotaRec.Body.String())
+	}
+	if _, err := os.Lstat(filepath.Join(aliceRoot, "big.zip")); !os.IsNotExist(err) {
+		t.Fatalf("big.zip should not exist after quota rejection")
+	}
+	assertNoAtomicTempFiles(t, aliceRoot)
+}
+
+func TestDownloadFolderAsZipAndSecurity(t *testing.T) {
+	t.Parallel()
+	env := newTestEnv(t, false, WithRateLimits(50, 50, time.Minute))
+	planID := firstPlanID(t, env.store)
+	aliceUser, aliceCookie := createActivePanelUser(t, env, "alicedz", "alicedz@example.test", planID)
+	aliceRoot := filepath.Join(env.cfg.DataDir, aliceUser.Username)
+	if err := os.MkdirAll(filepath.Join(aliceRoot, "site", "assets"), 0o770); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(aliceRoot, "site", "index.html"), []byte("<h1>Hi</h1>"), 0o660); err != nil {
+		t.Fatalf("write index.html: %v", err)
+	}
+
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/api/panel/files/download?path="+url.QueryEscape("/site"), nil)
+	req.AddCookie(aliceCookie)
+	rec := &deadlineRecorder{ResponseRecorder: httptest.NewRecorder()}
+	beforeDL := time.Now()
+	env.server.Echo.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("download dir = %d (%s), want 200", rec.Code, rec.Body.String())
+	}
+	if rec.Header().Get("Content-Type") != "application/zip" {
+		t.Fatalf("Content-Type = %q, want application/zip", rec.Header().Get("Content-Type"))
+	}
+	if !strings.Contains(rec.Header().Get("Content-Disposition"), "site.zip") {
+		t.Fatalf("Content-Disposition = %q, want filename site.zip", rec.Header().Get("Content-Disposition"))
+	}
+	if rec.Header().Get("X-Content-Type-Options") != "nosniff" {
+		t.Fatalf("missing nosniff header: %q", rec.Header().Get("X-Content-Type-Options"))
+	}
+	if rec.writeDeadline.Before(beforeDL.Add(4 * time.Minute)) {
+		t.Fatalf("download dir writeDeadline = %v, want >= %v", rec.writeDeadline, beforeDL.Add(4*time.Minute))
+	}
+	contents := readZipMap(t, rec.Body.Bytes())
+	if contents["site/index.html"] != "<h1>Hi</h1>" || contents["site/assets/"] != "<DIR>" {
+		t.Fatalf("unexpected folder zip contents: %+v", contents)
+	}
+
+	// Symlink inside folder must return 403 JSON error BEFORE HTTP 200.
+	outsideFile := filepath.Join(t.TempDir(), "secret.txt")
+	if err := os.WriteFile(outsideFile, []byte("secret"), 0o600); err != nil {
+		t.Fatalf("write outside: %v", err)
+	}
+	if err := os.Symlink(outsideFile, filepath.Join(aliceRoot, "site", "leak.txt")); err != nil {
+		t.Fatalf("symlink: %v", err)
+	}
+	symRec := doAPIRequest(t, env.server, http.MethodGet, "/api/panel/files/download?path="+url.QueryEscape("/site"), nil, aliceCookie)
+	if symRec.Code != http.StatusForbidden || decodeErrorCode(t, symRec) != "SYMLINK_FORBIDDEN" {
+		t.Fatalf("download dir with symlink = %d (%s), want 403 SYMLINK_FORBIDDEN", symRec.Code, symRec.Body.String())
+	}
+}
+
+func TestBulkCopyAndDuplicateSecurity(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	env := newTestEnv(t, false, WithRateLimits(50, 50, time.Minute))
+	tightPlan, err := env.store.CreatePlan(ctx, store.PlanWrite{
+		Name:         "CopyPlan",
+		PriceIDR:     10000,
+		MaxDomains:   1,
+		MaxDatabases: 1,
+		DiskQuotaMB:  10,
+		MaxUploadMB:  1,
+		IsActive:     true,
+	})
+	if err != nil {
+		t.Fatalf("CreatePlan: %v", err)
+	}
+	aliceUser, aliceCookie := createActivePanelUser(t, env, "alicecp", "alicecp@example.test", tightPlan.ID)
+	aliceRoot := filepath.Join(env.cfg.DataDir, aliceUser.Username)
+	for _, d := range []string{"site/sub", "dest"} {
+		if err := os.MkdirAll(filepath.Join(aliceRoot, d), 0o770); err != nil {
+			t.Fatalf("mkdir %s: %v", d, err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(aliceRoot, "hello.txt"), []byte("hello"), 0o660); err != nil {
+		t.Fatalf("write hello.txt: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(aliceRoot, "site", "sub", "app.php"), []byte("<?php"), 0o660); err != nil {
+		t.Fatalf("write app.php: %v", err)
+	}
+
+	// Cross-folder copy of file and nested directory.
+	cpRec := doAPIRequest(t, env.server, http.MethodPost, "/api/panel/files/bulk-copy", map[string]any{
+		"paths":    []string{"/hello.txt", "/site"},
+		"dest_dir": "/dest",
+	}, aliceCookie)
+	if cpRec.Code != http.StatusOK {
+		t.Fatalf("cross-folder copy = %d (%s), want 200", cpRec.Code, cpRec.Body.String())
+	}
+	gotApp, err := os.ReadFile(filepath.Join(aliceRoot, "dest", "site", "sub", "app.php"))
+	if err != nil || string(gotApp) != "<?php" {
+		t.Fatalf("copied app.php = %q (err=%v), want <?php", string(gotApp), err)
+	}
+	if _, err := os.Stat(filepath.Join(aliceRoot, "hello.txt")); err != nil {
+		t.Fatalf("source hello.txt missing after copy: %v", err)
+	}
+
+	// Repeating cross-folder copy conflicts with 409 CONFLICT.
+	conflictRec := doAPIRequest(t, env.server, http.MethodPost, "/api/panel/files/bulk-copy", map[string]any{
+		"paths":    []string{"/hello.txt"},
+		"dest_dir": "/dest",
+	}, aliceCookie)
+	if conflictRec.Code != http.StatusConflict || decodeErrorCode(t, conflictRec) != "CONFLICT" {
+		t.Fatalf("conflict copy = %d (%s), want 409 CONFLICT", conflictRec.Code, conflictRec.Body.String())
+	}
+
+	// Same-folder duplicate auto-suffixes (salinan) and (salinan 2).
+	for _, wantName := range []string{"/hello (salinan).txt", "/hello (salinan 2).txt"} {
+		dupRec := doAPIRequest(t, env.server, http.MethodPost, "/api/panel/files/bulk-copy", map[string]any{
+			"paths":    []string{"/hello.txt"},
+			"dest_dir": "/",
+		}, aliceCookie)
+		if dupRec.Code != http.StatusOK {
+			t.Fatalf("dup file = %d (%s), want 200", dupRec.Code, dupRec.Body.String())
+		}
+		var dupPayload struct {
+			Data service.BulkCopyResult `json:"data"`
+		}
+		if err := json.Unmarshal(dupRec.Body.Bytes(), &dupPayload); err != nil {
+			t.Fatalf("unmarshal dup: %v", err)
+		}
+		if dupPayload.Data.Copied != 1 || len(dupPayload.Data.Paths) != 1 || dupPayload.Data.Paths[0] != wantName {
+			t.Fatalf("dup paths = %+v, want [%s]", dupPayload.Data.Paths, wantName)
+		}
+	}
+	for _, wantDir := range []string{"/site (salinan)", "/site (salinan 2)"} {
+		dupDirRec := doAPIRequest(t, env.server, http.MethodPost, "/api/panel/files/bulk-copy", map[string]any{
+			"paths":    []string{"/site"},
+			"dest_dir": "/",
+		}, aliceCookie)
+		if dupDirRec.Code != http.StatusOK {
+			t.Fatalf("dup dir = %d (%s), want 200", dupDirRec.Code, dupDirRec.Body.String())
+		}
+		var dupPayload struct {
+			Data service.BulkCopyResult `json:"data"`
+		}
+		if err := json.Unmarshal(dupDirRec.Body.Bytes(), &dupPayload); err != nil {
+			t.Fatalf("unmarshal dup dir: %v", err)
+		}
+		if dupPayload.Data.Copied != 1 || len(dupPayload.Data.Paths) != 1 || dupPayload.Data.Paths[0] != wantDir {
+			t.Fatalf("dup dir paths = %+v, want [%s]", dupPayload.Data.Paths, wantDir)
+		}
+	}
+
+	// Copy directory into itself or subfolder is rejected with 400 VALIDATION_ERROR.
+	for _, selfDest := range []string{"/site", "/site/sub"} {
+		selfRec := doAPIRequest(t, env.server, http.MethodPost, "/api/panel/files/bulk-copy", map[string]any{
+			"paths":    []string{"/site"},
+			"dest_dir": selfDest,
+		}, aliceCookie)
+		if selfRec.Code != http.StatusBadRequest || decodeErrorCode(t, selfRec) != "VALIDATION_ERROR" {
+			t.Fatalf("copy /site -> %s = %d (%s), want 400 VALIDATION_ERROR", selfDest, selfRec.Code, selfRec.Body.String())
+		}
+	}
+
+	// Symlink inside copied folder rejected with 403 SYMLINK_FORBIDDEN.
+	outsideFile := filepath.Join(t.TempDir(), "secret.txt")
+	if err := os.WriteFile(outsideFile, []byte("secret"), 0o600); err != nil {
+		t.Fatalf("write outside: %v", err)
+	}
+	if err := os.MkdirAll(filepath.Join(aliceRoot, "symdir"), 0o770); err != nil {
+		t.Fatalf("mkdir symdir: %v", err)
+	}
+	if err := os.Symlink(outsideFile, filepath.Join(aliceRoot, "symdir", "link")); err != nil {
+		t.Fatalf("symlink: %v", err)
+	}
+	symRec := doAPIRequest(t, env.server, http.MethodPost, "/api/panel/files/bulk-copy", map[string]any{
+		"paths":    []string{"/symdir"},
+		"dest_dir": "/dest",
+	}, aliceCookie)
+	if symRec.Code != http.StatusForbidden || decodeErrorCode(t, symRec) != "SYMLINK_FORBIDDEN" {
+		t.Fatalf("copy symdir = %d (%s), want 403 SYMLINK_FORBIDDEN", symRec.Code, symRec.Body.String())
+	}
+	if _, err := os.Lstat(filepath.Join(aliceRoot, "dest", "symdir")); !os.IsNotExist(err) {
+		t.Fatalf("dest/symdir should not exist after symlink rejection")
+	}
+
+	// Quota exceeded rejected with 403 QUOTA_EXCEEDED.
+	if err := os.WriteFile(filepath.Join(aliceRoot, "huge.bin"), make([]byte, 6*1024*1024), 0o660); err != nil {
+		t.Fatalf("write huge.bin: %v", err)
+	}
+	quotaRec := doAPIRequest(t, env.server, http.MethodPost, "/api/panel/files/bulk-copy", map[string]any{
+		"paths":    []string{"/huge.bin"},
+		"dest_dir": "/dest",
+	}, aliceCookie)
+	if quotaRec.Code != http.StatusForbidden || decodeErrorCode(t, quotaRec) != "QUOTA_EXCEEDED" {
+		t.Fatalf("copy over quota = %d (%s), want 403 QUOTA_EXCEEDED", quotaRec.Code, quotaRec.Body.String())
+	}
+	if _, err := os.Lstat(filepath.Join(aliceRoot, "dest", "huge.bin")); !os.IsNotExist(err) {
+		t.Fatalf("dest/huge.bin should not exist after quota rejection")
+	}
+	assertNoAtomicTempFiles(t, filepath.Join(aliceRoot, "dest"))
+}

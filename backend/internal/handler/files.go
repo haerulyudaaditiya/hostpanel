@@ -247,6 +247,52 @@ func (h *PanelHandler) ExtractArchive(c echo.Context) error {
 	return WriteData(c, http.StatusOK, res)
 }
 
+func (h *PanelHandler) CompressFiles(c echo.Context) error {
+	user, ok := middleware.CurrentUser(c)
+	if !ok {
+		return WriteError(c, http.StatusUnauthorized, "UNAUTHORIZED", "Authentication required")
+	}
+
+	var input service.CompressFilesInput
+	if err := decodeJSON(c, &input); err != nil {
+		return err
+	}
+
+	rc := http.NewResponseController(c.Response())
+	if err := rc.SetWriteDeadline(time.Now().Add(fileTransferTimeout)); err != nil && !errors.Is(err, http.ErrNotSupported) {
+		slog.Warn("extend compress write deadline failed", "error", err)
+	}
+
+	res, err := h.panel.CompressFiles(c.Request().Context(), user, input, middleware.ClientIP(c.Request()))
+	if err != nil {
+		return HandleServiceError(c, err)
+	}
+	return WriteData(c, http.StatusCreated, res)
+}
+
+func (h *PanelHandler) BulkCopyFiles(c echo.Context) error {
+	user, ok := middleware.CurrentUser(c)
+	if !ok {
+		return WriteError(c, http.StatusUnauthorized, "UNAUTHORIZED", "Authentication required")
+	}
+
+	var input service.BulkCopyInput
+	if err := decodeJSON(c, &input); err != nil {
+		return err
+	}
+
+	rc := http.NewResponseController(c.Response())
+	if err := rc.SetWriteDeadline(time.Now().Add(fileTransferTimeout)); err != nil && !errors.Is(err, http.ErrNotSupported) {
+		slog.Warn("extend bulk copy write deadline failed", "error", err)
+	}
+
+	res, err := h.panel.BulkCopyFiles(c.Request().Context(), user, input, middleware.ClientIP(c.Request()))
+	if err != nil {
+		return HandleServiceError(c, err)
+	}
+	return WriteData(c, http.StatusOK, res)
+}
+
 func (h *PanelHandler) DownloadFile(c echo.Context) error {
 	user, ok := middleware.CurrentUser(c)
 	if !ok {
@@ -263,6 +309,28 @@ func (h *PanelHandler) DownloadFile(c echo.Context) error {
 		}
 	}()
 
+	rc := http.NewResponseController(c.Response())
+	if err := rc.SetWriteDeadline(time.Now().Add(fileTransferTimeout)); err != nil && !errors.Is(err, http.ErrNotSupported) {
+		slog.Warn("extend file download write deadline failed", "error", err)
+	}
+
+	if dl.IsDir {
+		archiveName := dl.Name + ".zip"
+		disposition := mime.FormatMediaType("attachment", map[string]string{"filename": archiveName})
+		if disposition == "" {
+			disposition = "attachment"
+		}
+		headers := c.Response().Header()
+		headers.Set("Content-Type", "application/zip")
+		headers.Set("Content-Disposition", disposition)
+		headers.Set("X-Content-Type-Options", "nosniff")
+		c.Response().WriteHeader(http.StatusOK)
+		if err := dl.WriteZipTo(c.Response()); err != nil {
+			slog.Warn("stream directory zip failed", "path", c.QueryParam("path"), "error", err)
+		}
+		return nil
+	}
+
 	disposition := mime.FormatMediaType("attachment", map[string]string{"filename": dl.Name})
 	if disposition == "" {
 		disposition = "attachment"
@@ -270,10 +338,6 @@ func (h *PanelHandler) DownloadFile(c echo.Context) error {
 	headers := c.Response().Header()
 	headers.Set("Content-Disposition", disposition)
 	headers.Set("X-Content-Type-Options", "nosniff")
-	rc := http.NewResponseController(c.Response())
-	if err := rc.SetWriteDeadline(time.Now().Add(fileTransferTimeout)); err != nil && !errors.Is(err, http.ErrNotSupported) {
-		slog.Warn("extend file download write deadline failed", "error", err)
-	}
 	return c.Stream(http.StatusOK, "application/octet-stream", dl.File)
 }
 
