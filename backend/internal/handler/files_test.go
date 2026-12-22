@@ -1018,3 +1018,168 @@ func TestSFTPResetSecurityGuards(t *testing.T) {
 		t.Fatalf("6th SFTP reset = %d (%s), want 429 RATE_LIMITED", rateBlocked.Code, rateBlocked.Body.String())
 	}
 }
+
+func assertNoAtomicTempFiles(t *testing.T, dir string) {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatalf("ReadDir(%s): %v", dir, err)
+	}
+	for _, entry := range entries {
+		if strings.HasPrefix(entry.Name(), ".hostpanel-tmp-") {
+			t.Fatalf("leftover temp file %q found in %s", entry.Name(), dir)
+		}
+	}
+}
+
+func TestFileManagerAtomicOverwriteReadOnlyAndSymlinkRejection(t *testing.T) {
+	t.Parallel()
+	env := newTestEnv(t, false, WithRateLimits(50, 50, time.Minute))
+	planID := firstPlanID(t, env.store)
+	aliceUser, aliceCookie := createActivePanelUser(t, env, "aliceatom", "aliceatom@example.test", planID)
+
+	aliceRoot := filepath.Join(env.cfg.DataDir, aliceUser.Username)
+	siteDir := filepath.Join(aliceRoot, "site")
+	if err := os.MkdirAll(siteDir, 0o770); err != nil {
+		t.Fatalf("mkdir siteDir: %v", err)
+	}
+
+	// 1. PUT /api/panel/files/content overwrites a read-only (0444) file atomically.
+	editPath := filepath.Join(siteDir, "sftp-edit.php")
+	if err := os.WriteFile(editPath, []byte("<?php echo 'old';"), 0o444); err != nil {
+		t.Fatalf("write sftp-edit.php: %v", err)
+	}
+	putRec := doAPIRequest(t, env.server, http.MethodPut, "/api/panel/files/content", map[string]string{
+		"path":    "/site/sftp-edit.php",
+		"content": "<?php echo 'updated';",
+	}, aliceCookie)
+	if putRec.Code != http.StatusOK {
+		t.Fatalf("PUT read-only file = %d (%s), want 200", putRec.Code, putRec.Body.String())
+	}
+	gotEdit, err := os.ReadFile(editPath)
+	if err != nil {
+		t.Fatalf("read sftp-edit.php: %v", err)
+	}
+	if string(gotEdit) != "<?php echo 'updated';" {
+		t.Fatalf("sftp-edit.php content = %q, want updated PHP", string(gotEdit))
+	}
+	editInfo, err := os.Lstat(editPath)
+	if err != nil {
+		t.Fatalf("lstat sftp-edit.php: %v", err)
+	}
+	if editInfo.Mode().Perm()&0o200 == 0 || editInfo.Mode().Perm()&0o007 != 0 {
+		t.Fatalf("unexpected replaced file mode %04o", editInfo.Mode().Perm())
+	}
+	assertNoAtomicTempFiles(t, siteDir)
+
+	// 2. POST /api/panel/files/upload overwrites a read-only (0444) file atomically.
+	uploadPath := filepath.Join(siteDir, "sftp-upload.txt")
+	if err := os.WriteFile(uploadPath, []byte("old-upload"), 0o444); err != nil {
+		t.Fatalf("write sftp-upload.txt: %v", err)
+	}
+	upRec := doMultipartUpload(t, env.server, "/site", map[string][]byte{
+		"sftp-upload.txt": []byte("new-upload"),
+	}, aliceCookie)
+	if upRec.Code != http.StatusCreated {
+		t.Fatalf("upload overwrite read-only file = %d (%s), want 201", upRec.Code, upRec.Body.String())
+	}
+	gotUpload, err := os.ReadFile(uploadPath)
+	if err != nil {
+		t.Fatalf("read sftp-upload.txt: %v", err)
+	}
+	if string(gotUpload) != "new-upload" {
+		t.Fatalf("sftp-upload.txt content = %q, want new-upload", string(gotUpload))
+	}
+	assertNoAtomicTempFiles(t, siteDir)
+
+	// 3. POST /api/panel/files/extract overwrites a read-only (0444) file atomically.
+	zipTargetPath := filepath.Join(siteDir, "sftp-zip.txt")
+	if err := os.WriteFile(zipTargetPath, []byte("old-zip"), 0o444); err != nil {
+		t.Fatalf("write sftp-zip.txt: %v", err)
+	}
+	overwriteZip := buildZipBytes(t, []struct {
+		name    string
+		content []byte
+		mode    os.FileMode
+	}{
+		{name: "sftp-zip.txt", content: []byte("new-zip")},
+	})
+	if err := os.WriteFile(filepath.Join(aliceRoot, "overwrite.zip"), overwriteZip, 0o660); err != nil {
+		t.Fatalf("write overwrite.zip: %v", err)
+	}
+	extRec := doAPIRequest(t, env.server, http.MethodPost, "/api/panel/files/extract", map[string]string{
+		"zip_path": "/overwrite.zip",
+		"dest_dir": "/site",
+	}, aliceCookie)
+	if extRec.Code != http.StatusOK {
+		t.Fatalf("extract overwrite read-only file = %d (%s), want 200", extRec.Code, extRec.Body.String())
+	}
+	gotZip, err := os.ReadFile(zipTargetPath)
+	if err != nil {
+		t.Fatalf("read sftp-zip.txt: %v", err)
+	}
+	if string(gotZip) != "new-zip" {
+		t.Fatalf("sftp-zip.txt content = %q, want new-zip", string(gotZip))
+	}
+	assertNoAtomicTempFiles(t, siteDir)
+
+	// 4. Symlink targets are strictly rejected and never overwritten or followed.
+	outsideDir := t.TempDir()
+	outsideFile := filepath.Join(outsideDir, "secret.txt")
+	if err := os.WriteFile(outsideFile, []byte("outside-secret"), 0o600); err != nil {
+		t.Fatalf("write outsideFile: %v", err)
+	}
+	linkPath := filepath.Join(siteDir, "link.txt")
+	if err := os.Symlink(outsideFile, linkPath); err != nil {
+		t.Fatalf("create symlink: %v", err)
+	}
+
+	symEdit := doAPIRequest(t, env.server, http.MethodPut, "/api/panel/files/content", map[string]string{
+		"path":    "/site/link.txt",
+		"content": "pwned",
+	}, aliceCookie)
+	if symEdit.Code != http.StatusForbidden || decodeErrorCode(t, symEdit) != "SYMLINK_FORBIDDEN" {
+		t.Fatalf("PUT symlink = %d (%s), want 403 SYMLINK_FORBIDDEN", symEdit.Code, symEdit.Body.String())
+	}
+
+	symUp := doMultipartUpload(t, env.server, "/site", map[string][]byte{
+		"link.txt": []byte("pwned"),
+	}, aliceCookie)
+	if symUp.Code != http.StatusForbidden || decodeErrorCode(t, symUp) != "SYMLINK_FORBIDDEN" {
+		t.Fatalf("upload symlink = %d (%s), want 403 SYMLINK_FORBIDDEN", symUp.Code, symUp.Body.String())
+	}
+
+	symZip := buildZipBytes(t, []struct {
+		name    string
+		content []byte
+		mode    os.FileMode
+	}{
+		{name: "link.txt", content: []byte("pwned")},
+	})
+	if err := os.WriteFile(filepath.Join(aliceRoot, "sym-overwrite.zip"), symZip, 0o660); err != nil {
+		t.Fatalf("write sym-overwrite.zip: %v", err)
+	}
+	symExt := doAPIRequest(t, env.server, http.MethodPost, "/api/panel/files/extract", map[string]string{
+		"zip_path": "/sym-overwrite.zip",
+		"dest_dir": "/site",
+	}, aliceCookie)
+	if symExt.Code != http.StatusForbidden || decodeErrorCode(t, symExt) != "SYMLINK_FORBIDDEN" {
+		t.Fatalf("extract symlink = %d (%s), want 403 SYMLINK_FORBIDDEN", symExt.Code, symExt.Body.String())
+	}
+
+	gotOutside, err := os.ReadFile(outsideFile)
+	if err != nil {
+		t.Fatalf("read outsideFile: %v", err)
+	}
+	if string(gotOutside) != "outside-secret" {
+		t.Fatalf("outsideFile was modified: %q", string(gotOutside))
+	}
+	linkInfo, err := os.Lstat(linkPath)
+	if err != nil {
+		t.Fatalf("lstat linkPath: %v", err)
+	}
+	if linkInfo.Mode()&os.ModeSymlink == 0 {
+		t.Fatalf("link.txt is no longer a symlink")
+	}
+	assertNoAtomicTempFiles(t, siteDir)
+}
