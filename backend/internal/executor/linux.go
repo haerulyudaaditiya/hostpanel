@@ -206,6 +206,111 @@ func (l *LinuxExecutor) SwitchVhostPHP(ctx context.Context, username, subdomain,
 	return nil
 }
 
+func (l *LinuxExecutor) UpdateVhostConfig(ctx context.Context, username, subdomain, phpVersion string, opts VhostOptions) error {
+	if err := ValidateUsername(username); err != nil {
+		return err
+	}
+	if err := ValidateSubdomain(subdomain); err != nil {
+		return err
+	}
+	if err := ValidatePHPVersion(phpVersion, l.enabledPHPVersions); err != nil {
+		return err
+	}
+	if err := ValidateDocrootSubpath(opts.DocrootSubpath); err != nil {
+		return err
+	}
+	maintenance := "off"
+	if opts.MaintenanceMode {
+		maintenance = "on"
+	}
+	script := filepath.Join(l.scriptsDir, "add-vhost.sh")
+	out, err := l.run(
+		ctx,
+		"",
+		"sudo",
+		script,
+		username,
+		subdomain,
+		l.baseDomain,
+		phpVersion,
+		"--php-only",
+		"--docroot",
+		opts.DocrootSubpath,
+		"--maintenance",
+		maintenance,
+	)
+	if err != nil {
+		return fmt.Errorf("add-vhost.sh config update for %s/%s failed: %w (%s)", username, subdomain, err, strings.TrimSpace(string(out)))
+	}
+	return nil
+}
+
+func (l *LinuxExecutor) UpdateUserPHPConfig(ctx context.Context, username string, cfg PHPConfig) error {
+	if err := ValidateUsername(username); err != nil {
+		return err
+	}
+	if err := ValidatePHPConfig(cfg); err != nil {
+		return err
+	}
+	displayErrors := "off"
+	if cfg.DisplayErrors {
+		displayErrors = "on"
+	}
+	script := filepath.Join(l.scriptsDir, "provision-user.sh")
+	out, err := l.run(
+		ctx,
+		"",
+		"sudo",
+		script,
+		"--update-php-config",
+		username,
+		displayErrors,
+		strconv.Itoa(cfg.MemoryLimitMB),
+		strconv.Itoa(cfg.MaxExecutionTime),
+		strconv.Itoa(cfg.UploadMaxMB),
+	)
+	if err != nil {
+		return fmt.Errorf("provision-user.sh --update-php-config for %s failed: %w (%s)", username, err, strings.TrimSpace(string(out)))
+	}
+	return nil
+}
+
+func (l *LinuxExecutor) ListPHPExtensions(ctx context.Context, phpVersion string) ([]string, error) {
+	if err := ValidatePHPVersion(phpVersion, l.enabledPHPVersions); err != nil {
+		return nil, err
+	}
+	qCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+
+	script := filepath.Join(l.scriptsDir, "system-health.sh")
+	out, err := l.run(qCtx, "", "sudo", script, "--php-extensions", phpVersion)
+	if err != nil {
+		return nil, fmt.Errorf("system-health.sh --php-extensions %s failed: %w (%s)", phpVersion, err, strings.TrimSpace(string(out)))
+	}
+	return parsePHPExtensionsOutput(string(out)), nil
+}
+
+func parsePHPExtensionsOutput(output string) []string {
+	seen := make(map[string]struct{})
+	exts := make([]string, 0)
+	for _, rawLine := range strings.Split(output, "\n") {
+		line := strings.TrimSpace(rawLine)
+		if line == "" || strings.HasPrefix(line, "[") {
+			continue
+		}
+		key := strings.ToLower(line)
+		if _, exists := seen[key]; exists {
+			continue
+		}
+		seen[key] = struct{}{}
+		exts = append(exts, line)
+	}
+	slices.SortFunc(exts, func(a, b string) int {
+		return strings.Compare(strings.ToLower(a), strings.ToLower(b))
+	})
+	return exts
+}
+
 func (l *LinuxExecutor) DeleteVhost(ctx context.Context, username, subdomain string, deleteFiles bool) error {
 	if err := ValidateUsername(username); err != nil {
 		return err

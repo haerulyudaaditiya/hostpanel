@@ -785,6 +785,15 @@ func (s *BillingService) ApproveInvoice(
 		if err := s.exec.ProvisionUser(ctx, target.Username, sftpPass); err != nil {
 			return ApproveInvoiceResult{}, fmt.Errorf("provision user %s: %w", target.Username, err)
 		}
+		var planOverride *store.Plan
+		if target.Plan == nil || target.Plan.ID != inv.PlanID {
+			if fetchedPlan, planErr := s.store.GetPlanByID(ctx, inv.PlanID); planErr == nil {
+				planOverride = &fetchedPlan
+			}
+		}
+		if err := s.exec.UpdateUserPHPConfig(ctx, target.Username, buildUserPHPConfig(target, planOverride)); err != nil {
+			return ApproveInvoiceResult{}, fmt.Errorf("sync php config for user %s: %w", target.Username, err)
+		}
 		if s.cfg.SFTPEnabled {
 			sftpEnabled = true
 		}
@@ -860,6 +869,12 @@ func (s *BillingService) ApproveInvoice(
 			return ApproveInvoiceResult{}, newAppError(http.StatusConflict, "INVALID_STATE", "Invoice is no longer unpaid")
 		}
 		return ApproveInvoiceResult{}, err
+	}
+
+	if updatedInv.Type == store.InvoiceTypeUpgrade && updatedUser.Username != "" {
+		if syncErr := s.exec.UpdateUserPHPConfig(ctx, updatedUser.Username, buildUserPHPConfig(updatedUser, nil)); syncErr != nil {
+			slog.Warn("failed to sync php upload limit after upgrade approval", "user_id", updatedUser.ID, "username", updatedUser.Username, "invoice_id", updatedInv.ID, "error", syncErr)
+		}
 	}
 
 	actorID := actor.ID

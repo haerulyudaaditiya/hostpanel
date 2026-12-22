@@ -17,8 +17,9 @@ var (
 	subdomainRe     = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$`)
 	baseDomainRe    = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$`)
 	containerNameRe = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9-]{0,62}$`)
-	dbSuffixRe      = regexp.MustCompile(`^[a-z0-9_]{1,16}$`)
-	dbIdentifierRe  = regexp.MustCompile(`^[a-z0-9_]{1,32}$`)
+	dbSuffixRe       = regexp.MustCompile(`^[a-z0-9_]{1,16}$`)
+	dbIdentifierRe   = regexp.MustCompile(`^[a-z0-9_]{1,32}$`)
+	docrootSubpathRe = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._/-]{0,63}$`)
 
 	supportedPHPSet = map[string]struct{}{
 		"8.2": {},
@@ -170,6 +171,47 @@ func ValidateControllableService(service string) error {
 func ValidateServiceAction(action string) error {
 	if _, ok := serviceActions[action]; !ok {
 		return fmt.Errorf("%w: action %q must be reload or restart", ErrInvalidInput, action)
+	}
+	return nil
+}
+
+func ValidateDocrootSubpath(subpath string) error {
+	if subpath == "" {
+		return nil
+	}
+	if len(subpath) > 64 {
+		return fmt.Errorf("%w: docroot subpath must be 64 characters or fewer", ErrInvalidInput)
+	}
+	if strings.ContainsAny(subpath, "\x00\\") {
+		return fmt.Errorf("%w: docroot subpath contains forbidden characters", ErrInvalidInput)
+	}
+	if strings.HasPrefix(subpath, "/") || strings.HasSuffix(subpath, "/") || strings.Contains(subpath, "//") || strings.Contains(subpath, "..") {
+		return fmt.Errorf("%w: docroot subpath format is invalid", ErrInvalidInput)
+	}
+	if !docrootSubpathRe.MatchString(subpath) {
+		return fmt.Errorf("%w: docroot subpath format is invalid", ErrInvalidInput)
+	}
+	for _, seg := range strings.Split(subpath, "/") {
+		if seg == "" || seg == "." || seg == ".." || strings.HasPrefix(seg, ".") {
+			return fmt.Errorf("%w: docroot subpath contains forbidden segment", ErrInvalidInput)
+		}
+	}
+	return nil
+}
+
+func ValidatePHPConfig(cfg PHPConfig) error {
+	switch cfg.MemoryLimitMB {
+	case 64, 128, 256:
+	default:
+		return fmt.Errorf("%w: memory_limit_mb must be 64, 128, or 256", ErrInvalidInput)
+	}
+	switch cfg.MaxExecutionTime {
+	case 30, 60, 120:
+	default:
+		return fmt.Errorf("%w: max_execution_time must be 30, 60, or 120", ErrInvalidInput)
+	}
+	if cfg.UploadMaxMB < 1 || cfg.UploadMaxMB > 95 {
+		return fmt.Errorf("%w: upload_max_mb must be between 1 and 95", ErrInvalidInput)
 	}
 	return nil
 }

@@ -16,6 +16,18 @@ validate_container() {
 
 validate_container "$CONTAINER"
 
+if [[ $# -eq 2 && "$1" == "--php-extensions" ]]; then
+  php_ver="$2"
+  case "$php_ver" in
+    8.2|8.3|8.4) ;;
+    *) err "unsupported PHP version: $php_ver" ;;
+  esac
+  lxc exec -T -n "$CONTAINER" -- "php${php_ver}" -m | awk 'NF && $0 !~ /^\[/'
+  exit 0
+fi
+
+[[ $# -eq 0 ]] || err "usage: $0 [--php-extensions <8.2|8.3|8.4>]"
+
 raw_state="$(lxc list "^${CONTAINER}$" --format csv -c s 2>/dev/null || true)"
 trimmed_state="$(printf '%s' "$raw_state" | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]')"
 

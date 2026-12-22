@@ -236,6 +236,9 @@ func (s *AdminService) ApproveUser(ctx context.Context, actor store.User, target
 	if err := s.exec.ProvisionUser(ctx, target.Username, sftpPass); err != nil {
 		return ApproveUserResult{}, fmt.Errorf("provision user %s: %w", target.Username, err)
 	}
+	if err := s.exec.UpdateUserPHPConfig(ctx, target.Username, buildUserPHPConfig(target, nil)); err != nil {
+		return ApproveUserResult{}, fmt.Errorf("sync php config for user %s: %w", target.Username, err)
+	}
 
 	updated, err := s.store.ActivatePendingUser(ctx, target.ID)
 	if err != nil {
@@ -348,6 +351,20 @@ func (s *AdminService) UpdateUserPlan(ctx context.Context, actor store.User, tar
 	}
 	if target.Role == store.UserRoleAdmin {
 		return store.User{}, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "Cannot assign a hosting plan to an administrator")
+	}
+
+	nextPlan, err := s.store.GetActivePlanByID(ctx, planID)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return store.User{}, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "Selected plan is invalid or inactive")
+		}
+		return store.User{}, err
+	}
+
+	if (target.Status == store.UserStatusActive || target.Status == store.UserStatusSuspended) && target.Username != "" {
+		if err := s.exec.UpdateUserPHPConfig(ctx, target.Username, buildUserPHPConfig(target, &nextPlan)); err != nil {
+			return store.User{}, fmt.Errorf("sync php upload limit for %s: %w", target.Username, err)
+		}
 	}
 
 	updated, err := s.store.UpdateUserPlan(ctx, target.ID, planID)

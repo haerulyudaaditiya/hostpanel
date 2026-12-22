@@ -5,6 +5,7 @@ import {
   MoreHorizontal,
   Plus,
   Search,
+  Settings2,
   Trash2,
   X,
 } from "lucide-react";
@@ -36,6 +37,7 @@ import { Label } from "@/components/ui/label";
 import { QuotaMeter, quotaPercent } from "@/components/ui/quota-meter";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { SkeletonTableRows } from "@/components/ui/skeleton";
+import { Switch } from "@/components/ui/switch";
 import {
   Table,
   TableBody,
@@ -44,7 +46,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { ApiError, api, type PanelDomain, type PanelOverview } from "@/lib/api";
+import { ApiError, api, type PHPOptions, type PanelDomain, type PanelOverview } from "@/lib/api";
 import { formatTimestamp } from "@/lib/format";
 import { useSlashFocus } from "@/lib/use-slash-focus";
 
@@ -62,6 +64,38 @@ const RESERVED_SUBDOMAINS = new Set([
   "ftp",
   "sftp",
 ]);
+
+const DOCROOT_SUBPATH_RE = /^[a-zA-Z0-9][a-zA-Z0-9._/-]{0,63}$/;
+
+const MEMORY_LIMIT_OPTIONS: { value: string; label: string }[] = [
+  { value: "64", label: "64 MB" },
+  { value: "128", label: "128 MB" },
+  { value: "256", label: "256 MB" },
+];
+
+const MAX_EXEC_OPTIONS: { value: string; label: string }[] = [
+  { value: "30", label: "30 detik" },
+  { value: "60", label: "60 detik" },
+  { value: "120", label: "120 detik" },
+];
+
+function validateDocrootSubpath(raw: string): string | null {
+  if (raw === "") return null;
+  if (raw.length > 64) return "Subfolder maksimal 64 karakter.";
+  if (raw.includes("\\") || raw.includes("\0")) return "Subfolder mengandung karakter terlarang.";
+  if (raw.startsWith("/") || raw.endsWith("/") || raw.includes("//") || raw.includes("..")) {
+    return "Jangan awali/akhiri dengan /, hindari // atau ..";
+  }
+  if (!DOCROOT_SUBPATH_RE.test(raw)) {
+    return "Gunakan huruf, angka, titik, garis bawah, tanda hubung, atau /.";
+  }
+  for (const seg of raw.split("/")) {
+    if (!seg || seg === "." || seg === ".." || seg.startsWith(".")) {
+      return "Segmen folder tidak boleh kosong atau diawali titik.";
+    }
+  }
+  return null;
+}
 
 const STATUS_FILTER_OPTIONS: { value: StatusFilter; label: string }[] = [
   { value: "all", label: "Semua" },
@@ -92,13 +126,39 @@ export function PanelDomainsPage() {
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
+  const [settingsTarget, setSettingsTarget] = useState<PanelDomain | null>(null);
+  const [settingsDocroot, setSettingsDocroot] = useState("");
+  const [settingsMaintenance, setSettingsMaintenance] = useState(false);
+  const [savingSettings, setSavingSettings] = useState(false);
+  const [settingsError, setSettingsError] = useState<string | null>(null);
+
+  const [phpOptions, setPhpOptions] = useState<PHPOptions | null>(null);
+  const [phpDisplayErrors, setPhpDisplayErrors] = useState(false);
+  const [phpMemoryLimitMB, setPhpMemoryLimitMB] = useState("128");
+  const [phpMaxExecTime, setPhpMaxExecTime] = useState("30");
+  const [phpLoading, setPhpLoading] = useState(true);
+  const [phpSaving, setPhpSaving] = useState(false);
+  const [phpError, setPhpError] = useState<string | null>(null);
+
+  const [extVersion, setExtVersion] = useState("8.3");
+  const [extCache, setExtCache] = useState<Record<string, string[]>>({});
+  const [extLoading, setExtLoading] = useState(false);
+  const [extError, setExtError] = useState<string | null>(null);
+
   const subdomainId = useId();
   const phpVersionLabelId = useId();
   const searchId = useId();
   const deleteFilesId = useId();
+  const settingsDocrootId = useId();
+  const settingsMaintId = useId();
+  const phpDisplayErrorsId = useId();
+  const phpMemoryLabelId = useId();
+  const phpMaxExecLabelId = useId();
+  const phpExtVersionLabelId = useId();
   const searchInputRef = useRef<HTMLInputElement>(null);
   const closedRowMenuByPointerRef = useRef(false);
   const pendingDeleteRef = useRef(false);
+  const pendingSettingsRef = useRef(false);
   useSlashFocus(searchInputRef);
 
   const loadData = useCallback(async (silent = false) => {
@@ -107,19 +167,58 @@ export function PanelDomainsPage() {
     }
     setError(null);
     try {
-      const [ov, doms] = await Promise.all([api.panelOverview(), api.panelListDomains()]);
+      const [ov, doms, opts] = await Promise.all([
+        api.panelOverview(),
+        api.panelListDomains(),
+        api.panelGetPHPOptions(),
+      ]);
       setOverview(ov);
       setDomains(doms);
+      setPhpOptions(opts);
+      setPhpDisplayErrors(opts.display_errors);
+      setPhpMemoryLimitMB(String(opts.memory_limit_mb));
+      setPhpMaxExecTime(String(opts.max_execution_time));
+      setExtVersion((prev) =>
+        opts.enabled_php_versions.includes(prev) ? prev : opts.default_php_version,
+      );
+      setPhpError(null);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Gagal memuat daftar domain.");
     } finally {
       setLoading(false);
+      setPhpLoading(false);
     }
   }, []);
+
+  const loadExtensions = useCallback(
+    async (version: string, force = false) => {
+      if (!force && extCache[version]) {
+        setExtError(null);
+        return;
+      }
+      setExtLoading(true);
+      setExtError(null);
+      try {
+        const res = await api.panelGetPHPExtensions(version);
+        setExtCache((prev) => ({ ...prev, [res.version]: res.extensions }));
+      } catch (err) {
+        setExtError(err instanceof ApiError ? err.message : "Gagal memuat daftar ekstensi PHP.");
+      } finally {
+        setExtLoading(false);
+      }
+    },
+    [extCache],
+  );
 
   useEffect(() => {
     void loadData(false);
   }, [loadData]);
+
+  useEffect(() => {
+    if (!phpOptions) return;
+    if (!phpOptions.enabled_php_versions.includes(extVersion)) return;
+    void loadExtensions(extVersion);
+  }, [phpOptions, extVersion, loadExtensions]);
 
   useEffect(() => {
     if (loading || searchParams.get("create") !== "1") {
@@ -159,11 +258,14 @@ export function PanelDomainsPage() {
       if (statusFilter === "no_index" && dom.has_index) return false;
       if (!q) return true;
       const statusText = dom.has_index ? "aktif" : "tanpa index";
+      const maintText = dom.maintenance_mode ? "pemeliharaan" : "";
       return (
         dom.full_domain.toLowerCase().includes(q) ||
         dom.subdomain.toLowerCase().includes(q) ||
+        dom.docroot_subpath.toLowerCase().includes(q) ||
         dom.php_version.includes(q) ||
-        statusText.includes(q)
+        statusText.includes(q) ||
+        maintText.includes(q)
       );
     });
   }, [domains, query, statusFilter]);
@@ -258,6 +360,72 @@ export function PanelDomainsPage() {
       });
     }
   }
+
+  function openSettingsModal(domain: PanelDomain) {
+    pendingSettingsRef.current = true;
+    setSettingsDocroot(domain.docroot_subpath ?? "");
+    setSettingsMaintenance(domain.maintenance_mode);
+    setSettingsError(null);
+    setSettingsTarget(domain);
+  }
+
+  async function handleSaveSettings(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!settingsTarget) return;
+    const validationErr = validateDocrootSubpath(settingsDocroot);
+    if (validationErr) {
+      setSettingsError(validationErr);
+      return;
+    }
+    setSavingSettings(true);
+    setSettingsError(null);
+    try {
+      const updated = await api.panelUpdateDomainSettings(settingsTarget.id, {
+        docroot_subpath: settingsDocroot,
+        maintenance_mode: settingsMaintenance,
+      });
+      setDomains((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
+      setSettingsTarget(null);
+      toast.success(`Pengaturan ${updated.full_domain} disimpan`);
+    } catch (err) {
+      setSettingsError(err instanceof ApiError ? err.message : "Gagal menyimpan pengaturan domain.");
+    } finally {
+      setSavingSettings(false);
+    }
+  }
+
+  async function handleSavePHPOptions(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!phpOptions) return;
+    setPhpSaving(true);
+    setPhpError(null);
+    try {
+      const updated = await api.panelUpdatePHPOptions({
+        display_errors: phpDisplayErrors,
+        memory_limit_mb: Number(phpMemoryLimitMB),
+        max_execution_time: Number(phpMaxExecTime),
+      });
+      setPhpOptions(updated);
+      setPhpDisplayErrors(updated.display_errors);
+      setPhpMemoryLimitMB(String(updated.memory_limit_mb));
+      setPhpMaxExecTime(String(updated.max_execution_time));
+      toast.success("Pengaturan PHP akun disimpan");
+    } catch (err) {
+      const message = err instanceof ApiError ? err.message : "Gagal menyimpan pengaturan PHP.";
+      setPhpError(message);
+      toast.error(message);
+    } finally {
+      setPhpSaving(false);
+    }
+  }
+
+  const phpDirty =
+    phpOptions !== null &&
+    (phpDisplayErrors !== phpOptions.display_errors ||
+      Number(phpMemoryLimitMB) !== phpOptions.memory_limit_mb ||
+      Number(phpMaxExecTime) !== phpOptions.max_execution_time);
+
+  const currentExtensions = extCache[extVersion] ?? [];
 
   function openDeleteFlow(domain: PanelDomain) {
     pendingDeleteRef.current = true;
@@ -582,6 +750,7 @@ export function PanelDomainsPage() {
                           </div>
                           <p className="mt-0.5 font-mono text-[11px] text-text-muted">
                             {dom.subdomain}/public_html
+                            {dom.docroot_subpath ? `/${dom.docroot_subpath}` : ""}
                           </p>
                         </TableCell>
                         <TableCell>
@@ -599,10 +768,14 @@ export function PanelDomainsPage() {
                           />
                         </TableCell>
                         <TableCell className="whitespace-nowrap">
-                          <StatusIndicator
-                            tone={dom.has_index ? "active" : "pending"}
-                            label={dom.has_index ? "Aktif" : "Tanpa index"}
-                          />
+                          {dom.maintenance_mode ? (
+                            <StatusIndicator tone="pending" label="Pemeliharaan" />
+                          ) : (
+                            <StatusIndicator
+                              tone={dom.has_index ? "active" : "pending"}
+                              label={dom.has_index ? "Aktif" : "Tanpa index"}
+                            />
+                          )}
                         </TableCell>
                         <TableCell className="whitespace-nowrap font-mono text-xs tabular-nums text-text-secondary">
                           {formatTimestamp(dom.created_at)}
@@ -626,9 +799,10 @@ export function PanelDomainsPage() {
                                 closedRowMenuByPointerRef.current = true;
                               }}
                               onCloseAutoFocus={(event) => {
-                                if (pendingDeleteRef.current) {
+                                if (pendingDeleteRef.current || pendingSettingsRef.current) {
                                   event.preventDefault();
                                   pendingDeleteRef.current = false;
+                                  pendingSettingsRef.current = false;
                                   closedRowMenuByPointerRef.current = false;
                                   return;
                                 }
@@ -660,9 +834,23 @@ export function PanelDomainsPage() {
                                 onPointerDown={() => {
                                   closedRowMenuByPointerRef.current = true;
                                 }}
+                                onSelect={() => openSettingsModal(dom)}
+                              >
+                                <Settings2
+                                  className="h-4 w-4 text-text-secondary"
+                                  strokeWidth={1.5}
+                                />
+                                <span>Pengaturan</span>
+                              </DropdownMenuItem>
+                              <DropdownMenuItem
+                                onPointerDown={() => {
+                                  closedRowMenuByPointerRef.current = true;
+                                }}
                                 onSelect={() =>
                                   navigate(
-                                    `/panel/files?path=${encodeURIComponent(`/${dom.subdomain}/public_html`)}`,
+                                    `/panel/files?path=${encodeURIComponent(
+                                      `/${dom.subdomain}/public_html${dom.docroot_subpath ? `/${dom.docroot_subpath}` : ""}`,
+                                    )}`,
                                   )
                                 }
                               >
@@ -701,6 +889,274 @@ export function PanelDomainsPage() {
           </>
         )}
       </div>
+
+      {/* PHP Options & Extensions */}
+      <section aria-label="Pengaturan PHP dan ekstensi" className="grid gap-4 lg:grid-cols-2">
+        <div className="surface-card rounded-[14px] p-5">
+          <div>
+            <h3 className="text-[15px] font-semibold tracking-[-0.015em] text-text-primary">
+              Pengaturan PHP
+            </h3>
+            <p className="mt-1 text-xs text-text-secondary">
+              Berlaku untuk seluruh domain di akun ini.
+            </p>
+          </div>
+
+          {phpLoading && !phpOptions ? (
+            <p className="mt-4 text-xs text-text-muted">Memuat pengaturan PHP...</p>
+          ) : phpOptions ? (
+            <form onSubmit={(e) => void handleSavePHPOptions(e)} className="mt-4 space-y-4">
+              <div className="flex items-start justify-between gap-4 rounded-md border border-border-hairline bg-surface-inset px-3.5 py-3">
+                <div>
+                  <Label htmlFor={phpDisplayErrorsId} className="cursor-pointer">
+                    Tampilkan Error PHP (display_errors)
+                  </Label>
+                  <p className="mt-0.5 text-xs text-text-secondary">
+                    {phpDisplayErrors
+                      ? "Matikan pada situs produksi agar detail error tidak tampil ke pengunjung."
+                      : "Error dicatat ke log tanpa ditampilkan ke pengunjung."}
+                  </p>
+                </div>
+                <Switch
+                  id={phpDisplayErrorsId}
+                  checked={phpDisplayErrors}
+                  onCheckedChange={setPhpDisplayErrors}
+                  disabled={phpSaving}
+                />
+              </div>
+
+              <div>
+                <span
+                  id={phpMemoryLabelId}
+                  className="block text-xs font-medium text-text-secondary"
+                >
+                  Batas Memori (memory_limit)
+                </span>
+                <SegmentedControl
+                  ariaLabelledBy={phpMemoryLabelId}
+                  size="sm"
+                  className="mt-2"
+                  value={phpMemoryLimitMB}
+                  onChange={setPhpMemoryLimitMB}
+                  options={MEMORY_LIMIT_OPTIONS.map((opt) => ({
+                    ...opt,
+                    disabled: phpSaving,
+                  }))}
+                />
+              </div>
+
+              <div>
+                <span
+                  id={phpMaxExecLabelId}
+                  className="block text-xs font-medium text-text-secondary"
+                >
+                  Batas Waktu Eksekusi (max_execution_time)
+                </span>
+                <SegmentedControl
+                  ariaLabelledBy={phpMaxExecLabelId}
+                  size="sm"
+                  className="mt-2"
+                  value={phpMaxExecTime}
+                  onChange={setPhpMaxExecTime}
+                  options={MAX_EXEC_OPTIONS.map((opt) => ({
+                    ...opt,
+                    disabled: phpSaving,
+                  }))}
+                />
+              </div>
+
+              <div className="rounded-md border border-border-hairline bg-surface-inset px-3.5 py-2.5 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2 font-mono tabular-nums text-text-primary">
+                  <span>upload_max_filesize: {phpOptions.upload_max_mb} MB</span>
+                  <span>post_max_size: {phpOptions.post_max_mb} MB</span>
+                </div>
+                <p className="mt-1 text-text-muted">
+                  Mengikuti batas unggah paket hosting Anda.
+                </p>
+              </div>
+
+              {phpError ? (
+                <p role="alert" className="text-xs font-medium text-destructive">
+                  {phpError}
+                </p>
+              ) : null}
+
+              <div className="flex justify-end">
+                <Button type="submit" size="sm" loading={phpSaving} disabled={!phpDirty || phpSaving}>
+                  {phpSaving ? "Menyimpan..." : "Simpan Pengaturan PHP"}
+                </Button>
+              </div>
+            </form>
+          ) : null}
+        </div>
+
+        <div className="surface-card flex flex-col rounded-[14px] p-5">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h3 className="text-[15px] font-semibold tracking-[-0.015em] text-text-primary">
+                Ekstensi PHP Aktif
+              </h3>
+              <p className="mt-1 font-mono text-xs tabular-nums text-text-muted">
+                {extLoading && currentExtensions.length === 0
+                  ? "Memuat ekstensi..."
+                  : `${currentExtensions.length} ekstensi aktif`}
+              </p>
+            </div>
+            <div aria-labelledby={phpExtVersionLabelId}>
+              <span id={phpExtVersionLabelId} className="sr-only">
+                Pilih versi PHP untuk melihat ekstensi
+              </span>
+              <SegmentedControl
+                ariaLabelledBy={phpExtVersionLabelId}
+                size="sm"
+                mono
+                value={extVersion}
+                onChange={setExtVersion}
+                options={(phpOptions?.enabled_php_versions ?? phpVersions).map((ver) => ({
+                  value: ver,
+                  label: ver,
+                }))}
+              />
+            </div>
+          </div>
+
+          <div className="mt-4 flex-1">
+            {extError ? (
+              <div
+                role="alert"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-destructive/35 bg-destructive/10 px-3.5 py-3 text-xs text-text-primary"
+              >
+                <span>{extError}</span>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => void loadExtensions(extVersion, true)}
+                >
+                  Coba lagi
+                </Button>
+              </div>
+            ) : extLoading && currentExtensions.length === 0 ? (
+              <div className="rounded-md border border-border-hairline bg-surface-inset p-4 text-xs text-text-muted">
+                Memuat daftar ekstensi PHP {extVersion}...
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 rounded-md border border-border-hairline bg-surface-inset p-3.5 font-mono text-xs text-text-primary sm:grid-cols-3">
+                {currentExtensions.map((ext) => (
+                  <span key={ext} className="truncate">
+                    {ext}
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      </section>
+
+      {/* Domain Settings Modal */}
+      <Modal
+        open={settingsTarget !== null}
+        onClose={() => {
+          if (!savingSettings) {
+            setSettingsTarget(null);
+            setSettingsError(null);
+          }
+        }}
+        title="Pengaturan Domain"
+        description={
+          settingsTarget
+            ? `Atur Document Root dan mode pemeliharaan untuk ${settingsTarget.full_domain}.`
+            : undefined
+        }
+        dismissible={!savingSettings}
+      >
+        <form onSubmit={(e) => void handleSaveSettings(e)} className="space-y-4">
+          <div>
+            <Label htmlFor={settingsDocrootId}>Document Root Subfolder</Label>
+            <Input
+              id={settingsDocrootId}
+              value={settingsDocroot}
+              onChange={(e) => setSettingsDocroot(e.target.value)}
+              placeholder="Kosong untuk public_html, atau isi: public"
+              autoComplete="off"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              disabled={savingSettings}
+              className="mt-1.5 font-mono"
+            />
+            <div className="mt-2 flex flex-wrap gap-2">
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={savingSettings}
+                onClick={() => {
+                  setSettingsDocroot("");
+                  setSettingsError(null);
+                }}
+              >
+                public_html (standar)
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={savingSettings}
+                onClick={() => {
+                  setSettingsDocroot("public");
+                  setSettingsError(null);
+                }}
+              >
+                public_html/public (Laravel / CI4)
+              </Button>
+            </div>
+            {settingsTarget ? (
+              <p className="mt-2 truncate rounded-md border border-border-hairline bg-surface-inset px-3 py-2 font-mono text-xs text-text-secondary">
+                /{settingsTarget.subdomain}/public_html
+                {settingsDocroot ? `/${settingsDocroot}` : ""}
+              </p>
+            ) : null}
+          </div>
+
+          <div className="flex items-start justify-between gap-4 rounded-md border border-border-hairline bg-surface-inset px-3.5 py-3">
+            <div>
+              <Label htmlFor={settingsMaintId} className="cursor-pointer">
+                Mode Pemeliharaan (HTTP 503)
+              </Label>
+              <p className="mt-0.5 text-xs text-text-secondary">
+                Tampilkan halaman pemeliharaan sementara tanpa mengubah file situs Anda.
+              </p>
+            </div>
+            <Switch
+              id={settingsMaintId}
+              checked={settingsMaintenance}
+              onCheckedChange={setSettingsMaintenance}
+              disabled={savingSettings}
+            />
+          </div>
+
+          {settingsError ? (
+            <p role="alert" className="text-xs font-medium text-destructive">
+              {settingsError}
+            </p>
+          ) : null}
+
+          <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => setSettingsTarget(null)}
+              disabled={savingSettings}
+            >
+              Batal
+            </Button>
+            <Button type="submit" loading={savingSettings}>
+              {savingSettings ? "Menyimpan..." : "Simpan Pengaturan"}
+            </Button>
+          </div>
+        </form>
+      </Modal>
 
       {/* Create Subdomain Drawer (460px) */}
       <Drawer

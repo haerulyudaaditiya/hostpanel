@@ -24,6 +24,8 @@ type MockExecutor struct {
 	mu             sync.Mutex
 	suspended      map[string]bool
 	vhosts         map[string]string
+	vhostOptions   map[string]VhostOptions
+	phpConfigs     map[string]PHPConfig
 	databases      map[string]string
 	dbPasswords    map[string]string
 	dbSizes        map[string]int64
@@ -53,6 +55,8 @@ func NewMockExecutor(cfg config.Config) (*MockExecutor, error) {
 		webTerminalEnabled: cfg.EffectiveWebTerminalURL() != "",
 		suspended:          make(map[string]bool),
 		vhosts:             make(map[string]string),
+		vhostOptions:       make(map[string]VhostOptions),
+		phpConfigs:         make(map[string]PHPConfig),
 		databases:          make(map[string]string),
 		dbPasswords:        make(map[string]string),
 		dbSizes:            make(map[string]int64),
@@ -166,10 +170,12 @@ func (m *MockExecutor) DeleteUser(ctx context.Context, username string) error {
 	m.mu.Lock()
 	delete(m.suspended, username)
 	delete(m.sftpPasswords, username)
+	delete(m.phpConfigs, username)
 	prefix := username + ":"
 	for key := range m.vhosts {
 		if strings.HasPrefix(key, prefix) {
 			delete(m.vhosts, key)
+			delete(m.vhostOptions, key)
 		}
 	}
 	m.mu.Unlock()
@@ -242,6 +248,118 @@ func (m *MockExecutor) SwitchVhostPHP(ctx context.Context, username, subdomain, 
 	return nil
 }
 
+func (m *MockExecutor) UpdateVhostConfig(ctx context.Context, username, subdomain, phpVersion string, opts VhostOptions) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if err := ValidateUsername(username); err != nil {
+		return err
+	}
+	if err := ValidateSubdomain(subdomain); err != nil {
+		return err
+	}
+	if err := ValidatePHPVersion(phpVersion, m.enabledPHPVersions); err != nil {
+		return err
+	}
+	if err := ValidateDocrootSubpath(opts.DocrootSubpath); err != nil {
+		return err
+	}
+
+	parts := []string{username, subdomain, "public_html"}
+	if opts.DocrootSubpath != "" {
+		parts = append(parts, strings.Split(opts.DocrootSubpath, "/")...)
+	}
+	curParts := []string{}
+	for _, seg := range parts {
+		curParts = append(curParts, seg)
+		target, err := m.safeJoin(curParts...)
+		if err != nil {
+			return err
+		}
+		info, statErr := os.Lstat(target)
+		if errors.Is(statErr, os.ErrNotExist) {
+			break
+		}
+		if statErr != nil {
+			return fmt.Errorf("lstat docroot path: %w", statErr)
+		}
+		if info.Mode()&os.ModeSymlink != 0 {
+			return fmt.Errorf("%w: symlink detected in docroot path", ErrInvalidInput)
+		}
+		if !info.IsDir() {
+			return fmt.Errorf("%w: docroot path is not a directory", ErrInvalidInput)
+		}
+	}
+
+	m.mu.Lock()
+	key := username + ":" + subdomain
+	m.vhosts[key] = phpVersion
+	m.vhostOptions[key] = opts
+	m.mu.Unlock()
+	return nil
+}
+
+func (m *MockExecutor) UpdateUserPHPConfig(ctx context.Context, username string, cfg PHPConfig) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if err := ValidateUsername(username); err != nil {
+		return err
+	}
+	if err := ValidatePHPConfig(cfg); err != nil {
+		return err
+	}
+
+	m.mu.Lock()
+	m.phpConfigs[username] = cfg
+	m.mu.Unlock()
+	return nil
+}
+
+func (m *MockExecutor) GetUserPHPConfig(username string) (PHPConfig, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	cfg, ok := m.phpConfigs[username]
+	return cfg, ok
+}
+
+func (m *MockExecutor) ListPHPExtensions(ctx context.Context, phpVersion string) ([]string, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if err := ValidatePHPVersion(phpVersion, m.enabledPHPVersions); err != nil {
+		return nil, err
+	}
+	return []string{
+		"bcmath",
+		"ctype",
+		"curl",
+		"dom",
+		"exif",
+		"fileinfo",
+		"gd",
+		"iconv",
+		"intl",
+		"json",
+		"mbstring",
+		"mysqli",
+		"mysqlnd",
+		"openssl",
+		"pdo_mysql",
+		"pdo_sqlite",
+		"session",
+		"simplexml",
+		"sodium",
+		"sqlite3",
+		"xml",
+		"xmlreader",
+		"xmlwriter",
+		"Zend OPcache",
+		"zip",
+		"zlib",
+	}, nil
+}
+
 func (m *MockExecutor) DeleteVhost(ctx context.Context, username, subdomain string, deleteFiles bool) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -254,7 +372,9 @@ func (m *MockExecutor) DeleteVhost(ctx context.Context, username, subdomain stri
 	}
 
 	m.mu.Lock()
-	delete(m.vhosts, username+":"+subdomain)
+	key := username + ":" + subdomain
+	delete(m.vhosts, key)
+	delete(m.vhostOptions, key)
 	m.mu.Unlock()
 
 	if deleteFiles {

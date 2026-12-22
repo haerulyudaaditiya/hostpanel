@@ -727,3 +727,85 @@ func TestGetDatabaseSizes(t *testing.T) {
 		t.Fatalf("unexpected mock sizes: %+v", mockSizes)
 	}
 }
+
+func TestValidateDocrootAndPHPConfig(t *testing.T) {
+	t.Parallel()
+
+	for _, ok := range []string{"", "public", "app/public", "v1.2/public", "dist-2"} {
+		if err := ValidateDocrootSubpath(ok); err != nil {
+			t.Fatalf("ValidateDocrootSubpath(%q) unexpected error = %v", ok, err)
+		}
+	}
+	for _, bad := range []string{"../etc", "/public", "public/", "a//b", "a\\b", ".logs", "public/.git", "pub lic", "a\x00b"} {
+		if err := ValidateDocrootSubpath(bad); !errors.Is(err, ErrInvalidInput) {
+			t.Fatalf("ValidateDocrootSubpath(%q) err = %v, want ErrInvalidInput", bad, err)
+		}
+	}
+
+	if err := ValidatePHPConfig(PHPConfig{DisplayErrors: true, MemoryLimitMB: 256, MaxExecutionTime: 60, UploadMaxMB: 30}); err != nil {
+		t.Fatalf("valid PHPConfig rejected: %v", err)
+	}
+	for _, badCfg := range []PHPConfig{
+		{MemoryLimitMB: 32, MaxExecutionTime: 30, UploadMaxMB: 30},
+		{MemoryLimitMB: 512, MaxExecutionTime: 30, UploadMaxMB: 30},
+		{MemoryLimitMB: 128, MaxExecutionTime: 15, UploadMaxMB: 30},
+		{MemoryLimitMB: 128, MaxExecutionTime: 300, UploadMaxMB: 30},
+		{MemoryLimitMB: 128, MaxExecutionTime: 30, UploadMaxMB: 0},
+		{MemoryLimitMB: 128, MaxExecutionTime: 30, UploadMaxMB: 96},
+	} {
+		if err := ValidatePHPConfig(badCfg); !errors.Is(err, ErrInvalidInput) {
+			t.Fatalf("ValidatePHPConfig(%+v) err = %v, want ErrInvalidInput", badCfg, err)
+		}
+	}
+}
+
+func TestLinuxExecutorVhostPHPAndExtensionsArgs(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+
+	linuxExec, cmds, _ := newTestLinuxExecutor(t, true)
+	linuxExec.run = func(_ context.Context, stdin string, name string, args ...string) ([]byte, error) {
+		*cmds = append(*cmds, recordedCmd{
+			stdin: stdin,
+			name:  name,
+			args:  slices.Clone(args),
+		})
+		if len(args) >= 2 && args[1] == "--php-extensions" {
+			return []byte("[PHP Modules]\nzip\ncurl\nmbstring\nCURL\n\n[Zend Modules]\nZend OPcache\n"), nil
+		}
+		return nil, nil
+	}
+
+	if err := linuxExec.UpdateVhostConfig(ctx, "alice01", "app", "8.4", VhostOptions{DocrootSubpath: "public", MaintenanceMode: true}); err != nil {
+		t.Fatalf("UpdateVhostConfig() error = %v", err)
+	}
+	wantVhost := []string{"/usr/local/sbin/panel-scripts/add-vhost.sh", "alice01", "app", "example.my.id", "8.4", "--php-only", "--docroot", "public", "--maintenance", "on"}
+	if len(*cmds) != 1 || (*cmds)[0].name != "sudo" || !slices.Equal((*cmds)[0].args, wantVhost) {
+		t.Fatalf("unexpected UpdateVhostConfig cmd: %+v", *cmds)
+	}
+
+	if err := linuxExec.UpdateUserPHPConfig(ctx, "alice01", PHPConfig{DisplayErrors: true, MemoryLimitMB: 256, MaxExecutionTime: 60, UploadMaxMB: 30}); err != nil {
+		t.Fatalf("UpdateUserPHPConfig() error = %v", err)
+	}
+	wantPHP := []string{"/usr/local/sbin/panel-scripts/provision-user.sh", "--update-php-config", "alice01", "on", "256", "60", "30"}
+	if len(*cmds) != 2 || (*cmds)[1].name != "sudo" || !slices.Equal((*cmds)[1].args, wantPHP) {
+		t.Fatalf("unexpected UpdateUserPHPConfig cmd: %+v", (*cmds)[1])
+	}
+
+	exts, err := linuxExec.ListPHPExtensions(ctx, "8.4")
+	if err != nil {
+		t.Fatalf("ListPHPExtensions() error = %v", err)
+	}
+	wantExtCmd := []string{"/usr/local/sbin/panel-scripts/system-health.sh", "--php-extensions", "8.4"}
+	if len(*cmds) != 3 || (*cmds)[2].name != "sudo" || !slices.Equal((*cmds)[2].args, wantExtCmd) {
+		t.Fatalf("unexpected ListPHPExtensions cmd: %+v", (*cmds)[2])
+	}
+	wantExts := []string{"curl", "mbstring", "Zend OPcache", "zip"}
+	if !slices.Equal(exts, wantExts) {
+		t.Fatalf("ListPHPExtensions() = %v, want %v", exts, wantExts)
+	}
+
+	if _, err := linuxExec.ListPHPExtensions(ctx, "7.4"); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("ListPHPExtensions(7.4) err = %v, want ErrInvalidInput", err)
+	}
+}

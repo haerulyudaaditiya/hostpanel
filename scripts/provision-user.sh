@@ -26,6 +26,59 @@ validate_username() {
   esac
 }
 
+validate_display_errors() {
+  case "$1" in
+    on|off) ;;
+    *) err "invalid display_errors value: $1" ;;
+  esac
+}
+
+validate_memory_limit_mb() {
+  case "$1" in
+    64|128|256) ;;
+    *) err "invalid memory_limit_mb value: $1" ;;
+  esac
+}
+
+validate_max_execution_time() {
+  case "$1" in
+    30|60|120) ;;
+    *) err "invalid max_execution_time value: $1" ;;
+  esac
+}
+
+validate_upload_max_mb() {
+  [[ "$1" =~ ^[0-9]+$ ]] || err "invalid upload_max_mb value: $1"
+  if (( 10#$1 < 1 || 10#$1 > 95 )); then
+    err "upload_max_mb must be between 1 and 95"
+  fi
+}
+
+render_php_pools() {
+  local user="$1"
+  local display_errors="$2"
+  local memory_limit_mb="$3"
+  local max_execution_time="$4"
+  local upload_max_mb="$5"
+  local post_max_mb=$(( 10#$upload_max_mb + 2 ))
+
+  for ver in 8.2 8.3 8.4; do
+    pool_conf="/etc/php/${ver}/fpm/pool.d/hp-${user}.conf"
+    sed \
+      -e "s/{{USERNAME}}/${user}/g" \
+      -e "s/{{PHP_VERSION}}/${ver}/g" \
+      -e "s/{{DISPLAY_ERRORS}}/${display_errors}/g" \
+      -e "s/{{MEMORY_LIMIT_MB}}/${memory_limit_mb}/g" \
+      -e "s/{{MAX_EXECUTION_TIME}}/${max_execution_time}/g" \
+      -e "s/{{UPLOAD_MAX_MB}}/${upload_max_mb}/g" \
+      -e "s/{{POST_MAX_MB}}/${post_max_mb}/g" \
+      "$TEMPLATE_FILE" \
+      | lxc_pipe bash -euo pipefail -c 'umask 0027; cat > "$1"; chown root:root "$1"; chmod 0640 "$1"' _ "$pool_conf"
+    lxc_run "php-fpm${ver}" -t >/dev/null
+    lxc_run systemctl reload "php${ver}-fpm"
+  done
+}
+
 lxc_run() {
   lxc exec -T -n "$CONTAINER" -- "$@"
 }
@@ -34,12 +87,44 @@ lxc_pipe() {
   lxc exec -T "$CONTAINER" -- "$@"
 }
 
-[[ $# -eq 1 ]] || err "usage: $0 <username>"
-USERNAME="$1"
+UPDATE_PHP_ONLY=0
+DISPLAY_ERRORS="off"
+MEMORY_LIMIT_MB="128"
+MAX_EXECUTION_TIME="30"
+UPLOAD_MAX_MB="64"
+
+if [[ $# -eq 6 && "$1" == "--update-php-config" ]]; then
+  UPDATE_PHP_ONLY=1
+  USERNAME="$2"
+  DISPLAY_ERRORS="$3"
+  MEMORY_LIMIT_MB="$4"
+  MAX_EXECUTION_TIME="$5"
+  UPLOAD_MAX_MB="$6"
+elif [[ $# -eq 1 ]]; then
+  USERNAME="$1"
+elif [[ $# -eq 5 ]]; then
+  USERNAME="$1"
+  DISPLAY_ERRORS="$2"
+  MEMORY_LIMIT_MB="$3"
+  MAX_EXECUTION_TIME="$4"
+  UPLOAD_MAX_MB="$5"
+else
+  err "usage: $0 <username> [display_errors memory_limit_mb max_execution_time upload_max_mb] | $0 --update-php-config <username> <on|off> <64|128|256> <30|60|120> <1..95>"
+fi
 
 validate_container "$CONTAINER"
 validate_username "$USERNAME"
+validate_display_errors "$DISPLAY_ERRORS"
+validate_memory_limit_mb "$MEMORY_LIMIT_MB"
+validate_max_execution_time "$MAX_EXECUTION_TIME"
+validate_upload_max_mb "$UPLOAD_MAX_MB"
 [[ -f "$TEMPLATE_FILE" ]] || err "missing template: $TEMPLATE_FILE"
+
+if [[ "$UPDATE_PHP_ONLY" -eq 1 ]]; then
+  lxc_run id -u "$USERNAME" >/dev/null 2>&1 || err "user not found in container: $USERNAME"
+  render_php_pools "$USERNAME" "$DISPLAY_ERRORS" "$MEMORY_LIMIT_MB" "$MAX_EXECUTION_TIME" "$UPLOAD_MAX_MB"
+  exit 0
+fi
 
 PASS=""
 IFS= read -r PASS || true
@@ -123,10 +208,4 @@ LIMITS
 fi
 EOF
 
-for ver in 8.2 8.3 8.4; do
-  pool_conf="/etc/php/${ver}/fpm/pool.d/hp-${USERNAME}.conf"
-  sed -e "s/{{USERNAME}}/${USERNAME}/g" -e "s/{{PHP_VERSION}}/${ver}/g" "$TEMPLATE_FILE" \
-    | lxc_pipe bash -euo pipefail -c 'umask 0027; cat > "$1"; chown root:root "$1"; chmod 0640 "$1"' _ "$pool_conf"
-  lxc_run "php-fpm${ver}" -t >/dev/null
-  lxc_run systemctl reload "php${ver}-fpm"
-done
+render_php_pools "$USERNAME" "$DISPLAY_ERRORS" "$MEMORY_LIMIT_MB" "$MAX_EXECUTION_TIME" "$UPLOAD_MAX_MB"

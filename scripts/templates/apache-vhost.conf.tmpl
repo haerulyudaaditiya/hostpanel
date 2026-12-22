@@ -1,14 +1,15 @@
 <VirtualHost *:80>
     ServerName {{SUBDOMAIN}}.{{BASE_DOMAIN}}
-    DocumentRoot /home/hosting/{{USERNAME}}/{{SUBDOMAIN}}/public_html
+    DocumentRoot /home/hosting/{{USERNAME}}/{{SUBDOMAIN}}/{{DOCROOT_REL}}
 
     SetEnvIfNoCase ^Authorization$ "(.+)" HTTP_AUTHORIZATION=$1
 
     <IfModule mod_headers.c>
         Header always set X-Content-Type-Options "nosniff"
     </IfModule>
+{{MAINTENANCE_BLOCK}}
 
-    <Directory /home/hosting/{{USERNAME}}/{{SUBDOMAIN}}/public_html>
+    <Directory /home/hosting/{{USERNAME}}/{{SUBDOMAIN}}/{{DOCROOT_REL}}>
         Options -Indexes -ExecCGI +SymLinksIfOwnerMatch
         DirectoryIndex index.php index.html
         AllowOverride None

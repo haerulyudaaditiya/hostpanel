@@ -14,14 +14,16 @@ var (
 )
 
 type Domain struct {
-	ID         int64  `json:"id"`
-	UserID     int64  `json:"user_id"`
-	Subdomain  string `json:"subdomain"`
-	FullDomain string `json:"full_domain"`
-	PHPVersion string `json:"php_version"`
-	HasIndex   bool   `json:"has_index"`
-	CreatedAt  string `json:"created_at"`
-	UpdatedAt  string `json:"updated_at"`
+	ID              int64  `json:"id"`
+	UserID          int64  `json:"user_id"`
+	Subdomain       string `json:"subdomain"`
+	FullDomain      string `json:"full_domain"`
+	PHPVersion      string `json:"php_version"`
+	DocrootSubpath  string `json:"docroot_subpath"`
+	MaintenanceMode bool   `json:"maintenance_mode"`
+	HasIndex        bool   `json:"has_index"`
+	CreatedAt       string `json:"created_at"`
+	UpdatedAt       string `json:"updated_at"`
 }
 
 type UserResourceCounts struct {
@@ -44,7 +46,7 @@ func (s *Store) GetUserResourceCounts(ctx context.Context, userID int64) (UserRe
 
 func (s *Store) ListUserDomains(ctx context.Context, userID int64) (domains []Domain, retErr error) {
 	const query = `
-		SELECT id, user_id, subdomain, php_version, created_at, updated_at
+		SELECT id, user_id, subdomain, php_version, docroot_subpath, maintenance_mode, created_at, updated_at
 		FROM domains
 		WHERE user_id = ?
 		ORDER BY created_at DESC, id DESC`
@@ -61,10 +63,14 @@ func (s *Store) ListUserDomains(ctx context.Context, userID int64) (domains []Do
 
 	domains = make([]Domain, 0)
 	for rows.Next() {
-		var d Domain
-		if err := rows.Scan(&d.ID, &d.UserID, &d.Subdomain, &d.PHPVersion, &d.CreatedAt, &d.UpdatedAt); err != nil {
+		var (
+			d              Domain
+			maintenanceInt int
+		)
+		if err := rows.Scan(&d.ID, &d.UserID, &d.Subdomain, &d.PHPVersion, &d.DocrootSubpath, &maintenanceInt, &d.CreatedAt, &d.UpdatedAt); err != nil {
 			return nil, fmt.Errorf("scan user domain: %w", err)
 		}
+		d.MaintenanceMode = maintenanceInt == 1
 		domains = append(domains, d)
 	}
 	if err := rows.Err(); err != nil {
@@ -75,13 +81,16 @@ func (s *Store) ListUserDomains(ctx context.Context, userID int64) (domains []Do
 
 func (s *Store) GetUserDomainByID(ctx context.Context, userID, domainID int64) (Domain, error) {
 	const query = `
-		SELECT id, user_id, subdomain, php_version, created_at, updated_at
+		SELECT id, user_id, subdomain, php_version, docroot_subpath, maintenance_mode, created_at, updated_at
 		FROM domains
 		WHERE id = ? AND user_id = ?`
 
-	var d Domain
+	var (
+		d              Domain
+		maintenanceInt int
+	)
 	err := s.db.QueryRowContext(ctx, query, domainID, userID).Scan(
-		&d.ID, &d.UserID, &d.Subdomain, &d.PHPVersion, &d.CreatedAt, &d.UpdatedAt,
+		&d.ID, &d.UserID, &d.Subdomain, &d.PHPVersion, &d.DocrootSubpath, &maintenanceInt, &d.CreatedAt, &d.UpdatedAt,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Domain{}, ErrNotFound
@@ -89,18 +98,22 @@ func (s *Store) GetUserDomainByID(ctx context.Context, userID, domainID int64) (
 	if err != nil {
 		return Domain{}, fmt.Errorf("query domain %d for user %d: %w", domainID, userID, err)
 	}
+	d.MaintenanceMode = maintenanceInt == 1
 	return d, nil
 }
 
 func (s *Store) GetUserDomainBySubdomain(ctx context.Context, userID int64, subdomain string) (Domain, error) {
 	const query = `
-		SELECT id, user_id, subdomain, php_version, created_at, updated_at
+		SELECT id, user_id, subdomain, php_version, docroot_subpath, maintenance_mode, created_at, updated_at
 		FROM domains
 		WHERE user_id = ? AND subdomain = ?`
 
-	var d Domain
+	var (
+		d              Domain
+		maintenanceInt int
+	)
 	err := s.db.QueryRowContext(ctx, query, userID, subdomain).Scan(
-		&d.ID, &d.UserID, &d.Subdomain, &d.PHPVersion, &d.CreatedAt, &d.UpdatedAt,
+		&d.ID, &d.UserID, &d.Subdomain, &d.PHPVersion, &d.DocrootSubpath, &maintenanceInt, &d.CreatedAt, &d.UpdatedAt,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Domain{}, ErrNotFound
@@ -108,6 +121,7 @@ func (s *Store) GetUserDomainBySubdomain(ctx context.Context, userID int64, subd
 	if err != nil {
 		return Domain{}, fmt.Errorf("query domain %q for user %d: %w", subdomain, userID, err)
 	}
+	d.MaintenanceMode = maintenanceInt == 1
 	return d, nil
 }
 
@@ -152,6 +166,26 @@ func (s *Store) UpdateDomainPHPVersion(ctx context.Context, userID, domainID int
 	affected, err := res.RowsAffected()
 	if err != nil {
 		return Domain{}, fmt.Errorf("rows affected updating domain %d: %w", domainID, err)
+	}
+	if affected == 0 {
+		return Domain{}, ErrNotFound
+	}
+	return s.GetUserDomainByID(ctx, userID, domainID)
+}
+
+func (s *Store) UpdateDomainSettings(ctx context.Context, userID, domainID int64, docrootSubpath string, maintenanceMode bool) (Domain, error) {
+	const query = `
+		UPDATE domains
+		SET docroot_subpath = ?, maintenance_mode = ?, updated_at = datetime('now')
+		WHERE id = ? AND user_id = ?`
+
+	res, err := s.db.ExecContext(ctx, query, docrootSubpath, boolToInt(maintenanceMode), domainID, userID)
+	if err != nil {
+		return Domain{}, fmt.Errorf("update settings for domain %d: %w", domainID, err)
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return Domain{}, fmt.Errorf("rows affected updating settings for domain %d: %w", domainID, err)
 	}
 	if affected == 0 {
 		return Domain{}, ErrNotFound

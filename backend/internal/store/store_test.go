@@ -87,8 +87,8 @@ func TestMigrateAndIdempotency(t *testing.T) {
 	if err := st.DB().QueryRowContext(ctx, `PRAGMA user_version;`).Scan(&uv); err != nil {
 		t.Fatalf("read user_version: %v", err)
 	}
-	if uv != 4 {
-		t.Fatalf("user_version = %d, want 4", uv)
+	if uv != 5 {
+		t.Fatalf("user_version = %d, want 5", uv)
 	}
 }
 
@@ -481,8 +481,8 @@ func TestMigrateV2ToV3AuditLogsAndIndexes(t *testing.T) {
 	if err := st.DB().QueryRowContext(ctx, `PRAGMA user_version`).Scan(&version); err != nil {
 		t.Fatalf("read user_version: %v", err)
 	}
-	if version != 4 {
-		t.Fatalf("user_version = %d, want 4", version)
+	if version != 5 {
+		t.Fatalf("user_version = %d, want 5", version)
 	}
 
 	var targetUserID sql.NullInt64
@@ -657,8 +657,8 @@ func TestMigrateV3ToV4PreservesDataAndIdempotency(t *testing.T) {
 	if err := st.DB().QueryRowContext(ctx, `PRAGMA user_version`).Scan(&version); err != nil {
 		t.Fatalf("read user_version: %v", err)
 	}
-	if version != 4 {
-		t.Fatalf("user_version = %d, want 4", version)
+	if version != 5 {
+		t.Fatalf("user_version = %d, want 5", version)
 	}
 
 	u, err := st.GetUserByEmail(ctx, "alice@example.test")
@@ -740,5 +740,125 @@ func TestInvoicesConstraintsAndSuspendReasonCheck(t *testing.T) {
 		inv.InvoiceNumber, user.ID, planID,
 	); err == nil {
 		t.Fatal("expected UNIQUE constraint error for duplicate invoice_number")
+	}
+}
+
+func TestMigrateV4ToV5PreservesDataAndConstraints(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	st := openTestStore(t)
+
+	v4Schema := []string{
+		`CREATE TABLE plans (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			name TEXT NOT NULL UNIQUE,
+			price_idr INTEGER NOT NULL DEFAULT 20000,
+			max_domains INTEGER NOT NULL DEFAULT 2,
+			max_databases INTEGER NOT NULL DEFAULT 2,
+			disk_quota_mb INTEGER NOT NULL DEFAULT 150,
+			max_upload_mb INTEGER NOT NULL DEFAULT 30,
+			is_active INTEGER NOT NULL DEFAULT 1,
+			created_at TEXT NOT NULL DEFAULT (datetime('now')),
+			updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+		)`,
+		`CREATE TABLE users (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			name TEXT NOT NULL,
+			username TEXT UNIQUE,
+			email TEXT NOT NULL UNIQUE,
+			password_hash TEXT,
+			google_sub TEXT UNIQUE,
+			email_verified_at TEXT,
+			role TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('admin', 'user')),
+			status TEXT NOT NULL DEFAULT 'onboarding' CHECK (status IN ('onboarding', 'pending', 'active', 'suspended')),
+			plan_id INTEGER REFERENCES plans(id) ON DELETE RESTRICT,
+			token_version INTEGER NOT NULL DEFAULT 1,
+			expires_at TEXT,
+			expiry_reminded_at TEXT,
+			suspend_reason TEXT CHECK (suspend_reason IN ('billing', 'admin')),
+			created_at TEXT NOT NULL DEFAULT (datetime('now')),
+			updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+		)`,
+		`CREATE TABLE domains (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+			subdomain TEXT NOT NULL UNIQUE,
+			php_version TEXT NOT NULL DEFAULT '8.3',
+			created_at TEXT NOT NULL DEFAULT (datetime('now')),
+			updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+		)`,
+		`INSERT INTO plans (name, price_idr) VALUES ('Starter', 20000)`,
+		`INSERT INTO users (name, username, email, role, status, plan_id) VALUES ('Alice', 'hp12345', 'alice@example.test', 'user', 'active', 1)`,
+		`INSERT INTO domains (user_id, subdomain, php_version) VALUES (1, 'app1', '8.3')`,
+		`PRAGMA user_version = 4`,
+	}
+	for _, stmt := range v4Schema {
+		if _, err := st.DB().ExecContext(ctx, stmt); err != nil {
+			t.Fatalf("seed v4 stmt error = %v", err)
+		}
+	}
+
+	if err := st.Migrate(ctx); err != nil {
+		t.Fatalf("Migrate() v4->v5 error = %v", err)
+	}
+	if err := st.Migrate(ctx); err != nil {
+		t.Fatalf("second Migrate() error = %v", err)
+	}
+
+	var uv int
+	if err := st.DB().QueryRowContext(ctx, `PRAGMA user_version`).Scan(&uv); err != nil {
+		t.Fatalf("read user_version: %v", err)
+	}
+	if uv != 5 {
+		t.Fatalf("user_version = %d, want 5", uv)
+	}
+
+	u, err := st.GetUserByEmail(ctx, "alice@example.test")
+	if err != nil {
+		t.Fatalf("GetUserByEmail() error = %v", err)
+	}
+	if u.PHPDisplayErrors || u.PHPMemoryLimitMB != 128 || u.PHPMaxExecutionTime != 30 {
+		t.Fatalf("unexpected default php options on migrated user: %+v", u)
+	}
+
+	dom, err := st.GetUserDomainByID(ctx, u.ID, 1)
+	if err != nil {
+		t.Fatalf("GetUserDomainByID() error = %v", err)
+	}
+	if dom.DocrootSubpath != "" || dom.MaintenanceMode {
+		t.Fatalf("unexpected default domain settings on migrated domain: %+v", dom)
+	}
+
+	// CHECK constraints reject invalid values.
+	invalidUpdates := []string{
+		`UPDATE users SET php_memory_limit_mb = 512 WHERE id = 1`,
+		`UPDATE users SET php_max_execution_time = 90 WHERE id = 1`,
+		`UPDATE users SET php_display_errors = 2 WHERE id = 1`,
+		`UPDATE domains SET maintenance_mode = 2 WHERE id = 1`,
+	}
+	for _, q := range invalidUpdates {
+		if _, execErr := st.DB().ExecContext(ctx, q); execErr == nil {
+			t.Fatalf("expected CHECK failure for %q", q)
+		}
+	}
+
+	// Update helpers persist and enforce ownership.
+	updatedUser, err := st.UpdateUserPHPOptions(ctx, u.ID, true, 256, 60)
+	if err != nil {
+		t.Fatalf("UpdateUserPHPOptions() error = %v", err)
+	}
+	if !updatedUser.PHPDisplayErrors || updatedUser.PHPMemoryLimitMB != 256 || updatedUser.PHPMaxExecutionTime != 60 {
+		t.Fatalf("unexpected updated user php options: %+v", updatedUser)
+	}
+
+	if _, err := st.UpdateDomainSettings(ctx, u.ID+99, dom.ID, "public", true); err != ErrNotFound {
+		t.Fatalf("cross-user UpdateDomainSettings err = %v, want ErrNotFound", err)
+	}
+	updatedDom, err := st.UpdateDomainSettings(ctx, u.ID, dom.ID, "public", true)
+	if err != nil {
+		t.Fatalf("UpdateDomainSettings() error = %v", err)
+	}
+	if updatedDom.DocrootSubpath != "public" || !updatedDom.MaintenanceMode {
+		t.Fatalf("unexpected updated domain settings: %+v", updatedDom)
 	}
 }

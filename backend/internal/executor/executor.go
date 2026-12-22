@@ -48,6 +48,18 @@ type ContainerHealth struct {
 	Error    string              `json:"error,omitempty"`
 }
 
+type PHPConfig struct {
+	DisplayErrors    bool `json:"display_errors"`
+	MemoryLimitMB    int  `json:"memory_limit_mb"`
+	MaxExecutionTime int  `json:"max_execution_time"`
+	UploadMaxMB      int  `json:"upload_max_mb"`
+}
+
+type VhostOptions struct {
+	DocrootSubpath  string `json:"docroot_subpath"`
+	MaintenanceMode bool   `json:"maintenance_mode"`
+}
+
 type Executor interface {
 	ProvisionUser(ctx context.Context, username, sftpPassword string) error
 	SuspendUser(ctx context.Context, username string) error
@@ -55,6 +67,9 @@ type Executor interface {
 	DeleteUser(ctx context.Context, username string) error
 	AddVhost(ctx context.Context, username, subdomain, phpVersion string) error
 	SwitchVhostPHP(ctx context.Context, username, subdomain, phpVersion string) error
+	UpdateVhostConfig(ctx context.Context, username, subdomain, phpVersion string, opts VhostOptions) error
+	UpdateUserPHPConfig(ctx context.Context, username string, cfg PHPConfig) error
+	ListPHPExtensions(ctx context.Context, phpVersion string) ([]string, error)
 	DeleteVhost(ctx context.Context, username, subdomain string, deleteFiles bool) error
 	ResetSFTPPassword(ctx context.Context, username, newPassword string) error
 	CreateDatabase(ctx context.Context, dbName, dbUser, password string) error

@@ -48,6 +48,29 @@ validate_php_version() {
   esac
 }
 
+validate_docroot_subpath() {
+  local subpath="$1"
+  [[ -z "$subpath" ]] && return 0
+  [[ "$subpath" =~ ^[a-zA-Z0-9][a-zA-Z0-9._/-]{0,63}$ ]] || err "invalid docroot subpath"
+  [[ "$subpath" != *".."* && "$subpath" != *"//"* && "$subpath" != /* && "$subpath" != */ ]] || err "invalid docroot subpath"
+  local IFS='/'
+  local -a parts
+  read -r -a parts <<< "$subpath"
+  local seg
+  for seg in "${parts[@]}"; do
+    if [[ -z "$seg" || "$seg" == "." || "$seg" == ".." || "$seg" == .* ]]; then
+      err "forbidden docroot subpath segment"
+    fi
+  done
+}
+
+validate_maintenance_mode() {
+  case "$1" in
+    on|off) ;;
+    *) err "invalid maintenance mode: $1" ;;
+  esac
+}
+
 lxc_run() {
   lxc exec -T -n "$CONTAINER" -- "$@"
 }
@@ -56,24 +79,56 @@ lxc_pipe() {
   lxc exec -T "$CONTAINER" -- "$@"
 }
 
-PHP_ONLY=0
-if [[ $# -eq 5 && "$5" == "--php-only" ]]; then
-  PHP_ONLY=1
-elif [[ $# -ne 4 ]]; then
-  err "usage: $0 <username> <subdomain> <base_domain> <php_version> [--php-only]"
-fi
+usage_err() {
+  err "usage: $0 <username> <subdomain> <base_domain> <php_version> [--php-only] [--docroot <subpath>] [--maintenance <on|off>]"
+}
+
+[[ $# -ge 4 ]] || usage_err
 USERNAME="$1"
 SUBDOMAIN="$2"
 BASE_DOMAIN="$3"
 PHP_VERSION="$4"
+shift 4
+
+PHP_ONLY=0
+DOCROOT_SUBPATH=""
+MAINTENANCE_MODE="off"
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --php-only)
+      PHP_ONLY=1
+      shift
+      ;;
+    --docroot)
+      [[ $# -ge 2 ]] || usage_err
+      DOCROOT_SUBPATH="$2"
+      shift 2
+      ;;
+    --maintenance)
+      [[ $# -ge 2 ]] || usage_err
+      MAINTENANCE_MODE="$2"
+      shift 2
+      ;;
+    *)
+      usage_err
+      ;;
+  esac
+done
 
 validate_container "$CONTAINER"
 validate_username "$USERNAME"
 validate_subdomain "$SUBDOMAIN"
 validate_base_domain "$BASE_DOMAIN"
 validate_php_version "$PHP_VERSION"
+validate_docroot_subpath "$DOCROOT_SUBPATH"
+validate_maintenance_mode "$MAINTENANCE_MODE"
 [[ -f "$TEMPLATE_FILE" ]] || err "missing template: $TEMPLATE_FILE"
 [[ -f "$DEFAULT_INDEX_TEMPLATE" ]] || err "missing template: $DEFAULT_INDEX_TEMPLATE"
+
+DOCROOT_REL="public_html"
+if [[ -n "$DOCROOT_SUBPATH" ]]; then
+  DOCROOT_REL="public_html/${DOCROOT_SUBPATH}"
+fi
 
 lxc_run id -u "$USERNAME" >/dev/null 2>&1 || err "user not found in container: $USERNAME"
 
@@ -168,15 +223,70 @@ EOF
   fi
 fi
 
+lxc_pipe bash -euo pipefail -s -- "$USERNAME" "$SUBDOMAIN" "$DOCROOT_SUBPATH" <<'EOF'
+user="$1"
+sub="$2"
+subpath="$3"
+home_dir="/home/hosting/${user}"
+site_dir="${home_dir}/${sub}"
+pub_dir="${site_dir}/public_html"
+
+for p in "$home_dir" "$site_dir" "$pub_dir"; do
+  if [[ -L "$p" ]]; then
+    echo "symlink detected at path: $p" >&2
+    exit 1
+  fi
+  if [[ -e "$p" && ! -d "$p" ]]; then
+    echo "path is not a directory: $p" >&2
+    exit 1
+  fi
+done
+
+if [[ -n "$subpath" ]]; then
+  cur="$pub_dir"
+  IFS='/' read -r -a segs <<< "$subpath"
+  for seg in "${segs[@]}"; do
+    cur="${cur}/${seg}"
+    if [[ -L "$cur" ]]; then
+      echo "symlink detected at docroot path: $cur" >&2
+      exit 1
+    fi
+    if [[ -e "$cur" && ! -d "$cur" ]]; then
+      echo "docroot path is not a directory: $cur" >&2
+      exit 1
+    fi
+  done
+fi
+EOF
+
 vhost_name="hp-${USERNAME}-${SUBDOMAIN}.conf"
 vhost_conf="/etc/apache2/sites-available/${vhost_name}"
-sed \
-  -e "s/{{USERNAME}}/${USERNAME}/g" \
-  -e "s/{{SUBDOMAIN}}/${SUBDOMAIN}/g" \
-  -e "s/{{BASE_DOMAIN}}/${BASE_DOMAIN}/g" \
-  -e "s/{{PHP_VERSION}}/${PHP_VERSION}/g" \
-  "$TEMPLATE_FILE" \
-  | lxc_pipe bash -euo pipefail -c 'umask 0027; cat > "$1"; chown root:root "$1"; chmod 0640 "$1"' _ "$vhost_conf"
+rendered_vhost="$(sed \
+  -e "s|{{USERNAME}}|${USERNAME}|g" \
+  -e "s|{{SUBDOMAIN}}|${SUBDOMAIN}|g" \
+  -e "s|{{BASE_DOMAIN}}|${BASE_DOMAIN}|g" \
+  -e "s|{{PHP_VERSION}}|${PHP_VERSION}|g" \
+  -e "s|{{DOCROOT_REL}}|${DOCROOT_REL}|g" \
+  "$TEMPLATE_FILE")"
+
+{
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    if [[ "$line" == "{{MAINTENANCE_BLOCK}}" ]]; then
+      if [[ "$MAINTENANCE_MODE" == "on" ]]; then
+        cat <<'MAINT'
+    <IfModule mod_headers.c>
+        Header always set Retry-After "300"
+    </IfModule>
+    ErrorDocument 503 "<!doctype html><html lang='id'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Situs Dalam Pemeliharaan</title><style>body{font-family:system-ui,-apple-system,sans-serif;background:#f8fafc;color:#0f172a;display:flex;min-height:100vh;align-items:center;justify-content:center;margin:0;padding:24px}main{max-width:440px;background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:28px;text-align:center}h1{font-size:20px;margin:0 0 8px}p{font-size:14px;color:#475569;margin:0;line-height:1.5}</style></head><body><main><h1>Sedang Dalam Pemeliharaan</h1><p>Situs ini sedang menjalani pemeliharaan singkat. Silakan coba kembali beberapa saat lagi.</p></main></body></html>"
+    RewriteEngine On
+    RewriteRule ^ - [R=503,L]
+MAINT
+      fi
+    else
+      printf '%s\n' "$line"
+    fi
+  done <<< "$rendered_vhost"
+} | lxc_pipe bash -euo pipefail -c 'umask 0027; cat > "$1"; chown root:root "$1"; chmod 0640 "$1"' _ "$vhost_conf"
 
 lxc_run a2ensite -q "$vhost_name"
 lxc_run apache2ctl configtest

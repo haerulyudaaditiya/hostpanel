@@ -21,11 +21,17 @@ type spyExecutor struct {
 	calls               []string
 	onDeleteDB          func(dbName, dbUser string) error
 	onDeleteUser        func(username string) error
-	onGetDatabaseSizes  func(dbNames []string) (map[string]int64, error)
+	onGetDatabaseSizes   func(dbNames []string) (map[string]int64, error)
 	onGetContainerHealth func() (executor.ContainerHealth, error)
-	onControlService    func(service, action string) (string, error)
-	provisionCalls      []string
-	resetSFTPCalls      []string
+	onControlService     func(service, action string) (string, error)
+	onUpdateVhostConfig  func(username, subdomain, phpVersion string, opts executor.VhostOptions) error
+	onUpdateUserPHPConfig func(username string, cfg executor.PHPConfig) error
+	onListPHPExtensions  func(phpVersion string) ([]string, error)
+	provisionCalls       []string
+	resetSFTPCalls       []string
+	vhostConfigCalls     []string
+	phpConfigCalls       []string
+	phpExtCalls          []string
 }
 
 func newSpyExecutor(t *testing.T) *spyExecutor {
@@ -67,6 +73,43 @@ func (s *spyExecutor) AddVhost(_ context.Context, username, subdomain, phpVersio
 func (s *spyExecutor) SwitchVhostPHP(_ context.Context, username, subdomain, phpVersion string) error {
 	s.calls = append(s.calls, "switch_vhost_php:"+username+":"+subdomain+":"+phpVersion)
 	return nil
+}
+
+func (s *spyExecutor) UpdateVhostConfig(_ context.Context, username, subdomain, phpVersion string, opts executor.VhostOptions) error {
+	maint := "off"
+	if opts.MaintenanceMode {
+		maint = "on"
+	}
+	entry := "update_vhost:" + username + ":" + subdomain + ":" + phpVersion + ":" + opts.DocrootSubpath + ":" + maint
+	s.calls = append(s.calls, entry)
+	s.vhostConfigCalls = append(s.vhostConfigCalls, entry)
+	if s.onUpdateVhostConfig != nil {
+		return s.onUpdateVhostConfig(username, subdomain, phpVersion, opts)
+	}
+	return nil
+}
+
+func (s *spyExecutor) UpdateUserPHPConfig(_ context.Context, username string, cfg executor.PHPConfig) error {
+	disp := "off"
+	if cfg.DisplayErrors {
+		disp = "on"
+	}
+	entry := "update_php:" + username + ":" + disp + ":" + strconv.Itoa(cfg.MemoryLimitMB) + ":" + strconv.Itoa(cfg.MaxExecutionTime) + ":" + strconv.Itoa(cfg.UploadMaxMB)
+	s.calls = append(s.calls, entry)
+	s.phpConfigCalls = append(s.phpConfigCalls, entry)
+	if s.onUpdateUserPHPConfig != nil {
+		return s.onUpdateUserPHPConfig(username, cfg)
+	}
+	return nil
+}
+
+func (s *spyExecutor) ListPHPExtensions(_ context.Context, phpVersion string) ([]string, error) {
+	s.calls = append(s.calls, "list_php_ext:"+phpVersion)
+	s.phpExtCalls = append(s.phpExtCalls, phpVersion)
+	if s.onListPHPExtensions != nil {
+		return s.onListPHPExtensions(phpVersion)
+	}
+	return []string{"curl", "gd", "mbstring", "pdo_mysql", "zip"}, nil
 }
 
 func (s *spyExecutor) DeleteVhost(_ context.Context, username, subdomain string, _ bool) error {
@@ -1490,5 +1533,75 @@ func TestDatabaseSizeVisibilityAndGracefulDegradation(t *testing.T) {
 		if db.SizeBytes != nil {
 			t.Fatalf("expected nil size_bytes on error for %s, got %v", db.DBName, *db.SizeBytes)
 		}
+	}
+}
+
+func TestUploadLimitSyncOnApproveAndPlanChange(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	spy := newSpyExecutor(t)
+	env := newTestEnvWithExecutor(t, false, spy, WithRateLimits(50, 50, time.Minute))
+	adminCookie := loginCookie(t, env.server, "admin@example.my.id", "AdminPassword123!")
+
+	plans, err := env.store.ListActivePlans(ctx)
+	if err != nil || len(plans) < 2 {
+		t.Fatalf("expected at least 2 active plans, len=%d err=%v", len(plans), err)
+	}
+	plan1 := plans[0]
+	plan2 := plans[1]
+	// Ensure plan2 has a distinct max_upload_mb so sync is unmistakably verified.
+	targetUpload := 45
+	if plan1.MaxUploadMB == targetUpload {
+		targetUpload = 55
+	}
+	if _, err := env.store.UpdatePlan(ctx, plan2.ID, store.PlanWrite{
+		Name:         plan2.Name,
+		PriceIDR:     plan2.PriceIDR,
+		MaxDomains:   plan2.MaxDomains,
+		MaxDatabases: plan2.MaxDatabases,
+		DiskQuotaMB:  plan2.DiskQuotaMB,
+		MaxUploadMB:  targetUpload,
+		IsActive:     true,
+	}); err != nil {
+		t.Fatalf("update plan2: %v", err)
+	}
+
+	user := registerUser(t, env.server, "Sync User", "syncuser@example.test", plan1.ID)
+	if _, err := env.store.MarkEmailVerified(ctx, user.ID); err != nil {
+		t.Fatalf("MarkEmailVerified: %v", err)
+	}
+	invNum, err := env.store.GetUnpaidRegistrationInvoiceNumber(ctx, user.ID)
+	if err != nil {
+		t.Fatalf("GetUnpaidRegistrationInvoiceNumber: %v", err)
+	}
+	if invNum != "" {
+		invs, listErr := env.store.ListUserInvoices(ctx, user.ID)
+		if listErr != nil || len(invs) == 0 {
+			t.Fatalf("ListUserInvoices err=%v len=%d", listErr, len(invs))
+		}
+		cancelRec := doAPIRequest(t, env.server, http.MethodPost, "/api/admin/billing/invoices/"+strconv.FormatInt(invs[0].ID, 10)+"/cancel", map[string]string{}, adminCookie)
+		if cancelRec.Code != http.StatusOK {
+			t.Fatalf("cancel invoice = %d (%s)", cancelRec.Code, cancelRec.Body.String())
+		}
+	}
+
+	spy.phpConfigCalls = nil
+	appRec := doAPIRequest(t, env.server, http.MethodPost, "/api/admin/users/"+strconv.FormatInt(user.ID, 10)+"/approve", map[string]string{}, adminCookie)
+	if appRec.Code != http.StatusOK {
+		t.Fatalf("approve user = %d (%s)", appRec.Code, appRec.Body.String())
+	}
+	wantApprove := "update_php:" + user.Username + ":off:128:30:" + strconv.Itoa(service.EffectiveMaxUploadMB(&plan1))
+	if len(spy.phpConfigCalls) != 1 || spy.phpConfigCalls[0] != wantApprove {
+		t.Fatalf("after approve phpConfigCalls = %v, want [%s]", spy.phpConfigCalls, wantApprove)
+	}
+
+	spy.phpConfigCalls = nil
+	planRec := doAPIRequest(t, env.server, http.MethodPatch, "/api/admin/users/"+strconv.FormatInt(user.ID, 10)+"/plan", map[string]int64{"plan_id": plan2.ID}, adminCookie)
+	if planRec.Code != http.StatusOK {
+		t.Fatalf("update user plan = %d (%s)", planRec.Code, planRec.Body.String())
+	}
+	wantPlan := "update_php:" + user.Username + ":off:128:30:" + strconv.Itoa(targetUpload)
+	if len(spy.phpConfigCalls) != 1 || spy.phpConfigCalls[0] != wantPlan {
+		t.Fatalf("after plan change phpConfigCalls = %v, want [%s]", spy.phpConfigCalls, wantPlan)
 	}
 }
