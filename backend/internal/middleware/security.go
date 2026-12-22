@@ -13,7 +13,19 @@ func SecurityHeaders(webTerminalURL string) echo.MiddlewareFunc {
 	if origin := extractFrameOrigin(webTerminalURL); origin != "" && !slices.Contains(frameSources, origin) {
 		frameSources = append(frameSources, origin)
 	}
-	csp := "base-uri 'self'; object-src 'none'; form-action 'self'; frame-ancestors 'none'; frame-src " + strings.Join(frameSources, " ")
+	csp := strings.Join([]string{
+		"default-src 'self'",
+		"script-src 'self' https://challenges.cloudflare.com",
+		"style-src 'self' 'unsafe-inline'",
+		"img-src 'self' data: blob:",
+		"font-src 'self' data:",
+		"connect-src 'self' https://challenges.cloudflare.com",
+		"frame-src " + strings.Join(frameSources, " "),
+		"base-uri 'self'",
+		"object-src 'none'",
+		"form-action 'self'",
+		"frame-ancestors 'none'",
+	}, "; ")
 
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c echo.Context) error {

@@ -88,8 +88,8 @@ func TestMigrateAndIdempotency(t *testing.T) {
 	if err := st.DB().QueryRowContext(ctx, `PRAGMA user_version;`).Scan(&uv); err != nil {
 		t.Fatalf("read user_version: %v", err)
 	}
-	if uv != 6 {
-		t.Fatalf("user_version = %d, want 6", uv)
+	if uv != 7 {
+		t.Fatalf("user_version = %d, want 7", uv)
 	}
 }
 
@@ -482,8 +482,8 @@ func TestMigrateV2ToV3AuditLogsAndIndexes(t *testing.T) {
 	if err := st.DB().QueryRowContext(ctx, `PRAGMA user_version`).Scan(&version); err != nil {
 		t.Fatalf("read user_version: %v", err)
 	}
-	if version != 6 {
-		t.Fatalf("user_version = %d, want 6", version)
+	if version != 7 {
+		t.Fatalf("user_version = %d, want 7", version)
 	}
 
 	var targetUserID sql.NullInt64
@@ -658,8 +658,8 @@ func TestMigrateV3ToV4PreservesDataAndIdempotency(t *testing.T) {
 	if err := st.DB().QueryRowContext(ctx, `PRAGMA user_version`).Scan(&version); err != nil {
 		t.Fatalf("read user_version: %v", err)
 	}
-	if version != 6 {
-		t.Fatalf("user_version = %d, want 6", version)
+	if version != 7 {
+		t.Fatalf("user_version = %d, want 7", version)
 	}
 
 	u, err := st.GetUserByEmail(ctx, "alice@example.test")
@@ -810,8 +810,8 @@ func TestMigrateV4ToV5PreservesDataAndConstraints(t *testing.T) {
 	if err := st.DB().QueryRowContext(ctx, `PRAGMA user_version`).Scan(&uv); err != nil {
 		t.Fatalf("read user_version: %v", err)
 	}
-	if uv != 6 {
-		t.Fatalf("user_version = %d, want 6", uv)
+	if uv != 7 {
+		t.Fatalf("user_version = %d, want 7", uv)
 	}
 
 	u, err := st.GetUserByEmail(ctx, "alice@example.test")
@@ -926,8 +926,8 @@ func TestMigrateV5ToV6AndClientBackupsCRUD(t *testing.T) {
 	if err := st.DB().QueryRowContext(ctx, `PRAGMA user_version`).Scan(&uv); err != nil {
 		t.Fatalf("read user_version: %v", err)
 	}
-	if uv != 6 {
-		t.Fatalf("user_version = %d, want 6", uv)
+	if uv != 7 {
+		t.Fatalf("user_version = %d, want 7", uv)
 	}
 
 	if _, err := st.DB().ExecContext(ctx,
@@ -1009,5 +1009,110 @@ func TestBackupToFileCreatesValidSQLiteCopy(t *testing.T) {
 
 	if err := st.BackupToFile(ctx, dest); err == nil {
 		t.Fatal("expected error when backup destination already exists")
+	}
+}
+
+func TestMigrateV6ToV7AndTOTPLifecycle(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	st := openTestStore(t)
+
+	v6Stmts := []string{
+		`CREATE TABLE plans (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			name TEXT NOT NULL UNIQUE,
+			price_idr INTEGER NOT NULL DEFAULT 20000,
+			max_domains INTEGER NOT NULL DEFAULT 2,
+			max_databases INTEGER NOT NULL DEFAULT 2,
+			disk_quota_mb INTEGER NOT NULL DEFAULT 150,
+			max_upload_mb INTEGER NOT NULL DEFAULT 30,
+			is_active INTEGER NOT NULL DEFAULT 1,
+			created_at TEXT NOT NULL DEFAULT (datetime('now')),
+			updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+		)`,
+		`CREATE TABLE users (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			name TEXT NOT NULL,
+			username TEXT UNIQUE,
+			email TEXT NOT NULL UNIQUE,
+			password_hash TEXT,
+			google_sub TEXT UNIQUE,
+			email_verified_at TEXT,
+			role TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('admin', 'user')),
+			status TEXT NOT NULL DEFAULT 'onboarding' CHECK (status IN ('onboarding', 'pending', 'active', 'suspended')),
+			plan_id INTEGER REFERENCES plans(id) ON DELETE RESTRICT,
+			token_version INTEGER NOT NULL DEFAULT 1,
+			expires_at TEXT,
+			expiry_reminded_at TEXT,
+			suspend_reason TEXT CHECK (suspend_reason IN ('billing', 'admin')),
+			php_display_errors INTEGER NOT NULL DEFAULT 0 CHECK (php_display_errors IN (0, 1)),
+			php_memory_limit_mb INTEGER NOT NULL DEFAULT 128 CHECK (php_memory_limit_mb IN (64, 128, 256)),
+			php_max_execution_time INTEGER NOT NULL DEFAULT 30 CHECK (php_max_execution_time IN (30, 60, 120)),
+			created_at TEXT NOT NULL DEFAULT (datetime('now')),
+			updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+		)`,
+		`INSERT INTO users (name, username, email, role, status) VALUES ('Admin', 'admin', 'admin@example.test', 'admin', 'active')`,
+		`PRAGMA user_version = 6`,
+	}
+	for _, stmt := range v6Stmts {
+		if _, err := st.DB().ExecContext(ctx, stmt); err != nil {
+			t.Fatalf("seed v6 stmt error = %v", err)
+		}
+	}
+
+	if err := st.Migrate(ctx); err != nil {
+		t.Fatalf("Migrate() v6->v7 error = %v", err)
+	}
+	if err := st.Migrate(ctx); err != nil {
+		t.Fatalf("second Migrate() error = %v", err)
+	}
+
+	var uv int
+	if err := st.DB().QueryRowContext(ctx, `PRAGMA user_version`).Scan(&uv); err != nil {
+		t.Fatalf("read user_version: %v", err)
+	}
+	if uv != 7 {
+		t.Fatalf("user_version = %d, want 7", uv)
+	}
+
+	admin, err := st.GetUserByEmail(ctx, "admin@example.test")
+	if err != nil {
+		t.Fatalf("GetUserByEmail: %v", err)
+	}
+	if admin.TOTPEnabled || admin.TOTPSecretEnc != "" || admin.TOTPLastStep != 0 {
+		t.Fatalf("unexpected default totp fields: %+v", admin)
+	}
+
+	if err := st.SetPendingTOTPSecret(ctx, admin.ID, "v1:pending"); err != nil {
+		t.Fatalf("SetPendingTOTPSecret: %v", err)
+	}
+	enabled, err := st.EnableTOTP(ctx, admin.ID, "v1:pending", `["h1","h2"]`, 100)
+	if err != nil {
+		t.Fatalf("EnableTOTP: %v", err)
+	}
+	if !enabled.TOTPEnabled || enabled.TOTPLastStep != 100 {
+		t.Fatalf("unexpected enabled user: %+v", enabled)
+	}
+
+	if ok, err := st.AdvanceTOTPLastStep(ctx, admin.ID, 100); err != nil || ok {
+		t.Fatalf("replay AdvanceTOTPLastStep(100) = (%v, %v), want (false, nil)", ok, err)
+	}
+	if ok, err := st.AdvanceTOTPLastStep(ctx, admin.ID, 101); err != nil || !ok {
+		t.Fatalf("AdvanceTOTPLastStep(101) = (%v, %v), want (true, nil)", ok, err)
+	}
+
+	if ok, err := st.UpdateTOTPRecoveryHashes(ctx, admin.ID, `["wrong"]`, `["h2"]`); err != nil || ok {
+		t.Fatalf("mismatched UpdateTOTPRecoveryHashes = (%v, %v), want (false, nil)", ok, err)
+	}
+	if ok, err := st.UpdateTOTPRecoveryHashes(ctx, admin.ID, `["h1","h2"]`, `["h2"]`); err != nil || !ok {
+		t.Fatalf("valid UpdateTOTPRecoveryHashes = (%v, %v), want (true, nil)", ok, err)
+	}
+
+	disabled, err := st.DisableTOTP(ctx, admin.ID)
+	if err != nil {
+		t.Fatalf("DisableTOTP: %v", err)
+	}
+	if disabled.TOTPEnabled || disabled.TOTPSecretEnc != "" || disabled.TOTPLastStep != 0 || disabled.TOTPRecoveryHashes != "[]" {
+		t.Fatalf("unexpected disabled user: %+v", disabled)
 	}
 }

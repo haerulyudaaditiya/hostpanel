@@ -6,6 +6,7 @@ import {
   Layers,
   LayoutDashboard,
   ScrollText,
+  ShieldCheck,
   UserCheck,
   Users,
 } from "lucide-react";
@@ -24,6 +25,7 @@ const ADMIN_NAV_ITEMS: DashboardNavItem[] = [
   { to: "/admin/resources", label: "Sumber Daya", icon: Database, group: "Sistem" },
   { to: "/admin/system", label: "Kesehatan Sistem", icon: Activity, group: "Sistem" },
   { to: "/admin/audit-logs", label: "Log Audit", icon: ScrollText, group: "Sistem" },
+  { to: "/admin/security", label: "Keamanan", icon: ShieldCheck, group: "Sistem" },
   { to: "/docs", label: "Dokumentasi", icon: BookOpen, group: "Bantuan", external: true },
 ];
 
@@ -35,6 +37,7 @@ const PAGE_TITLES: Record<string, string> = {
   "/admin/resources": "Sumber Daya",
   "/admin/system": "Kesehatan Sistem",
   "/admin/audit-logs": "Log Audit",
+  "/admin/security": "Keamanan",
 };
 
 function isServiceHealthy(status: string): boolean {

@@ -31,6 +31,10 @@ CREATE TABLE IF NOT EXISTS users (
     php_display_errors INTEGER NOT NULL DEFAULT 0 CHECK (php_display_errors IN (0, 1)),
     php_memory_limit_mb INTEGER NOT NULL DEFAULT 128 CHECK (php_memory_limit_mb IN (64, 128, 256)),
     php_max_execution_time INTEGER NOT NULL DEFAULT 30 CHECK (php_max_execution_time IN (30, 60, 120)),
+    totp_secret_enc TEXT NOT NULL DEFAULT '',
+    totp_enabled INTEGER NOT NULL DEFAULT 0 CHECK (totp_enabled IN (0, 1)),
+    totp_recovery_hashes TEXT NOT NULL DEFAULT '[]',
+    totp_last_step INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL DEFAULT (datetime('now')),
     updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );

@@ -60,6 +60,8 @@ const AUDIT_ACTION_META: Record<string, { label: string; tone: StatusTone }> = {
   "auth.password_reset": { label: "Reset Password", tone: "pending" },
   "auth.google_linked": { label: "Google Terhubung", tone: "info" },
   "auth.logout_all": { label: "Keluar Semua Sesi", tone: "pending" },
+  "auth.2fa_enable": { label: "Aktifkan 2FA", tone: "active" },
+  "auth.2fa_disable": { label: "Nonaktifkan 2FA", tone: "pending" },
   "sftp.reset_password": { label: "Reset Password SFTP", tone: "pending" },
   "admin.impersonate_start": { label: "Mulai Bantuan Admin", tone: "pending" },
   "admin.impersonate_stop": { label: "Selesai Bantuan Admin", tone: "info" },

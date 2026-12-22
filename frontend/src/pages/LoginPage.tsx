@@ -1,5 +1,5 @@
 import { Eye, EyeOff } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { AuthAlert, AuthShell } from "@/components/auth/auth-shell";
 import { AuthDivider, GoogleAuthButton } from "@/components/auth/google-auth-button";
@@ -79,6 +79,19 @@ export function LoginPage() {
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [errorShakeKey, setErrorShakeKey] = useState(0);
+  const [challengeToken, setChallengeToken] = useState<string | null>(null);
+  const [totpCode, setTotpCode] = useState("");
+
+  useEffect(() => {
+    const qChallenge = searchParams.get("challenge");
+    if (qChallenge) {
+      setChallengeToken(qChallenge);
+      const nextParams = new URLSearchParams(searchParams);
+      nextParams.delete("challenge");
+      const qs = nextParams.toString();
+      window.history.replaceState(null, "", qs ? `${location.pathname}?${qs}` : location.pathname);
+    }
+  }, [searchParams, location.pathname]);
 
   const visibleError = errorMessage ?? suspendedMessage ?? oauthError;
   const visibleSuccess = visibleError
@@ -119,13 +132,18 @@ export function LoginPage() {
     setSubmitting(true);
     setErrorMessage(null);
     try {
-      const user = await api.login({
+      const res = await api.login({
         email: trimmedEmail,
         password,
         turnstile_token: turnstileToken ?? undefined,
       });
-      setUser(user);
-      const target = resolvePostLoginRoute(getDefaultRouteForUser(user), locationState?.from);
+      if (res.requires_2fa) {
+        setChallengeToken(res.challenge_token);
+        setTotpCode("");
+        return;
+      }
+      setUser(res.user);
+      const target = resolvePostLoginRoute(getDefaultRouteForUser(res.user), locationState?.from);
       navigate(target, { replace: true });
     } catch (err) {
       setTurnstileResetSignal((prev) => prev + 1);
@@ -137,6 +155,86 @@ export function LoginPage() {
     } finally {
       setSubmitting(false);
     }
+  }
+
+  async function handleVerify2FA(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!challengeToken) return;
+    const trimmedCode = totpCode.trim();
+    if (!trimmedCode) {
+      triggerError("Masukkan kode 6 digit atau kode pemulihan.");
+      return;
+    }
+    setSubmitting(true);
+    setErrorMessage(null);
+    try {
+      const user = await api.login2FA({
+        challenge_token: challengeToken,
+        code: trimmedCode,
+      });
+      setUser(user);
+      const target = resolvePostLoginRoute(getDefaultRouteForUser(user), locationState?.from);
+      navigate(target, { replace: true });
+    } catch (err) {
+      if (err instanceof ApiError) {
+        triggerError(err.message);
+      } else {
+        triggerError("Gagal memverifikasi kode 2FA. Silakan coba lagi.");
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  if (challengeToken) {
+    return (
+      <AuthShell
+        title="Verifikasi 2FA"
+        description="Masukkan kode 6 digit dari aplikasi autentikator atau kode pemulihan XXXX-XXXX."
+      >
+        <AuthAlert tone="error" message={visibleError} shakeKey={errorShakeKey} />
+
+        <form onSubmit={(e) => void handleVerify2FA(e)} className="space-y-4" noValidate>
+          <div className="space-y-1.5">
+            <Label htmlFor="login-2fa-code">Kode Verifikasi</Label>
+            <Input
+              id="login-2fa-code"
+              name="code"
+              type="text"
+              autoComplete="one-time-code"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              autoFocus
+              placeholder="123456 atau XXXX-XXXX"
+              value={totpCode}
+              onChange={(e) => setTotpCode(e.target.value)}
+              disabled={submitting}
+              className="h-11 sm:h-10 font-mono tracking-wider bg-surface dark:bg-surface-inset"
+              required
+            />
+          </div>
+
+          <Button type="submit" className="h-11 sm:h-10 w-full rounded-md" loading={submitting}>
+            {submitting ? "Memverifikasi..." : "Verifikasi & Masuk"}
+          </Button>
+
+          <Button
+            type="button"
+            variant="secondary"
+            className="h-11 sm:h-10 w-full rounded-md"
+            disabled={submitting}
+            onClick={() => {
+              setChallengeToken(null);
+              setTotpCode("");
+              setErrorMessage(null);
+            }}
+          >
+            Kembali ke Login
+          </Button>
+        </form>
+      </AuthShell>
+    );
   }
 
   return (

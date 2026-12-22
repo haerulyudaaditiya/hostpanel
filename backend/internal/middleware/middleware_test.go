@@ -193,6 +193,9 @@ func TestIPRateLimiter(t *testing.T) {
 func TestSecurityHeadersCSP(t *testing.T) {
 	t.Parallel()
 
+	const basePrefix = "default-src 'self'; script-src 'self' https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://challenges.cloudflare.com; frame-src 'self' https://challenges.cloudflare.com"
+	const baseSuffix = "; base-uri 'self'; object-src 'none'; form-action 'self'; frame-ancestors 'none'"
+
 	cases := []struct {
 		name           string
 		webTerminalURL string
@@ -201,37 +204,37 @@ func TestSecurityHeadersCSP(t *testing.T) {
 		{
 			name:           "empty url uses base frame-src",
 			webTerminalURL: "",
-			wantCSP:        "base-uri 'self'; object-src 'none'; form-action 'self'; frame-ancestors 'none'; frame-src 'self' https://challenges.cloudflare.com",
+			wantCSP:        basePrefix + baseSuffix,
 		},
 		{
 			name:           "relative /terminal/ path keeps base frame-src",
 			webTerminalURL: "/terminal/",
-			wantCSP:        "base-uri 'self'; object-src 'none'; form-action 'self'; frame-ancestors 'none'; frame-src 'self' https://challenges.cloudflare.com",
+			wantCSP:        basePrefix + baseSuffix,
 		},
 		{
 			name:           "https url strips path and query to pure origin",
 			webTerminalURL: "https://term.domainanda.my.id/shell?x=1",
-			wantCSP:        "base-uri 'self'; object-src 'none'; form-action 'self'; frame-ancestors 'none'; frame-src 'self' https://challenges.cloudflare.com https://term.domainanda.my.id",
+			wantCSP:        basePrefix + " https://term.domainanda.my.id" + baseSuffix,
 		},
 		{
 			name:           "http url keeps port in origin",
 			webTerminalURL: "http://localhost:7681/",
-			wantCSP:        "base-uri 'self'; object-src 'none'; form-action 'self'; frame-ancestors 'none'; frame-src 'self' https://challenges.cloudflare.com http://localhost:7681",
+			wantCSP:        basePrefix + " http://localhost:7681" + baseSuffix,
 		},
 		{
 			name:           "javascript scheme ignored",
 			webTerminalURL: "javascript:alert(1)",
-			wantCSP:        "base-uri 'self'; object-src 'none'; form-action 'self'; frame-ancestors 'none'; frame-src 'self' https://challenges.cloudflare.com",
+			wantCSP:        basePrefix + baseSuffix,
 		},
 		{
 			name:           "ftp scheme ignored",
 			webTerminalURL: "ftp://term.example.test",
-			wantCSP:        "base-uri 'self'; object-src 'none'; form-action 'self'; frame-ancestors 'none'; frame-src 'self' https://challenges.cloudflare.com",
+			wantCSP:        basePrefix + baseSuffix,
 		},
 		{
 			name:           "host with whitespace ignored",
 			webTerminalURL: "https://bad host/",
-			wantCSP:        "base-uri 'self'; object-src 'none'; form-action 'self'; frame-ancestors 'none'; frame-src 'self' https://challenges.cloudflare.com",
+			wantCSP:        basePrefix + baseSuffix,
 		},
 	}
 

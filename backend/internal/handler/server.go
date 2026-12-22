@@ -163,6 +163,7 @@ func NewServer(cfg config.Config, st *store.Store, exec executor.Executor, opts 
 
 	api.POST("/auth/register", authHandler.Register, registerLimiter.Middleware())
 	api.POST("/auth/login", authHandler.Login, loginLimiter.Middleware())
+	api.POST("/auth/login/2fa", authHandler.Login2FA, loginLimiter.Middleware())
 	api.POST("/auth/verify-email", authHandler.VerifyEmail, verifyLimiter.Middleware())
 	api.POST("/auth/forgot-password", authHandler.ForgotPassword, forgotLimiter.Middleware())
 	api.POST("/auth/reset-password", authHandler.ResetPassword, resetLimiter.Middleware())
@@ -175,6 +176,9 @@ func NewServer(cfg config.Config, st *store.Store, exec executor.Executor, opts 
 	authGroup.POST("/stop-impersonation", authHandler.StopImpersonation)
 	authGroup.GET("/me", authHandler.Me)
 	authGroup.POST("/change-password", authHandler.ChangePassword, middleware.BlockDuringImpersonation())
+	authGroup.POST("/2fa/setup", authHandler.Setup2FA, middleware.RequireAdmin(), middleware.BlockDuringImpersonation())
+	authGroup.POST("/2fa/enable", authHandler.Enable2FA, middleware.RequireAdmin(), middleware.BlockDuringImpersonation())
+	authGroup.POST("/2fa/disable", authHandler.Disable2FA, middleware.RequireAdmin(), middleware.BlockDuringImpersonation())
 	authGroup.POST("/onboarding", authHandler.Onboarding, onboardingLimiter.Middleware())
 	authGroup.POST("/verify-email/resend", authHandler.ResendVerification, resendLimiter.Middleware())
 

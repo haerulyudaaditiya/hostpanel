@@ -19,6 +19,7 @@ import (
 	"hostpanel/internal/middleware"
 	"hostpanel/internal/oauth"
 	"hostpanel/internal/store"
+	"hostpanel/internal/totp"
 	"hostpanel/internal/turnstile"
 
 	"github.com/labstack/echo/v4"
@@ -917,5 +918,182 @@ func TestTurnstileBlocksAuthEndpoints(t *testing.T) {
 	})
 	if okReg.Code != http.StatusCreated {
 		t.Fatalf("turnstile pass on register = %d (%s), want 201", okReg.Code, okReg.Body.String())
+	}
+}
+
+func TestAdmin2FALifecycleAndSecurity(t *testing.T) {
+	t.Parallel()
+	env := newTestEnv(t, false, WithRateLimits(50, 50, time.Minute))
+	planID := firstPlanID(t, env.store)
+
+	// 1. Non-admin user receives 403 on 2FA setup.
+	registerUser(t, env.server, "Client User", "client2fa@example.test", planID)
+	clientCookie := loginCookie(t, env.server, "client2fa@example.test", "Password123!")
+	nonAdminRec := doAPIRequest(t, env.server, http.MethodPost, "/api/auth/2fa/setup", map[string]string{}, clientCookie)
+	if nonAdminRec.Code != http.StatusForbidden {
+		t.Fatalf("non-admin 2fa setup = %d (%s), want 403", nonAdminRec.Code, nonAdminRec.Body.String())
+	}
+
+	// 2. Admin setup -> enable 2FA.
+	adminCookie := loginCookie(t, env.server, "admin@example.my.id", "AdminPassword123!")
+	setupRec := doAPIRequest(t, env.server, http.MethodPost, "/api/auth/2fa/setup", map[string]string{}, adminCookie)
+	if setupRec.Code != http.StatusOK {
+		t.Fatalf("admin 2fa setup = %d (%s)", setupRec.Code, setupRec.Body.String())
+	}
+	var setupResp struct {
+		Data struct {
+			Secret     string `json:"secret"`
+			OTPAuthURL string `json:"otpauth_url"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(setupRec.Body.Bytes(), &setupResp); err != nil {
+		t.Fatalf("unmarshal setupResp: %v", err)
+	}
+	if setupResp.Data.Secret == "" || !strings.HasPrefix(setupResp.Data.OTPAuthURL, "otpauth://totp/") {
+		t.Fatalf("unexpected setup response: %+v", setupResp.Data)
+	}
+
+	// Use step now - 30s for enable so the current step remains fresh for the login test below.
+	enableCode, err := totp.GenerateCode(setupResp.Data.Secret, time.Now().UTC().Add(-30*time.Second))
+	if err != nil {
+		t.Fatalf("GenerateCode(enable): %v", err)
+	}
+	enableRec := doAPIRequest(t, env.server, http.MethodPost, "/api/auth/2fa/enable", map[string]string{
+		"current_password": "AdminPassword123!",
+		"code":             enableCode,
+	}, adminCookie)
+	if enableRec.Code != http.StatusOK {
+		t.Fatalf("admin 2fa enable = %d (%s)", enableRec.Code, enableRec.Body.String())
+	}
+	var enableResp struct {
+		Data struct {
+			TOTPEnabled   bool     `json:"totp_enabled"`
+			RecoveryCodes []string `json:"recovery_codes"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(enableRec.Body.Bytes(), &enableResp); err != nil {
+		t.Fatalf("unmarshal enableResp: %v", err)
+	}
+	if !enableResp.Data.TOTPEnabled || len(enableResp.Data.RecoveryCodes) != totp.RecoveryCodeCount {
+		t.Fatalf("unexpected enableResp: %+v", enableResp.Data)
+	}
+
+	// Verify /api/auth/me exposes totp_enabled but never leaks secret or recovery hashes.
+	meRec := doAPIRequest(t, env.server, http.MethodGet, "/api/auth/me", nil, adminCookie)
+	if meRec.Code != http.StatusOK {
+		t.Fatalf("GET /api/auth/me = %d", meRec.Code)
+	}
+	meBody := meRec.Body.String()
+	if !strings.Contains(meBody, `"totp_enabled":true`) ||
+		strings.Contains(meBody, "totp_secret") ||
+		strings.Contains(meBody, "totp_recovery") ||
+		strings.Contains(meBody, "totp_last_step") {
+		t.Fatalf("unexpected /api/auth/me payload: %s", meBody)
+	}
+
+	// 3. Admin login returns requires_2fa + challenge_token with NO session cookie.
+	requestChallenge := func() string {
+		t.Helper()
+		loginRec := doAPIRequest(t, env.server, http.MethodPost, "/api/auth/login", map[string]string{
+			"email":    "admin@example.my.id",
+			"password": "AdminPassword123!",
+		})
+		if loginRec.Code != http.StatusOK {
+			t.Fatalf("admin login = %d (%s)", loginRec.Code, loginRec.Body.String())
+		}
+		for _, ck := range loginRec.Result().Cookies() {
+			if ck.Name == env.cfg.SessionCookieName() && ck.Value != "" {
+				t.Fatalf("session cookie must not be set before 2FA verification: %+v", ck)
+			}
+		}
+		var loginResp struct {
+			Data struct {
+				Requires2FA    bool   `json:"requires_2fa"`
+				ChallengeToken string `json:"challenge_token"`
+			} `json:"data"`
+		}
+		if err := json.Unmarshal(loginRec.Body.Bytes(), &loginResp); err != nil {
+			t.Fatalf("unmarshal loginResp: %v", err)
+		}
+		if !loginResp.Data.Requires2FA || loginResp.Data.ChallengeToken == "" {
+			t.Fatalf("expected 2FA challenge, got %+v", loginResp.Data)
+		}
+		return loginResp.Data.ChallengeToken
+	}
+
+	challenge1 := requestChallenge()
+
+	// Challenge token MUST be rejected as a session cookie on /api/auth/me.
+	fakeSessionCk := &http.Cookie{Name: env.cfg.SessionCookieName(), Value: challenge1}
+	meChallengeRec := doAPIRequest(t, env.server, http.MethodGet, "/api/auth/me", nil, fakeSessionCk)
+	if meChallengeRec.Code != http.StatusUnauthorized {
+		t.Fatalf("challenge token on /api/auth/me = %d, want 401", meChallengeRec.Code)
+	}
+
+	// 4. Verify 2FA login with current TOTP code succeeds and sets session cookie.
+	loginCode, err := totp.GenerateCode(setupResp.Data.Secret, time.Now().UTC())
+	if err != nil {
+		t.Fatalf("GenerateCode(login): %v", err)
+	}
+	v1Rec := doAPIRequest(t, env.server, http.MethodPost, "/api/auth/login/2fa", map[string]string{
+		"challenge_token": challenge1,
+		"code":            loginCode,
+	})
+	if v1Rec.Code != http.StatusOK {
+		t.Fatalf("login/2fa with TOTP = %d (%s)", v1Rec.Code, v1Rec.Body.String())
+	}
+	var sessionCk *http.Cookie
+	for _, ck := range v1Rec.Result().Cookies() {
+		if ck.Name == env.cfg.SessionCookieName() && ck.Value != "" {
+			sessionCk = ck
+			break
+		}
+	}
+	if sessionCk == nil {
+		t.Fatal("expected session cookie after successful 2FA login")
+	}
+
+	// 5. Replaying the exact same TOTP code on a fresh challenge fails with 401.
+	challenge2 := requestChallenge()
+	replayRec := doAPIRequest(t, env.server, http.MethodPost, "/api/auth/login/2fa", map[string]string{
+		"challenge_token": challenge2,
+		"code":            loginCode,
+	})
+	if replayRec.Code != http.StatusUnauthorized || decodeErrorCode(t, replayRec) != "INVALID_2FA_CODE" {
+		t.Fatalf("replay TOTP = %d (%s), want 401 INVALID_2FA_CODE", replayRec.Code, replayRec.Body.String())
+	}
+
+	// 6. Login with recovery code succeeds once, reusing it fails.
+	recovery := enableResp.Data.RecoveryCodes[0]
+	rec1 := doAPIRequest(t, env.server, http.MethodPost, "/api/auth/login/2fa", map[string]string{
+		"challenge_token": challenge2,
+		"code":            recovery,
+	})
+	if rec1.Code != http.StatusOK {
+		t.Fatalf("login/2fa with recovery code = %d (%s)", rec1.Code, rec1.Body.String())
+	}
+	challenge3 := requestChallenge()
+	rec2 := doAPIRequest(t, env.server, http.MethodPost, "/api/auth/login/2fa", map[string]string{
+		"challenge_token": challenge3,
+		"code":            recovery,
+	})
+	if rec2.Code != http.StatusUnauthorized || decodeErrorCode(t, rec2) != "INVALID_2FA_CODE" {
+		t.Fatalf("reused recovery code = %d (%s), want 401 INVALID_2FA_CODE", rec2.Code, rec2.Body.String())
+	}
+
+	// 7. Disable 2FA with a remaining recovery code; subsequent login returns session cookie directly.
+	disableRec := doAPIRequest(t, env.server, http.MethodPost, "/api/auth/2fa/disable", map[string]string{
+		"current_password": "AdminPassword123!",
+		"code":             enableResp.Data.RecoveryCodes[1],
+	}, sessionCk)
+	if disableRec.Code != http.StatusOK {
+		t.Fatalf("disable 2FA = %d (%s)", disableRec.Code, disableRec.Body.String())
+	}
+	postDisableLogin := doAPIRequest(t, env.server, http.MethodPost, "/api/auth/login", map[string]string{
+		"email":    "admin@example.my.id",
+		"password": "AdminPassword123!",
+	})
+	if postDisableLogin.Code != http.StatusOK || strings.Contains(postDisableLogin.Body.String(), `"requires_2fa":true`) {
+		t.Fatalf("post-disable login = %d (%s), want direct session", postDisableLogin.Code, postDisableLogin.Body.String())
 	}
 }

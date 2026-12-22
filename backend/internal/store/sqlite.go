@@ -81,7 +81,7 @@ func (s *Store) DB() *sql.DB {
 	return s.db
 }
 
-const currentSchemaVersion = 6
+const currentSchemaVersion = 7
 
 func (s *Store) Migrate(ctx context.Context) error {
 	var userVersion int
@@ -131,6 +131,11 @@ func (s *Store) Migrate(ctx context.Context) error {
 	}
 	if userVersion < 6 {
 		if err := s.migrateV5ToV6(ctx); err != nil {
+			return err
+		}
+	}
+	if userVersion < 7 {
+		if err := s.migrateV6ToV7(ctx); err != nil {
 			return err
 		}
 	}
@@ -480,6 +485,61 @@ func (s *Store) migrateV5ToV6(ctx context.Context) (retErr error) {
 
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit v6 migration tx: %w", err)
+	}
+	return nil
+}
+
+func (s *Store) migrateV6ToV7(ctx context.Context) (retErr error) {
+	hasSecret, err := s.hasColumn(ctx, "users", "totp_secret_enc")
+	if err != nil {
+		return err
+	}
+	hasEnabled, err := s.hasColumn(ctx, "users", "totp_enabled")
+	if err != nil {
+		return err
+	}
+	hasRecovery, err := s.hasColumn(ctx, "users", "totp_recovery_hashes")
+	if err != nil {
+		return err
+	}
+	hasLastStep, err := s.hasColumn(ctx, "users", "totp_last_step")
+	if err != nil {
+		return err
+	}
+
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin v7 migration tx: %w", err)
+	}
+	defer func() {
+		if rbErr := tx.Rollback(); rbErr != nil && !errors.Is(rbErr, sql.ErrTxDone) && retErr == nil {
+			retErr = fmt.Errorf("rollback v7 migration tx: %w", rbErr)
+		}
+	}()
+
+	var stmts []string
+	if !hasSecret {
+		stmts = append(stmts, `ALTER TABLE users ADD COLUMN totp_secret_enc TEXT NOT NULL DEFAULT ''`)
+	}
+	if !hasEnabled {
+		stmts = append(stmts, `ALTER TABLE users ADD COLUMN totp_enabled INTEGER NOT NULL DEFAULT 0 CHECK (totp_enabled IN (0, 1))`)
+	}
+	if !hasRecovery {
+		stmts = append(stmts, `ALTER TABLE users ADD COLUMN totp_recovery_hashes TEXT NOT NULL DEFAULT '[]'`)
+	}
+	if !hasLastStep {
+		stmts = append(stmts, `ALTER TABLE users ADD COLUMN totp_last_step INTEGER NOT NULL DEFAULT 0`)
+	}
+	stmts = append(stmts, `PRAGMA user_version = 7`)
+
+	for _, stmt := range stmts {
+		if _, err := tx.ExecContext(ctx, stmt); err != nil {
+			return fmt.Errorf("v7 migration stmt failed: %w", err)
+		}
+	}
+
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit v7 migration tx: %w", err)
 	}
 	return nil
 }

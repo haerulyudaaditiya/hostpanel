@@ -128,13 +128,77 @@ func (h *AuthHandler) Login(c echo.Context) error {
 		return err
 	}
 
-	user, token, err := h.auth.Login(c.Request().Context(), input, middleware.ClientIP(c.Request()))
+	res, err := h.auth.Login(c.Request().Context(), input, middleware.ClientIP(c.Request()))
+	if err != nil {
+		return HandleServiceError(c, err)
+	}
+	if res.Requires2FA {
+		return WriteData(c, http.StatusOK, map[string]any{
+			"requires_2fa":    true,
+			"challenge_token": res.ChallengeToken,
+		})
+	}
+
+	h.setSessionCookie(c, res.SessionToken)
+	return WriteData(c, http.StatusOK, map[string]any{"user": res.User})
+}
+
+func (h *AuthHandler) Login2FA(c echo.Context) error {
+	var input service.Verify2FALoginInput
+	if err := decodeJSON(c, &input); err != nil {
+		return err
+	}
+
+	user, token, err := h.auth.VerifyLogin2FA(c.Request().Context(), input, middleware.ClientIP(c.Request()))
 	if err != nil {
 		return HandleServiceError(c, err)
 	}
 
 	h.setSessionCookie(c, token)
 	return WriteData(c, http.StatusOK, map[string]any{"user": user})
+}
+
+func (h *AuthHandler) Setup2FA(c echo.Context) error {
+	user, ok := middleware.CurrentUser(c)
+	if !ok {
+		return WriteError(c, http.StatusUnauthorized, "UNAUTHORIZED", "Authentication required")
+	}
+	res, err := h.auth.Setup2FA(c.Request().Context(), user)
+	if err != nil {
+		return HandleServiceError(c, err)
+	}
+	return WriteData(c, http.StatusOK, res)
+}
+
+func (h *AuthHandler) Enable2FA(c echo.Context) error {
+	user, ok := middleware.CurrentUser(c)
+	if !ok {
+		return WriteError(c, http.StatusUnauthorized, "UNAUTHORIZED", "Authentication required")
+	}
+	var input service.Enable2FAInput
+	if err := decodeJSON(c, &input); err != nil {
+		return err
+	}
+	res, err := h.auth.Enable2FA(c.Request().Context(), user, input, middleware.ClientIP(c.Request()))
+	if err != nil {
+		return HandleServiceError(c, err)
+	}
+	return WriteData(c, http.StatusOK, res)
+}
+
+func (h *AuthHandler) Disable2FA(c echo.Context) error {
+	user, ok := middleware.CurrentUser(c)
+	if !ok {
+		return WriteError(c, http.StatusUnauthorized, "UNAUTHORIZED", "Authentication required")
+	}
+	var input service.Disable2FAInput
+	if err := decodeJSON(c, &input); err != nil {
+		return err
+	}
+	if err := h.auth.Disable2FA(c.Request().Context(), user, input, middleware.ClientIP(c.Request())); err != nil {
+		return HandleServiceError(c, err)
+	}
+	return WriteData(c, http.StatusOK, map[string]any{"totp_enabled": false})
 }
 
 func (h *AuthHandler) Logout(c echo.Context) error {

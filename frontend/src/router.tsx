@@ -35,6 +35,9 @@ const VerifyEmailPage = lazy(() =>
 const AdminAuditLogsPage = lazy(() =>
   import("@/pages/admin/AdminAuditLogsPage").then((m) => ({ default: m.AdminAuditLogsPage })),
 );
+const AdminSecurityPage = lazy(() =>
+  import("@/pages/admin/AdminSecurityPage").then((m) => ({ default: m.AdminSecurityPage })),
+);
 const AdminBillingPage = lazy(() =>
   import("@/pages/admin/AdminBillingPage").then((m) => ({ default: m.AdminBillingPage })),
 );
@@ -290,6 +293,7 @@ function resolveDocumentTitle(pathname: string): string {
     "/admin/resources": "Sumber Daya · Panel Admin · HostPanel",
     "/admin/system": "Status Sistem · Panel Admin · HostPanel",
     "/admin/audit-logs": "Log Audit · Panel Admin · HostPanel",
+    "/admin/security": "Keamanan · Panel Admin · HostPanel",
   };
 
   if (exactTitles[normalized]) {
@@ -422,6 +426,7 @@ export const router = createBrowserRouter([
           { path: "resources", element: withSuspense(<AdminResourcesPage />, "shell") },
           { path: "system", element: withSuspense(<AdminSystemHealthPage />, "shell") },
           { path: "audit-logs", element: withSuspense(<AdminAuditLogsPage />, "shell") },
+          { path: "security", element: withSuspense(<AdminSecurityPage />, "shell") },
         ],
       },
       { path: "*", element: withSuspense(<NotFoundPage />) },

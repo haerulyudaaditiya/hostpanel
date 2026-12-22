@@ -32,6 +32,7 @@ export interface User {
   plan_id: number | null;
   expires_at: string | null;
   suspend_reason: SuspendReason | null;
+  totp_enabled: boolean;
   created_at: string;
   updated_at: string;
   plan?: Plan;
@@ -64,6 +65,35 @@ export interface LoginInput {
   email: string;
   password: string;
   turnstile_token?: string;
+}
+
+export type LoginResponse =
+  | { requires_2fa: true; challenge_token: string }
+  | { requires_2fa: false; user: User };
+
+export interface Verify2FALoginInput {
+  challenge_token: string;
+  code: string;
+}
+
+export interface Setup2FAResult {
+  secret: string;
+  otpauth_url: string;
+}
+
+export interface Enable2FAInput {
+  current_password: string;
+  code: string;
+}
+
+export interface Enable2FAResult {
+  totp_enabled: boolean;
+  recovery_codes: string[];
+}
+
+export interface Disable2FAInput {
+  current_password: string;
+  code: string;
 }
 
 export interface ChangePasswordInput {
@@ -739,13 +769,49 @@ export const api = {
       body: JSON.stringify(input),
     }),
 
-  login: async (input: LoginInput): Promise<User> => {
-    const data = await request<{ user: User }>("/api/auth/login", {
+  login: async (input: LoginInput): Promise<LoginResponse> => {
+    const data = await request<{
+      user?: User;
+      requires_2fa?: boolean;
+      challenge_token?: string;
+    }>("/api/auth/login", {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+    if (data.requires_2fa && data.challenge_token) {
+      return { requires_2fa: true, challenge_token: data.challenge_token };
+    }
+    if (!data.user) {
+      throw new ApiError(500, "INTERNAL_ERROR", "Respons login tidak valid.");
+    }
+    return { requires_2fa: false, user: normalizeUser(data.user) };
+  },
+
+  login2FA: async (input: Verify2FALoginInput): Promise<User> => {
+    const data = await request<{ user: User }>("/api/auth/login/2fa", {
       method: "POST",
       body: JSON.stringify(input),
     });
     return normalizeUser(data.user);
   },
+
+  setup2FA: (): Promise<Setup2FAResult> =>
+    request<Setup2FAResult>("/api/auth/2fa/setup", {
+      method: "POST",
+      body: JSON.stringify({}),
+    }),
+
+  enable2FA: (input: Enable2FAInput): Promise<Enable2FAResult> =>
+    request<Enable2FAResult>("/api/auth/2fa/enable", {
+      method: "POST",
+      body: JSON.stringify(input),
+    }),
+
+  disable2FA: (input: Disable2FAInput): Promise<{ totp_enabled: boolean }> =>
+    request<{ totp_enabled: boolean }>("/api/auth/2fa/disable", {
+      method: "POST",
+      body: JSON.stringify(input),
+    }),
 
   logout: (): Promise<{ status: string }> =>
     request<{ status: string }>("/api/auth/logout", {
