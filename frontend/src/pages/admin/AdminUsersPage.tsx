@@ -229,20 +229,12 @@ export function AdminUsersPage() {
     try {
       const res = await api.adminApproveUser(target.id);
       const handle = userDisplayHandle(res.user);
-      toast.success(`Akun ${handle} disetujui`);
+      toast.success(
+        res.sftp_enabled
+          ? `Akun ${handle} aktif. Pengguna dapat membuat password SFTP sendiri dari menu Pengaturan.`
+          : `Akun ${handle} aktif dan siap digunakan.`,
+      );
       await loadUsers(true);
-      if (res.sftp_password) {
-        setOtpModal({
-          title: "Akun Disetujui & Disiapkan",
-          description: `Akun ${handle} kini berstatus aktif dan siap digunakan.`,
-          username: res.user.username ?? res.user.email,
-          passwordLabel: "Password Awal SFTP",
-          password: res.sftp_password,
-          note: res.sftp_enabled
-            ? "Akses SFTP sudah aktif. Kirim data masuk ini ke pengguna secara pribadi dan aman."
-            : "Akses SFTP sedang nonaktif, tetapi password akun sistem telah dibuat.",
-        });
-      }
     } catch (err) {
       const message =
         err instanceof ApiError

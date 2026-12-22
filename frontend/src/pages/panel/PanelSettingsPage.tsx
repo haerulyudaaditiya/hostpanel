@@ -56,6 +56,7 @@ export function PanelSettingsPage() {
   const [error, setError] = useState<string | null>(null);
 
   const [passwordModalOpen, setPasswordModalOpen] = useState(false);
+  const [sftpConfirmOpen, setSftpConfirmOpen] = useState(false);
   const [resettingSftp, setResettingSftp] = useState(false);
   const [sftpResult, setSftpResult] = useState<SFTPResetResult | null>(null);
   const [signingOut, setSigningOut] = useState(false);
@@ -124,10 +125,11 @@ export function PanelSettingsPage() {
     setResettingSftp(true);
     try {
       const res = await api.panelResetSFTPPassword();
+      setSftpConfirmOpen(false);
       setSftpResult(res);
-      toast.success("Password SFTP berhasil diatur ulang");
+      toast.success("Password SFTP baru berhasil dibuat");
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Gagal mengatur ulang password SFTP.");
+      toast.error(err instanceof ApiError ? err.message : "Gagal membuat password SFTP.");
     } finally {
       setResettingSftp(false);
     }
@@ -329,7 +331,11 @@ export function PanelSettingsPage() {
             <div>
               <p className="text-sm font-medium text-text-primary">Akses SFTP</p>
               <p className="text-[13px] text-text-muted">
-                Unggah dan kelola file melalui klien SFTP seperti FileZilla.
+                {impersonatedBy
+                  ? "Pembuatan dan reset password SFTP dinonaktifkan selama Mode Bantuan Admin."
+                  : overview?.sftp_enabled
+                    ? "Demi keamanan, password SFTP tidak disimpan dan tidak dapat dilihat admin. Buat password baru kapan saja, termasuk saat pertama kali menghubungkan SFTP."
+                    : "Unggah dan kelola file melalui klien SFTP seperti FileZilla."}
               </p>
               {overview?.sftp_enabled ? (
                 <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 font-mono text-xs text-text-secondary tabular-nums">
@@ -347,8 +353,17 @@ export function PanelSettingsPage() {
                       />
                     ) : null}
                   </span>
-                  <span>
+                  <span className="inline-flex items-center gap-1">
                     port: <span className="text-text-primary">{overview.sftp_port ?? 2222}</span>
+                    <CopyButton
+                      value={String(overview.sftp_port ?? 2222)}
+                      variant="ghost"
+                      size="icon"
+                      showLabel={false}
+                      label="Salin port SFTP"
+                      copiedMessage="Port SFTP disalin"
+                      className="h-11 w-11 sm:h-7 sm:w-7"
+                    />
                   </span>
                   <span className="inline-flex items-center gap-1">
                     Username:{" "}
@@ -376,13 +391,14 @@ export function PanelSettingsPage() {
             ) : overview?.sftp_enabled ? (
               <Button
                 type="button"
-                variant="secondary"
+                variant="primary"
                 size="sm"
                 loading={resettingSftp}
-                onClick={() => void handleResetSftp()}
-                className="h-11 sm:h-9"
+                disabled={impersonatedBy !== null || resettingSftp}
+                onClick={() => setSftpConfirmOpen(true)}
+                className="h-11 shrink-0 sm:h-9"
               >
-                Reset Password SFTP
+                Buat / Reset Password SFTP
               </Button>
             ) : (
               <span className="text-xs text-text-muted">Nonaktif di server ini</span>
@@ -740,10 +756,41 @@ export function PanelSettingsPage() {
         </div>
       </Modal>
 
+      <Modal
+        open={sftpConfirmOpen}
+        onClose={() => {
+          if (!resettingSftp) {
+            setSftpConfirmOpen(false);
+          }
+        }}
+        title="Buat / Reset Password SFTP"
+        description="Password SFTP baru akan langsung menggantikan password SFTP sebelumnya."
+        dismissible={!resettingSftp}
+      >
+        <div className="flex justify-end gap-2 pt-2">
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={resettingSftp}
+            onClick={() => setSftpConfirmOpen(false)}
+          >
+            Batal
+          </Button>
+          <Button
+            type="button"
+            variant="primary"
+            loading={resettingSftp}
+            onClick={() => void handleResetSftp()}
+          >
+            {resettingSftp ? "Memproses..." : "Buat Password SFTP"}
+          </Button>
+        </div>
+      </Modal>
+
       <OneTimePasswordModal
         open={sftpResult !== null}
-        title="Password SFTP Diatur Ulang"
-        description="Simpan kredensial SFTP baru ini sebelum menutup dialog."
+        title="Password SFTP Baru"
+        description="Simpan password ini sekarang sebelum menutup dialog. Password tidak disimpan dan tidak akan ditampilkan lagi."
         usernameLabel="Username"
         username={sftpResult?.username}
         extraFields={
@@ -754,7 +801,7 @@ export function PanelSettingsPage() {
               ]
             : undefined
         }
-        passwordLabel="Password SFTP Baru"
+        passwordLabel="Password SFTP"
         password={sftpResult?.password ?? ""}
         onAcknowledge={() => setSftpResult(null)}
       />

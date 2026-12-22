@@ -130,7 +130,6 @@ export interface AdminOverview {
 export interface ApproveUserResult {
   user: User;
   sftp_enabled: boolean;
-  sftp_password: string;
 }
 
 export interface ResetPasswordResult {
@@ -524,7 +523,6 @@ export interface ApproveInvoiceResult {
   invoice: Invoice;
   user: User;
   sftp_enabled: boolean;
-  sftp_password: string;
 }
 
 export interface AdminInvoiceQuery {

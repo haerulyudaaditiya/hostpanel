@@ -138,6 +138,7 @@ func (m *ResendMailer) SendAccountApproved(ctx context.Context, toEmail, name, u
 		Title:        "Akun hosting Anda sudah aktif",
 		GreetingName: displayName(name),
 		Intro:        fmt.Sprintf("Akun hosting Anda di %s sudah aktif dan siap digunakan.", m.brandName),
+		Body:         "Anda dapat langsung mengelola situs web, database, dan file di panel. Jika membutuhkan akses SFTP, buat atau reset password SFTP Anda langsung dari menu Pengaturan di Panel.",
 		StatusTone:   "active",
 		StatusLabel:  "Aktif",
 		Username:     username,

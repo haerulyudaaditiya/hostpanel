@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -883,5 +884,137 @@ func TestLiveErrorAndAccessLogsSecurityAndFilters(t *testing.T) {
 	rSymlink := doAPIRequest(t, env.server, http.MethodGet, "/api/panel/logs?type=access&subdomain=app1", nil, aliceCookie)
 	if rSymlink.Code != http.StatusForbidden || decodeErrorCode(t, rSymlink) != "SYMLINK_FORBIDDEN" {
 		t.Fatalf("symlink access.log = %d (%s), want 403 SYMLINK_FORBIDDEN", rSymlink.Code, rSymlink.Body.String())
+	}
+}
+
+func TestSFTPResetSecurityGuards(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	spy := newSpyExecutor(t)
+	cfg := config.Config{
+		AppEnv:             config.EnvDev,
+		AppBrandName:       "HostPanel",
+		AppOrigin:          testOrigin,
+		BaseDomain:         "example.my.id",
+		PMAURL:             "https://pma.example.my.id",
+		SFTPEnabled:        true,
+		SFTPHost:           "sftp.example.my.id",
+		SFTPPort:           2222,
+		EnabledPHPVersions: []string{"8.2", "8.3", "8.4"},
+		DefaultPHPVersion:  "8.3",
+		JWTSecret:          "test-jwt-secret-key-at-least-32-characters-long",
+		AdminName:          "Administrator",
+		AdminUsername:      "admin",
+		AdminEmail:         "admin@example.my.id",
+		AdminPassword:      "AdminPassword123!",
+		DataDir:            t.TempDir(),
+	}
+	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "sftp_guards.db"))
+	if err != nil {
+		t.Fatalf("store.Open: %v", err)
+	}
+	t.Cleanup(func() {
+		if closeErr := st.Close(); closeErr != nil {
+			t.Errorf("close store: %v", closeErr)
+		}
+	})
+	if err := st.Migrate(ctx); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	if err := st.Seed(ctx, cfg); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+
+	srv := NewServer(cfg, st, spy, WithRateLimits(50, 50, time.Minute))
+	planID := firstPlanID(t, st)
+	adminCookie := loginCookie(t, srv, "admin@example.my.id", "AdminPassword123!")
+
+	activeUser := registerUser(t, srv, "Active SFTP", "sftpactive@example.test", planID)
+	if _, err := st.MarkEmailVerified(ctx, activeUser.ID); err != nil {
+		t.Fatalf("verify active: %v", err)
+	}
+	if _, err := st.UpdateUserStatus(ctx, activeUser.ID, store.UserStatusActive); err != nil {
+		t.Fatalf("activate activeUser: %v", err)
+	}
+	activeCookie := loginCookie(t, srv, "sftpactive@example.test", "Password123!")
+
+	pendingUser := registerUser(t, srv, "Pending SFTP", "sftppending@example.test", planID)
+	pendingCookie := loginCookie(t, srv, pendingUser.Email, "Password123!")
+
+	suspendedUser := registerUser(t, srv, "Suspended SFTP", "sftpsuspended@example.test", planID)
+	billingReason := store.SuspendReasonBilling
+	if _, err := st.UpdateUserStatusAndReason(ctx, suspendedUser.ID, store.UserStatusSuspended, &billingReason); err != nil {
+		t.Fatalf("suspend user: %v", err)
+	}
+	suspendedCookie := loginCookie(t, srv, suspendedUser.Email, "Password123!")
+
+	// 1. Active client resets SFTP password cleanly and receives it once.
+	okRec := doAPIRequest(t, srv, http.MethodPost, "/api/panel/sftp/reset-password", map[string]string{}, activeCookie)
+	if okRec.Code != http.StatusOK {
+		t.Fatalf("active SFTP reset = %d (%s), want 200", okRec.Code, okRec.Body.String())
+	}
+	var okPayload struct {
+		Data service.SFTPResetResult `json:"data"`
+	}
+	if err := json.Unmarshal(okRec.Body.Bytes(), &okPayload); err != nil {
+		t.Fatalf("unmarshal sftp reset: %v", err)
+	}
+	if okPayload.Data.Username != activeUser.Username || len(okPayload.Data.Password) < 12 {
+		t.Fatalf("unexpected SFTP reset result: %+v", okPayload.Data)
+	}
+	if len(spy.resetSFTPCalls) != 1 || spy.resetSFTPCalls[0] != activeUser.Username+":"+okPayload.Data.Password {
+		t.Fatalf("unexpected executor ResetSFTPPassword calls: %v", spy.resetSFTPCalls)
+	}
+	logs, _, err := st.ListAuditLogs(ctx, 10, 0)
+	if err != nil {
+		t.Fatalf("ListAuditLogs: %v", err)
+	}
+	if len(logs) == 0 || logs[0].Action != "sftp.reset_password" || strings.Contains(logs[0].Details, okPayload.Data.Password) {
+		t.Fatalf("unexpected audit log for SFTP reset: %+v", logs)
+	}
+
+	// 2. Admin impersonation is blocked by BlockDuringImpersonation.
+	impRec := doAPIRequest(t, srv, http.MethodPost, "/api/admin/users/"+strconv.FormatInt(activeUser.ID, 10)+"/impersonate", map[string]any{}, adminCookie)
+	if impRec.Code != http.StatusOK {
+		t.Fatalf("impersonate activeUser = %d (%s)", impRec.Code, impRec.Body.String())
+	}
+	impCookie := findCookie(impRec, "hp_session")
+	if impCookie == nil {
+		t.Fatal("missing impersonation cookie")
+	}
+	impBlocked := doAPIRequest(t, srv, http.MethodPost, "/api/panel/sftp/reset-password", map[string]string{}, impCookie)
+	if impBlocked.Code != http.StatusForbidden || decodeErrorCode(t, impBlocked) != "FORBIDDEN" || !strings.Contains(impBlocked.Body.String(), "impersonation") {
+		t.Fatalf("impersonated SFTP reset = %d (%s), want 403 FORBIDDEN (impersonation)", impBlocked.Code, impBlocked.Body.String())
+	}
+
+	// 3. Admin role calling client SFTP reset directly is rejected.
+	adminBlocked := doAPIRequest(t, srv, http.MethodPost, "/api/panel/sftp/reset-password", map[string]string{}, adminCookie)
+	if adminBlocked.Code != http.StatusForbidden || decodeErrorCode(t, adminBlocked) != "FORBIDDEN" {
+		t.Fatalf("admin SFTP reset = %d (%s), want 403 FORBIDDEN", adminBlocked.Code, adminBlocked.Body.String())
+	}
+
+	// 4. Pending and suspended clients are blocked.
+	pendBlocked := doAPIRequest(t, srv, http.MethodPost, "/api/panel/sftp/reset-password", map[string]string{}, pendingCookie)
+	if pendBlocked.Code != http.StatusForbidden || decodeErrorCode(t, pendBlocked) != "ACCOUNT_PENDING" {
+		t.Fatalf("pending SFTP reset = %d (%s), want 403 ACCOUNT_PENDING", pendBlocked.Code, pendBlocked.Body.String())
+	}
+	suspBlocked := doAPIRequest(t, srv, http.MethodPost, "/api/panel/sftp/reset-password", map[string]string{}, suspendedCookie)
+	if suspBlocked.Code != http.StatusForbidden || decodeErrorCode(t, suspBlocked) != "ACCOUNT_SUSPENDED" {
+		t.Fatalf("suspended SFTP reset = %d (%s), want 403 ACCOUNT_SUSPENDED", suspBlocked.Code, suspBlocked.Body.String())
+	}
+	if len(spy.resetSFTPCalls) != 1 {
+		t.Fatalf("expected no additional ResetSFTPPassword calls on blocked requests, got %v", spy.resetSFTPCalls)
+	}
+
+	// 5. Rate limiter blocks after 5 calls per window (1 already used above, 4 more succeed, 6th returns 429).
+	for i := range 4 {
+		rec := doAPIRequest(t, srv, http.MethodPost, "/api/panel/sftp/reset-password", map[string]string{}, activeCookie)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("SFTP reset #%d = %d (%s), want 200", i+2, rec.Code, rec.Body.String())
+		}
+	}
+	rateBlocked := doAPIRequest(t, srv, http.MethodPost, "/api/panel/sftp/reset-password", map[string]string{}, activeCookie)
+	if rateBlocked.Code != http.StatusTooManyRequests || decodeErrorCode(t, rateBlocked) != "RATE_LIMITED" {
+		t.Fatalf("6th SFTP reset = %d (%s), want 429 RATE_LIMITED", rateBlocked.Code, rateBlocked.Body.String())
 	}
 }

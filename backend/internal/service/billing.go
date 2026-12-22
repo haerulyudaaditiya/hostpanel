@@ -108,10 +108,9 @@ type PanelBillingResponse struct {
 }
 
 type ApproveInvoiceResult struct {
-	Invoice      store.Invoice `json:"invoice"`
-	User         store.User    `json:"user"`
-	SFTPEnabled  bool          `json:"sftp_enabled"`
-	SFTPPassword string        `json:"sftp_password"`
+	Invoice     store.Invoice `json:"invoice"`
+	User        store.User    `json:"user"`
+	SFTPEnabled bool          `json:"sftp_enabled"`
 }
 
 type BillingService struct {
@@ -731,10 +730,9 @@ func (s *BillingService) ApproveInvoice(
 	duration := time.Duration(inv.Months) * billingCycleDaysPerMonth * 24 * time.Hour
 
 	var (
-		expiresAt    string
-		newPlanID    *int64
-		sftpPassword string
-		sftpEnabled  bool
+		expiresAt   string
+		newPlanID   *int64
+		sftpEnabled bool
 	)
 
 	switch inv.Type {
@@ -758,7 +756,6 @@ func (s *BillingService) ApproveInvoice(
 		}
 		if s.cfg.SFTPEnabled {
 			sftpEnabled = true
-			sftpPassword = sftpPass
 		}
 		expiresAt = now.Add(duration).Format(time.RFC3339)
 
@@ -846,10 +843,9 @@ func (s *BillingService) ApproveInvoice(
 	}
 
 	return ApproveInvoiceResult{
-		Invoice:      updatedInv,
-		User:         updatedUser,
-		SFTPEnabled:  sftpEnabled,
-		SFTPPassword: sftpPassword,
+		Invoice:     updatedInv,
+		User:        updatedUser,
+		SFTPEnabled: sftpEnabled,
 	}, nil
 }
 

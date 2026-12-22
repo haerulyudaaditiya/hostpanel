@@ -133,8 +133,11 @@ func TestOnboardingInvoiceAndApprovalFlow(t *testing.T) {
 	if appData.Data.User.ExpiresAt == nil {
 		t.Fatal("expected expires_at to be set after registration approval")
 	}
-	if appData.Data.SFTPEnabled || appData.Data.SFTPPassword != "" {
-		t.Fatalf("expected empty sftp_password when SFTP_ENABLED=false, got enabled=%v pass=%q", appData.Data.SFTPEnabled, appData.Data.SFTPPassword)
+	if appData.Data.SFTPEnabled {
+		t.Fatalf("expected sftp_enabled=false, got true")
+	}
+	if strings.Contains(approveOK.Body.String(), "sftp_password") || strings.Contains(approveOK.Body.String(), "initial_sftp_password") {
+		t.Fatalf("approve response must not expose sftp_password: %s", approveOK.Body.String())
 	}
 	if mailSpy.approvedCount != 1 || mailSpy.paymentConfirmedCount != 1 || mailSpy.lastPaymentInvoice != inv.InvoiceNumber {
 		t.Fatalf("unexpected mail counts: approved=%d payment=%d last=%q", mailSpy.approvedCount, mailSpy.paymentConfirmedCount, mailSpy.lastPaymentInvoice)
@@ -226,8 +229,11 @@ func TestOnboardingInvoiceAndApprovalFlow(t *testing.T) {
 		Data service.ApproveInvoiceResult `json:"data"`
 	}
 	decodeResponse(t, sftpApprove, &sftpAppData)
-	if !sftpAppData.Data.SFTPEnabled || sftpAppData.Data.SFTPPassword == "" {
-		t.Fatalf("expected sftp_enabled=true and non-empty sftp_password, got %+v", sftpAppData.Data)
+	if !sftpAppData.Data.SFTPEnabled {
+		t.Fatalf("expected sftp_enabled=true, got %+v", sftpAppData.Data)
+	}
+	if strings.Contains(sftpApprove.Body.String(), "sftp_password") || strings.Contains(sftpApprove.Body.String(), "initial_sftp_password") {
+		t.Fatalf("billing approve response must never expose sftp_password when SFTP_ENABLED=true: %s", sftpApprove.Body.String())
 	}
 }
 
