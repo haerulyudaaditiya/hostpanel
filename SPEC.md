@@ -30,13 +30,14 @@
 
 ## 3. Tech Stack
 
-- **Backend:** Go (`1.27+` / per `backend/go.mod`), `github.com/labstack/echo/v4`, `database/sql` + `modernc.org/sqlite` (pure Go, no CGO), `github.com/shirou/gopsutil/v4`, `github.com/go-sql-driver/mysql`, `golang.org/x/crypto/bcrypt`, `github.com/golang-jwt/jwt/v5`.
+- **Backend:** Go (`1.27+` / per `backend/go.mod`), `github.com/labstack/echo/v4`, `database/sql` + `modernc.org/sqlite` (pure Go, no CGO, schema `v7`), `github.com/shirou/gopsutil/v4`, `github.com/go-sql-driver/mysql`, `golang.org/x/crypto/bcrypt`, `github.com/golang-jwt/jwt/v5`, and pure-stdlib RFC 6238 TOTP (`backend/internal/totp`).
+- **SQLite Schema v7 Additions:** `client_backups` table; `domains` columns `docroot_subpath`, `maintenance_mode`; `users` columns `php_display_errors`, `php_memory_limit_mb`, `php_max_execution_time`, `totp_secret_enc`, `totp_enabled`, `totp_recovery_hashes`, `totp_last_step`.
 - **Frontend:** React, Vite, TypeScript (`strict: true`), Tailwind CSS, `shadcn/ui`, `lucide-react`, `motion` (`motion/react` `LazyMotion`), `@uiw/react-codemirror` (CodeMirror 6). Embedded into Go via `go:embed`.
 - **OS Provisioning:** 8 static Bash scripts in `/usr/local/sbin/panel-scripts/` invoked via restricted `sudoers` and `lxc exec`.
 
 ---
 
-## 4. Scope (v1.2)
+## 4. Scope (v1.4)
 
 ### In-Scope
 1. **Public (`/` & `/docs`):**
@@ -45,19 +46,21 @@
 2. **Auth (`/login`, `/register`, `/onboarding`, `/verify-email`, `/forgot-password`, `/reset-password`, `/auth/callback`, `/panel/pending`):**
    - Registration with `name`, `email`, and `password` (plus optional Cloudflare Turnstile and Resend email verification) or Google OAuth; all new accounts start as `onboarding` (with immediate session cookie) until `plan_id` is submitted via `POST /api/auth/onboarding`, which auto-generates a unique `hpXXXXX` username, creates the initial registration invoice, and moves status to `pending`. All 9 auth endpoints are rate-limited per client IP.
    - Email-only login (`email` + password, or Google OAuth) sets an `HttpOnly` JWT cookie; `pending` users land on `/panel/pending`.
-   - Self-service password change, forgot/reset password via email token, and `POST /api/auth/logout-all`.
+   - Self-service password change, forgot/reset password via email token, `POST /api/auth/logout-all`, and Admin 2FA TOTP verification (`POST /api/auth/login/2fa`) and enrollment (`POST /api/auth/2fa/setup`, `POST /api/auth/2fa/enable`, `POST /api/auth/2fa/disable`).
 3. **Admin (`/admin/*`):**
    - Host telemetry (CPU %, RAM, Disk) and 6-field `ServiceStatus` (`container`, `apache`, `mariadb`, `ssh`, `web_terminal`, `cloudflared`).
-   - Users: Filter by `onboarding`/`pending`/`active`/`suspended`; Approve (`pending` -> `active`, blocked with `409 BILLING_APPROVAL_REQUIRED` while an unpaid registration invoice exists, provisions OS without returning plaintext SFTP passwords to admins, sends best-effort email), Suspend/Unsuspend, Change Plan, Reset Panel Password, Impersonate client (`Mode Bantuan Admin`, audited), Delete (removes vhosts, DBs, Linux user, SQLite records).
+   - Security (`/admin/security`): Admin 2FA TOTP setup/enable/disable with 8 single-use recovery codes and panel password management.
+   - Users: Filter by `onboarding`/`pending`/`active`/`suspended`; Approve (`pending` -> `active`, blocked with `409 BILLING_APPROVAL_REQUIRED` while an unpaid registration invoice exists, provisions OS without returning plaintext SFTP passwords to admins, sends best-effort email), Suspend/Unsuspend, Change Plan, Reset Panel Password, Impersonate client (`Mode Bantuan Admin`, audited), Delete (removes vhosts, DBs, Linux user, SQLite records, and client backup directory).
    - Billing (`/admin/billing`): Manual transfer/e-wallet and EMVCo QRIS settings, invoice approval/cancellation, payment activation/renewal/upgrade settlement (recomputing upgrade `bonus_days` at approval time under a shared lifecycle mutex).
    - Plans CRUD (`/admin/plans`): 2 default seeded plans (`Starter Mahasiswa`, `Bisnis UMKM`); configurable price (capped at `<= 100_000_000` IDR), `max_domains`, `max_databases`, `disk_quota_mb`, `max_upload_mb` (capped at `<= 95` MB due to Cloudflare Free 100 MB limit), `is_active`.
-   - Global Domains/Databases list, System Announcement editor, System Health & Resource Monitor (`/admin/system` with `/proc` host telemetry, 5s cached LXD container health, safe `apache2`/`php*-fpm` reload/restart with `apache2ctl configtest` and 10s cooldown), and filtered Audit Logs (`q`, `category`, `range`, with `AUDIT_RETENTION_DAYS` cleanup).
+   - Global Domains/Databases list (including real-time MariaDB database sizes in `/admin/resources`), System Announcement editor, System Health & Resource Monitor (`/admin/system` with `/proc` host telemetry, 5s cached LXD container health, safe `apache2`/`php*-fpm` reload/restart with `apache2ctl configtest` and 10s cooldown), and filtered Audit Logs (`q`, `category`, `range`, with `AUDIT_RETENTION_DAYS` cleanup).
 4. **Client Panel (`/panel/*`):**
-   - Overview: Quota usage bars (disk, domains, databases), plan info, expiry reminder banner, announcement banner.
+   - Overview: Quota usage bars (disk, domains, databases), real-time database size summary, plan info, expiry reminder banner, announcement banner.
    - **Billing & Upgrades (`/panel/billing`):** View registration/renewal/upgrade invoices, pay via manual bank transfer/e-wallet or EMVCo dynamic/static QRIS with WhatsApp confirmation, request higher-tier plan upgrades with server-side remaining-days bonus conversion; accounts suspended for `billing` retain billing-only access while admin-suspended accounts remain locked out.
-   - **Domains:** Create/delete `<subdomain>.BASE_DOMAIN`, switch PHP version (`8.2`/`8.3`/`8.4`), auto-create starter `index.html`, open external URL.
-   - **Databases:** Create/delete `<username>_<suffix>` MariaDB DB + user, one-time password modal, reset DB password, link to phpMyAdmin.
-   - **File Manager & SFTP:** Browse `<subdomain>/...`, multi-file drag-and-drop upload (5m HTTP deadlines), ZIP upload + safe extract, bulk delete & move, single file download (5m HTTP deadline), atomic `os.Root` overwrites for SFTP-uploaded files, CodeMirror 6 text editor, plus optional SFTP (FileZilla) info card & client self-service Reset SFTP Password in `/panel/settings` (shown only when `SFTP_ENABLED=true`).
+   - **Domains & PHP:** Create/delete `<subdomain>.BASE_DOMAIN`, switch PHP version (`8.2`/`8.3`/`8.4`), update Document Root subfolder (`public_html/<subpath>`) and HTTP 503 Maintenance Mode with `Retry-After: 300` (`PATCH /api/panel/domains/:id/settings`), configure safe PHP options (`display_errors`, `memory_limit` `64`/`128`/`256`, `max_execution_time` `30`/`60`/`120`, synced with PHP-FPM `upload_max_filesize` via `GET`/`PUT /api/panel/php/options`), view active PHP extensions (`GET /api/panel/php/extensions`), auto-create starter `index.html`, open external URL.
+   - **Databases:** Create/delete `<username>_<suffix>` MariaDB DB + user, real-time database size visibility on `/panel/databases` and `/panel/overview`, one-time password modal, reset DB password, link to phpMyAdmin.
+   - **File Manager & SFTP:** Browse `<subdomain>/...`, multi-file drag-and-drop upload (5m HTTP deadlines), `.zip` compression (`POST /api/panel/files/compress`), streaming folder `.zip` downloads (`GET /api/panel/files/download`), ZIP upload + safe extract, bulk copy/duplicate (`POST /api/panel/files/bulk-copy`), bulk delete & move, single file download (5m HTTP deadline), atomic `os.Root` overwrites for SFTP-uploaded files, CodeMirror 6 text editor, plus optional SFTP (FileZilla) info card & client self-service Reset SFTP Password in `/panel/settings` (shown only when `SFTP_ENABLED=true`).
+   - **Backups (`/panel/backups`):** Self-service backup & restore (`GET`/`POST /api/panel/backups`, `GET /api/panel/backups/:id/download`, `POST /api/panel/backups/:id/restore`, `DELETE /api/panel/backups/:id`; up to 3 slots per user, `full`/`files`/`databases` scopes, two-pass restore validation inside `os.Root`), plus background daily `hostpanel.db` snapshots via `VACUUM INTO` (7-snapshot retention).
    - **Web Terminal (`/panel/terminal`):** Optional iframe integration backed by the authenticated `/terminal/` reverse proxy to internal `ttyd` when `WEB_TERMINAL_UPSTREAM` (or explicit `WEB_TERMINAL_URL`) is configured.
    - **Error & Access Logs, Settings & Support:** View, filter (`q`, error level, HTTP status group), live-poll (with visibility pause and `429`/`401` guard), copy, download (`.log`), or clear combined PHP-FPM + Apache error logs and per-subdomain Apache access logs (last 512 KiB / up to 500 lines), manage security/password/SFTP settings, view scoped **Aktivitas Akun** history (`GET /api/panel/activity` with admin identity and IP redaction), and access optional admin support contacts.
 

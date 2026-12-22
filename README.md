@@ -2,7 +2,7 @@
 
 HostPanel is a self-hosted shared hosting control panel for native PHP projects: one Go binary (`CGO_ENABLED=0`) with an embedded React UI (`go:embed`) and pure-Go SQLite (`modernc.org/sqlite`), managing one isolated Ubuntu 24.04 LXD container (`hosting-server`) through a strict allowlist of 8 host scripts.
 
-**Status:** `v1.2.1` (SemVer), running in production at `https://hostp.my.id`, hardened through internal security audits (no independent third-party audit yet). See [SECURITY.md](SECURITY.md) and [CHANGELOG.md](CHANGELOG.md).
+**Status:** `v1.4.0` (SemVer), running in production at `https://hostp.my.id`, hardened through internal security audits (no independent third-party audit yet). See [SECURITY.md](SECURITY.md) and [CHANGELOG.md](CHANGELOG.md).
 
 | | |
 | :---: | :---: |
@@ -36,12 +36,13 @@ Status markers: `real` = verified on the live production server; `unit` = verifi
 
 | Area | Capabilities | Status |
 | :--- | :--- | :--- |
-| Domains & Multi-PHP | Subdomain provisioning under `*.BASE_DOMAIN`, per-subdomain PHP `8.2`/`8.3`/`8.4` switching (`--php-only`), starter `index.html`. | `real` |
-| Databases | MariaDB `<username>_<suffix>` database + user provisioning, per-user anti-abuse resource limits, one-time password generation/reset, phpMyAdmin integration. | `real` |
-| File Manager & SFTP | Web File Manager with multi-file upload (`<= 95` MB), atomic `os.Root` overwrites for SFTP-uploaded files, safe ZIP extraction, CodeMirror 6 editor, and disk quota enforcement (`real`); optional OpenSSH SFTP chroot on port `2222` with client self-service password reset (`unit`). | `real` / `unit` |
+| Domains & Multi-PHP | Subdomain provisioning under `*.BASE_DOMAIN`, per-subdomain PHP `8.2`/`8.3`/`8.4` switching (`--php-only`), Document Root subfolder (`public_html/<subpath>`), HTTP 503 Maintenance Mode, safe PHP options (`display_errors`, `memory_limit`, `max_execution_time`), PHP-FPM upload limit sync, active PHP extensions list, starter `index.html`. | `real` |
+| Databases | MariaDB `<username>_<suffix>` database + user provisioning, real-time database size visibility, per-user anti-abuse resource limits, one-time password generation/reset, phpMyAdmin integration. | `real` |
+| File Manager & SFTP | Web File Manager with multi-file upload (`<= 95` MB), atomic `os.Root` overwrites for SFTP-uploaded files, `.zip` compression, streaming folder `.zip` downloads, safe ZIP extraction, copy/duplicate (`bulk-copy`), CodeMirror 6 editor, and disk quota enforcement (`real`); optional OpenSSH SFTP chroot on port `2222` with client self-service password reset (`unit`). | `real` / `unit` |
+| Backups & Recovery | Self-service client backup and two-pass validated restore (`/panel/backups`, up to 3 slots, files + MariaDB dumps) and automated daily `hostpanel.db` snapshots (`VACUUM INTO`, 7-snapshot retention). | `real` |
 | Web Terminal | Authenticated `/terminal/` reverse proxy to internal `ttyd`, strict `Origin == APP_ORIGIN` anti-CSWSH check, PAM `faillock` + UID `>= 1001` enforcement. | `real` |
 | Logs & Monitoring | Live Apache + PHP-FPM error log and per-subdomain access log viewer with 5 MB `logrotate`, host CPU/RAM/Disk telemetry, `/admin/system` container health monitor with safe `apache2`/`php*-fpm` control, and 6-target service health checks. | `real` |
-| Auth & Admin Operations | Email-only login and Google OAuth 2.0 registration + auto-generated `hpXXXXX` onboarding, Cloudflare Turnstile, Resend transactional email, Admin Impersonation, Plans CRUD, filtered Audit Logs, Account Activity, and system announcement banner. | `real` |
+| Auth & Admin Operations | Email-only login and Google OAuth 2.0 registration + auto-generated `hpXXXXX` onboarding, Admin 2FA TOTP (`/admin/security`) with recovery codes, Cloudflare Turnstile, Resend transactional email, Admin Impersonation, Plans CRUD, filtered Audit Logs, Account Activity, and system announcement banner. | `real` |
 | Billing & Subscriptions | Manual bank transfer/e-wallet and EMVCo dynamic/static QRIS invoices, WhatsApp confirmation flow, plan upgrades with remaining-days bonus conversion, H-7 expiry reminders, billing-only auto-suspend worker, and admin payment approval. | `real` |
 | CI/CD Deployment | Single-binary Linux build (`make build-linux`), ephemeral Tailscale OAuth upload, and staged production deploy via GitHub Actions. | `real` |
 
@@ -84,7 +85,7 @@ Production runs on Ubuntu 24.04 LTS with LXD (`hosting-server`), Cloudflare Tunn
 
 ## Security in short
 
-- **Session & CSRF:** `__Host-hp_session` `HttpOnly` `SameSite=Lax` cookie (`COOKIE_SECURE=true`), per-request SQLite validation of `role`, `status`, and `token_version`, plus strict `Origin == APP_ORIGIN` and custom header (`X-CSRF-Token` or `X-Requested-With`) CSRF enforcement on mutating `/api/*` endpoints.
+- **Session, 2FA, CSP & CSRF:** `__Host-hp_session` `HttpOnly` `SameSite=Lax` cookie (`COOKIE_SECURE=true`), per-request SQLite validation of `role`, `status`, and `token_version`, Admin 2FA TOTP (AES-256-GCM encrypted secrets, atomic anti-replay, 8 single-use recovery codes), strict CSP (`script-src 'self' https://challenges.cloudflare.com`, external `/theme-init.js`), plus strict `Origin == APP_ORIGIN` and custom header (`X-CSRF-Token` or `X-Requested-With`) CSRF enforcement on mutating `/api/*` endpoints.
 - **File & archive sandboxing:** Null-byte rejection, `filepath.EvalSymlinks` boundary checks, atomic `os.Root` file overwrites (`0o660`, no symlink follow), `.logs`/`.tmp` blocking, anti-Zip Slip and anti-Zip Bomb quota checks, duplicate multipart target rejection, and 5-minute transfer deadlines.
 - **Tenant & OS isolation:** Non-root `hostpanel` service user, 8-script `sudoers` allowlist with explicit `PATH` and stdin password passing, client self-service SFTP password setup (no plaintext SFTP password returned to admins), `0640` (`root:root`) Apache vhost and PHP-FPM pool configs, and `2770` + POSIX ACL (`o::---`) web roots.
 - **Web Terminal & DB hardening:** Internal `ttyd` exposed only through authenticated `/terminal/` reverse proxy (anti-CSWSH `Origin` check, `Cookie` stripped upstream, `Cache-Control: no-store`, `frame-ancestors 'self'`), PAM `faillock` + UID `>= 1001` login restriction, `/etc/security/limits.d/99-hostpanel-users.conf` (`@sftponly`: `nproc 128/160`, `nofile 512/1024`, `as 524288/786432`, `priority 10`), and escaped `\_` wildcard grants in MariaDB.
@@ -95,17 +96,17 @@ Compromising `root` on the host or the `hostpanel` service account compromises t
 
 ## Documentation
 
-- [SPEC.md](SPEC.md): System architecture, tech stack, and v1.2 scope.
+- [SPEC.md](SPEC.md): System architecture, tech stack, and v1.4 scope.
 - [docs/API.md](docs/API.md): REST API endpoints, security contracts, and `/terminal/` proxy behavior.
-- [docs/INFRA.md](docs/INFRA.md): Host, LXD, PAM, MariaDB, Bash script contracts, and CI/CD deployment.
+- [docs/INFRA.md](docs/INFRA.md): Host, LXD, PAM, MariaDB, Bash script contracts, backup retention, and CI/CD deployment.
 - [docs/DESIGN.md](docs/DESIGN.md): Active UI design system and typography/token rules.
-- [CHANGELOG.md](CHANGELOG.md): Release history (`v1.0.0` through `v1.2.1`).
+- [CHANGELOG.md](CHANGELOG.md): Release history (`v1.0.0` through `v1.4.0`).
 - [SECURITY.md](SECURITY.md): Private vulnerability reporting and security boundaries.
 
 ## Project
 
 - **Vulnerability reporting:** Report security issues privately via the GitHub Security tab. See [SECURITY.md](SECURITY.md).
-- **Versioning:** Semantic Versioning (`v1.2.1`).
+- **Versioning:** Semantic Versioning (`v1.4.0`).
 - **Verification:** Run `make check` (`go vet`, `golangci-lint`, `gosec`, `shellcheck`, `tsc --noEmit`) and `make test` (`go test -race ./...`).
 
 ## Copyright
