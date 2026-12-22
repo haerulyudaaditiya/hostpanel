@@ -165,12 +165,14 @@ export interface AdminDatabase {
   username?: string;
   db_name: string;
   db_user: string;
+  size_bytes: number | null;
   created_at: string;
 }
 
 export interface AdminResources {
   domains: AdminDomain[];
   databases: AdminDatabase[];
+  total_database_bytes: number | null;
 }
 
 export type AuditLogCategory = "all" | "auth" | "domain" | "database" | "admin" | "impersonation";
@@ -319,6 +321,8 @@ export interface PanelOverview {
   plan: Plan;
   disk_used_bytes: number;
   disk_used_mb: number;
+  database_used_bytes: number | null;
+  database_used_mb: number | null;
   domains_count: number;
   databases_count: number;
   sftp_enabled: boolean;
@@ -354,11 +358,13 @@ export interface PanelDatabase {
   user_id: number;
   db_name: string;
   db_user: string;
+  size_bytes: number | null;
   created_at: string;
 }
 
 export interface PanelDatabasesResponse {
   databases: PanelDatabase[];
+  total_size_bytes: number | null;
   pma_url: string;
   db_host: string;
 }

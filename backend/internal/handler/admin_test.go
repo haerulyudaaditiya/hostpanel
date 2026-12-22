@@ -21,6 +21,7 @@ type spyExecutor struct {
 	calls               []string
 	onDeleteDB          func(dbName, dbUser string) error
 	onDeleteUser        func(username string) error
+	onGetDatabaseSizes  func(dbNames []string) (map[string]int64, error)
 	onGetContainerHealth func() (executor.ContainerHealth, error)
 	onControlService    func(service, action string) (string, error)
 	provisionCalls      []string
@@ -95,6 +96,18 @@ func (s *spyExecutor) DeleteDatabase(_ context.Context, dbName, dbUser string) e
 		return s.onDeleteDB(dbName, dbUser)
 	}
 	return nil
+}
+
+func (s *spyExecutor) GetDatabaseSizes(_ context.Context, dbNames []string) (map[string]int64, error) {
+	s.calls = append(s.calls, "get_db_sizes")
+	if s.onGetDatabaseSizes != nil {
+		return s.onGetDatabaseSizes(dbNames)
+	}
+	out := make(map[string]int64, len(dbNames))
+	for _, name := range dbNames {
+		out[name] = 0
+	}
+	return out, nil
 }
 
 func (s *spyExecutor) CheckServices(_ context.Context) (executor.ServiceStatus, error) {
@@ -1282,5 +1295,200 @@ func TestAdminApproveUserBlockedByUnpaidRegistrationInvoice(t *testing.T) {
 	}
 	if activated.Status != store.UserStatusActive {
 		t.Fatalf("expected user status active, got %q", activated.Status)
+	}
+}
+
+func TestDatabaseSizeVisibilityAndGracefulDegradation(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	spy := newSpyExecutor(t)
+	env := newTestEnvWithExecutor(t, false, spy, WithRateLimits(50, 50, time.Minute))
+	adminCookie := loginCookie(t, env.server, "admin@example.my.id", "AdminPassword123!")
+
+	plans, err := env.store.ListActivePlans(ctx)
+	if err != nil || len(plans) == 0 {
+		t.Fatalf("ListActivePlans: %v (len=%d)", err, len(plans))
+	}
+	user, userCookie := createActivePanelUser(t, env, "dbsize01", "dbsize01@example.test", plans[0].ID)
+
+	// 1. User with 0 databases must NOT call GetDatabaseSizes.
+	ovZero := doAPIRequest(t, env.server, http.MethodGet, "/api/panel/overview", nil, userCookie)
+	if ovZero.Code != http.StatusOK {
+		t.Fatalf("overview (0 db) = %d (%s)", ovZero.Code, ovZero.Body.String())
+	}
+	var ovZeroResp struct {
+		Data service.PanelOverview `json:"data"`
+	}
+	if err := json.Unmarshal(ovZero.Body.Bytes(), &ovZeroResp); err != nil {
+		t.Fatalf("unmarshal ovZero: %v", err)
+	}
+	if ovZeroResp.Data.DatabaseUsedBytes == nil || *ovZeroResp.Data.DatabaseUsedBytes != 0 ||
+		ovZeroResp.Data.DatabaseUsedMB == nil || *ovZeroResp.Data.DatabaseUsedMB != 0 {
+		t.Fatalf("expected 0 database usage for 0 DBs, got %+v", ovZeroResp.Data)
+	}
+
+	dbListZero := doAPIRequest(t, env.server, http.MethodGet, "/api/panel/databases", nil, userCookie)
+	if dbListZero.Code != http.StatusOK {
+		t.Fatalf("list databases (0 db) = %d (%s)", dbListZero.Code, dbListZero.Body.String())
+	}
+	var dbZeroResp struct {
+		Data service.PanelDatabasesResponse `json:"data"`
+	}
+	if err := json.Unmarshal(dbListZero.Body.Bytes(), &dbZeroResp); err != nil {
+		t.Fatalf("unmarshal dbZero: %v", err)
+	}
+	if dbZeroResp.Data.TotalSizeBytes == nil || *dbZeroResp.Data.TotalSizeBytes != 0 {
+		t.Fatalf("expected total_size_bytes=0, got %+v", dbZeroResp.Data.TotalSizeBytes)
+	}
+	for _, call := range spy.calls {
+		if call == "get_db_sizes" {
+			t.Fatalf("GetDatabaseSizes should not be called when user has 0 databases")
+		}
+	}
+
+	// 2. Create 2 databases (one empty 0 B, one 2 MiB) and keep filesystem disk separate.
+	if _, err := env.store.CreateDatabase(ctx, user.ID, "dbsize01_empty", "dbsize01_empty"); err != nil {
+		t.Fatalf("CreateDatabase empty: %v", err)
+	}
+	if _, err := env.store.CreateDatabase(ctx, user.ID, "dbsize01_app", "dbsize01_app"); err != nil {
+		t.Fatalf("CreateDatabase app: %v", err)
+	}
+
+	const twoMiB int64 = 2 * 1024 * 1024
+	var capturedNames []string
+	spy.onGetDatabaseSizes = func(dbNames []string) (map[string]int64, error) {
+		capturedNames = append([]string(nil), dbNames...)
+		return map[string]int64{
+			"dbsize01_empty": 0,
+			"dbsize01_app":   twoMiB,
+		}, nil
+	}
+
+	dbListRec := doAPIRequest(t, env.server, http.MethodGet, "/api/panel/databases", nil, userCookie)
+	if dbListRec.Code != http.StatusOK {
+		t.Fatalf("list databases = %d (%s)", dbListRec.Code, dbListRec.Body.String())
+	}
+	var dbListResp struct {
+		Data service.PanelDatabasesResponse `json:"data"`
+	}
+	if err := json.Unmarshal(dbListRec.Body.Bytes(), &dbListResp); err != nil {
+		t.Fatalf("unmarshal dbList: %v", err)
+	}
+	if dbListResp.Data.TotalSizeBytes == nil || *dbListResp.Data.TotalSizeBytes != twoMiB {
+		t.Fatalf("total_size_bytes = %v, want %d", dbListResp.Data.TotalSizeBytes, twoMiB)
+	}
+	for _, db := range dbListResp.Data.Databases {
+		if db.SizeBytes == nil {
+			t.Fatalf("expected non-nil size_bytes for %s", db.DBName)
+		}
+		if db.DBName == "dbsize01_app" && *db.SizeBytes != twoMiB {
+			t.Fatalf("dbsize01_app size_bytes = %d, want %d", *db.SizeBytes, twoMiB)
+		}
+		if db.DBName == "dbsize01_empty" && *db.SizeBytes != 0 {
+			t.Fatalf("dbsize01_empty size_bytes = %d, want 0", *db.SizeBytes)
+		}
+	}
+
+	ovRec := doAPIRequest(t, env.server, http.MethodGet, "/api/panel/overview", nil, userCookie)
+	if ovRec.Code != http.StatusOK {
+		t.Fatalf("overview = %d (%s)", ovRec.Code, ovRec.Body.String())
+	}
+	var ovResp struct {
+		Data service.PanelOverview `json:"data"`
+	}
+	if err := json.Unmarshal(ovRec.Body.Bytes(), &ovResp); err != nil {
+		t.Fatalf("unmarshal overview: %v", err)
+	}
+	if ovResp.Data.DatabaseUsedBytes == nil || *ovResp.Data.DatabaseUsedBytes != twoMiB ||
+		ovResp.Data.DatabaseUsedMB == nil || *ovResp.Data.DatabaseUsedMB != 2 {
+		t.Fatalf("unexpected overview DB usage: bytes=%v mb=%v", ovResp.Data.DatabaseUsedBytes, ovResp.Data.DatabaseUsedMB)
+	}
+	if ovResp.Data.DiskUsedBytes != 0 {
+		t.Fatalf("disk_used_bytes should stay filesystem-only (0), got %d", ovResp.Data.DiskUsedBytes)
+	}
+
+	// Admin resources performs one batch call.
+	spy.calls = nil
+	resRec := doAPIRequest(t, env.server, http.MethodGet, "/api/admin/resources", nil, adminCookie)
+	if resRec.Code != http.StatusOK {
+		t.Fatalf("admin resources = %d (%s)", resRec.Code, resRec.Body.String())
+	}
+	var resResp struct {
+		Data service.AdminResources `json:"data"`
+	}
+	if err := json.Unmarshal(resRec.Body.Bytes(), &resResp); err != nil {
+		t.Fatalf("unmarshal admin resources: %v", err)
+	}
+	if resResp.Data.TotalDatabaseBytes == nil || *resResp.Data.TotalDatabaseBytes != twoMiB {
+		t.Fatalf("total_database_bytes = %v, want %d", resResp.Data.TotalDatabaseBytes, twoMiB)
+	}
+	if len(capturedNames) != 2 {
+		t.Fatalf("expected 2 db names in batch query, got %v", capturedNames)
+	}
+	batchCalls := 0
+	for _, call := range spy.calls {
+		if call == "get_db_sizes" {
+			batchCalls++
+		}
+	}
+	if batchCalls != 1 {
+		t.Fatalf("expected exactly 1 batch GetDatabaseSizes call, got %d", batchCalls)
+	}
+
+	// 3. Graceful degradation when executor returns error: all 3 endpoints stay 200 OK with null sizes.
+	spy.onGetDatabaseSizes = func(_ []string) (map[string]int64, error) {
+		return nil, errors.New("mariadb temporarily unreachable")
+	}
+
+	dbErrRec := doAPIRequest(t, env.server, http.MethodGet, "/api/panel/databases", nil, userCookie)
+	if dbErrRec.Code != http.StatusOK {
+		t.Fatalf("list databases on error = %d (%s), want 200", dbErrRec.Code, dbErrRec.Body.String())
+	}
+	var dbErrResp struct {
+		Data service.PanelDatabasesResponse `json:"data"`
+	}
+	if err := json.Unmarshal(dbErrRec.Body.Bytes(), &dbErrResp); err != nil {
+		t.Fatalf("unmarshal dbErrResp: %v", err)
+	}
+	if dbErrResp.Data.TotalSizeBytes != nil {
+		t.Fatalf("expected nil total_size_bytes on error, got %v", *dbErrResp.Data.TotalSizeBytes)
+	}
+	for _, db := range dbErrResp.Data.Databases {
+		if db.SizeBytes != nil {
+			t.Fatalf("expected nil size_bytes on error for %s, got %v", db.DBName, *db.SizeBytes)
+		}
+	}
+
+	ovErrRec := doAPIRequest(t, env.server, http.MethodGet, "/api/panel/overview", nil, userCookie)
+	if ovErrRec.Code != http.StatusOK {
+		t.Fatalf("overview on error = %d (%s), want 200", ovErrRec.Code, ovErrRec.Body.String())
+	}
+	var ovErrResp struct {
+		Data service.PanelOverview `json:"data"`
+	}
+	if err := json.Unmarshal(ovErrRec.Body.Bytes(), &ovErrResp); err != nil {
+		t.Fatalf("unmarshal ovErrResp: %v", err)
+	}
+	if ovErrResp.Data.DatabaseUsedBytes != nil || ovErrResp.Data.DatabaseUsedMB != nil {
+		t.Fatalf("expected nil overview db sizes on error, got bytes=%v mb=%v", ovErrResp.Data.DatabaseUsedBytes, ovErrResp.Data.DatabaseUsedMB)
+	}
+
+	resErrRec := doAPIRequest(t, env.server, http.MethodGet, "/api/admin/resources", nil, adminCookie)
+	if resErrRec.Code != http.StatusOK {
+		t.Fatalf("admin resources on error = %d (%s), want 200", resErrRec.Code, resErrRec.Body.String())
+	}
+	var resErrResp struct {
+		Data service.AdminResources `json:"data"`
+	}
+	if err := json.Unmarshal(resErrRec.Body.Bytes(), &resErrResp); err != nil {
+		t.Fatalf("unmarshal resErrResp: %v", err)
+	}
+	if resErrResp.Data.TotalDatabaseBytes != nil {
+		t.Fatalf("expected nil total_database_bytes on error, got %v", *resErrResp.Data.TotalDatabaseBytes)
+	}
+	for _, db := range resErrResp.Data.Databases {
+		if db.SizeBytes != nil {
+			t.Fatalf("expected nil size_bytes on error for %s, got %v", db.DBName, *db.SizeBytes)
+		}
 	}
 }

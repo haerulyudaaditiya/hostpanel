@@ -19,7 +19,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { ApiError, api, type AdminResources, type User } from "@/lib/api";
-import { formatTimestamp } from "@/lib/format";
+import { formatBytes, formatTimestamp } from "@/lib/format";
 import { useSlashFocus } from "@/lib/use-slash-focus";
 import { cn } from "@/lib/utils";
 
@@ -62,7 +62,11 @@ function QuotaUsageCell({ used, max, label }: { used: number; max: number; label
 
 export function AdminResourcesPage() {
   const [activeTab, setActiveTab] = useState<ResourceTab>("quotas");
-  const [resources, setResources] = useState<AdminResources>({ domains: [], databases: [] });
+  const [resources, setResources] = useState<AdminResources>({
+    domains: [],
+    databases: [],
+    total_database_bytes: null,
+  });
   const [users, setUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
   const [hasLoaded, setHasLoaded] = useState(false);
@@ -280,6 +284,14 @@ export function AdminResourcesPage() {
           <p className="text-[12.5px] font-medium text-text-muted">Database MariaDB</p>
           <p className="mt-1.5 font-mono text-[24px] font-semibold tracking-tight text-text-primary tabular-nums">
             {loading && !hasLoaded ? "-" : resources.databases.length}
+          </p>
+          <p className="mt-1 font-mono text-[12px] text-text-muted tabular-nums">
+            Total ukuran:{" "}
+            {loading && !hasLoaded
+              ? "-"
+              : resources.total_database_bytes !== null
+                ? formatBytes(resources.total_database_bytes)
+                : "-"}
           </p>
         </div>
       </section>
@@ -539,6 +551,7 @@ export function AdminResourcesPage() {
                 <TableHead>Nama Database</TableHead>
                 <TableHead>Username Database</TableHead>
                 <TableHead>Pemilik</TableHead>
+                <TableHead data-numeric="">Ukuran</TableHead>
                 <TableHead>Dibuat</TableHead>
               </TableRow>
             </TableHeader>
@@ -567,6 +580,9 @@ export function AdminResourcesPage() {
                   <TableCell className="font-mono text-xs text-text-secondary">
                     {db.username ?? "-"}
                   </TableCell>
+                  <TableCell data-numeric="" className="whitespace-nowrap font-mono text-xs text-text-secondary tabular-nums">
+                    {db.size_bytes !== null ? formatBytes(db.size_bytes) : "-"}
+                  </TableCell>
                   <TableCell className="font-mono text-xs text-text-muted tabular-nums whitespace-nowrap">
                     {formatTimestamp(db.created_at)}
                   </TableCell>
@@ -574,6 +590,17 @@ export function AdminResourcesPage() {
               ))}
             </TableBody>
           </Table>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border-hairline px-4 py-2.5 font-mono text-[11px] tabular-nums text-text-muted">
+            <span>
+              {filteredDatabases.length} dari {resources.databases.length} database
+            </span>
+            <span>
+              Total ukuran:{" "}
+              {resources.total_database_bytes !== null
+                ? formatBytes(resources.total_database_bytes)
+                : "-"}
+            </span>
+          </div>
         </div>
       )}
 

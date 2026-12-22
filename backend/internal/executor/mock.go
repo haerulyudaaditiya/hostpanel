@@ -26,6 +26,7 @@ type MockExecutor struct {
 	vhosts         map[string]string
 	databases      map[string]string
 	dbPasswords    map[string]string
+	dbSizes        map[string]int64
 	sftpPasswords  map[string]string
 	serviceStarted map[string]time.Time
 }
@@ -54,6 +55,7 @@ func NewMockExecutor(cfg config.Config) (*MockExecutor, error) {
 		vhosts:             make(map[string]string),
 		databases:          make(map[string]string),
 		dbPasswords:        make(map[string]string),
+		dbSizes:            make(map[string]int64),
 		sftpPasswords:      make(map[string]string),
 		serviceStarted: map[string]time.Time{
 			"apache2":    now.Add(-4*24*time.Hour - 3*time.Hour),
@@ -342,8 +344,48 @@ func (m *MockExecutor) DeleteDatabase(ctx context.Context, dbName, dbUser string
 	m.mu.Lock()
 	delete(m.databases, dbName)
 	delete(m.dbPasswords, dbUser)
+	delete(m.dbSizes, dbName)
 	m.mu.Unlock()
 	return nil
+}
+
+func (m *MockExecutor) SetDatabaseSize(dbName string, bytes int64) {
+	m.mu.Lock()
+	if m.dbSizes == nil {
+		m.dbSizes = make(map[string]int64)
+	}
+	m.dbSizes[dbName] = bytes
+	m.mu.Unlock()
+}
+
+func (m *MockExecutor) GetDatabaseSizes(ctx context.Context, dbNames []string) (map[string]int64, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if len(dbNames) == 0 {
+		return map[string]int64{}, nil
+	}
+
+	seen := make(map[string]struct{}, len(dbNames))
+	unique := make([]string, 0, len(dbNames))
+	for _, name := range dbNames {
+		if err := ValidateDBIdentifier(name); err != nil {
+			return nil, err
+		}
+		if _, exists := seen[name]; exists {
+			continue
+		}
+		seen[name] = struct{}{}
+		unique = append(unique, name)
+	}
+
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	sizes := make(map[string]int64, len(unique))
+	for _, name := range unique {
+		sizes[name] = m.dbSizes[name]
+	}
+	return sizes, nil
 }
 
 func (m *MockExecutor) CheckServices(ctx context.Context) (ServiceStatus, error) {

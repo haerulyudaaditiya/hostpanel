@@ -23,10 +23,38 @@ type commandRunner func(ctx context.Context, stdin string, name string, args ...
 
 const mariaDBUserResourceLimits = "WITH MAX_USER_CONNECTIONS 15 MAX_QUERIES_PER_HOUR 5000 MAX_UPDATES_PER_HOUR 1000 MAX_CONNECTIONS_PER_HOUR 500"
 
+type sqlRows interface {
+	Next() bool
+	Scan(dest ...any) error
+	Err() error
+	Close() error
+}
+
 type sqlClient interface {
 	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+	QueryContext(ctx context.Context, query string, args ...any) (sqlRows, error)
 	PingContext(ctx context.Context) error
 	Close() error
+}
+
+type stdSQLClient struct {
+	db *sql.DB
+}
+
+func (c stdSQLClient) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
+	return c.db.ExecContext(ctx, query, args...)
+}
+
+func (c stdSQLClient) QueryContext(ctx context.Context, query string, args ...any) (sqlRows, error) {
+	return c.db.QueryContext(ctx, query, args...)
+}
+
+func (c stdSQLClient) PingContext(ctx context.Context) error {
+	return c.db.PingContext(ctx)
+}
+
+func (c stdSQLClient) Close() error {
+	return c.db.Close()
 }
 
 type LinuxExecutor struct {
@@ -78,7 +106,7 @@ func NewLinuxExecutor(cfg config.Config) (*LinuxExecutor, error) {
 		sftpEnabled:        cfg.SFTPEnabled,
 		webTerminalEnabled: cfg.EffectiveWebTerminalURL() != "",
 		run:                defaultCommandRunner,
-		db:                 db,
+		db:                 stdSQLClient{db: db},
 	}, nil
 }
 
@@ -318,6 +346,68 @@ func (l *LinuxExecutor) dropDatabaseResources(ctx context.Context, dbName, dbUse
 		return fmt.Errorf("flush privileges: %w", err)
 	}
 	return nil
+}
+
+func (l *LinuxExecutor) GetDatabaseSizes(ctx context.Context, dbNames []string) (sizes map[string]int64, retErr error) {
+	if len(dbNames) == 0 {
+		return map[string]int64{}, nil
+	}
+
+	seen := make(map[string]struct{}, len(dbNames))
+	unique := make([]string, 0, len(dbNames))
+	for _, name := range dbNames {
+		if err := ValidateDBIdentifier(name); err != nil {
+			return nil, err
+		}
+		if _, exists := seen[name]; exists {
+			continue
+		}
+		seen[name] = struct{}{}
+		unique = append(unique, name)
+	}
+
+	sizes = make(map[string]int64, len(unique))
+	args := make([]any, 0, len(unique))
+	var qb strings.Builder
+	qb.WriteString("SELECT TABLE_SCHEMA, COALESCE(SUM(DATA_LENGTH + INDEX_LENGTH), 0) AS size_bytes FROM information_schema.TABLES WHERE TABLE_SCHEMA IN (")
+	for i, name := range unique {
+		sizes[name] = 0
+		args = append(args, name)
+		if i > 0 {
+			qb.WriteString(", ")
+		}
+		qb.WriteByte('?')
+	}
+	qb.WriteString(") GROUP BY TABLE_SCHEMA")
+
+	qCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+
+	rows, err := l.db.QueryContext(qCtx, qb.String(), args...)
+	if err != nil {
+		return nil, fmt.Errorf("query mariadb database sizes: %w", err)
+	}
+	defer func() {
+		if closeErr := rows.Close(); closeErr != nil && retErr == nil {
+			retErr = fmt.Errorf("close mariadb database size rows: %w", closeErr)
+		}
+	}()
+
+	for rows.Next() {
+		var schemaName string
+		var sizeBytes int64
+		if scanErr := rows.Scan(&schemaName, &sizeBytes); scanErr != nil {
+			return nil, fmt.Errorf("scan mariadb database size row: %w", scanErr)
+		}
+		if sizeBytes < 0 {
+			sizeBytes = 0
+		}
+		sizes[schemaName] = sizeBytes
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate mariadb database size rows: %w", err)
+	}
+	return sizes, nil
 }
 
 func (l *LinuxExecutor) CheckServices(ctx context.Context) (ServiceStatus, error) {
