@@ -119,6 +119,71 @@ func (h *PanelHandler) SwitchDomainPHP(c echo.Context) error {
 	return WriteData(c, http.StatusOK, map[string]any{"domain": domain})
 }
 
+func (h *PanelHandler) UpdateDomainSettings(c echo.Context) error {
+	user, ok := middleware.CurrentUser(c)
+	if !ok {
+		return WriteError(c, http.StatusUnauthorized, "UNAUTHORIZED", "Authentication required")
+	}
+	domainID, ok := parseIDParam(c, "id")
+	if !ok {
+		return nil
+	}
+
+	var input service.UpdateDomainSettingsInput
+	if err := decodeJSON(c, &input); err != nil {
+		return err
+	}
+
+	domain, err := h.panel.UpdateDomainSettings(c.Request().Context(), user, domainID, input, middleware.ClientIP(c.Request()))
+	if err != nil {
+		return HandleServiceError(c, err)
+	}
+	return WriteData(c, http.StatusOK, map[string]any{"domain": domain})
+}
+
+func (h *PanelHandler) GetPHPOptions(c echo.Context) error {
+	user, ok := middleware.CurrentUser(c)
+	if !ok {
+		return WriteError(c, http.StatusUnauthorized, "UNAUTHORIZED", "Authentication required")
+	}
+
+	res, err := h.panel.GetPHPOptions(c.Request().Context(), user)
+	if err != nil {
+		return HandleServiceError(c, err)
+	}
+	return WriteData(c, http.StatusOK, res)
+}
+
+func (h *PanelHandler) UpdatePHPOptions(c echo.Context) error {
+	user, ok := middleware.CurrentUser(c)
+	if !ok {
+		return WriteError(c, http.StatusUnauthorized, "UNAUTHORIZED", "Authentication required")
+	}
+
+	var input service.UpdatePHPOptionsInput
+	if err := decodeJSON(c, &input); err != nil {
+		return err
+	}
+
+	res, err := h.panel.UpdatePHPOptions(c.Request().Context(), user, input, middleware.ClientIP(c.Request()))
+	if err != nil {
+		return HandleServiceError(c, err)
+	}
+	return WriteData(c, http.StatusOK, res)
+}
+
+func (h *PanelHandler) GetPHPExtensions(c echo.Context) error {
+	if _, ok := middleware.CurrentUser(c); !ok {
+		return WriteError(c, http.StatusUnauthorized, "UNAUTHORIZED", "Authentication required")
+	}
+
+	res, err := h.panel.GetPHPExtensions(c.Request().Context(), c.QueryParam("version"))
+	if err != nil {
+		return HandleServiceError(c, err)
+	}
+	return WriteData(c, http.StatusOK, res)
+}
+
 func (h *PanelHandler) DeleteDomain(c echo.Context) error {
 	user, ok := middleware.CurrentUser(c)
 	if !ok {

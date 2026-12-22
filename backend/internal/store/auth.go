@@ -39,7 +39,8 @@ const (
 
 	userSelectFields = `
 		u.id, u.name, u.username, u.email, u.password_hash, u.google_sub, u.email_verified_at,
-		u.role, u.status, u.plan_id, u.token_version, u.expires_at, u.expiry_reminded_at, u.suspend_reason, u.created_at, u.updated_at,
+		u.role, u.status, u.plan_id, u.token_version, u.expires_at, u.expiry_reminded_at, u.suspend_reason,
+		u.php_display_errors, u.php_memory_limit_mb, u.php_max_execution_time, u.created_at, u.updated_at,
 		p.id, p.name, p.price_idr, p.max_domains, p.max_databases, p.disk_quota_mb, p.max_upload_mb, p.is_active, p.created_at, p.updated_at`
 
 	userSelectColumns = `
@@ -93,7 +94,10 @@ type User struct {
 	TokenVersion     int     `json:"-"`
 	ExpiresAt        *string `json:"expires_at"`
 	ExpiryRemindedAt *string `json:"-"`
-	SuspendReason    *string `json:"suspend_reason"`
+	SuspendReason                   *string `json:"suspend_reason"`
+	PHPDisplayErrors                bool    `json:"php_display_errors"`
+	PHPMemoryLimitMB                int     `json:"php_memory_limit_mb"`
+	PHPMaxExecutionTime             int     `json:"php_max_execution_time"`
 	CreatedAt                       string  `json:"created_at"`
 	UpdatedAt                       string  `json:"updated_at"`
 	Plan                            *Plan   `json:"plan,omitempty"`
@@ -477,6 +481,7 @@ func (s *Store) scanUserRowWithExtra(row rowScanner, extraDest ...any) (User, er
 		expiresAt        sql.NullString
 		expiryRemindedAt sql.NullString
 		suspendReason    sql.NullString
+		phpDisplayErrors int
 		pID              sql.NullInt64
 		pName            sql.NullString
 		pPriceIDR        sql.NullInt64
@@ -491,7 +496,8 @@ func (s *Store) scanUserRowWithExtra(row rowScanner, extraDest ...any) (User, er
 
 	dest := []any{
 		&u.ID, &u.Name, &username, &u.Email, &passwordHash, &googleSub, &emailVerifiedAt,
-		&u.Role, &u.Status, &userPlanID, &u.TokenVersion, &expiresAt, &expiryRemindedAt, &suspendReason, &u.CreatedAt, &u.UpdatedAt,
+		&u.Role, &u.Status, &userPlanID, &u.TokenVersion, &expiresAt, &expiryRemindedAt, &suspendReason,
+		&phpDisplayErrors, &u.PHPMemoryLimitMB, &u.PHPMaxExecutionTime, &u.CreatedAt, &u.UpdatedAt,
 		&pID, &pName, &pPriceIDR, &pMaxDomains, &pMaxDBs,
 		&pDiskQuotaMB, &pMaxUploadMB, &pIsActive, &pCreatedAt, &pUpdatedAt,
 	}
@@ -537,6 +543,7 @@ func (s *Store) scanUserRowWithExtra(row rowScanner, extraDest ...any) (User, er
 		v := suspendReason.String
 		u.SuspendReason = &v
 	}
+	u.PHPDisplayErrors = phpDisplayErrors == 1
 	if pID.Valid {
 		u.Plan = &Plan{
 			ID:           pID.Int64,
@@ -552,6 +559,26 @@ func (s *Store) scanUserRowWithExtra(row rowScanner, extraDest ...any) (User, er
 		}
 	}
 	return u, nil
+}
+
+func (s *Store) UpdateUserPHPOptions(ctx context.Context, userID int64, displayErrors bool, memoryLimitMB, maxExecutionTime int) (User, error) {
+	const query = `
+		UPDATE users
+		SET php_display_errors = ?, php_memory_limit_mb = ?, php_max_execution_time = ?, updated_at = datetime('now')
+		WHERE id = ?`
+
+	res, err := s.db.ExecContext(ctx, query, boolToInt(displayErrors), memoryLimitMB, maxExecutionTime, userID)
+	if err != nil {
+		return User{}, fmt.Errorf("update php options for user %d: %w", userID, err)
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return User{}, fmt.Errorf("rows affected updating php options for user %d: %w", userID, err)
+	}
+	if affected == 0 {
+		return User{}, ErrNotFound
+	}
+	return s.GetUserByID(ctx, userID)
 }
 
 func mapUserWriteError(err error) error {

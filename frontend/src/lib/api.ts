@@ -343,9 +343,37 @@ export interface PanelDomain {
   subdomain: string;
   full_domain: string;
   php_version: string;
+  docroot_subpath: string;
+  maintenance_mode: boolean;
   has_index: boolean;
   created_at: string;
   updated_at: string;
+}
+
+export interface UpdateDomainSettingsInput {
+  docroot_subpath: string;
+  maintenance_mode: boolean;
+}
+
+export interface PHPOptions {
+  display_errors: boolean;
+  memory_limit_mb: number;
+  max_execution_time: number;
+  upload_max_mb: number;
+  post_max_mb: number;
+  enabled_php_versions: string[];
+  default_php_version: string;
+}
+
+export interface UpdatePHPOptionsInput {
+  display_errors: boolean;
+  memory_limit_mb: number;
+  max_execution_time: number;
+}
+
+export interface PHPExtensionsResponse {
+  version: string;
+  extensions: string[];
 }
 
 export interface CreateDomainInput {
@@ -876,6 +904,30 @@ export const api = {
     });
     return data.domain;
   },
+
+  panelUpdateDomainSettings: async (
+    id: number,
+    input: UpdateDomainSettingsInput,
+  ): Promise<PanelDomain> => {
+    const data = await request<{ domain: PanelDomain }>(`/api/panel/domains/${id}/settings`, {
+      method: "PATCH",
+      body: JSON.stringify(input),
+    });
+    return data.domain;
+  },
+
+  panelGetPHPOptions: (): Promise<PHPOptions> => request<PHPOptions>("/api/panel/php/options"),
+
+  panelUpdatePHPOptions: (input: UpdatePHPOptionsInput): Promise<PHPOptions> =>
+    request<PHPOptions>("/api/panel/php/options", {
+      method: "PUT",
+      body: JSON.stringify(input),
+    }),
+
+  panelGetPHPExtensions: (version: string): Promise<PHPExtensionsResponse> =>
+    request<PHPExtensionsResponse>(
+      `/api/panel/php/extensions?version=${encodeURIComponent(version)}`,
+    ),
 
   panelDeleteDomain: (id: number, deleteFiles: boolean): Promise<{ status: string }> =>
     request<{ status: string }>(`/api/panel/domains/${id}?delete_files=${deleteFiles ? "true" : "false"}`, {

@@ -50,7 +50,11 @@ func TestPanelBlocksPendingSuspendedAndUnauth(t *testing.T) {
 		{http.MethodGet, "/api/panel/domains", nil},
 		{http.MethodPost, "/api/panel/domains", map[string]string{"subdomain": "site1", "php_version": "8.3"}},
 		{http.MethodPatch, "/api/panel/domains/1/php", map[string]string{"php_version": "8.4"}},
+		{http.MethodPatch, "/api/panel/domains/1/settings", map[string]any{"docroot_subpath": "public", "maintenance_mode": true}},
 		{http.MethodDelete, "/api/panel/domains/1", nil},
+		{http.MethodGet, "/api/panel/php/options", nil},
+		{http.MethodPut, "/api/panel/php/options", map[string]any{"display_errors": false, "memory_limit_mb": 128, "max_execution_time": 30}},
+		{http.MethodGet, "/api/panel/php/extensions?version=8.3", nil},
 		{http.MethodGet, "/api/panel/databases", nil},
 		{http.MethodPost, "/api/panel/databases", map[string]string{"db_suffix": "app"}},
 		{http.MethodPost, "/api/panel/databases/1/reset-password", map[string]string{}},
@@ -784,5 +788,180 @@ func TestPanelLogsAndActivityRateLimiting(t *testing.T) {
 	bobAct := doAPIRequest(t, env.server, http.MethodGet, "/api/panel/activity", nil, bobCookie)
 	if bobAct.Code != http.StatusOK {
 		t.Fatalf("bob activity on same IP = %d (%s), want 200", bobAct.Code, bobAct.Body.String())
+	}
+}
+
+func TestDomainSettingsAndPHPPreservation(t *testing.T) {
+	t.Parallel()
+	spy := newSpyExecutor(t)
+	env := newTestEnvWithExecutor(t, false, spy, WithRateLimits(50, 50, time.Minute))
+	planID := firstPlanID(t, env.store)
+
+	alice, aliceCookie := createActivePanelUser(t, env, "alice04", "alice04@example.test", planID)
+	_, bobCookie := createActivePanelUser(t, env, "bob04", "bob04@example.test", planID)
+
+	createRec := doAPIRequest(t, env.server, http.MethodPost, "/api/panel/domains", map[string]string{
+		"subdomain":   "laravelapp",
+		"php_version": "8.3",
+	}, aliceCookie)
+	if createRec.Code != http.StatusCreated {
+		t.Fatalf("create domain = %d (%s)", createRec.Code, createRec.Body.String())
+	}
+	var createResp struct {
+		Data struct {
+			Domain store.Domain `json:"domain"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(createRec.Body.Bytes(), &createResp); err != nil {
+		t.Fatalf("unmarshal create domain: %v", err)
+	}
+	domID := strconv.FormatInt(createResp.Data.Domain.ID, 10)
+
+	// Invalid subpaths rejected with 400 and zero UpdateVhostConfig calls.
+	spy.vhostConfigCalls = nil
+	for _, bad := range []string{"../etc", "/public", "public/", "a//b", ".logs"} {
+		rec := doAPIRequest(t, env.server, http.MethodPatch, "/api/panel/domains/"+domID+"/settings", map[string]any{
+			"docroot_subpath":  bad,
+			"maintenance_mode": false,
+		}, aliceCookie)
+		if rec.Code != http.StatusBadRequest || decodeErrorCode(t, rec) != "VALIDATION_ERROR" {
+			t.Fatalf("bad subpath %q = %d (%s), want 400 VALIDATION_ERROR", bad, rec.Code, rec.Body.String())
+		}
+	}
+	if len(spy.vhostConfigCalls) != 0 {
+		t.Fatalf("expected 0 vhost config calls on validation failure, got %v", spy.vhostConfigCalls)
+	}
+
+	// IDOR check: Bob cannot modify Alice's domain settings.
+	idorRec := doAPIRequest(t, env.server, http.MethodPatch, "/api/panel/domains/"+domID+"/settings", map[string]any{
+		"docroot_subpath":  "public",
+		"maintenance_mode": true,
+	}, bobCookie)
+	if idorRec.Code != http.StatusNotFound {
+		t.Fatalf("IDOR update settings = %d, want 404", idorRec.Code)
+	}
+
+	// Create public/index.php so has_index verifies the custom docroot.
+	pubDir := filepath.Join(env.cfg.DataDir, alice.Username, "laravelapp", "public_html", "public")
+	if err := os.MkdirAll(pubDir, 0o750); err != nil {
+		t.Fatalf("mkdir pubDir: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(pubDir, "index.php"), []byte("<?php echo 'ok';"), 0o600); err != nil {
+		t.Fatalf("write index.php: %v", err)
+	}
+
+	setRec := doAPIRequest(t, env.server, http.MethodPatch, "/api/panel/domains/"+domID+"/settings", map[string]any{
+		"docroot_subpath":  "public",
+		"maintenance_mode": true,
+	}, aliceCookie)
+	if setRec.Code != http.StatusOK {
+		t.Fatalf("update settings = %d (%s)", setRec.Code, setRec.Body.String())
+	}
+	var setResp struct {
+		Data struct {
+			Domain store.Domain `json:"domain"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(setRec.Body.Bytes(), &setResp); err != nil {
+		t.Fatalf("unmarshal setResp: %v", err)
+	}
+	if setResp.Data.Domain.DocrootSubpath != "public" || !setResp.Data.Domain.MaintenanceMode || !setResp.Data.Domain.HasIndex {
+		t.Fatalf("unexpected domain after settings update: %+v", setResp.Data.Domain)
+	}
+
+	// Switching PHP version MUST preserve docroot_subpath and maintenance_mode.
+	spy.vhostConfigCalls = nil
+	phpRec := doAPIRequest(t, env.server, http.MethodPatch, "/api/panel/domains/"+domID+"/php", map[string]string{
+		"php_version": "8.4",
+	}, aliceCookie)
+	if phpRec.Code != http.StatusOK {
+		t.Fatalf("switch php = %d (%s)", phpRec.Code, phpRec.Body.String())
+	}
+	wantCall := "update_vhost:" + alice.Username + ":laravelapp:8.4:public:on"
+	if len(spy.vhostConfigCalls) != 1 || spy.vhostConfigCalls[0] != wantCall {
+		t.Fatalf("vhostConfigCalls = %v, want [%s]", spy.vhostConfigCalls, wantCall)
+	}
+	var phpResp struct {
+		Data struct {
+			Domain store.Domain `json:"domain"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(phpRec.Body.Bytes(), &phpResp); err != nil {
+		t.Fatalf("unmarshal phpResp: %v", err)
+	}
+	if phpResp.Data.Domain.DocrootSubpath != "public" || !phpResp.Data.Domain.MaintenanceMode || phpResp.Data.Domain.PHPVersion != "8.4" {
+		t.Fatalf("switch php lost settings: %+v", phpResp.Data.Domain)
+	}
+}
+
+func TestPHPOptionsAndExtensionsEndpoints(t *testing.T) {
+	t.Parallel()
+	spy := newSpyExecutor(t)
+	env := newTestEnvWithExecutor(t, false, spy, WithRateLimits(50, 50, time.Minute))
+	planID := firstPlanID(t, env.store)
+	plan, err := env.store.GetPlanByID(context.Background(), planID)
+	if err != nil {
+		t.Fatalf("GetPlanByID: %v", err)
+	}
+
+	alice, aliceCookie := createActivePanelUser(t, env, "alice05", "alice05@example.test", planID)
+
+	getRec := doAPIRequest(t, env.server, http.MethodGet, "/api/panel/php/options", nil, aliceCookie)
+	if getRec.Code != http.StatusOK {
+		t.Fatalf("GET php options = %d (%s)", getRec.Code, getRec.Body.String())
+	}
+	var getResp struct {
+		Data service.PHPOptionsResponse `json:"data"`
+	}
+	if err := json.Unmarshal(getRec.Body.Bytes(), &getResp); err != nil {
+		t.Fatalf("unmarshal php options: %v", err)
+	}
+	wantUpload := service.EffectiveMaxUploadMB(&plan)
+	if getResp.Data.DisplayErrors || getResp.Data.MemoryLimitMB != 128 || getResp.Data.MaxExecutionTime != 30 || getResp.Data.UploadMaxMB != wantUpload || getResp.Data.PostMaxMB != wantUpload+2 {
+		t.Fatalf("unexpected default php options: %+v", getResp.Data)
+	}
+
+	// Reject invalid allowlist values.
+	badRec := doAPIRequest(t, env.server, http.MethodPut, "/api/panel/php/options", map[string]any{
+		"display_errors":     true,
+		"memory_limit_mb":    512,
+		"max_execution_time": 30,
+	}, aliceCookie)
+	if badRec.Code != http.StatusBadRequest || decodeErrorCode(t, badRec) != "VALIDATION_ERROR" {
+		t.Fatalf("invalid memory_limit_mb = %d (%s), want 400", badRec.Code, badRec.Body.String())
+	}
+
+	// Valid update persists and calls UpdateUserPHPConfig.
+	spy.phpConfigCalls = nil
+	putRec := doAPIRequest(t, env.server, http.MethodPut, "/api/panel/php/options", map[string]any{
+		"display_errors":     true,
+		"memory_limit_mb":    256,
+		"max_execution_time": 60,
+	}, aliceCookie)
+	if putRec.Code != http.StatusOK {
+		t.Fatalf("PUT php options = %d (%s)", putRec.Code, putRec.Body.String())
+	}
+	wantPHPCall := "update_php:" + alice.Username + ":on:256:60:" + strconv.Itoa(wantUpload)
+	if len(spy.phpConfigCalls) != 1 || spy.phpConfigCalls[0] != wantPHPCall {
+		t.Fatalf("phpConfigCalls = %v, want [%s]", spy.phpConfigCalls, wantPHPCall)
+	}
+
+	// Extensions endpoint caches per version for 5 minutes and rejects unsupported versions.
+	spy.phpExtCalls = nil
+	ext1 := doAPIRequest(t, env.server, http.MethodGet, "/api/panel/php/extensions?version=8.4", nil, aliceCookie)
+	if ext1.Code != http.StatusOK {
+		t.Fatalf("GET php extensions 8.4 = %d (%s)", ext1.Code, ext1.Body.String())
+	}
+	ext2 := doAPIRequest(t, env.server, http.MethodGet, "/api/panel/php/extensions?version=8.4", nil, aliceCookie)
+	if ext2.Code != http.StatusOK {
+		t.Fatalf("second GET php extensions 8.4 = %d (%s)", ext2.Code, ext2.Body.String())
+	}
+	if len(spy.phpExtCalls) != 1 {
+		t.Fatalf("expected cached ListPHPExtensions (1 call), got %d (%v)", len(spy.phpExtCalls), spy.phpExtCalls)
+	}
+
+	badExt := doAPIRequest(t, env.server, http.MethodGet, "/api/panel/php/extensions?version=7.4", nil, aliceCookie)
+	if badExt.Code != http.StatusBadRequest {
+		t.Fatalf("GET php extensions 7.4 = %d, want 400", badExt.Code)
 	}
 }

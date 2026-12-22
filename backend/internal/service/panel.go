@@ -14,6 +14,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
+	"time"
 
 	"hostpanel/internal/config"
 	"hostpanel/internal/executor"
@@ -47,6 +49,39 @@ type CreateDomainInput struct {
 
 type SwitchDomainPHPInput struct {
 	PHPVersion string `json:"php_version"`
+}
+
+type UpdateDomainSettingsInput struct {
+	DocrootSubpath  string `json:"docroot_subpath"`
+	MaintenanceMode bool   `json:"maintenance_mode"`
+}
+
+type PHPOptionsResponse struct {
+	DisplayErrors      bool     `json:"display_errors"`
+	MemoryLimitMB      int      `json:"memory_limit_mb"`
+	MaxExecutionTime   int      `json:"max_execution_time"`
+	UploadMaxMB        int      `json:"upload_max_mb"`
+	PostMaxMB          int      `json:"post_max_mb"`
+	EnabledPHPVersions []string `json:"enabled_php_versions"`
+	DefaultPHPVersion  string   `json:"default_php_version"`
+}
+
+type UpdatePHPOptionsInput struct {
+	DisplayErrors    bool `json:"display_errors"`
+	MemoryLimitMB    int  `json:"memory_limit_mb"`
+	MaxExecutionTime int  `json:"max_execution_time"`
+}
+
+type PHPExtensionsResponse struct {
+	Version    string   `json:"version"`
+	Extensions []string `json:"extensions"`
+}
+
+const phpExtCacheTTL = 5 * time.Minute
+
+type phpExtCacheEntry struct {
+	extensions []string
+	expiresAt  time.Time
 }
 
 type CreateDatabaseInput struct {
@@ -102,13 +137,42 @@ type PanelService struct {
 	store *store.Store
 	exec  executor.Executor
 	cfg   config.Config
+
+	phpExtMu    sync.Mutex
+	phpExtCache map[string]phpExtCacheEntry
 }
 
 func NewPanelService(st *store.Store, exec executor.Executor, cfg config.Config) *PanelService {
 	return &PanelService{
-		store: st,
-		exec:  exec,
-		cfg:   cfg,
+		store:       st,
+		exec:        exec,
+		cfg:         cfg,
+		phpExtCache: make(map[string]phpExtCacheEntry),
+	}
+}
+
+func buildUserPHPConfig(user store.User, planOverride *store.Plan) executor.PHPConfig {
+	plan := user.Plan
+	if planOverride != nil {
+		plan = planOverride
+	}
+	uploadMax := EffectiveMaxUploadMB(plan)
+	if uploadMax <= 0 {
+		uploadMax = 64
+	}
+	memLimit := user.PHPMemoryLimitMB
+	if memLimit == 0 {
+		memLimit = 128
+	}
+	maxExec := user.PHPMaxExecutionTime
+	if maxExec == 0 {
+		maxExec = 30
+	}
+	return executor.PHPConfig{
+		DisplayErrors:    user.PHPDisplayErrors,
+		MemoryLimitMB:    memLimit,
+		MaxExecutionTime: maxExec,
+		UploadMaxMB:      uploadMax,
 	}
 }
 
@@ -194,7 +258,7 @@ func (s *PanelService) ListDomains(ctx context.Context, user store.User) ([]stor
 	}
 	for i := range domains {
 		domains[i].FullDomain = domains[i].Subdomain + "." + s.cfg.BaseDomain
-		domains[i].HasIndex = s.domainHasIndex(user.Username, domains[i].Subdomain)
+		domains[i].HasIndex = s.domainHasIndex(user.Username, domains[i].Subdomain, domains[i].DocrootSubpath)
 	}
 	return domains, nil
 }
@@ -252,7 +316,7 @@ func (s *PanelService) CreateDomain(ctx context.Context, user store.User, input 
 	}
 
 	domain.FullDomain = domain.Subdomain + "." + s.cfg.BaseDomain
-	domain.HasIndex = s.domainHasIndex(user.Username, domain.Subdomain)
+	domain.HasIndex = s.domainHasIndex(user.Username, domain.Subdomain, domain.DocrootSubpath)
 
 	details := fmt.Sprintf("subdomain=%s php=%s", domain.Subdomain, domain.PHPVersion)
 	if err := s.recordAudit(ctx, user.ID, "domain.create", "domain", domain.ID, details, ip); err != nil {
@@ -278,7 +342,10 @@ func (s *PanelService) SwitchDomainPHP(ctx context.Context, user store.User, dom
 		return store.Domain{}, err
 	}
 
-	if err := s.exec.SwitchVhostPHP(ctx, user.Username, domain.Subdomain, trimmedPHP); err != nil {
+	if err := s.exec.UpdateVhostConfig(ctx, user.Username, domain.Subdomain, trimmedPHP, executor.VhostOptions{
+		DocrootSubpath:  domain.DocrootSubpath,
+		MaintenanceMode: domain.MaintenanceMode,
+	}); err != nil {
 		return store.Domain{}, fmt.Errorf("switch php for %s/%s: %w", user.Username, domain.Subdomain, err)
 	}
 
@@ -291,13 +358,164 @@ func (s *PanelService) SwitchDomainPHP(ctx context.Context, user store.User, dom
 	}
 
 	updated.FullDomain = updated.Subdomain + "." + s.cfg.BaseDomain
-	updated.HasIndex = s.domainHasIndex(user.Username, updated.Subdomain)
+	updated.HasIndex = s.domainHasIndex(user.Username, updated.Subdomain, updated.DocrootSubpath)
 
 	details := fmt.Sprintf("subdomain=%s php=%s", updated.Subdomain, updated.PHPVersion)
 	if err := s.recordAudit(ctx, user.ID, "domain.switch_php", "domain", updated.ID, details, ip); err != nil {
 		return store.Domain{}, err
 	}
 	return updated, nil
+}
+
+func (s *PanelService) UpdateDomainSettings(ctx context.Context, user store.User, domainID int64, input UpdateDomainSettingsInput, ip string) (store.Domain, error) {
+	if domainID <= 0 {
+		return store.Domain{}, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "Invalid domain id")
+	}
+	if err := executor.ValidateDocrootSubpath(input.DocrootSubpath); err != nil {
+		return store.Domain{}, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", strings.TrimPrefix(err.Error(), executor.ErrInvalidInput.Error()+": "))
+	}
+
+	domain, err := s.store.GetUserDomainByID(ctx, user.ID, domainID)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return store.Domain{}, newAppError(http.StatusNotFound, "NOT_FOUND", "Domain not found")
+		}
+		return store.Domain{}, err
+	}
+
+	if err := s.exec.UpdateVhostConfig(ctx, user.Username, domain.Subdomain, domain.PHPVersion, executor.VhostOptions{
+		DocrootSubpath:  input.DocrootSubpath,
+		MaintenanceMode: input.MaintenanceMode,
+	}); err != nil {
+		if errors.Is(err, executor.ErrInvalidInput) {
+			return store.Domain{}, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", strings.TrimPrefix(err.Error(), executor.ErrInvalidInput.Error()+": "))
+		}
+		return store.Domain{}, fmt.Errorf("update vhost settings for %s/%s: %w", user.Username, domain.Subdomain, err)
+	}
+
+	updated, err := s.store.UpdateDomainSettings(ctx, user.ID, domain.ID, input.DocrootSubpath, input.MaintenanceMode)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return store.Domain{}, newAppError(http.StatusNotFound, "NOT_FOUND", "Domain not found")
+		}
+		return store.Domain{}, err
+	}
+
+	updated.FullDomain = updated.Subdomain + "." + s.cfg.BaseDomain
+	updated.HasIndex = s.domainHasIndex(user.Username, updated.Subdomain, updated.DocrootSubpath)
+
+	docrootRel := "public_html"
+	if updated.DocrootSubpath != "" {
+		docrootRel = "public_html/" + updated.DocrootSubpath
+	}
+	maintVal := "off"
+	if updated.MaintenanceMode {
+		maintVal = "on"
+	}
+	details := fmt.Sprintf("subdomain=%s docroot=%s maintenance=%s", updated.Subdomain, docrootRel, maintVal)
+	if err := s.recordAudit(ctx, user.ID, "domain.update_settings", "domain", updated.ID, details, ip); err != nil {
+		return store.Domain{}, err
+	}
+	return updated, nil
+}
+
+func (s *PanelService) GetPHPOptions(_ context.Context, user store.User) (PHPOptionsResponse, error) {
+	cfg := buildUserPHPConfig(user, nil)
+	return PHPOptionsResponse{
+		DisplayErrors:      cfg.DisplayErrors,
+		MemoryLimitMB:      cfg.MemoryLimitMB,
+		MaxExecutionTime:   cfg.MaxExecutionTime,
+		UploadMaxMB:        cfg.UploadMaxMB,
+		PostMaxMB:          cfg.UploadMaxMB + 2,
+		EnabledPHPVersions: slices.Clone(s.cfg.EnabledPHPVersions),
+		DefaultPHPVersion:  s.cfg.DefaultPHPVersion,
+	}, nil
+}
+
+func (s *PanelService) UpdatePHPOptions(ctx context.Context, user store.User, input UpdatePHPOptionsInput, ip string) (PHPOptionsResponse, error) {
+	baseCfg := buildUserPHPConfig(user, nil)
+	nextCfg := executor.PHPConfig{
+		DisplayErrors:    input.DisplayErrors,
+		MemoryLimitMB:    input.MemoryLimitMB,
+		MaxExecutionTime: input.MaxExecutionTime,
+		UploadMaxMB:      baseCfg.UploadMaxMB,
+	}
+	if err := executor.ValidatePHPConfig(nextCfg); err != nil {
+		return PHPOptionsResponse{}, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", strings.TrimPrefix(err.Error(), executor.ErrInvalidInput.Error()+": "))
+	}
+
+	if err := s.exec.UpdateUserPHPConfig(ctx, user.Username, nextCfg); err != nil {
+		return PHPOptionsResponse{}, fmt.Errorf("update php config for %s: %w", user.Username, err)
+	}
+
+	if _, err := s.store.UpdateUserPHPOptions(ctx, user.ID, nextCfg.DisplayErrors, nextCfg.MemoryLimitMB, nextCfg.MaxExecutionTime); err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return PHPOptionsResponse{}, newAppError(http.StatusNotFound, "NOT_FOUND", "User not found")
+		}
+		return PHPOptionsResponse{}, err
+	}
+
+	dispVal := "off"
+	if nextCfg.DisplayErrors {
+		dispVal = "on"
+	}
+	details := fmt.Sprintf("display_errors=%s memory_limit_mb=%d max_execution_time=%d upload_max_mb=%d", dispVal, nextCfg.MemoryLimitMB, nextCfg.MaxExecutionTime, nextCfg.UploadMaxMB)
+	if err := s.recordAudit(ctx, user.ID, "php.update_options", "user", user.ID, details, ip); err != nil {
+		return PHPOptionsResponse{}, err
+	}
+
+	return PHPOptionsResponse{
+		DisplayErrors:      nextCfg.DisplayErrors,
+		MemoryLimitMB:      nextCfg.MemoryLimitMB,
+		MaxExecutionTime:   nextCfg.MaxExecutionTime,
+		UploadMaxMB:        nextCfg.UploadMaxMB,
+		PostMaxMB:          nextCfg.UploadMaxMB + 2,
+		EnabledPHPVersions: slices.Clone(s.cfg.EnabledPHPVersions),
+		DefaultPHPVersion:  s.cfg.DefaultPHPVersion,
+	}, nil
+}
+
+func (s *PanelService) GetPHPExtensions(ctx context.Context, version string) (PHPExtensionsResponse, error) {
+	trimmed := strings.TrimSpace(version)
+	if trimmed == "" {
+		trimmed = s.cfg.DefaultPHPVersion
+	}
+	if err := executor.ValidatePHPVersion(trimmed, s.cfg.EnabledPHPVersions); err != nil {
+		return PHPExtensionsResponse{}, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", strings.TrimPrefix(err.Error(), executor.ErrInvalidInput.Error()+": "))
+	}
+
+	now := time.Now()
+	s.phpExtMu.Lock()
+	if entry, ok := s.phpExtCache[trimmed]; ok && now.Before(entry.expiresAt) {
+		cached := slices.Clone(entry.extensions)
+		s.phpExtMu.Unlock()
+		return PHPExtensionsResponse{
+			Version:    trimmed,
+			Extensions: cached,
+		}, nil
+	}
+	s.phpExtMu.Unlock()
+
+	exts, err := s.exec.ListPHPExtensions(ctx, trimmed)
+	if err != nil {
+		return PHPExtensionsResponse{}, fmt.Errorf("list php %s extensions: %w", trimmed, err)
+	}
+	cloned := slices.Clone(exts)
+	if cloned == nil {
+		cloned = make([]string, 0)
+	}
+
+	s.phpExtMu.Lock()
+	s.phpExtCache[trimmed] = phpExtCacheEntry{
+		extensions: cloned,
+		expiresAt:  time.Now().Add(phpExtCacheTTL),
+	}
+	s.phpExtMu.Unlock()
+
+	return PHPExtensionsResponse{
+		Version:    trimmed,
+		Extensions: slices.Clone(cloned),
+	}, nil
 }
 
 func (s *PanelService) DeleteDomain(ctx context.Context, user store.User, domainID int64, deleteFiles bool, ip string) error {
@@ -547,20 +765,40 @@ func (s *PanelService) calculateUserDiskBytes(username string) (int64, error) {
 	return total, nil
 }
 
-func (s *PanelService) domainHasIndex(username, subdomain string) bool {
+func (s *PanelService) domainHasIndex(username, subdomain, docrootSubpath string) bool {
 	if err := executor.ValidateUsername(username); err != nil {
 		return false
 	}
 	if err := executor.ValidateSubdomain(subdomain); err != nil {
 		return false
 	}
+	if err := executor.ValidateDocrootSubpath(docrootSubpath); err != nil {
+		return false
+	}
 	baseDir, err := filepath.Abs(filepath.Clean(s.cfg.HostingDataDir()))
 	if err != nil {
 		return false
 	}
-	pubDir := filepath.Clean(filepath.Join(baseDir, username, subdomain, "public_html"))
+	pubParts := []string{baseDir, username, subdomain, "public_html"}
+	if docrootSubpath != "" {
+		pubParts = append(pubParts, strings.Split(docrootSubpath, "/")...)
+	}
+	pubDir := filepath.Clean(filepath.Join(pubParts...))
 	if !strings.HasPrefix(pubDir, baseDir+string(os.PathSeparator)) {
 		return false
+	}
+	cur := filepath.Join(baseDir, username, subdomain, "public_html")
+	if info, statErr := os.Lstat(cur); statErr != nil || info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
+		return false
+	}
+	if docrootSubpath != "" {
+		for _, seg := range strings.Split(docrootSubpath, "/") {
+			cur = filepath.Join(cur, seg)
+			info, statErr := os.Lstat(cur)
+			if statErr != nil || info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
+				return false
+			}
+		}
 	}
 	for _, name := range []string{"index.html", "index.php"} {
 		candidate := filepath.Join(pubDir, name)
@@ -740,6 +978,13 @@ func formatClientActivityDescription(action, details string) string {
 			return "Menghapus subdomain " + sub
 		}
 		return "Menghapus subdomain"
+	case "domain.update_settings":
+		if sub := meta["subdomain"]; sub != "" {
+			return "Memperbarui pengaturan domain " + sub
+		}
+		return "Memperbarui pengaturan domain"
+	case "php.update_options":
+		return "Memperbarui pengaturan PHP akun"
 	case "database.create":
 		if db := meta["db_name"]; db != "" {
 			return "Membuat database " + db

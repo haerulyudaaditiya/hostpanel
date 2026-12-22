@@ -28,6 +28,9 @@ CREATE TABLE IF NOT EXISTS users (
     expires_at TEXT,
     expiry_reminded_at TEXT,
     suspend_reason TEXT CHECK (suspend_reason IN ('billing', 'admin')),
+    php_display_errors INTEGER NOT NULL DEFAULT 0 CHECK (php_display_errors IN (0, 1)),
+    php_memory_limit_mb INTEGER NOT NULL DEFAULT 128 CHECK (php_memory_limit_mb IN (64, 128, 256)),
+    php_max_execution_time INTEGER NOT NULL DEFAULT 30 CHECK (php_max_execution_time IN (30, 60, 120)),
     created_at TEXT NOT NULL DEFAULT (datetime('now')),
     updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
@@ -47,6 +50,8 @@ CREATE TABLE IF NOT EXISTS domains (
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     subdomain TEXT NOT NULL UNIQUE,
     php_version TEXT NOT NULL DEFAULT '8.3',
+    docroot_subpath TEXT NOT NULL DEFAULT '',
+    maintenance_mode INTEGER NOT NULL DEFAULT 0 CHECK (maintenance_mode IN (0, 1)),
     created_at TEXT NOT NULL DEFAULT (datetime('now')),
     updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );

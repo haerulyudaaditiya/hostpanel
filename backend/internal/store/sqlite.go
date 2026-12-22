@@ -81,7 +81,7 @@ func (s *Store) DB() *sql.DB {
 	return s.db
 }
 
-const currentSchemaVersion = 4
+const currentSchemaVersion = 5
 
 func (s *Store) Migrate(ctx context.Context) error {
 	var userVersion int
@@ -121,6 +121,11 @@ func (s *Store) Migrate(ctx context.Context) error {
 	}
 	if userVersion < 4 {
 		if err := s.migrateV3ToV4(ctx); err != nil {
+			return err
+		}
+	}
+	if userVersion < 5 {
+		if err := s.migrateV4ToV5(ctx); err != nil {
 			return err
 		}
 	}
@@ -356,6 +361,82 @@ func (s *Store) migrateV3ToV4(ctx context.Context) (retErr error) {
 
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit v4 migration tx: %w", err)
+	}
+	return nil
+}
+
+func (s *Store) migrateV4ToV5(ctx context.Context) (retErr error) {
+	if _, err := s.db.ExecContext(ctx, `
+		CREATE TABLE IF NOT EXISTS domains (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+			subdomain TEXT NOT NULL UNIQUE,
+			php_version TEXT NOT NULL DEFAULT '8.3',
+			docroot_subpath TEXT NOT NULL DEFAULT '',
+			maintenance_mode INTEGER NOT NULL DEFAULT 0 CHECK (maintenance_mode IN (0, 1)),
+			created_at TEXT NOT NULL DEFAULT (datetime('now')),
+			updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+		)`); err != nil {
+		return fmt.Errorf("ensure domains table in v5 migration: %w", err)
+	}
+
+	hasDocroot, err := s.hasColumn(ctx, "domains", "docroot_subpath")
+	if err != nil {
+		return err
+	}
+	hasMaintenance, err := s.hasColumn(ctx, "domains", "maintenance_mode")
+	if err != nil {
+		return err
+	}
+	hasDisplayErrors, err := s.hasColumn(ctx, "users", "php_display_errors")
+	if err != nil {
+		return err
+	}
+	hasMemoryLimit, err := s.hasColumn(ctx, "users", "php_memory_limit_mb")
+	if err != nil {
+		return err
+	}
+	hasMaxExecTime, err := s.hasColumn(ctx, "users", "php_max_execution_time")
+	if err != nil {
+		return err
+	}
+
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin v5 migration tx: %w", err)
+	}
+	defer func() {
+		if rbErr := tx.Rollback(); rbErr != nil && !errors.Is(rbErr, sql.ErrTxDone) && retErr == nil {
+			retErr = fmt.Errorf("rollback v5 migration tx: %w", rbErr)
+		}
+	}()
+
+	var stmts []string
+	if !hasDocroot {
+		stmts = append(stmts, `ALTER TABLE domains ADD COLUMN docroot_subpath TEXT NOT NULL DEFAULT ''`)
+	}
+	if !hasMaintenance {
+		stmts = append(stmts, `ALTER TABLE domains ADD COLUMN maintenance_mode INTEGER NOT NULL DEFAULT 0 CHECK (maintenance_mode IN (0, 1))`)
+	}
+	if !hasDisplayErrors {
+		stmts = append(stmts, `ALTER TABLE users ADD COLUMN php_display_errors INTEGER NOT NULL DEFAULT 0 CHECK (php_display_errors IN (0, 1))`)
+	}
+	if !hasMemoryLimit {
+		stmts = append(stmts, `ALTER TABLE users ADD COLUMN php_memory_limit_mb INTEGER NOT NULL DEFAULT 128 CHECK (php_memory_limit_mb IN (64, 128, 256))`)
+	}
+	if !hasMaxExecTime {
+		stmts = append(stmts, `ALTER TABLE users ADD COLUMN php_max_execution_time INTEGER NOT NULL DEFAULT 30 CHECK (php_max_execution_time IN (30, 60, 120))`)
+	}
+	stmts = append(stmts, `PRAGMA user_version = 5`)
+
+	for _, stmt := range stmts {
+		if _, err := tx.ExecContext(ctx, stmt); err != nil {
+			return fmt.Errorf("v5 migration stmt failed: %w", err)
+		}
+	}
+
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit v5 migration tx: %w", err)
 	}
 	return nil
 }
