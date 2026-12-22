@@ -1,4 +1,4 @@
-import { Download, FolderInput, Trash2 } from "lucide-react";
+import { Copy, Download, FileArchive, FolderInput, Trash2 } from "lucide-react";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { api, type FileEntry } from "@/lib/api";
@@ -8,6 +8,8 @@ const EASE_OUT = [0.23, 1, 0.32, 1] as const;
 interface BulkActionBarProps {
   selectedEntries: FileEntry[];
   onMove: () => void;
+  onCopy: () => void;
+  onCompress: () => void;
   onDelete: () => void;
   onClear: () => void;
 }
@@ -15,14 +17,14 @@ interface BulkActionBarProps {
 export function BulkActionBar({
   selectedEntries,
   onMove,
+  onCopy,
+  onCompress,
   onDelete,
   onClear,
 }: BulkActionBarProps) {
   const reduceMotion = useReducedMotion();
-  const singleFile =
-    selectedEntries.length === 1 && selectedEntries[0].type === "file"
-      ? selectedEntries[0]
-      : null;
+  const singleEntry = selectedEntries.length === 1 ? selectedEntries[0] : null;
+  const singleIsDir = singleEntry?.type === "dir";
 
   return (
     <AnimatePresence>
@@ -45,14 +47,22 @@ export function BulkActionBar({
             <FolderInput className="h-3.5 w-3.5" strokeWidth={1.5} />
             <span>Pindahkan</span>
           </Button>
-          {singleFile ? (
+          <Button type="button" variant="secondary" size="sm" onClick={onCopy}>
+            <Copy className="h-3.5 w-3.5" strokeWidth={1.5} />
+            <span>Salin</span>
+          </Button>
+          <Button type="button" variant="secondary" size="sm" onClick={onCompress}>
+            <FileArchive className="h-3.5 w-3.5" strokeWidth={1.5} />
+            <span>Kompres (.zip)</span>
+          </Button>
+          {singleEntry ? (
             <a
-              href={api.panelDownloadUrl(singleFile.path)}
-              download={singleFile.name}
+              href={api.panelDownloadUrl(singleEntry.path)}
+              download={singleIsDir ? `${singleEntry.name}.zip` : singleEntry.name}
               className={buttonVariants({ variant: "secondary", size: "sm" })}
             >
               <Download className="h-3.5 w-3.5" strokeWidth={1.5} />
-              <span>Unduh</span>
+              <span>{singleIsDir ? "Unduh (.zip)" : "Unduh"}</span>
             </a>
           ) : null}
           <Button type="button" variant="destructive-outline" size="sm" onClick={onDelete}>

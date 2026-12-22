@@ -406,6 +406,18 @@ export interface ExtractResult {
   bytes_extracted: number;
 }
 
+export interface CompressResult {
+  path: string;
+  name: string;
+  size: number;
+  files_archived: number;
+}
+
+export interface BulkCopyResult {
+  copied: number;
+  paths: string[];
+}
+
 export type PanelLogType = "error" | "access";
 export type PanelErrorLogLevel = "all" | "error" | "warning" | "notice";
 export type PanelAccessLogStatus = "all" | "2xx3xx" | "4xx" | "5xx";
@@ -1032,6 +1044,22 @@ export const api = {
     request<ExtractResult>("/api/panel/files/extract", {
       method: "POST",
       body: JSON.stringify({ zip_path: zipPath, dest_dir: destDir }),
+    }),
+
+  panelCompressFiles: (
+    paths: string[],
+    destDir: string,
+    archiveName: string,
+  ): Promise<CompressResult> =>
+    request<CompressResult>("/api/panel/files/compress", {
+      method: "POST",
+      body: JSON.stringify({ paths, dest_dir: destDir, archive_name: archiveName }),
+    }),
+
+  panelBulkCopyFiles: (paths: string[], destDir: string): Promise<BulkCopyResult> =>
+    request<BulkCopyResult>("/api/panel/files/bulk-copy", {
+      method: "POST",
+      body: JSON.stringify({ paths, dest_dir: destDir }),
     }),
 
   panelDownloadUrl: (path: string): string =>

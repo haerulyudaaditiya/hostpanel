@@ -90,6 +90,20 @@ export function PanelFilesPage() {
   const [moveSaving, setMoveSaving] = useState(false);
   const [moveError, setMoveError] = useState<string | null>(null);
 
+  const [copyOpen, setCopyOpen] = useState(false);
+  const [copyPaths, setCopyPaths] = useState<string[]>([]);
+  const [copyDestDir, setCopyDestDir] = useState("/");
+  const [copySaving, setCopySaving] = useState(false);
+  const [copyError, setCopyError] = useState<string | null>(null);
+  const duplicatingRef = useRef(false);
+
+  const [compressOpen, setCompressOpen] = useState(false);
+  const [compressPaths, setCompressPaths] = useState<string[]>([]);
+  const [compressDestDir, setCompressDestDir] = useState("/");
+  const [compressName, setCompressName] = useState("");
+  const [compressSaving, setCompressSaving] = useState(false);
+  const [compressError, setCompressError] = useState<string | null>(null);
+
   const [extractTarget, setExtractTarget] = useState<FileEntry | null>(null);
   const [extractDestDir, setExtractDestDir] = useState("/");
   const [extracting, setExtracting] = useState(false);
@@ -118,6 +132,9 @@ export function PanelFilesPage() {
   const newFileInputId = useId();
   const renameInputId = useId();
   const moveDestInputId = useId();
+  const copyDestInputId = useId();
+  const compressNameInputId = useId();
+  const compressDestInputId = useId();
   const extractDestInputId = useId();
 
   const editorDirty =
@@ -497,6 +514,84 @@ export function PanelFilesPage() {
     setMoveOpen(true);
   }
 
+  async function handleDuplicate(entry: FileEntry) {
+    if (duplicatingRef.current) return;
+    duplicatingRef.current = true;
+    try {
+      const res = await api.panelBulkCopyFiles([entry.path], currentPath);
+      const created = res.paths[0] ? res.paths[0].split("/").pop() : entry.name;
+      toast.success(`Duplikat dibuat: ${created}`);
+      setTreeRefreshToken((prev) => prev + 1);
+      await loadDirectory(currentPath, true);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Gagal menduplikat item.");
+    } finally {
+      duplicatingRef.current = false;
+    }
+  }
+
+  function openCopyModal(paths: string[]) {
+    setCopyPaths(paths);
+    setCopyDestDir(currentPath);
+    setCopyError(null);
+    setCopyOpen(true);
+  }
+
+  async function handleCopySubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const dest = normalizeDirPath(copyDestDir);
+    setCopySaving(true);
+    setCopyError(null);
+    try {
+      const res = await api.panelBulkCopyFiles(copyPaths, dest);
+      setCopyOpen(false);
+      toast.success(`${res.copied} item disalin ke ${dest}`);
+      setTreeRefreshToken((prev) => prev + 1);
+      await loadDirectory(currentPath, true);
+    } catch (err) {
+      setCopyError(err instanceof ApiError ? err.message : "Gagal menyalin item.");
+    } finally {
+      setCopySaving(false);
+    }
+  }
+
+  function openCompressModal(paths: string[], defaultName: string) {
+    setCompressPaths(paths);
+    setCompressDestDir(currentPath);
+    setCompressName(defaultName);
+    setCompressError(null);
+    setCompressOpen(true);
+  }
+
+  async function handleCompressSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const trimmed = compressName.trim();
+    if (!trimmed) {
+      setCompressError("Nama arsip wajib diisi.");
+      return;
+    }
+    if (trimmed.includes("/") || trimmed.includes("\\")) {
+      setCompressError("Masukkan nama arsip tanpa tanda garis miring.");
+      return;
+    }
+    const dest = normalizeDirPath(compressDestDir);
+    setCompressSaving(true);
+    setCompressError(null);
+    try {
+      const res = await api.panelCompressFiles(compressPaths, dest, trimmed);
+      setCompressOpen(false);
+      toast.success(
+        `Arsip ${res.name} dibuat (${res.files_archived} file, ${formatBytes(res.size)})`,
+      );
+      setTreeRefreshToken((prev) => prev + 1);
+      await loadDirectory(currentPath, true);
+    } catch (err) {
+      setCompressError(err instanceof ApiError ? err.message : "Gagal mengompres item.");
+    } finally {
+      setCompressSaving(false);
+    }
+  }
+
   async function handleMoveSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const dest = normalizeDirPath(moveDestDir);
@@ -806,6 +901,9 @@ export function PanelFilesPage() {
               onExtractZip={openExtractDrawer}
               onRename={openRenameModal}
               onMove={(entry) => openMoveDrawer([entry.path])}
+              onDuplicate={(entry) => void handleDuplicate(entry)}
+              onCopy={(entry) => openCopyModal([entry.path])}
+              onCompress={(entry) => openCompressModal([entry.path], `${entry.name}.zip`)}
               onDelete={(entry) => {
                 setDeleteError(null);
                 setSingleDeleteTarget(entry);
@@ -900,6 +998,14 @@ export function PanelFilesPage() {
       <BulkActionBar
         selectedEntries={editorTarget ? [] : selectedEntries}
         onMove={() => openMoveDrawer(selectedPaths)}
+        onCopy={() => openCopyModal(selectedPaths)}
+        onCompress={() => {
+          const defaultName =
+            selectedEntries.length === 1
+              ? `${selectedEntries[0].name}.zip`
+              : `${currentPath.split("/").filter(Boolean).pop() || "arsip"}.zip`;
+          openCompressModal(selectedPaths, defaultName);
+        }}
         onDelete={() => {
           setDeleteError(null);
           setBulkDeleteOpen(true);
@@ -1131,6 +1237,163 @@ export function PanelFilesPage() {
           </form>
         </DrawerContent>
       </Drawer>
+
+      {/* Salin Item Modal */}
+      <Modal
+        open={copyOpen}
+        onClose={() => {
+          if (!copySaving) setCopyOpen(false);
+        }}
+        title="Salin Item"
+        description={`Salin ${copyPaths.length} item terpilih ke direktori tujuan.`}
+        dismissible={!copySaving}
+      >
+        <form onSubmit={(e) => void handleCopySubmit(e)} className="space-y-4">
+          <div>
+            <Label htmlFor={copyDestInputId}>Direktori Tujuan</Label>
+            <Input
+              id={copyDestInputId}
+              value={copyDestDir}
+              onChange={(event) => setCopyDestDir(event.target.value)}
+              placeholder="/public_html"
+              autoComplete="off"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              disabled={copySaving}
+              className="mt-1.5 font-mono"
+              autoFocus
+            />
+            <div className="mt-2.5 flex flex-wrap gap-2 sm:gap-1.5">
+              <button
+                type="button"
+                onClick={() => setCopyDestDir("/")}
+                className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-sm border border-border-hairline bg-surface-inset px-3 py-1 font-mono text-xs text-text-secondary transition-colors duration-150 ease-[var(--ease-out)] [@media(hover:hover)]:hover:border-border-strong [@media(hover:hover)]:hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas active:scale-[0.98] cursor-pointer sm:min-h-7 sm:min-w-0 sm:px-2 sm:text-[11px]"
+              >
+                /
+              </button>
+              {siblingFolders
+                .filter((dir) => !copyPaths.includes(dir.path))
+                .map((dir) => (
+                  <button
+                    key={dir.path}
+                    type="button"
+                    onClick={() => setCopyDestDir(dir.path)}
+                    className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-sm border border-border-hairline bg-surface-inset px-3 py-1 font-mono text-xs text-text-secondary transition-colors duration-150 ease-[var(--ease-out)] [@media(hover:hover)]:hover:border-border-strong [@media(hover:hover)]:hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas active:scale-[0.98] cursor-pointer sm:min-h-7 sm:min-w-0 sm:px-2 sm:text-[11px]"
+                  >
+                    {dir.path}
+                  </button>
+                ))}
+            </div>
+            <p className="mt-2 text-xs leading-relaxed text-text-muted">
+              Jika tujuan sama dengan folder asal, salinan akan diberi akhiran (salinan) secara otomatis.
+            </p>
+          </div>
+          {copyError ? (
+            <p role="alert" className="text-xs font-medium text-destructive">
+              {copyError}
+            </p>
+          ) : null}
+          <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => setCopyOpen(false)}
+              disabled={copySaving}
+            >
+              Batal
+            </Button>
+            <Button type="submit" loading={copySaving}>
+              {copySaving ? "Menyalin..." : "Salin"}
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Kompres ke ZIP Modal */}
+      <Modal
+        open={compressOpen}
+        onClose={() => {
+          if (!compressSaving) setCompressOpen(false);
+        }}
+        title="Kompres ke ZIP"
+        description={`Arsipkan ${compressPaths.length} item terpilih menjadi satu file ZIP.`}
+        dismissible={!compressSaving}
+      >
+        <form onSubmit={(e) => void handleCompressSubmit(e)} className="space-y-4">
+          <div>
+            <Label htmlFor={compressNameInputId}>Nama Arsip</Label>
+            <Input
+              id={compressNameInputId}
+              value={compressName}
+              onChange={(event) => setCompressName(event.target.value)}
+              placeholder="arsip.zip"
+              autoComplete="off"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              disabled={compressSaving}
+              className="mt-1.5 font-mono"
+              autoFocus
+            />
+          </div>
+          <div>
+            <Label htmlFor={compressDestInputId}>Direktori Tujuan</Label>
+            <Input
+              id={compressDestInputId}
+              value={compressDestDir}
+              onChange={(event) => setCompressDestDir(event.target.value)}
+              placeholder="/"
+              autoComplete="off"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              disabled={compressSaving}
+              className="mt-1.5 font-mono"
+            />
+            <div className="mt-2.5 flex flex-wrap gap-2 sm:gap-1.5">
+              <button
+                type="button"
+                onClick={() => setCompressDestDir("/")}
+                className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-sm border border-border-hairline bg-surface-inset px-3 py-1 font-mono text-xs text-text-secondary transition-colors duration-150 ease-[var(--ease-out)] [@media(hover:hover)]:hover:border-border-strong [@media(hover:hover)]:hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas active:scale-[0.98] cursor-pointer sm:min-h-7 sm:min-w-0 sm:px-2 sm:text-[11px]"
+              >
+                /
+              </button>
+              {siblingFolders.map((dir) => (
+                <button
+                  key={dir.path}
+                  type="button"
+                  onClick={() => setCompressDestDir(dir.path)}
+                  className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-sm border border-border-hairline bg-surface-inset px-3 py-1 font-mono text-xs text-text-secondary transition-colors duration-150 ease-[var(--ease-out)] [@media(hover:hover)]:hover:border-border-strong [@media(hover:hover)]:hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas active:scale-[0.98] cursor-pointer sm:min-h-7 sm:min-w-0 sm:px-2 sm:text-[11px]"
+                >
+                  {dir.path}
+                </button>
+              ))}
+            </div>
+            <p className="mt-2 text-xs leading-relaxed text-text-muted tabular-nums">
+              Ukuran arsip disesuaikan dengan sisa kuota disk ({remainingQuotaMB.toFixed(1)} MB tersedia).
+            </p>
+          </div>
+          {compressError ? (
+            <p role="alert" className="text-xs font-medium text-destructive">
+              {compressError}
+            </p>
+          ) : null}
+          <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => setCompressOpen(false)}
+              disabled={compressSaving}
+            >
+              Batal
+            </Button>
+            <Button type="submit" loading={compressSaving}>
+              {compressSaving ? "Mengompres..." : "Kompres (.zip)"}
+            </Button>
+          </div>
+        </form>
+      </Modal>
 
       {/* Extract ZIP Drawer (460px) */}
       <Drawer

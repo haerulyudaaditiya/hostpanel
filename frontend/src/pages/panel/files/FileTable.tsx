@@ -1,6 +1,8 @@
 import {
   AlertTriangle,
+  Copy,
   Download,
+  FileArchive,
   FilePenLine,
   FolderInput,
   FolderOpen,
@@ -54,6 +56,9 @@ interface FileTableProps {
   onExtractZip: (entry: FileEntry) => void;
   onRename: (entry: FileEntry) => void;
   onMove: (entry: FileEntry) => void;
+  onDuplicate: (entry: FileEntry) => void;
+  onCopy: (entry: FileEntry) => void;
+  onCompress: (entry: FileEntry) => void;
   onDelete: (entry: FileEntry) => void;
 }
 
@@ -76,6 +81,9 @@ export function FileTable({
   onExtractZip,
   onRename,
   onMove,
+  onDuplicate,
+  onCopy,
+  onCompress,
   onDelete,
 }: FileTableProps) {
   const closedByPointerRef = useRef(false);
@@ -276,6 +284,21 @@ export function FileTable({
                           </DropdownMenuItem>
                         ) : null}
 
+                        {entry.type === "dir" ? (
+                          <DropdownMenuItem asChild>
+                            <a
+                              href={api.panelDownloadUrl(entry.path)}
+                              download={`${entry.name}.zip`}
+                              onPointerDown={() => {
+                                closedByPointerRef.current = true;
+                              }}
+                            >
+                              <Download className="h-4 w-4 text-text-secondary" strokeWidth={1.5} />
+                              <span>Unduh (.zip)</span>
+                            </a>
+                          </DropdownMenuItem>
+                        ) : null}
+
                         {entry.type === "file" && !zip ? (
                           <DropdownMenuItem
                             onPointerDown={() => {
@@ -344,6 +367,42 @@ export function FileTable({
                         >
                           <FolderInput className="h-4 w-4 text-text-secondary" strokeWidth={1.5} />
                           <span>Pindahkan</span>
+                        </DropdownMenuItem>
+
+                        <DropdownMenuItem
+                          onPointerDown={() => {
+                            closedByPointerRef.current = true;
+                          }}
+                          onSelect={() => onDuplicate(entry)}
+                        >
+                          <Copy className="h-4 w-4 text-text-secondary" strokeWidth={1.5} />
+                          <span>Duplikat</span>
+                        </DropdownMenuItem>
+
+                        <DropdownMenuItem
+                          onPointerDown={() => {
+                            closedByPointerRef.current = true;
+                          }}
+                          onSelect={() => {
+                            pendingModalRef.current = true;
+                            onCopy(entry);
+                          }}
+                        >
+                          <Copy className="h-4 w-4 text-text-secondary" strokeWidth={1.5} />
+                          <span>Salin ke...</span>
+                        </DropdownMenuItem>
+
+                        <DropdownMenuItem
+                          onPointerDown={() => {
+                            closedByPointerRef.current = true;
+                          }}
+                          onSelect={() => {
+                            pendingModalRef.current = true;
+                            onCompress(entry);
+                          }}
+                        >
+                          <FileArchive className="h-4 w-4 text-text-secondary" strokeWidth={1.5} />
+                          <span>Kompres (.zip)</span>
                         </DropdownMenuItem>
 
                         <DropdownMenuSeparator />
