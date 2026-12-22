@@ -36,6 +36,7 @@ type ClientDatabase struct {
 	Username  string `json:"username,omitempty"`
 	DBName    string `json:"db_name"`
 	DBUser    string `json:"db_user"`
+	SizeBytes *int64 `json:"size_bytes"`
 	CreatedAt string `json:"created_at"`
 }
 

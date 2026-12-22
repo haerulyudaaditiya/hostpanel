@@ -24,6 +24,8 @@ type PanelOverview struct {
 	Plan               store.Plan `json:"plan"`
 	DiskUsedBytes      int64      `json:"disk_used_bytes"`
 	DiskUsedMB         float64    `json:"disk_used_mb"`
+	DatabaseUsedBytes  *int64     `json:"database_used_bytes"`
+	DatabaseUsedMB     *float64   `json:"database_used_mb"`
 	DomainsCount       int        `json:"domains_count"`
 	DatabasesCount     int        `json:"databases_count"`
 	SFTPEnabled        bool       `json:"sftp_enabled"`
@@ -52,9 +54,10 @@ type CreateDatabaseInput struct {
 }
 
 type PanelDatabasesResponse struct {
-	Databases []store.ClientDatabase `json:"databases"`
-	PMAURL    string                 `json:"pma_url"`
-	DBHost    string                 `json:"db_host"`
+	Databases      []store.ClientDatabase `json:"databases"`
+	TotalSizeBytes *int64                 `json:"total_size_bytes"`
+	PMAURL         string                 `json:"pma_url"`
+	DBHost         string                 `json:"db_host"`
 }
 
 type PanelActivityItem struct {
@@ -130,10 +133,42 @@ func (s *PanelService) GetOverview(ctx context.Context, user store.User) (PanelO
 	}
 
 	diskMB := math.Round((float64(diskBytes)/(1024*1024))*100) / 100
+	var dbUsedBytes *int64
+	var dbUsedMB *float64
+	if counts.DatabasesCount == 0 {
+		zeroBytes := int64(0)
+		zeroMB := 0.0
+		dbUsedBytes = &zeroBytes
+		dbUsedMB = &zeroMB
+	} else {
+		dbs, dbErr := s.store.ListUserDatabases(ctx, user.ID)
+		if dbErr != nil {
+			return PanelOverview{}, dbErr
+		}
+		dbNames := make([]string, len(dbs))
+		for i := range dbs {
+			dbNames[i] = dbs[i].DBName
+		}
+		sizes, sizeErr := s.exec.GetDatabaseSizes(ctx, dbNames)
+		if sizeErr != nil {
+			slog.Warn("fetch overview database sizes failed", "user_id", user.ID, "error", sizeErr)
+		} else {
+			var total int64
+			for i := range dbs {
+				total += sizes[dbs[i].DBName]
+			}
+			roundedMB := math.Round((float64(total)/(1024*1024))*100) / 100
+			dbUsedBytes = &total
+			dbUsedMB = &roundedMB
+		}
+	}
+
 	ov := PanelOverview{
 		Plan:               *user.Plan,
 		DiskUsedBytes:      diskBytes,
 		DiskUsedMB:         diskMB,
+		DatabaseUsedBytes:  dbUsedBytes,
+		DatabaseUsedMB:     dbUsedMB,
 		DomainsCount:       counts.DomainsCount,
 		DatabasesCount:     counts.DatabasesCount,
 		SFTPEnabled:        s.cfg.SFTPEnabled,
@@ -298,10 +333,35 @@ func (s *PanelService) ListDatabases(ctx context.Context, user store.User) (Pane
 	if err != nil {
 		return PanelDatabasesResponse{}, err
 	}
+
+	var totalSize *int64
+	if len(dbs) == 0 {
+		zero := int64(0)
+		totalSize = &zero
+	} else {
+		dbNames := make([]string, len(dbs))
+		for i := range dbs {
+			dbNames[i] = dbs[i].DBName
+		}
+		sizes, sizeErr := s.exec.GetDatabaseSizes(ctx, dbNames)
+		if sizeErr != nil {
+			slog.Warn("fetch user database sizes failed", "user_id", user.ID, "error", sizeErr)
+		} else {
+			var total int64
+			for i := range dbs {
+				sz := sizes[dbs[i].DBName]
+				dbs[i].SizeBytes = &sz
+				total += sz
+			}
+			totalSize = &total
+		}
+	}
+
 	return PanelDatabasesResponse{
-		Databases: dbs,
-		PMAURL:    s.cfg.PMAURL,
-		DBHost:    "localhost",
+		Databases:      dbs,
+		TotalSizeBytes: totalSize,
+		PMAURL:         s.cfg.PMAURL,
+		DBHost:         "localhost",
 	}, nil
 }
 

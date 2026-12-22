@@ -46,7 +46,7 @@ import {
 } from "@/components/ui/table";
 import { ApiError, api, type PanelDatabase, type PanelOverview } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { formatTimestamp } from "@/lib/format";
+import { formatBytes, formatTimestamp } from "@/lib/format";
 import { useSlashFocus } from "@/lib/use-slash-focus";
 import { cn } from "@/lib/utils";
 
@@ -65,6 +65,7 @@ export function PanelDatabasesPage() {
   const { user } = useAuth();
   const [overview, setOverview] = useState<PanelOverview | null>(null);
   const [databases, setDatabases] = useState<PanelDatabase[]>([]);
+  const [totalSizeBytes, setTotalSizeBytes] = useState<number | null>(null);
   const [pmaUrl, setPmaUrl] = useState("");
   const [dbHost, setDbHost] = useState("127.0.0.1");
   const [loading, setLoading] = useState(true);
@@ -101,6 +102,7 @@ export function PanelDatabasesPage() {
       const [ov, dbRes] = await Promise.all([api.panelOverview(), api.panelListDatabases()]);
       setOverview(ov);
       setDatabases(dbRes.databases);
+      setTotalSizeBytes(dbRes.total_size_bytes ?? null);
       setPmaUrl((dbRes.pma_url || ov.pma_url || "").trim());
       setDbHost(dbRes.db_host || "127.0.0.1");
     } catch (err) {
@@ -377,6 +379,11 @@ export function PanelDatabasesPage() {
             />
           ) : null}
           <p className="mt-1.5 text-[12.5px] text-text-secondary tabular-nums">{quotaHint}</p>
+          {totalSizeBytes !== null ? (
+            <p className="mt-1 font-mono text-[12px] text-text-muted tabular-nums">
+              Total ukuran: {formatBytes(totalSizeBytes)}
+            </p>
+          ) : null}
         </div>
 
         <div className="px-5 py-4">
@@ -448,7 +455,7 @@ export function PanelDatabasesPage() {
       <div className="surface-card overflow-hidden rounded-[14px]">
         {loading ? (
           <div aria-busy="true">
-            <SkeletonTableRows rows={3} cols={5} />
+            <SkeletonTableRows rows={3} cols={6} />
           </div>
         ) : (
           <>
@@ -458,6 +465,7 @@ export function PanelDatabasesPage() {
                   <TableHead>Database</TableHead>
                   <TableHead>Username</TableHead>
                   <TableHead>Host</TableHead>
+                  <TableHead data-numeric>Ukuran</TableHead>
                   <TableHead>Dibuat</TableHead>
                   <TableHead className="text-right">
                     <span className="sr-only">Aksi</span>
@@ -467,7 +475,7 @@ export function PanelDatabasesPage() {
               <TableBody>
                 {filtered.length === 0 ? (
                   <TableRow className="hover:bg-transparent">
-                    <TableCell colSpan={5} className="p-0">
+                    <TableCell colSpan={6} className="p-0">
                       <EmptyState
                         icon="databases"
                         className="rounded-none border-0 bg-transparent py-12"
@@ -543,6 +551,9 @@ export function PanelDatabasesPage() {
                         <TableCell className="whitespace-nowrap font-mono text-xs text-text-secondary tabular-nums">
                           {displayHost}
                         </TableCell>
+                        <TableCell data-numeric className="whitespace-nowrap font-mono text-xs text-text-secondary tabular-nums">
+                          {db.size_bytes !== null ? formatBytes(db.size_bytes) : "-"}
+                        </TableCell>
                         <TableCell className="whitespace-nowrap font-mono text-xs text-text-secondary tabular-nums">
                           {formatTimestamp(db.created_at)}
                         </TableCell>
@@ -616,11 +627,16 @@ export function PanelDatabasesPage() {
                 )}
               </TableBody>
             </Table>
-            <div className="flex items-center justify-between border-t border-border-hairline px-4 py-2.5 font-mono text-[11px] tabular-nums text-text-muted">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border-hairline px-4 py-2.5 font-mono text-[11px] tabular-nums text-text-muted">
               <span>
                 {filtered.length} dari {databases.length} database
               </span>
-              {hasActiveFilter ? <span>Filter aktif</span> : null}
+              <div className="flex items-center gap-3">
+                {totalSizeBytes !== null ? (
+                  <span>Total ukuran: {formatBytes(totalSizeBytes)}</span>
+                ) : null}
+                {hasActiveFilter ? <span>Filter aktif</span> : null}
+              </div>
             </div>
           </>
         )}

@@ -60,6 +60,7 @@ type Executor interface {
 	CreateDatabase(ctx context.Context, dbName, dbUser, password string) error
 	ResetDatabasePassword(ctx context.Context, dbUser, newPassword string) error
 	DeleteDatabase(ctx context.Context, dbName, dbUser string) error
+	GetDatabaseSizes(ctx context.Context, dbNames []string) (map[string]int64, error)
 	CheckServices(ctx context.Context) (ServiceStatus, error)
 	GetContainerHealth(ctx context.Context) (ContainerHealth, error)
 	ControlService(ctx context.Context, service, action string) (string, error)

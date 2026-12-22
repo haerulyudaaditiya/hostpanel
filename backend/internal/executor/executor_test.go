@@ -24,11 +24,56 @@ type recordedSQL struct {
 	args  []any
 }
 
+type fakeSQLRow struct {
+	schema string
+	size   int64
+}
+
+type fakeSQLRows struct {
+	rows []fakeSQLRow
+	idx  int
+	err  error
+}
+
+func (r *fakeSQLRows) Next() bool {
+	if r.idx >= len(r.rows) {
+		return false
+	}
+	r.idx++
+	return true
+}
+
+func (r *fakeSQLRows) Scan(dest ...any) error {
+	row := r.rows[r.idx-1]
+	s, ok := dest[0].(*string)
+	if !ok {
+		return errors.New("dest[0] is not *string")
+	}
+	n, ok := dest[1].(*int64)
+	if !ok {
+		return errors.New("dest[1] is not *int64")
+	}
+	*s = row.schema
+	*n = row.size
+	return nil
+}
+
+func (r *fakeSQLRows) Err() error {
+	return r.err
+}
+
+func (r *fakeSQLRows) Close() error {
+	return nil
+}
+
 type fakeSQLClient struct {
-	execs   []recordedSQL
-	failAt  int
-	failErr error
-	pingErr error
+	execs     []recordedSQL
+	queries   []recordedSQL
+	queryRows []fakeSQLRow
+	queryErr  error
+	failAt    int
+	failErr   error
+	pingErr   error
 }
 
 func (f *fakeSQLClient) ExecContext(_ context.Context, query string, args ...any) (sql.Result, error) {
@@ -41,6 +86,17 @@ func (f *fakeSQLClient) ExecContext(_ context.Context, query string, args ...any
 		return nil, f.failErr
 	}
 	return nil, nil
+}
+
+func (f *fakeSQLClient) QueryContext(_ context.Context, query string, args ...any) (sqlRows, error) {
+	f.queries = append(f.queries, recordedSQL{
+		query: query,
+		args:  slices.Clone(args),
+	})
+	if f.queryErr != nil {
+		return nil, f.queryErr
+	}
+	return &fakeSQLRows{rows: slices.Clone(f.queryRows)}, nil
 }
 
 func (f *fakeSQLClient) PingContext(_ context.Context) error {
@@ -601,5 +657,73 @@ func TestSystemHealthAndServiceControlExecutor(t *testing.T) {
 	}
 	if _, err := exec.ControlService(ctx, "mariadb", "restart"); !errors.Is(err, ErrInvalidInput) {
 		t.Fatalf("ControlService(mariadb, restart) err = %v, want ErrInvalidInput", err)
+	}
+}
+
+func TestGetDatabaseSizes(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+
+	// LinuxExecutor tests.
+	linuxExec, _, sqlFake := newTestLinuxExecutor(t, false)
+	empty, err := linuxExec.GetDatabaseSizes(ctx, nil)
+	if err != nil || len(empty) != 0 {
+		t.Fatalf("empty GetDatabaseSizes = %v (err=%v), want empty map", empty, err)
+	}
+	if len(sqlFake.queries) != 0 {
+		t.Fatalf("expected 0 SQL queries for empty db list, got %d", len(sqlFake.queries))
+	}
+
+	if _, err := linuxExec.GetDatabaseSizes(ctx, []string{"alice_ok", "bad;DROP"}); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("invalid identifier err = %v, want ErrInvalidInput", err)
+	}
+	if len(sqlFake.queries) != 0 {
+		t.Fatalf("expected 0 SQL queries for invalid identifier, got %d", len(sqlFake.queries))
+	}
+
+	sqlFake.queryRows = []fakeSQLRow{
+		{schema: "alice_app", size: 2048},
+	}
+	sizes, err := linuxExec.GetDatabaseSizes(ctx, []string{"alice_app", "alice_empty", "alice_app"})
+	if err != nil {
+		t.Fatalf("GetDatabaseSizes() error = %v", err)
+	}
+	if sizes["alice_app"] != 2048 || sizes["alice_empty"] != 0 || len(sizes) != 2 {
+		t.Fatalf("unexpected sizes map: %+v", sizes)
+	}
+	if len(sqlFake.queries) != 1 {
+		t.Fatalf("expected 1 batched query, got %d", len(sqlFake.queries))
+	}
+	if !strings.Contains(sqlFake.queries[0].query, "WHERE TABLE_SCHEMA IN (?, ?)") {
+		t.Fatalf("unexpected query: %s", sqlFake.queries[0].query)
+	}
+	if len(sqlFake.queries[0].args) != 2 || sqlFake.queries[0].args[0] != "alice_app" || sqlFake.queries[0].args[1] != "alice_empty" {
+		t.Fatalf("unexpected query args: %+v", sqlFake.queries[0].args)
+	}
+
+	sqlFake.queryErr = errors.New("mariadb offline")
+	if _, err := linuxExec.GetDatabaseSizes(ctx, []string{"alice_app"}); err == nil {
+		t.Fatal("expected error when SQL query fails")
+	}
+
+	// MockExecutor tests.
+	mockExec, err := NewMockExecutor(testDevConfig(t.TempDir(), false))
+	if err != nil {
+		t.Fatalf("NewMockExecutor() error = %v", err)
+	}
+	mockEmpty, err := mockExec.GetDatabaseSizes(ctx, []string{})
+	if err != nil || len(mockEmpty) != 0 {
+		t.Fatalf("mock empty GetDatabaseSizes = %v (err=%v)", mockEmpty, err)
+	}
+	if _, err := mockExec.GetDatabaseSizes(ctx, []string{"bad-name"}); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("mock invalid identifier err = %v, want ErrInvalidInput", err)
+	}
+	mockExec.SetDatabaseSize("alice_app", 4096)
+	mockSizes, err := mockExec.GetDatabaseSizes(ctx, []string{"alice_app", "alice_empty", "alice_app"})
+	if err != nil {
+		t.Fatalf("mock GetDatabaseSizes() error = %v", err)
+	}
+	if mockSizes["alice_app"] != 4096 || mockSizes["alice_empty"] != 0 || len(mockSizes) != 2 {
+		t.Fatalf("unexpected mock sizes: %+v", mockSizes)
 	}
 }

@@ -76,8 +76,9 @@ type PlanInput struct {
 }
 
 type AdminResources struct {
-	Domains   []store.AdminDomain    `json:"domains"`
-	Databases []store.ClientDatabase `json:"databases"`
+	Domains            []store.AdminDomain    `json:"domains"`
+	Databases          []store.ClientDatabase `json:"databases"`
+	TotalDatabaseBytes *int64                 `json:"total_database_bytes"`
 }
 
 type UpdateAnnouncementInput struct {
@@ -522,9 +523,33 @@ func (s *AdminService) ListResources(ctx context.Context) (AdminResources, error
 		return AdminResources{}, err
 	}
 
+	var totalDBBytes *int64
+	if len(dbs) == 0 {
+		zero := int64(0)
+		totalDBBytes = &zero
+	} else {
+		dbNames := make([]string, len(dbs))
+		for i := range dbs {
+			dbNames[i] = dbs[i].DBName
+		}
+		sizes, sizeErr := s.exec.GetDatabaseSizes(ctx, dbNames)
+		if sizeErr != nil {
+			slog.Warn("fetch admin database sizes failed", "error", sizeErr)
+		} else {
+			var total int64
+			for i := range dbs {
+				sz := sizes[dbs[i].DBName]
+				dbs[i].SizeBytes = &sz
+				total += sz
+			}
+			totalDBBytes = &total
+		}
+	}
+
 	return AdminResources{
-		Domains:   domains,
-		Databases: dbs,
+		Domains:            domains,
+		Databases:          dbs,
+		TotalDatabaseBytes: totalDBBytes,
 	}, nil
 }
 

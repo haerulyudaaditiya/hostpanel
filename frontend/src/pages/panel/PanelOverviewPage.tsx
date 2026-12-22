@@ -24,6 +24,7 @@ import {
 } from "@/components/ui/table";
 import { ApiError, api, formatIDR, type PanelDomain, type PanelOverview } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { formatBytes } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 const HERO_ARTWORK_MASK =
@@ -472,9 +473,7 @@ export function PanelOverviewPage() {
                   ? "Layanan server sedang bermasalah"
                   : overview.databases_count === 0
                     ? "Belum ada database MariaDB"
-                    : dbRemaining === 0
-                      ? "Kuota MariaDB penuh"
-                      : `MariaDB · sisa ${dbRemaining} slot`}
+                    : `Total ukuran: ${overview.database_used_bytes !== null ? formatBytes(overview.database_used_bytes) : "-"}`}
               </p>
             </Link>
 
