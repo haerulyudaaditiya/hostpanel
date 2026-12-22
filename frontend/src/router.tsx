@@ -1,6 +1,7 @@
 import { Suspense, lazy, useEffect, type ReactNode } from "react";
 import { Navigate, Outlet, createBrowserRouter, useLocation } from "react-router-dom";
 import { HostpanelLogo } from "@/components/brand/hostpanel-logo";
+import { RouteErrorBoundary } from "@/components/shared/route-error-boundary";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getDefaultRouteForUser, useAuth } from "@/lib/auth";
 import { LandingPage } from "@/pages/LandingPage";
@@ -322,6 +323,7 @@ function RootRouteLayout() {
 export const router = createBrowserRouter([
   {
     element: <RootRouteLayout />,
+    errorElement: <RouteErrorBoundary />,
     children: [
       { path: "/", element: <LandingPage /> },
       { path: "/docs", element: withSuspense(<DocsPage />) },
