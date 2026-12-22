@@ -316,7 +316,20 @@ export function DashboardShell({
             <Settings className="h-4 w-4 text-text-secondary" strokeWidth={1.5} aria-hidden="true" />
             <span>Pengaturan</span>
           </DropdownMenuItem>
-        ) : null}
+        ) : (
+          <DropdownMenuItem
+            onPointerDown={() => {
+              closedUserMenuByPointerRef.current = true;
+            }}
+            onSelect={() => {
+              setDrawerOpen(false);
+              navigate("/admin/security");
+            }}
+          >
+            <Settings className="h-4 w-4 text-text-secondary" strokeWidth={1.5} aria-hidden="true" />
+            <span>Keamanan</span>
+          </DropdownMenuItem>
+        )}
         {!impersonatedBy ? (
           <DropdownMenuItem
             onPointerDown={() => {

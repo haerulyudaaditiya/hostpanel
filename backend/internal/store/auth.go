@@ -40,7 +40,9 @@ const (
 	userSelectFields = `
 		u.id, u.name, u.username, u.email, u.password_hash, u.google_sub, u.email_verified_at,
 		u.role, u.status, u.plan_id, u.token_version, u.expires_at, u.expiry_reminded_at, u.suspend_reason,
-		u.php_display_errors, u.php_memory_limit_mb, u.php_max_execution_time, u.created_at, u.updated_at,
+		u.php_display_errors, u.php_memory_limit_mb, u.php_max_execution_time,
+		u.totp_secret_enc, u.totp_enabled, u.totp_recovery_hashes, u.totp_last_step,
+		u.created_at, u.updated_at,
 		p.id, p.name, p.price_idr, p.max_domains, p.max_databases, p.disk_quota_mb, p.max_upload_mb, p.is_active, p.created_at, p.updated_at`
 
 	userSelectColumns = `
@@ -98,6 +100,10 @@ type User struct {
 	PHPDisplayErrors                bool    `json:"php_display_errors"`
 	PHPMemoryLimitMB                int     `json:"php_memory_limit_mb"`
 	PHPMaxExecutionTime             int     `json:"php_max_execution_time"`
+	TOTPSecretEnc                   string  `json:"-"`
+	TOTPEnabled                     bool    `json:"totp_enabled"`
+	TOTPRecoveryHashes              string  `json:"-"`
+	TOTPLastStep                    int64   `json:"-"`
 	CreatedAt                       string  `json:"created_at"`
 	UpdatedAt                       string  `json:"updated_at"`
 	Plan                            *Plan   `json:"plan,omitempty"`
@@ -482,6 +488,7 @@ func (s *Store) scanUserRowWithExtra(row rowScanner, extraDest ...any) (User, er
 		expiryRemindedAt sql.NullString
 		suspendReason    sql.NullString
 		phpDisplayErrors int
+		totpEnabledInt   int
 		pID              sql.NullInt64
 		pName            sql.NullString
 		pPriceIDR        sql.NullInt64
@@ -497,7 +504,9 @@ func (s *Store) scanUserRowWithExtra(row rowScanner, extraDest ...any) (User, er
 	dest := []any{
 		&u.ID, &u.Name, &username, &u.Email, &passwordHash, &googleSub, &emailVerifiedAt,
 		&u.Role, &u.Status, &userPlanID, &u.TokenVersion, &expiresAt, &expiryRemindedAt, &suspendReason,
-		&phpDisplayErrors, &u.PHPMemoryLimitMB, &u.PHPMaxExecutionTime, &u.CreatedAt, &u.UpdatedAt,
+		&phpDisplayErrors, &u.PHPMemoryLimitMB, &u.PHPMaxExecutionTime,
+		&u.TOTPSecretEnc, &totpEnabledInt, &u.TOTPRecoveryHashes, &u.TOTPLastStep,
+		&u.CreatedAt, &u.UpdatedAt,
 		&pID, &pName, &pPriceIDR, &pMaxDomains, &pMaxDBs,
 		&pDiskQuotaMB, &pMaxUploadMB, &pIsActive, &pCreatedAt, &pUpdatedAt,
 	}
@@ -544,6 +553,7 @@ func (s *Store) scanUserRowWithExtra(row rowScanner, extraDest ...any) (User, er
 		u.SuspendReason = &v
 	}
 	u.PHPDisplayErrors = phpDisplayErrors == 1
+	u.TOTPEnabled = totpEnabledInt == 1
 	if pID.Valid {
 		u.Plan = &Plan{
 			ID:           pID.Int64,
@@ -577,6 +587,100 @@ func (s *Store) UpdateUserPHPOptions(ctx context.Context, userID int64, displayE
 	}
 	if affected == 0 {
 		return User{}, ErrNotFound
+	}
+	return s.GetUserByID(ctx, userID)
+}
+
+func (s *Store) SetPendingTOTPSecret(ctx context.Context, userID int64, secretEnc string) error {
+	const query = `
+		UPDATE users
+		SET totp_secret_enc = ?, updated_at = datetime('now')
+		WHERE id = ? AND totp_enabled = 0`
+
+	res, err := s.db.ExecContext(ctx, query, secretEnc, userID)
+	if err != nil {
+		return fmt.Errorf("set pending totp secret for user %d: %w", userID, err)
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("rows affected setting pending totp secret for user %d: %w", userID, err)
+	}
+	if affected == 0 {
+		return ErrInvalidState
+	}
+	return nil
+}
+
+func (s *Store) EnableTOTP(ctx context.Context, userID int64, secretEnc, recoveryHashesJSON string, lastStep int64) (User, error) {
+	const query = `
+		UPDATE users
+		SET totp_secret_enc = ?, totp_enabled = 1, totp_recovery_hashes = ?, totp_last_step = ?, updated_at = datetime('now')
+		WHERE id = ? AND totp_enabled = 0`
+
+	res, err := s.db.ExecContext(ctx, query, secretEnc, recoveryHashesJSON, lastStep, userID)
+	if err != nil {
+		return User{}, fmt.Errorf("enable totp for user %d: %w", userID, err)
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return User{}, fmt.Errorf("rows affected enabling totp for user %d: %w", userID, err)
+	}
+	if affected == 0 {
+		return User{}, ErrInvalidState
+	}
+	return s.GetUserByID(ctx, userID)
+}
+
+func (s *Store) AdvanceTOTPLastStep(ctx context.Context, userID, newStep int64) (bool, error) {
+	const query = `
+		UPDATE users
+		SET totp_last_step = ?, updated_at = datetime('now')
+		WHERE id = ? AND totp_enabled = 1 AND totp_last_step < ?`
+
+	res, err := s.db.ExecContext(ctx, query, newStep, userID, newStep)
+	if err != nil {
+		return false, fmt.Errorf("advance totp last step for user %d: %w", userID, err)
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("rows affected advancing totp last step for user %d: %w", userID, err)
+	}
+	return affected == 1, nil
+}
+
+func (s *Store) UpdateTOTPRecoveryHashes(ctx context.Context, userID int64, expectedJSON, nextJSON string) (bool, error) {
+	const query = `
+		UPDATE users
+		SET totp_recovery_hashes = ?, updated_at = datetime('now')
+		WHERE id = ? AND totp_enabled = 1 AND totp_recovery_hashes = ?`
+
+	res, err := s.db.ExecContext(ctx, query, nextJSON, userID, expectedJSON)
+	if err != nil {
+		return false, fmt.Errorf("update totp recovery hashes for user %d: %w", userID, err)
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("rows affected updating totp recovery hashes for user %d: %w", userID, err)
+	}
+	return affected == 1, nil
+}
+
+func (s *Store) DisableTOTP(ctx context.Context, userID int64) (User, error) {
+	const query = `
+		UPDATE users
+		SET totp_secret_enc = '', totp_enabled = 0, totp_recovery_hashes = '[]', totp_last_step = 0, updated_at = datetime('now')
+		WHERE id = ? AND totp_enabled = 1`
+
+	res, err := s.db.ExecContext(ctx, query, userID)
+	if err != nil {
+		return User{}, fmt.Errorf("disable totp for user %d: %w", userID, err)
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return User{}, fmt.Errorf("rows affected disabling totp for user %d: %w", userID, err)
+	}
+	if affected == 0 {
+		return User{}, ErrInvalidState
 	}
 	return s.GetUserByID(ctx, userID)
 }

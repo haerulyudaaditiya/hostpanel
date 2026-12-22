@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -20,6 +21,7 @@ import (
 	"hostpanel/internal/mailer"
 	"hostpanel/internal/oauth"
 	"hostpanel/internal/store"
+	"hostpanel/internal/totp"
 	"hostpanel/internal/turnstile"
 
 	"github.com/golang-jwt/jwt/v5"
@@ -29,7 +31,9 @@ import (
 const (
 	SessionTTL          = 24 * time.Hour
 	ImpersonationTTL    = 60 * time.Minute
+	Challenge2FATTL     = 5 * time.Minute
 	OAuthStateTTL       = 10 * time.Minute
+	ChallengePurpose2FA = "2fa_challenge"
 	verifyEmailTTL      = 24 * time.Hour
 	resetPasswordTTL    = 30 * time.Minute
 	emailResendCooldown = 60 * time.Second
@@ -57,6 +61,7 @@ type SessionClaims struct {
 	UserID                   int64  `json:"uid"`
 	Role                     string `json:"role"`
 	TokenVersion             int    `json:"tv"`
+	Purpose                  string `json:"purpose,omitempty"`
 	ImpersonatorID           int64  `json:"imp_uid,omitempty"`
 	ImpersonatorTokenVersion int    `json:"imp_tv,omitempty"`
 	jwt.RegisteredClaims
@@ -109,6 +114,38 @@ type LoginInput struct {
 type ChangePasswordInput struct {
 	CurrentPassword string `json:"current_password"`
 	NewPassword     string `json:"new_password"`
+}
+
+type LoginResult struct {
+	User           *store.User
+	SessionToken   string
+	Requires2FA    bool
+	ChallengeToken string
+}
+
+type Verify2FALoginInput struct {
+	ChallengeToken string `json:"challenge_token"`
+	Code           string `json:"code"`
+}
+
+type Setup2FAResult struct {
+	Secret     string `json:"secret"`
+	OTPAuthURL string `json:"otpauth_url"`
+}
+
+type Enable2FAInput struct {
+	CurrentPassword string `json:"current_password"`
+	Code            string `json:"code"`
+}
+
+type Enable2FAResult struct {
+	TOTPEnabled   bool     `json:"totp_enabled"`
+	RecoveryCodes []string `json:"recovery_codes"`
+}
+
+type Disable2FAInput struct {
+	CurrentPassword string `json:"current_password"`
+	Code            string `json:"code"`
 }
 
 type AuthDeps struct {
@@ -191,6 +228,49 @@ func (s *AuthService) signSessionClaims(user store.User, impersonatorID int64, i
 	return signed, nil
 }
 
+func (s *AuthService) Sign2FAChallenge(user store.User) (string, error) {
+	now := s.now().UTC()
+	claims := SessionClaims{
+		UserID:       user.ID,
+		Role:         user.Role,
+		TokenVersion: user.TokenVersion,
+		Purpose:      ChallengePurpose2FA,
+		RegisteredClaims: jwt.RegisteredClaims{
+			Issuer:    jwtIssuer,
+			Subject:   strconv.FormatInt(user.ID, 10),
+			IssuedAt:  jwt.NewNumericDate(now),
+			ExpiresAt: jwt.NewNumericDate(now.Add(Challenge2FATTL)),
+		},
+	}
+	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
+	signed, err := token.SignedString(s.jwtSecret)
+	if err != nil {
+		return "", fmt.Errorf("sign 2fa challenge token: %w", err)
+	}
+	return signed, nil
+}
+
+func (s *AuthService) Parse2FAChallenge(tokenStr string) (SessionClaims, error) {
+	var claims SessionClaims
+	token, err := jwt.ParseWithClaims(
+		tokenStr,
+		&claims,
+		func(_ *jwt.Token) (any, error) {
+			return s.jwtSecret, nil
+		},
+		jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}),
+		jwt.WithIssuer(jwtIssuer),
+		jwt.WithTimeFunc(s.now),
+	)
+	if err != nil || !token.Valid || claims.UserID <= 0 || claims.TokenVersion <= 0 {
+		return SessionClaims{}, newAuthError(http.StatusUnauthorized, "INVALID_CHALLENGE", "2FA verification session is invalid or expired")
+	}
+	if claims.Purpose != ChallengePurpose2FA || claims.ImpersonatorID != 0 {
+		return SessionClaims{}, newAuthError(http.StatusUnauthorized, "INVALID_CHALLENGE", "2FA verification session is invalid or expired")
+	}
+	return claims, nil
+}
+
 func (s *AuthService) ParseToken(tokenStr string) (SessionClaims, error) {
 	var claims SessionClaims
 	token, err := jwt.ParseWithClaims(
@@ -204,6 +284,9 @@ func (s *AuthService) ParseToken(tokenStr string) (SessionClaims, error) {
 		jwt.WithTimeFunc(s.now),
 	)
 	if err != nil || !token.Valid || claims.UserID <= 0 || claims.TokenVersion <= 0 {
+		return SessionClaims{}, newAuthError(http.StatusUnauthorized, "UNAUTHORIZED", "Invalid or expired session")
+	}
+	if claims.Purpose != "" {
 		return SessionClaims{}, newAuthError(http.StatusUnauthorized, "UNAUTHORIZED", "Invalid or expired session")
 	}
 	if claims.ImpersonatorID < 0 ||
@@ -622,22 +705,22 @@ func (s *AuthService) ResetPassword(ctx context.Context, input ResetPasswordInpu
 	return s.recordAuthAudit(ctx, userID, "auth.password_reset", "", ip)
 }
 
-func (s *AuthService) rejectInvalidLogin(ctx context.Context, targetUserID *int64, password, ip string) (store.User, string, error) {
+func (s *AuthService) rejectInvalidLogin(ctx context.Context, targetUserID *int64, password, ip string) (LoginResult, error) {
 	candidate := password
 	if candidate == "" || len(candidate) > maxPasswordLength {
 		candidate = "invalid-login-placeholder"
 	}
 	if cmpErr := bcrypt.CompareHashAndPassword(dummyBcryptHash, []byte(candidate)); cmpErr != nil {
 		s.recordFailedLoginAudit(ctx, targetUserID, "invalid_credentials", ip)
-		return store.User{}, "", newAuthError(http.StatusUnauthorized, "INVALID_CREDENTIALS", "Invalid credentials")
+		return LoginResult{}, newAuthError(http.StatusUnauthorized, "INVALID_CREDENTIALS", "Invalid credentials")
 	}
 	s.recordFailedLoginAudit(ctx, targetUserID, "invalid_credentials", ip)
-	return store.User{}, "", newAuthError(http.StatusUnauthorized, "INVALID_CREDENTIALS", "Invalid credentials")
+	return LoginResult{}, newAuthError(http.StatusUnauthorized, "INVALID_CREDENTIALS", "Invalid credentials")
 }
 
-func (s *AuthService) Login(ctx context.Context, input LoginInput, ip string) (store.User, string, error) {
+func (s *AuthService) Login(ctx context.Context, input LoginInput, ip string) (LoginResult, error) {
 	if err := s.verifyTurnstile(ctx, input.TurnstileToken, ip); err != nil {
-		return store.User{}, "", err
+		return LoginResult{}, err
 	}
 
 	email := normalizeEmail(input.Email)
@@ -650,7 +733,7 @@ func (s *AuthService) Login(ctx context.Context, input LoginInput, ip string) (s
 		if errors.Is(err, store.ErrNotFound) {
 			return s.rejectInvalidLogin(ctx, nil, input.Password, ip)
 		}
-		return store.User{}, "", err
+		return LoginResult{}, err
 	}
 
 	if !user.HasPassword {
@@ -659,22 +742,233 @@ func (s *AuthService) Login(ctx context.Context, input LoginInput, ip string) (s
 
 	if err := bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(input.Password)); err != nil {
 		s.recordFailedLoginAudit(ctx, &user.ID, "invalid_credentials", ip)
-		return store.User{}, "", newAuthError(http.StatusUnauthorized, "INVALID_CREDENTIALS", "Invalid credentials")
+		return LoginResult{}, newAuthError(http.StatusUnauthorized, "INVALID_CREDENTIALS", "Invalid credentials")
 	}
 
 	if user.Status == store.UserStatusSuspended && !user.IsBillingSuspended() {
 		s.recordFailedLoginAudit(ctx, &user.ID, "account_suspended", ip)
+		return LoginResult{}, newAuthError(http.StatusForbidden, "ACCOUNT_SUSPENDED", "Account is suspended. Contact an administrator.")
+	}
+
+	if user.Role == store.UserRoleAdmin && user.TOTPEnabled {
+		challenge, err := s.Sign2FAChallenge(user)
+		if err != nil {
+			return LoginResult{}, err
+		}
+		return LoginResult{
+			Requires2FA:    true,
+			ChallengeToken: challenge,
+		}, nil
+	}
+
+	token, err := s.SignToken(user)
+	if err != nil {
+		return LoginResult{}, err
+	}
+	if err := s.recordAuthAudit(ctx, user.ID, "auth.login", "method=password", ip); err != nil {
+		return LoginResult{}, err
+	}
+	return LoginResult{
+		User:         &user,
+		SessionToken: token,
+	}, nil
+}
+
+func (s *AuthService) VerifyLogin2FA(ctx context.Context, input Verify2FALoginInput, ip string) (store.User, string, error) {
+	claims, err := s.Parse2FAChallenge(strings.TrimSpace(input.ChallengeToken))
+	if err != nil {
+		return store.User{}, "", err
+	}
+	user, err := s.store.GetUserByID(ctx, claims.UserID)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return store.User{}, "", newAuthError(http.StatusUnauthorized, "INVALID_CHALLENGE", "2FA verification session is invalid or expired")
+		}
+		return store.User{}, "", err
+	}
+	if user.TokenVersion != claims.TokenVersion || user.Role != store.UserRoleAdmin || !user.TOTPEnabled {
+		return store.User{}, "", newAuthError(http.StatusUnauthorized, "INVALID_CHALLENGE", "2FA verification session is invalid or expired")
+	}
+	if user.Status == store.UserStatusSuspended && !user.IsBillingSuspended() {
 		return store.User{}, "", newAuthError(http.StatusForbidden, "ACCOUNT_SUSPENDED", "Account is suspended. Contact an administrator.")
+	}
+
+	method, ok, err := s.verifyAndConsume2FACode(ctx, user, input.Code)
+	if err != nil {
+		return store.User{}, "", err
+	}
+	if !ok {
+		s.recordFailedLoginAudit(ctx, &user.ID, "invalid_2fa", ip)
+		return store.User{}, "", newAuthError(http.StatusUnauthorized, "INVALID_2FA_CODE", "Invalid or already used verification code")
 	}
 
 	token, err := s.SignToken(user)
 	if err != nil {
 		return store.User{}, "", err
 	}
-	if err := s.recordAuthAudit(ctx, user.ID, "auth.login", "method=password", ip); err != nil {
+	if err := s.recordAuthAudit(ctx, user.ID, "auth.login", "method="+method, ip); err != nil {
 		return store.User{}, "", err
 	}
 	return user, token, nil
+}
+
+func (s *AuthService) Setup2FA(ctx context.Context, user store.User) (Setup2FAResult, error) {
+	if user.Role != store.UserRoleAdmin {
+		return Setup2FAResult{}, newAuthError(http.StatusForbidden, "FORBIDDEN", "Administrator access required")
+	}
+	if user.TOTPEnabled {
+		return Setup2FAResult{}, newAuthError(http.StatusConflict, "INVALID_STATE", "2FA is already enabled")
+	}
+	secret, err := totp.GenerateSecret()
+	if err != nil {
+		return Setup2FAResult{}, err
+	}
+	enc, err := totp.EncryptSecret(secret, s.jwtSecret)
+	if err != nil {
+		return Setup2FAResult{}, err
+	}
+	if err := s.store.SetPendingTOTPSecret(ctx, user.ID, enc); err != nil {
+		if errors.Is(err, store.ErrInvalidState) {
+			return Setup2FAResult{}, newAuthError(http.StatusConflict, "INVALID_STATE", "2FA is already enabled")
+		}
+		return Setup2FAResult{}, err
+	}
+	return Setup2FAResult{
+		Secret:     secret,
+		OTPAuthURL: totp.FormatOTPAuthURL("HostPanel", user.Email, secret),
+	}, nil
+}
+
+func (s *AuthService) Enable2FA(ctx context.Context, user store.User, input Enable2FAInput, ip string) (Enable2FAResult, error) {
+	if user.Role != store.UserRoleAdmin {
+		return Enable2FAResult{}, newAuthError(http.StatusForbidden, "FORBIDDEN", "Administrator access required")
+	}
+	if user.TOTPEnabled {
+		return Enable2FAResult{}, newAuthError(http.StatusConflict, "INVALID_STATE", "2FA is already enabled")
+	}
+	if user.TOTPSecretEnc == "" {
+		return Enable2FAResult{}, newAuthError(http.StatusBadRequest, "VALIDATION_ERROR", "Start 2FA setup before enabling")
+	}
+	if user.HasPassword {
+		if input.CurrentPassword == "" || len(input.CurrentPassword) > maxPasswordLength {
+			return Enable2FAResult{}, newAuthError(http.StatusBadRequest, "INVALID_CURRENT_PASSWORD", "Current password is incorrect")
+		}
+		if err := bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(input.CurrentPassword)); err != nil {
+			return Enable2FAResult{}, newAuthError(http.StatusBadRequest, "INVALID_CURRENT_PASSWORD", "Current password is incorrect")
+		}
+	}
+
+	secret, err := totp.DecryptSecret(user.TOTPSecretEnc, s.jwtSecret)
+	if err != nil {
+		return Enable2FAResult{}, newAuthError(http.StatusBadRequest, "VALIDATION_ERROR", "Pending 2FA setup is invalid. Please restart setup.")
+	}
+	matchedStep, ok, err := totp.VerifyCode(secret, input.Code, s.now().UTC())
+	if err != nil {
+		return Enable2FAResult{}, err
+	}
+	if !ok {
+		return Enable2FAResult{}, newAuthError(http.StatusBadRequest, "INVALID_2FA_CODE", "Invalid authenticator code")
+	}
+
+	plainCodes, hashes, err := totp.GenerateRecoveryCodes()
+	if err != nil {
+		return Enable2FAResult{}, err
+	}
+	hashesJSON, err := json.Marshal(hashes)
+	if err != nil {
+		return Enable2FAResult{}, fmt.Errorf("marshal recovery hashes: %w", err)
+	}
+	if _, err := s.store.EnableTOTP(ctx, user.ID, user.TOTPSecretEnc, string(hashesJSON), matchedStep); err != nil {
+		if errors.Is(err, store.ErrInvalidState) {
+			return Enable2FAResult{}, newAuthError(http.StatusConflict, "INVALID_STATE", "2FA is already enabled")
+		}
+		return Enable2FAResult{}, err
+	}
+	if err := s.recordAuthAudit(ctx, user.ID, "auth.2fa_enable", "", ip); err != nil {
+		return Enable2FAResult{}, err
+	}
+	return Enable2FAResult{
+		TOTPEnabled:   true,
+		RecoveryCodes: plainCodes,
+	}, nil
+}
+
+func (s *AuthService) Disable2FA(ctx context.Context, user store.User, input Disable2FAInput, ip string) error {
+	if user.Role != store.UserRoleAdmin {
+		return newAuthError(http.StatusForbidden, "FORBIDDEN", "Administrator access required")
+	}
+	if !user.TOTPEnabled {
+		return newAuthError(http.StatusConflict, "INVALID_STATE", "2FA is not enabled")
+	}
+	if user.HasPassword {
+		if input.CurrentPassword == "" || len(input.CurrentPassword) > maxPasswordLength {
+			return newAuthError(http.StatusBadRequest, "INVALID_CURRENT_PASSWORD", "Current password is incorrect")
+		}
+		if err := bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(input.CurrentPassword)); err != nil {
+			return newAuthError(http.StatusBadRequest, "INVALID_CURRENT_PASSWORD", "Current password is incorrect")
+		}
+	}
+
+	_, ok, err := s.verifyAndConsume2FACode(ctx, user, input.Code)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return newAuthError(http.StatusBadRequest, "INVALID_2FA_CODE", "Invalid or already used verification code")
+	}
+
+	if _, err := s.store.DisableTOTP(ctx, user.ID); err != nil {
+		if errors.Is(err, store.ErrInvalidState) {
+			return newAuthError(http.StatusConflict, "INVALID_STATE", "2FA is not enabled")
+		}
+		return err
+	}
+	return s.recordAuthAudit(ctx, user.ID, "auth.2fa_disable", "", ip)
+}
+
+func (s *AuthService) verifyAndConsume2FACode(ctx context.Context, user store.User, rawCode string) (string, bool, error) {
+	if user.TOTPSecretEnc != "" {
+		secret, decErr := totp.DecryptSecret(user.TOTPSecretEnc, s.jwtSecret)
+		if decErr == nil {
+			matchedStep, ok, verErr := totp.VerifyCode(secret, rawCode, s.now().UTC())
+			if verErr != nil {
+				return "", false, verErr
+			}
+			if ok {
+				advanced, advErr := s.store.AdvanceTOTPLastStep(ctx, user.ID, matchedStep)
+				if advErr != nil {
+					return "", false, advErr
+				}
+				if advanced {
+					return "2fa", true, nil
+				}
+				return "", false, nil
+			}
+		}
+	}
+
+	var storedHashes []string
+	if strings.TrimSpace(user.TOTPRecoveryHashes) != "" {
+		if err := json.Unmarshal([]byte(user.TOTPRecoveryHashes), &storedHashes); err != nil {
+			storedHashes = nil
+		}
+	}
+	remaining, matched := totp.MatchRecoveryCode(rawCode, storedHashes)
+	if !matched {
+		return "", false, nil
+	}
+	nextJSON, err := json.Marshal(remaining)
+	if err != nil {
+		return "", false, fmt.Errorf("marshal remaining recovery hashes: %w", err)
+	}
+	updated, err := s.store.UpdateTOTPRecoveryHashes(ctx, user.ID, user.TOTPRecoveryHashes, string(nextJSON))
+	if err != nil {
+		return "", false, err
+	}
+	if !updated {
+		return "", false, nil
+	}
+	return "2fa_recovery", true, nil
 }
 
 func (s *AuthService) ChangePassword(ctx context.Context, user store.User, input ChangePasswordInput, ip string) (string, error) {
