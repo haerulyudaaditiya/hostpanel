@@ -4,6 +4,8 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -34,6 +36,8 @@ const (
 	DefaultErrorLogLines = 200
 	MaxErrorLogLines     = 500
 	maxLogQueryChars     = 200
+	atomicTempPrefix     = ".hostpanel-tmp-"
+	atomicTempAttempts   = 8
 )
 
 type FileEntry struct {
@@ -503,9 +507,13 @@ func (s *PanelService) SaveFileContent(ctx context.Context, user store.User, inp
 		return 0, "", newAppError(http.StatusForbidden, "QUOTA_EXCEEDED", fmt.Sprintf("Disk quota exceeded (%d MB limit)", user.Plan.DiskQuotaMB))
 	}
 
-	// #nosec G306 -- 0660 is required for shared hostpanel group/ACL access with LXD client user (other bits are 0)
-	if err := root.WriteFile(res.relSlash, []byte(input.Content), 0o660); err != nil {
-		return 0, "", fmt.Errorf("write file %s: %w", res.relSlash, err)
+	if _, err := atomicWriteInRoot(root, res.relSlash, func(dst *os.File) error {
+		if _, writeErr := dst.WriteString(input.Content); writeErr != nil {
+			return fmt.Errorf("write file %s: %w", res.relSlash, writeErr)
+		}
+		return nil
+	}); err != nil {
+		return 0, "", err
 	}
 
 	displayPath := apiDisplayPath(res.relSlash)
@@ -954,6 +962,91 @@ func (s *PanelService) UploadFiles(ctx context.Context, user store.User, rawDir 
 	return UploadResult{Path: dirDisplay, Files: uploaded}, nil
 }
 
+func atomicWriteInRoot(root *os.Root, targetRel string, writeFn func(dst *os.File) error) (os.FileInfo, error) {
+	if info, lerr := root.Lstat(targetRel); lerr == nil {
+		if info.Mode()&os.ModeSymlink != 0 {
+			return nil, newAppError(http.StatusForbidden, "SYMLINK_FORBIDDEN", "Symlinks are not allowed")
+		}
+		if info.IsDir() {
+			return nil, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "Target path is a directory")
+		}
+	} else if !errors.Is(lerr, os.ErrNotExist) {
+		return nil, fmt.Errorf("stat target file %s: %w", targetRel, lerr)
+	}
+
+	parentDir := path.Dir(targetRel)
+	var (
+		tmpRel  string
+		tmpFile *os.File
+	)
+	for range atomicTempAttempts {
+		var randBuf [12]byte
+		if _, err := rand.Read(randBuf[:]); err != nil {
+			return nil, fmt.Errorf("generate temp filename: %w", err)
+		}
+		tmpName := atomicTempPrefix + hex.EncodeToString(randBuf[:])
+		if parentDir == "." || parentDir == "" {
+			tmpRel = tmpName
+		} else {
+			tmpRel = parentDir + "/" + tmpName
+		}
+		// #nosec G302 -- 0660 is required for shared hostpanel group/ACL access with LXD client user (other bits are 0)
+		f, openErr := root.OpenFile(tmpRel, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o660)
+		if openErr == nil {
+			tmpFile = f
+			break
+		}
+		if errors.Is(openErr, os.ErrExist) {
+			continue
+		}
+		return nil, fmt.Errorf("create temp file %s: %w", tmpRel, openErr)
+	}
+	if tmpFile == nil {
+		return nil, fmt.Errorf("unable to create unique temp file for %s", targetRel)
+	}
+
+	committed := false
+	defer func() {
+		if !committed {
+			if rmErr := root.Remove(tmpRel); rmErr != nil && !errors.Is(rmErr, os.ErrNotExist) {
+				slog.Warn("cleanup temp file failed", "path", tmpRel, "error", rmErr)
+			}
+		}
+	}()
+
+	if writeErr := writeFn(tmpFile); writeErr != nil {
+		if closeErr := tmpFile.Close(); closeErr != nil {
+			slog.Warn("close temp file after write error failed", "path", tmpRel, "error", closeErr)
+		}
+		return nil, writeErr
+	}
+	if closeErr := tmpFile.Close(); closeErr != nil {
+		return nil, fmt.Errorf("close temp file %s: %w", tmpRel, closeErr)
+	}
+
+	if info, lerr := root.Lstat(targetRel); lerr == nil {
+		if info.Mode()&os.ModeSymlink != 0 {
+			return nil, newAppError(http.StatusForbidden, "SYMLINK_FORBIDDEN", "Symlinks are not allowed")
+		}
+		if info.IsDir() {
+			return nil, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "Target path is a directory")
+		}
+	} else if !errors.Is(lerr, os.ErrNotExist) {
+		return nil, fmt.Errorf("re-stat target file %s: %w", targetRel, lerr)
+	}
+
+	if err := root.Rename(tmpRel, targetRel); err != nil {
+		return nil, fmt.Errorf("replace file %s: %w", targetRel, err)
+	}
+	committed = true
+
+	info, err := root.Lstat(targetRel)
+	if err != nil {
+		return nil, fmt.Errorf("stat replaced file %s: %w", targetRel, err)
+	}
+	return info, nil
+}
+
 func writeMultipartTarget(root *os.Root, fh *multipart.FileHeader, relSlash string, streamLimit int64, uploadLimitStricter bool) (written int64, modTime time.Time, retErr error) {
 	src, err := fh.Open()
 	if err != nil {
@@ -965,31 +1058,23 @@ func writeMultipartTarget(root *os.Root, fh *multipart.FileHeader, relSlash stri
 		}
 	}()
 
-	// #nosec G302 -- 0660 is required for shared hostpanel group/ACL access with LXD client user (other bits are 0)
-	dst, err := root.OpenFile(relSlash, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o660)
-	if err != nil {
-		return 0, time.Time{}, fmt.Errorf("create upload destination %s: %w", relSlash, err)
-	}
-	defer func() {
-		if closeErr := dst.Close(); closeErr != nil && retErr == nil {
-			retErr = fmt.Errorf("close upload destination: %w", closeErr)
+	var n int64
+	info, err := atomicWriteInRoot(root, relSlash, func(dst *os.File) error {
+		copied, copyErr := io.Copy(dst, io.LimitReader(src, streamLimit+1))
+		if copyErr != nil {
+			return fmt.Errorf("write uploaded file: %w", copyErr)
 		}
-	}()
-
-	n, err := io.Copy(dst, io.LimitReader(src, streamLimit+1))
-	if err != nil {
-		return 0, time.Time{}, fmt.Errorf("write uploaded file: %w", err)
-	}
-	if n > streamLimit {
-		if uploadLimitStricter {
-			return 0, time.Time{}, newAppError(http.StatusRequestEntityTooLarge, "UPLOAD_TOO_LARGE", "Upload exceeds plan upload limit")
+		if copied > streamLimit {
+			if uploadLimitStricter {
+				return newAppError(http.StatusRequestEntityTooLarge, "UPLOAD_TOO_LARGE", "Upload exceeds plan upload limit")
+			}
+			return newAppError(http.StatusForbidden, "QUOTA_EXCEEDED", "Upload exceeds remaining disk quota")
 		}
-		return 0, time.Time{}, newAppError(http.StatusForbidden, "QUOTA_EXCEEDED", "Upload exceeds remaining disk quota")
-	}
-
-	info, err := dst.Stat()
+		n = copied
+		return nil
+	})
 	if err != nil {
-		return 0, time.Time{}, fmt.Errorf("stat uploaded file: %w", err)
+		return 0, time.Time{}, err
 	}
 	return n, info.ModTime(), nil
 }
@@ -1235,7 +1320,7 @@ func extractPlannedEntries(root *os.Root, entries []plannedZipEntry, remainingQu
 		}
 
 		n, writeErr := writeZipEntryFile(root, item.zf, item.relSlash, left, diskQuotaMB)
-		if !existed {
+		if !existed && writeErr == nil {
 			createdRel = append(createdRel, item.relSlash)
 		}
 		if writeErr != nil {
@@ -1259,23 +1344,19 @@ func writeZipEntryFile(root *os.Root, zf *zip.File, relSlash string, remainingQu
 		}
 	}()
 
-	// #nosec G302 -- 0660 is required for shared hostpanel group/ACL access with LXD client user (other bits are 0)
-	dst, err := root.OpenFile(relSlash, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o660)
-	if err != nil {
-		return 0, fmt.Errorf("create extracted file %s: %w", relSlash, err)
-	}
-	defer func() {
-		if closeErr := dst.Close(); closeErr != nil && retErr == nil {
-			retErr = fmt.Errorf("close extracted file %s: %w", relSlash, closeErr)
+	var n int64
+	if _, err := atomicWriteInRoot(root, relSlash, func(dst *os.File) error {
+		copied, copyErr := io.Copy(dst, io.LimitReader(rc, remainingQuota+1))
+		if copyErr != nil {
+			return fmt.Errorf("extract %s: %w", zf.Name, copyErr)
 		}
-	}()
-
-	n, err := io.Copy(dst, io.LimitReader(rc, remainingQuota+1))
-	if err != nil {
-		return 0, fmt.Errorf("extract %s: %w", zf.Name, err)
-	}
-	if n > remainingQuota {
-		return n, newAppError(http.StatusForbidden, "QUOTA_EXCEEDED", fmt.Sprintf("ZIP archive exceeds remaining disk quota (%d MB limit)", diskQuotaMB))
+		if copied > remainingQuota {
+			return newAppError(http.StatusForbidden, "QUOTA_EXCEEDED", fmt.Sprintf("ZIP archive exceeds remaining disk quota (%d MB limit)", diskQuotaMB))
+		}
+		n = copied
+		return nil
+	}); err != nil {
+		return 0, err
 	}
 	return n, nil
 }
