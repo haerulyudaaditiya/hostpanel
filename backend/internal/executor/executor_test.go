@@ -1,9 +1,11 @@
 package executor
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -807,5 +809,92 @@ func TestLinuxExecutorVhostPHPAndExtensionsArgs(t *testing.T) {
 
 	if _, err := linuxExec.ListPHPExtensions(ctx, "7.4"); !errors.Is(err, ErrInvalidInput) {
 		t.Fatalf("ListPHPExtensions(7.4) err = %v, want ErrInvalidInput", err)
+	}
+}
+
+func TestLinuxAndMockExecutorDumpRestoreDatabase(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+
+	linuxExec, cmds, _ := newTestLinuxExecutor(t, true)
+	linuxExec.runStream = func(_ context.Context, stdin io.Reader, stdout io.Writer, name string, args ...string) ([]byte, error) {
+		var inStr string
+		if stdin != nil {
+			b, readErr := io.ReadAll(stdin)
+			if readErr != nil {
+				return nil, readErr
+			}
+			inStr = string(b)
+		}
+		*cmds = append(*cmds, recordedCmd{stdin: inStr, name: name, args: slices.Clone(args)})
+		if len(args) >= 2 && args[1] == "--dump-db" {
+			_, err := io.WriteString(stdout, "CREATE TABLE t (id INT);\n")
+			return nil, err
+		}
+		return nil, nil
+	}
+
+	// Reject invalid/reserved identifiers before calling script.
+	for _, bad := range []string{"bad-name", "mysql", "information_schema", "a;id", ""} {
+		var buf bytes.Buffer
+		if err := linuxExec.DumpDatabase(ctx, bad, &buf, 1024); !errors.Is(err, ErrInvalidInput) {
+			t.Fatalf("DumpDatabase(%q) err = %v, want ErrInvalidInput", bad, err)
+		}
+		if err := linuxExec.RestoreDatabase(ctx, bad, strings.NewReader("SELECT 1;")); !errors.Is(err, ErrInvalidInput) {
+			t.Fatalf("RestoreDatabase(%q) err = %v, want ErrInvalidInput", bad, err)
+		}
+	}
+	if len(*cmds) != 0 {
+		t.Fatalf("expected 0 commands for invalid db identifiers, got %+v", *cmds)
+	}
+
+	var dumpBuf bytes.Buffer
+	if err := linuxExec.DumpDatabase(ctx, "alice_app", &dumpBuf, 1024); err != nil {
+		t.Fatalf("DumpDatabase() error = %v", err)
+	}
+	wantDumpArgs := []string{"/usr/local/sbin/panel-scripts/provision-user.sh", "--dump-db", "alice_app"}
+	if len(*cmds) != 1 || (*cmds)[0].name != "sudo" || !slices.Equal((*cmds)[0].args, wantDumpArgs) {
+		t.Fatalf("unexpected dump cmd: %+v", *cmds)
+	}
+	if !strings.Contains(dumpBuf.String(), "CREATE TABLE t") {
+		t.Fatalf("unexpected dump output: %q", dumpBuf.String())
+	}
+
+	// Enforce maxBytes cap on dump output.
+	var tinyBuf bytes.Buffer
+	if err := linuxExec.DumpDatabase(ctx, "alice_app", &tinyBuf, 5); !errors.Is(err, ErrDumpTooLarge) {
+		t.Fatalf("capped DumpDatabase err = %v, want ErrDumpTooLarge", err)
+	}
+
+	if err := linuxExec.RestoreDatabase(ctx, "alice_app", strings.NewReader("INSERT INTO t VALUES (1);")); err != nil {
+		t.Fatalf("RestoreDatabase() error = %v", err)
+	}
+	wantRestoreArgs := []string{"/usr/local/sbin/panel-scripts/provision-user.sh", "--restore-db", "alice_app"}
+	if len(*cmds) != 3 || (*cmds)[2].name != "sudo" || !slices.Equal((*cmds)[2].args, wantRestoreArgs) || (*cmds)[2].stdin != "INSERT INTO t VALUES (1);" {
+		t.Fatalf("unexpected restore cmd: %+v", (*cmds)[2])
+	}
+
+	// MockExecutor dump & restore round-trip.
+	mockExec, err := NewMockExecutor(testDevConfig(t.TempDir(), false))
+	if err != nil {
+		t.Fatalf("NewMockExecutor() error = %v", err)
+	}
+	if err := mockExec.CreateDatabase(ctx, "alice_app", "alice_app", "StrongPass123!"); err != nil {
+		t.Fatalf("CreateDatabase() error = %v", err)
+	}
+	mockExec.SetDatabaseDump("alice_app", []byte("SELECT 42;\n"))
+	var mockOut bytes.Buffer
+	if err := mockExec.DumpDatabase(ctx, "alice_app", &mockOut, 1024); err != nil {
+		t.Fatalf("mock DumpDatabase() error = %v", err)
+	}
+	if mockOut.String() != "SELECT 42;\n" {
+		t.Fatalf("mock dump = %q, want SELECT 42;\\n", mockOut.String())
+	}
+	if err := mockExec.RestoreDatabase(ctx, "alice_app", strings.NewReader("SELECT 99;\n")); err != nil {
+		t.Fatalf("mock RestoreDatabase() error = %v", err)
+	}
+	got, ok := mockExec.GetDatabaseDump("alice_app")
+	if !ok || string(got) != "SELECT 99;\n" {
+		t.Fatalf("mock restored dump = %q (ok=%v), want SELECT 99;\\n", string(got), ok)
 	}
 }

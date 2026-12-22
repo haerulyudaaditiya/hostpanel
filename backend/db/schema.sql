@@ -64,6 +64,18 @@ CREATE TABLE IF NOT EXISTS client_databases (
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
+CREATE TABLE IF NOT EXISTS client_backups (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    filename TEXT NOT NULL UNIQUE,
+    scope TEXT NOT NULL CHECK (scope IN ('full', 'files', 'databases')),
+    size_bytes INTEGER NOT NULL DEFAULT 0 CHECK (size_bytes >= 0),
+    files_count INTEGER NOT NULL DEFAULT 0 CHECK (files_count >= 0),
+    databases_json TEXT NOT NULL DEFAULT '[]',
+    note TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
 CREATE TABLE IF NOT EXISTS audit_logs (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     actor_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
@@ -104,6 +116,7 @@ CREATE INDEX IF NOT EXISTS idx_auth_tokens_user_purpose ON auth_tokens(user_id, 
 CREATE INDEX IF NOT EXISTS idx_auth_tokens_expires_at ON auth_tokens(expires_at);
 CREATE INDEX IF NOT EXISTS idx_domains_user_id ON domains(user_id);
 CREATE INDEX IF NOT EXISTS idx_client_databases_user_id ON client_databases(user_id);
+CREATE INDEX IF NOT EXISTS idx_client_backups_user_created ON client_backups(user_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_audit_logs_created_at ON audit_logs(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_audit_logs_target_user_created ON audit_logs(target_user_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_audit_logs_actor_user_created ON audit_logs(actor_user_id, created_at DESC);

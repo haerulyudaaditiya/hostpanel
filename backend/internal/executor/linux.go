@@ -1,10 +1,12 @@
 package executor
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"errors"
 	"fmt"
+	"io"
 	"math"
 	"net"
 	"os/exec"
@@ -20,8 +22,13 @@ import (
 )
 
 type commandRunner func(ctx context.Context, stdin string, name string, args ...string) ([]byte, error)
+type streamCommandRunner func(ctx context.Context, stdin io.Reader, stdout io.Writer, name string, args ...string) ([]byte, error)
 
-const mariaDBUserResourceLimits = "WITH MAX_USER_CONNECTIONS 15 MAX_QUERIES_PER_HOUR 5000 MAX_UPDATES_PER_HOUR 1000 MAX_CONNECTIONS_PER_HOUR 500"
+const (
+	mariaDBUserResourceLimits = "WITH MAX_USER_CONNECTIONS 15 MAX_QUERIES_PER_HOUR 5000 MAX_UPDATES_PER_HOUR 1000 MAX_CONNECTIONS_PER_HOUR 500"
+	defaultMaxDumpBytes       = 200 * 1024 * 1024
+	maxStreamStderrBytes      = 64 * 1024
+)
 
 type sqlRows interface {
 	Next() bool
@@ -65,6 +72,7 @@ type LinuxExecutor struct {
 	sftpEnabled        bool
 	webTerminalEnabled bool
 	run                commandRunner
+	runStream          streamCommandRunner
 	db                 sqlClient
 }
 
@@ -106,6 +114,7 @@ func NewLinuxExecutor(cfg config.Config) (*LinuxExecutor, error) {
 		sftpEnabled:        cfg.SFTPEnabled,
 		webTerminalEnabled: cfg.EffectiveWebTerminalURL() != "",
 		run:                defaultCommandRunner,
+		runStream:          defaultStreamCommandRunner,
 		db:                 stdSQLClient{db: db},
 	}, nil
 }
@@ -117,6 +126,102 @@ func defaultCommandRunner(ctx context.Context, stdin string, name string, args .
 		cmd.Stdin = strings.NewReader(stdin)
 	}
 	return cmd.CombinedOutput()
+}
+
+type limitedBuffer struct {
+	buf bytes.Buffer
+	max int
+}
+
+func (b *limitedBuffer) Write(p []byte) (int, error) {
+	rem := b.max - b.buf.Len()
+	if rem > 0 {
+		if len(p) > rem {
+			b.buf.Write(p[:rem])
+		} else {
+			b.buf.Write(p)
+		}
+	}
+	return len(p), nil
+}
+
+func defaultStreamCommandRunner(ctx context.Context, stdin io.Reader, stdout io.Writer, name string, args ...string) ([]byte, error) {
+	// #nosec G204 -- executes static script paths with regex-validated argument slices (never sh -c)
+	cmd := exec.CommandContext(ctx, name, args...)
+	cmd.Stdin = stdin
+	cmd.Stdout = stdout
+	stderr := &limitedBuffer{max: maxStreamStderrBytes}
+	cmd.Stderr = stderr
+	err := cmd.Run()
+	return stderr.buf.Bytes(), err
+}
+
+type cappedWriter struct {
+	dst     io.Writer
+	max     int64
+	written int64
+	cancel  context.CancelFunc
+	exceed  bool
+}
+
+func (w *cappedWriter) Write(p []byte) (int, error) {
+	if w.written+int64(len(p)) > w.max {
+		w.exceed = true
+		if w.cancel != nil {
+			w.cancel()
+		}
+		return 0, ErrDumpTooLarge
+	}
+	n, err := w.dst.Write(p)
+	w.written += int64(n)
+	return n, err
+}
+
+func (l *LinuxExecutor) DumpDatabase(ctx context.Context, dbName string, dst io.Writer, maxBytes int64) error {
+	if err := ValidateDBIdentifier(dbName); err != nil {
+		return err
+	}
+	if dst == nil {
+		return fmt.Errorf("%w: dump destination writer is required", ErrInvalidInput)
+	}
+	if maxBytes <= 0 {
+		maxBytes = defaultMaxDumpBytes
+	}
+	dumpCtx, cancel := context.WithTimeout(ctx, 5*time.Minute)
+	defer cancel()
+
+	cw := &cappedWriter{
+		dst:    dst,
+		max:    maxBytes,
+		cancel: cancel,
+	}
+	script := filepath.Join(l.scriptsDir, "provision-user.sh")
+	stderr, err := l.runStream(dumpCtx, nil, cw, "sudo", script, "--dump-db", dbName)
+	if cw.exceed {
+		return ErrDumpTooLarge
+	}
+	if err != nil {
+		return fmt.Errorf("provision-user.sh --dump-db %s failed: %w (%s)", dbName, err, strings.TrimSpace(string(stderr)))
+	}
+	return nil
+}
+
+func (l *LinuxExecutor) RestoreDatabase(ctx context.Context, dbName string, sqlData io.Reader) error {
+	if err := ValidateDBIdentifier(dbName); err != nil {
+		return err
+	}
+	if sqlData == nil {
+		return fmt.Errorf("%w: restore SQL reader is required", ErrInvalidInput)
+	}
+	restoreCtx, cancel := context.WithTimeout(ctx, 5*time.Minute)
+	defer cancel()
+
+	script := filepath.Join(l.scriptsDir, "provision-user.sh")
+	stderr, err := l.runStream(restoreCtx, sqlData, io.Discard, "sudo", script, "--restore-db", dbName)
+	if err != nil {
+		return fmt.Errorf("provision-user.sh --restore-db %s failed: %w (%s)", dbName, err, strings.TrimSpace(string(stderr)))
+	}
+	return nil
 }
 
 func (l *LinuxExecutor) ProvisionUser(ctx context.Context, username, sftpPassword string) error {

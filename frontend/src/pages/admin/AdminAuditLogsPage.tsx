@@ -38,6 +38,7 @@ const CATEGORY_OPTIONS: { value: AuditLogCategory; label: string }[] = [
   { value: "auth", label: "Autentikasi & Keamanan" },
   { value: "domain", label: "Domain" },
   { value: "database", label: "Database" },
+  { value: "backup", label: "Cadangan" },
   { value: "admin", label: "Admin" },
   { value: "impersonation", label: "Mode Bantuan Admin" },
 ];
@@ -80,6 +81,9 @@ const AUDIT_ACTION_META: Record<string, { label: string; tone: StatusTone }> = {
   "database.create": { label: "Buat Database", tone: "active" },
   "database.reset_password": { label: "Reset Password Database", tone: "pending" },
   "database.delete": { label: "Hapus Database", tone: "danger" },
+  "backup.create": { label: "Buat Cadangan", tone: "active" },
+  "backup.restore": { label: "Pulihkan Cadangan", tone: "pending" },
+  "backup.delete": { label: "Hapus Cadangan", tone: "danger" },
   "announcement.update": { label: "Perbarui Pengumuman", tone: "info" },
   "billing.payment_accounts_update": { label: "Perbarui Rekening Pembayaran", tone: "info" },
   "billing.qris_update": { label: "Perbarui Konfigurasi QRIS", tone: "info" },

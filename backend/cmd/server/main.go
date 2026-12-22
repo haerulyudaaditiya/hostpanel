@@ -15,6 +15,7 @@ import (
 	"hostpanel/internal/config"
 	"hostpanel/internal/executor"
 	"hostpanel/internal/handler"
+	"hostpanel/internal/service"
 	"hostpanel/internal/store"
 )
 
@@ -64,6 +65,7 @@ func run() error {
 	lifecycleMu := &sync.Mutex{}
 	srv := handler.NewServer(cfg, st, exec, handler.WithLifecycleMutex(lifecycleMu))
 	startAuditRetentionWorker(ctx, st, cfg.AuditRetentionDays)
+	service.StartSystemDBBackupWorker(ctx, st, cfg.BackupDir())
 	srv.Billing.StartLifecycleWorker(ctx, time.Hour)
 	httpServer := &http.Server{
 		Addr:              fmt.Sprintf("127.0.0.1:%d", cfg.AppPort),

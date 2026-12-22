@@ -64,6 +64,7 @@ type Config struct {
 	SupportWhatsAppURL   string
 	SupportEmail         string
 	SQLitePath           string
+	BackupDirPath        string
 	AuditRetentionDays   int
 	DataDir              string
 	ScriptsDir           string
@@ -223,6 +224,7 @@ func Load(paths ...string) (Config, error) {
 		SupportWhatsAppURL:   strOr("SUPPORT_WHATSAPP_URL", ""),
 		SupportEmail:         strOr("SUPPORT_EMAIL", ""),
 		SQLitePath:           strOr("SQLITE_PATH", "./data/hostpanel.db"),
+		BackupDirPath:        strOr("BACKUP_DIR", ""),
 		AuditRetentionDays:   auditRetentionDays,
 		DataDir:              strOr("DATA_DIR", ""),
 		ScriptsDir:           strOr("SCRIPTS_DIR", "/usr/local/sbin/panel-scripts"),
@@ -301,6 +303,17 @@ func (c Config) HostingDataDir() string {
 		return "/srv/hostpanel/clients"
 	}
 	return "./data/mock-hosting"
+}
+
+func (c Config) BackupDir() string {
+	if strings.TrimSpace(c.BackupDirPath) != "" {
+		return filepath.Clean(c.BackupDirPath)
+	}
+	sqlitePath := strings.TrimSpace(c.SQLitePath)
+	if sqlitePath == "" || sqlitePath == ":memory:" || strings.HasPrefix(sqlitePath, "file::memory:") {
+		return filepath.Join(".", "data", "backups")
+	}
+	return filepath.Join(filepath.Dir(filepath.Clean(sqlitePath)), "backups")
 }
 
 func (c Config) SessionCookieName() string {

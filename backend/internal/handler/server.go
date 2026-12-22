@@ -151,6 +151,8 @@ func NewServer(cfg config.Config, st *store.Store, exec executor.Executor, opts 
 	panelLogsLimiter := middleware.NewIPRateLimiter(45, sc.RateWindow)
 	panelActivityLimiter := middleware.NewIPRateLimiter(60, sc.RateWindow)
 	panelSFTPLimiter := middleware.NewIPRateLimiter(5, sc.RateWindow)
+	panelBackupCreateLimiter := middleware.NewIPRateLimiter(5, sc.RateWindow)
+	panelBackupRestoreLimiter := middleware.NewIPRateLimiter(5, sc.RateWindow)
 	panelBillingLimiter := middleware.NewIPRateLimiter(15, sc.RateWindow)
 	requireAuth := middleware.RequireAuth(authSvc, cfg.SessionCookieName())
 
@@ -215,6 +217,11 @@ func NewServer(cfg config.Config, st *store.Store, exec executor.Executor, opts 
 	panelGroup.GET("/logs", panelHandler.GetErrorLog, panelLogsLimiter.UserMiddleware())
 	panelGroup.GET("/logs/error", panelHandler.GetErrorLog, panelLogsLimiter.UserMiddleware())
 	panelGroup.DELETE("/logs", panelHandler.ClearErrorLog)
+	panelGroup.GET("/backups", panelHandler.ListBackups)
+	panelGroup.POST("/backups", panelHandler.CreateBackup, panelBackupCreateLimiter.UserMiddleware())
+	panelGroup.GET("/backups/:id/download", panelHandler.DownloadBackup)
+	panelGroup.POST("/backups/:id/restore", panelHandler.RestoreBackup, panelBackupRestoreLimiter.UserMiddleware())
+	panelGroup.DELETE("/backups/:id", panelHandler.DeleteBackup)
 
 	adminGroup := api.Group("/admin", requireAuth, middleware.RequireAdmin())
 	adminGroup.GET("/overview", adminHandler.Overview)

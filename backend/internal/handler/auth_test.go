@@ -69,6 +69,7 @@ func newTestEnvWithExecutor(t *testing.T, cookieSecure bool, customExec executor
 		AdminUsername:      "admin",
 		AdminEmail:         "admin@example.my.id",
 		AdminPassword:      "AdminPassword123!",
+		BackupDirPath:      t.TempDir(),
 		DataDir:            t.TempDir(),
 	}
 	if err := st.Seed(ctx, cfg); err != nil {
