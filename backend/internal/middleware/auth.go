@@ -116,6 +116,9 @@ func RequireActiveUser() echo.MiddlewareFunc {
 			if !ok {
 				return writeError(c, http.StatusUnauthorized, "UNAUTHORIZED", "Authentication required")
 			}
+			if user.Role != store.UserRoleUser {
+				return writeError(c, http.StatusForbidden, "FORBIDDEN", "Client account required")
+			}
 			switch user.Status {
 			case store.UserStatusActive:
 				return next(c)

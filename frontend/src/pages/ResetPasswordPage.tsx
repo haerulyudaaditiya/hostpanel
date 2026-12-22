@@ -53,8 +53,8 @@ export function ResetPasswordPage() {
           setTokenInvalid(true);
           triggerError(
             err.code === "TOKEN_EXPIRED"
-              ? "Tautan atur ulang password sudah kedaluwarsa."
-              : "Tautan atur ulang password tidak valid atau sudah digunakan.",
+              ? "Tautan reset password sudah kedaluwarsa."
+              : "Tautan reset password tidak valid atau sudah digunakan.",
           );
         } else {
           triggerError(err.message);

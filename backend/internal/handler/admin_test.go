@@ -576,6 +576,19 @@ func TestAdminPlansResourcesAndAnnouncement(t *testing.T) {
 		}
 	}
 
+	// Reject price_idr > 100_000_000.
+	overPriceRec := doAPIRequest(t, env.server, http.MethodPost, "/api/admin/plans", map[string]any{
+		"name":          "OverPriced",
+		"price_idr":     100_000_001,
+		"max_domains":   2,
+		"max_databases": 2,
+		"disk_quota_mb": 200,
+		"max_upload_mb": 50,
+	}, adminCookie)
+	if overPriceRec.Code != http.StatusBadRequest || decodeErrorCode(t, overPriceRec) != "VALIDATION_ERROR" {
+		t.Fatalf("price_idr=100000001 status = %d (%s), want 400 VALIDATION_ERROR", overPriceRec.Code, overPriceRec.Body.String())
+	}
+
 	// Create valid inactive plan.
 	inactive := false
 	createRec := doAPIRequest(t, env.server, http.MethodPost, "/api/admin/plans", map[string]any{
@@ -624,6 +637,30 @@ func TestAdminPlansResourcesAndAnnouncement(t *testing.T) {
 	}, adminCookie)
 	if badUpd.Code != http.StatusBadRequest {
 		t.Fatalf("update max_upload_mb=96 = %d, want 400", badUpd.Code)
+	}
+
+	// Update plan with price_idr > 100_000_000 rejected; exact boundary accepted.
+	overUpd := doAPIRequest(t, env.server, http.MethodPut, "/api/admin/plans/"+planIDStr, map[string]any{
+		"name":          "Enterprise",
+		"price_idr":     100_000_001,
+		"max_domains":   10,
+		"max_databases": 10,
+		"disk_quota_mb": 4096,
+		"max_upload_mb": 90,
+	}, adminCookie)
+	if overUpd.Code != http.StatusBadRequest || decodeErrorCode(t, overUpd) != "VALIDATION_ERROR" {
+		t.Fatalf("update price_idr=100000001 = %d (%s), want 400 VALIDATION_ERROR", overUpd.Code, overUpd.Body.String())
+	}
+	maxPriceUpd := doAPIRequest(t, env.server, http.MethodPut, "/api/admin/plans/"+planIDStr, map[string]any{
+		"name":          "Enterprise",
+		"price_idr":     100_000_000,
+		"max_domains":   10,
+		"max_databases": 10,
+		"disk_quota_mb": 4096,
+		"max_upload_mb": 90,
+	}, adminCookie)
+	if maxPriceUpd.Code != http.StatusOK {
+		t.Fatalf("update price_idr=100000000 = %d (%s), want 200", maxPriceUpd.Code, maxPriceUpd.Body.String())
 	}
 
 	// Valid update & admin list includes inactive plans.
@@ -905,6 +942,12 @@ func TestAdminImpersonationFlowAndGuards(t *testing.T) {
 	}
 	if rec := doAPIRequest(t, env.server, http.MethodGet, "/api/panel/overview", nil, impCookie); rec.Code != http.StatusOK {
 		t.Fatalf("panel overview during impersonation = %d (%s), want 200", rec.Code, rec.Body.String())
+	}
+	if rec := doAPIRequest(t, env.server, http.MethodGet, "/api/panel/overview", nil, adminCookie); rec.Code != http.StatusForbidden || decodeErrorCode(t, rec) != "FORBIDDEN" {
+		t.Fatalf("direct admin panel overview = %d (%s), want 403 FORBIDDEN", rec.Code, rec.Body.String())
+	}
+	if _, err := env.store.ActivatePendingUser(context.Background(), activeUser.ID); !errors.Is(err, store.ErrInvalidState) {
+		t.Fatalf("ActivatePendingUser on active user = %v, want ErrInvalidState", err)
 	}
 
 	// Stop impersonation restores admin session.

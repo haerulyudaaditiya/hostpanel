@@ -229,15 +229,15 @@ export function PanelDatabasesPage() {
     setError(null);
     try {
       const result = await api.panelResetDatabasePassword(db.id);
-      toast.success(`Password untuk ${db.db_name} berhasil diatur ulang`);
+      toast.success(`Password untuk ${db.db_name} berhasil direset`);
       setCredentialModal({
-        title: "Password Database Diatur Ulang",
+        title: "Password Database Direset",
         description: "Password MariaDB baru telah dibuat. Perbarui konfigurasi aplikasi Anda.",
         extraFields: buildCredentialFields(result.database, result.db_host),
         password: result.password,
       });
     } catch (err) {
-      const message = err instanceof ApiError ? err.message : "Gagal mengatur ulang password database.";
+      const message = err instanceof ApiError ? err.message : "Gagal mereset password database.";
       setError(message);
       toast.error(message);
     } finally {

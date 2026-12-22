@@ -81,8 +81,8 @@ func (s *BillingService) RunLifecycleSweep(ctx context.Context) (LifecycleSweepR
 }
 
 func (s *BillingService) suspendExpiredUser(ctx context.Context, userID int64, now time.Time) bool {
-	s.approveMu.Lock()
-	defer s.approveMu.Unlock()
+	s.lifecycleMu.Lock()
+	defer s.lifecycleMu.Unlock()
 
 	fresh, err := s.store.GetUserByID(ctx, userID)
 	if err != nil {
@@ -153,6 +153,11 @@ func (s *BillingService) StartLifecycleWorker(ctx context.Context, interval time
 		}
 
 		sweepOnce := func() {
+			defer func() {
+				if r := recover(); r != nil {
+					slog.Error("billing lifecycle sweep panicked", "panic", r)
+				}
+			}()
 			sweepCtx, cancel := context.WithTimeout(ctx, lifecycleSweepTimeout)
 			defer cancel()
 			res, err := s.RunLifecycleSweep(sweepCtx)

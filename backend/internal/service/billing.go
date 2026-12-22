@@ -114,21 +114,25 @@ type ApproveInvoiceResult struct {
 }
 
 type BillingService struct {
-	store     *store.Store
-	exec      executor.Executor
-	cfg       config.Config
-	mailer    mailer.Mailer
-	now       func() time.Time
-	approveMu sync.Mutex
+	store       *store.Store
+	exec        executor.Executor
+	cfg         config.Config
+	mailer      mailer.Mailer
+	now         func() time.Time
+	lifecycleMu *sync.Mutex
 }
 
-func NewBillingService(st *store.Store, exec executor.Executor, cfg config.Config, m mailer.Mailer) *BillingService {
+func NewBillingService(st *store.Store, exec executor.Executor, cfg config.Config, m mailer.Mailer, lifecycleMu *sync.Mutex) *BillingService {
+	if lifecycleMu == nil {
+		lifecycleMu = &sync.Mutex{}
+	}
 	return &BillingService{
-		store:  st,
-		exec:   exec,
-		cfg:    cfg,
-		mailer: m,
-		now:    time.Now,
+		store:       st,
+		exec:        exec,
+		cfg:         cfg,
+		mailer:      m,
+		now:         time.Now,
+		lifecycleMu: lifecycleMu,
 	}
 }
 
@@ -416,18 +420,29 @@ func (s *BillingService) CreatePanelInvoice(ctx context.Context, user store.User
 	if !isValidBillingMonths(input.Months) {
 		return store.Invoice{}, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "months must be 1, 3, or 6")
 	}
-	if user.PlanID == nil {
+
+	s.lifecycleMu.Lock()
+	defer s.lifecycleMu.Unlock()
+
+	freshUser, err := s.store.GetUserByID(ctx, user.ID)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return store.Invoice{}, newAppError(http.StatusNotFound, "NOT_FOUND", "User not found")
+		}
+		return store.Invoice{}, err
+	}
+	if freshUser.PlanID == nil {
 		return store.Invoice{}, newAppError(http.StatusConflict, "INVALID_STATE", "Account has no assigned hosting plan")
 	}
 
-	plan, err := s.store.GetPlanByID(ctx, *user.PlanID)
+	plan, err := s.store.GetPlanByID(ctx, *freshUser.PlanID)
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
 			return store.Invoice{}, newAppError(http.StatusBadRequest, "INVALID_PLAN", "Assigned plan was not found")
 		}
 		return store.Invoice{}, err
 	}
-	if user.Status == store.UserStatusPending && !plan.IsActive {
+	if freshUser.Status == store.UserStatusPending && !plan.IsActive {
 		return store.Invoice{}, newAppError(http.StatusBadRequest, "INVALID_PLAN", "Selected plan is no longer active")
 	}
 	if plan.PriceIDR <= 0 {
@@ -435,9 +450,9 @@ func (s *BillingService) CreatePanelInvoice(ctx context.Context, user store.User
 	}
 
 	invType := store.InvoiceTypeRenewal
-	if user.Status == store.UserStatusPending {
+	if freshUser.Status == store.UserStatusPending {
 		invType = store.InvoiceTypeRegistration
-	} else if user.Status != store.UserStatusActive && !user.IsBillingSuspended() {
+	} else if freshUser.Status != store.UserStatusActive && !freshUser.IsBillingSuspended() {
 		return store.Invoice{}, newAppError(http.StatusForbidden, "FORBIDDEN", "Account cannot create invoices in its current state")
 	}
 
@@ -576,7 +591,17 @@ func (s *BillingService) PreviewPlanUpgrade(ctx context.Context, user store.User
 }
 
 func (s *BillingService) CreateUpgradeInvoice(ctx context.Context, user store.User, input CreateUpgradeInvoiceInput, ip string) (store.Invoice, error) {
-	preview, err := s.PreviewPlanUpgrade(ctx, user, input.PlanID, input.Months)
+	s.lifecycleMu.Lock()
+	defer s.lifecycleMu.Unlock()
+
+	freshUser, err := s.store.GetUserByID(ctx, user.ID)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return store.Invoice{}, newAppError(http.StatusNotFound, "NOT_FOUND", "User not found")
+		}
+		return store.Invoice{}, err
+	}
+	preview, err := s.PreviewPlanUpgrade(ctx, freshUser, input.PlanID, input.Months)
 	if err != nil {
 		return store.Invoice{}, err
 	}
@@ -634,6 +659,10 @@ func (s *BillingService) CancelPanelInvoice(ctx context.Context, user store.User
 	if invoiceID <= 0 {
 		return store.Invoice{}, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "Invalid invoice id")
 	}
+
+	s.lifecycleMu.Lock()
+	defer s.lifecycleMu.Unlock()
+
 	cancelled, err := s.store.CancelUserInvoice(ctx, invoiceID, user.ID)
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
@@ -698,8 +727,8 @@ func (s *BillingService) ApproveInvoice(
 		return ApproveInvoiceResult{}, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "admin_note must be 500 characters or fewer")
 	}
 
-	s.approveMu.Lock()
-	defer s.approveMu.Unlock()
+	s.lifecycleMu.Lock()
+	defer s.lifecycleMu.Unlock()
 
 	inv, err := s.store.GetInvoiceByID(ctx, invoiceID)
 	if err != nil {
@@ -730,9 +759,11 @@ func (s *BillingService) ApproveInvoice(
 	duration := time.Duration(inv.Months) * billingCycleDaysPerMonth * 24 * time.Hour
 
 	var (
-		expiresAt   string
-		newPlanID   *int64
-		sftpEnabled bool
+		expiresAt       string
+		newPlanID       *int64
+		bonusDaysUpdate *int
+		sftpEnabled     bool
+		unsuspendedUser bool
 	)
 
 	switch inv.Type {
@@ -767,6 +798,7 @@ func (s *BillingService) ApproveInvoice(
 			if err := s.exec.UnsuspendUser(ctx, target.Username); err != nil {
 				return ApproveInvoiceResult{}, fmt.Errorf("unsuspend user %s: %w", target.Username, err)
 			}
+			unsuspendedUser = true
 		}
 		base := now
 		if parsed, ok := parseBillingTimestamp(target.ExpiresAt); ok && parsed.After(now) {
@@ -778,15 +810,27 @@ func (s *BillingService) ApproveInvoice(
 		if target.Status != store.UserStatusActive {
 			return ApproveInvoiceResult{}, newAppError(http.StatusConflict, "INVALID_STATE", "Upgrade invoice requires active account status")
 		}
-		if _, planErr := s.store.GetPlanByID(ctx, inv.PlanID); planErr != nil {
+		targetPlan, planErr := s.store.GetPlanByID(ctx, inv.PlanID)
+		if planErr != nil {
 			if errors.Is(planErr, store.ErrNotFound) {
 				return ApproveInvoiceResult{}, newAppError(http.StatusBadRequest, "INVALID_PLAN", "Target upgrade plan was not found")
 			}
 			return ApproveInvoiceResult{}, planErr
 		}
+		recomputedBonus := 0
+		if target.PlanID != nil && *target.PlanID != targetPlan.ID {
+			currentPlan, curErr := s.store.GetPlanByID(ctx, *target.PlanID)
+			if curErr != nil && !errors.Is(curErr, store.ErrNotFound) {
+				return ApproveInvoiceResult{}, curErr
+			}
+			if curErr == nil && currentPlan.PriceIDR > 0 && targetPlan.PriceIDR > currentPlan.PriceIDR {
+				_, recomputedBonus = calculateUpgradeBonusDays(target.ExpiresAt, now, currentPlan.PriceIDR, targetPlan.PriceIDR)
+			}
+		}
+		bonusDaysUpdate = &recomputedBonus
 		planIDCopy := inv.PlanID
 		newPlanID = &planIDCopy
-		totalDays := inv.Months*billingCycleDaysPerMonth + max(0, inv.BonusDays)
+		totalDays := inv.Months*billingCycleDaysPerMonth + recomputedBonus
 		expiresAt = now.Add(time.Duration(totalDays) * 24 * time.Hour).Format(time.RFC3339)
 
 	default:
@@ -798,12 +842,20 @@ func (s *BillingService) ApproveInvoice(
 		InvoiceID:  inv.ID,
 		UserID:     target.ID,
 		NewPlanID:  newPlanID,
+		BonusDays:  bonusDaysUpdate,
 		ApprovedBy: actor.ID,
 		AdminNote:  note,
 		PaidAt:     paidAt,
 		ExpiresAt:  expiresAt,
 	})
 	if err != nil {
+		if unsuspendedUser {
+			rbCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
+			if rbErr := s.exec.SuspendUser(rbCtx, target.Username); rbErr != nil {
+				slog.Error("failed to roll back unsuspend after ApproveInvoiceTx failure", "user_id", target.ID, "username", target.Username, "invoice_id", inv.ID, "error", rbErr)
+			}
+			cancel()
+		}
 		if errors.Is(err, store.ErrInvalidState) {
 			return ApproveInvoiceResult{}, newAppError(http.StatusConflict, "INVALID_STATE", "Invoice is no longer unpaid")
 		}
@@ -863,6 +915,9 @@ func (s *BillingService) CancelAdminInvoice(
 	if len(note) > maxAdminNoteLength {
 		return store.Invoice{}, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "admin_note must be 500 characters or fewer")
 	}
+
+	s.lifecycleMu.Lock()
+	defer s.lifecycleMu.Unlock()
 
 	cancelled, err := s.store.CancelAdminInvoice(ctx, invoiceID, note)
 	if err != nil {

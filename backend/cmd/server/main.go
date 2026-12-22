@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 
@@ -60,7 +61,8 @@ func run() error {
 		}
 	}()
 
-	srv := handler.NewServer(cfg, st, exec)
+	lifecycleMu := &sync.Mutex{}
+	srv := handler.NewServer(cfg, st, exec, handler.WithLifecycleMutex(lifecycleMu))
 	startAuditRetentionWorker(ctx, st, cfg.AuditRetentionDays)
 	srv.Billing.StartLifecycleWorker(ctx, time.Hour)
 	httpServer := &http.Server{
@@ -113,6 +115,11 @@ func startAuditRetentionWorker(ctx context.Context, st *store.Store, retentionDa
 		}
 
 		pruneOnce := func() {
+			defer func() {
+				if r := recover(); r != nil {
+					slog.Error("audit log retention worker panicked", "panic", r)
+				}
+			}()
 			pruneCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 			defer cancel()
 			deleted, err := st.PruneAuditLogs(pruneCtx, retentionDays)

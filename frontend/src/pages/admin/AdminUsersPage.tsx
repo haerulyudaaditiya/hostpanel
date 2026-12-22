@@ -306,7 +306,7 @@ export function AdminUsersPage() {
     try {
       const res = await api.adminResetUserPassword(target.id);
       setResetTarget(null);
-      toast.success(`Password panel ${res.username} berhasil diatur ulang`);
+      toast.success(`Password panel ${res.username} berhasil direset`);
       setOtpModal({
         title: "Reset Password Panel",
         description: `Password sementara telah dibuat untuk ${res.username}. Semua sesi masuk sebelumnya telah diakhiri.`,
@@ -315,7 +315,7 @@ export function AdminUsersPage() {
         password: res.temporary_password,
       });
     } catch (err) {
-      const message = err instanceof ApiError ? err.message : "Gagal mengatur ulang password.";
+      const message = err instanceof ApiError ? err.message : "Gagal mereset password.";
       setResetError(message);
       toast.error(message);
     } finally {
