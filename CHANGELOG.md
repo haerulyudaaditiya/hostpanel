@@ -6,6 +6,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-23
+
+### Added
+- **File Manager ZIP compress, folder download & copy (PR #47):** Added `POST /api/panel/files/compress` (atomic `.zip` archive creation inside `os.Root` with symlink, entry-count, and quota checks plus a 5-minute write deadline), streaming folder `.zip` download on `GET /api/panel/files/download`, and `POST /api/panel/files/bulk-copy` for copying/duplicating files and directories.
+- **Real-time MariaDB database size visibility (PR #48):** Added a batched `information_schema.TABLES` size query (`GetDatabaseSizes`) with graceful degradation (`null` on error) surfaced in `/panel/databases`, `/panel/overview`, and `/admin/resources`.
+- **Safe PHP Options, active extensions, Document Root subfolder & Maintenance Mode (PR #49):** Added SQLite schema v5 (`domains.docroot_subpath`, `domains.maintenance_mode`, `users.php_display_errors`, `users.php_memory_limit_mb`, `users.php_max_execution_time`), `PATCH /api/panel/domains/:id/settings` (`public_html/<subpath>` Document Root and HTTP 503 Maintenance Mode with `Retry-After: 300`), `GET`/`PUT /api/panel/php/options` (`display_errors`, `memory_limit` `64`/`128`/`256`, `max_execution_time` `30`/`60`/`120`), and cached `GET /api/panel/php/extensions` via `system-health.sh --php-extensions`.
+- **Self-service client Backup & Restore + automated daily `hostpanel.db` backup (PR #50):** Added SQLite schema v6 (`client_backups`), `/panel/backups` and `/api/panel/backups*` (up to 3 slots per user, `full`/`files`/`databases` scopes, streaming `mariadb-dump` via `provision-user.sh --dump-db`/`--restore-db`, two-pass restore validation inside `os.Root`), plus a background daily `hostpanel.db` snapshot worker using `VACUUM INTO` (`<sqlite_dir>/backups/system/`, retaining 7 snapshots).
+
+### Changed
+- **PHP-FPM upload limit synchronization (PR #49):** Synced per-user PHP-FPM `upload_max_filesize` (and `post_max_size = upload_max_mb + 2`) with `plan.max_upload_mb` via `provision-user.sh --update-php-config` on user approval, plan changes, billing upgrade approval, and PHP options updates.
+
+### Security
+- **Admin 2FA TOTP (PR #51):** Added pure-stdlib RFC 6238 TOTP (`backend/internal/totp`) with SQLite schema v7 (`totp_secret_enc`, `totp_enabled`, `totp_recovery_hashes`, `totp_last_step`), AES-256-GCM at-rest secret encryption, atomic `totp_last_step` anti-replay protection, 8 single-use SHA-256-hashed recovery codes, `POST /api/auth/login/2fa`, admin-only `POST /api/auth/2fa/{setup,enable,disable}`, and `/admin/security` management page.
+- **Strict Content-Security-Policy & theme script extraction (PR #51):** Moved inline theme initialization from `frontend/index.html` to `/theme-init.js` and tightened `Content-Security-Policy` to `script-src 'self' https://challenges.cloudflare.com` (removing `'unsafe-inline'` and `'unsafe-eval'` from `script-src`) alongside explicit `default-src`, `style-src`, `img-src`, `font-src`, and `connect-src` directives.
+
 ## [1.2.1] - 2026-12-22
 
 ### Fixed

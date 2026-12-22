@@ -66,7 +66,11 @@ Every script must:
 - Re-validate every argument against strict regex allowlists before running `lxc exec`.
 - Pass all sensitive passwords via **stdin** (`read -r PASS` -> piped to `lxc exec -T hosting-server -- chpasswd`; use `-T` for stdin piping and `-T -n` for non-stdin `lxc exec` commands since LXD `lxc exec` has no `-i` flag), never as CLI arguments. Note: `sudo` strips environment variables by default, so scripts default `CONTAINER="${LXD_CONTAINER_NAME:-hosting-server}"`.
 
-1. **`provision-user.sh <username>`** *(idempotent; reads SFTP password from stdin)*
+1. **`provision-user.sh <username> [display_errors memory_limit_mb max_execution_time upload_max_mb]`** *(idempotent; reads SFTP password from stdin; defaults `off 128 30 64`)*
+   - Also supports additional allowlisted modes without adding extra `sudoers` scripts:
+     - `provision-user.sh --update-php-config <username> <on|off> <64|128|256> <30|60|120> <1..95>`: computes `post_max_mb = upload_max_mb + 2`, re-renders PHP-FPM pools for `8.2`/`8.3`/`8.4`, runs `php-fpm<ver> -t`, and reloads `php8.2-fpm`, `php8.3-fpm`, and `php8.4-fpm`.
+     - `provision-user.sh --dump-db <db_name>`: validates `db_name` strictly (blocking reserved system schemas) and streams `mariadb-dump` (fallback `mysqldump`) `--single-transaction --quick --hex-blob --no-tablespaces` to stdout.
+     - `provision-user.sh --restore-db <db_name>`: validates `db_name` strictly, verifies the target database exists, and pipes stdin to `mariadb` (fallback `mysql`).
    - Creates Linux user `<username>` inside `hosting-server` (`--home /home/hosting/<username> --no-create-home --disabled-password --gecos ""`, group `sftponly`, shell `/bin/bash`) if missing. Using `/bin/bash` enables Web Terminal (`ttyd` -> `/bin/login`), while SFTP port `2222` remains locked via `Match Group sftponly` + `ForceCommand internal-sftp` + `ChrootDirectory`.
    - Sets password via `chpasswd` from stdin.
    - Creates `/home/hosting` (`root:root`, `0711`), `/home/hosting/<username>` (`root:root`, `0755`), `.logs` (`root:hostpanel`, `0750` + `setfacl -m u:<username>:rx`), `.logs/error.log` (`<username>:hostpanel`, `0664`), and `.tmp` (`<username>:<username>`, `0700`).
@@ -84,7 +88,9 @@ Every script must:
    - Removes PHP-FPM pool configs for `8.2`, `8.3`, `8.4` and reloads PHP-FPM services.
    - Kills lingering user processes (`pkill -u <username> || true`) **before** deleting the Linux user (`userdel <username>`) and removing `/home/hosting/<username>`.
 
-4. **`add-vhost.sh <username> <subdomain> <base_domain> <php_version> [--php-only]`** *(idempotent; `--php-only` is used by `PATCH /api/panel/domains/:id/php`)*
+4. **`add-vhost.sh <username> <subdomain> <base_domain> <php_version> [--php-only] [--docroot <subpath>] [--maintenance <on|off>]`** *(idempotent; `--php-only` is used by `PATCH /api/panel/domains/:id/php`)*
+   - `--docroot <subpath>` validates each path segment strictly and rejects symlinks along every prefix segment under `public_html`.
+   - `--maintenance on` serves HTTP `503` with `Retry-After: 300` while preserving subdomain routing.
    - Rejects symlinks (`-L`) on home, site, document root, and default index paths; uses `chown -h` and creates starter `index.html` as unprivileged `<username>` via `runuser` (skipped when `--php-only` is passed so PHP switches only update vhost config and reload Apache).
    - Creates `/home/hosting/<username>/<subdomain>` and `public_html` (`<username>:hostpanel`, `2770` + access & default POSIX ACL `u:<username>:rwx,g:hostpanel:rwx,o::---`, blocking cross-user reads in Web Terminal).
    - Writes starter `index.html` only if neither `index.html` nor `index.php` exists.
@@ -98,8 +104,9 @@ Every script must:
 6. **`reset-sftp-pass.sh <username>`** *(reads new SFTP password from stdin)*
    - Pipes `<username>:<new_password>` into `lxc exec -T hosting-server -- chpasswd`.
 
-7. **`system-health.sh`** *(0 args)*
-   - Queries `hosting-server` state (`running`/`stopped`/`unreachable`) and, when running, executes one `lxc exec` batch to read container ZFS root disk usage (`df -B1 /`) plus `systemctl show` state and uptime for `apache2`, installed `php*-fpm` units, `mariadb` (fallback `mysql`), and `ssh`.
+7. **`system-health.sh [--php-extensions <8.2|8.3|8.4>]`**
+   - With no arguments: queries `hosting-server` state (`running`/`stopped`/`unreachable`) and, when running, executes one `lxc exec` batch to read container ZFS root disk usage (`df -B1 /`) plus `systemctl show` state and uptime for `apache2`, installed `php*-fpm` units, `mariadb` (fallback `mysql`), and `ssh`.
+   - With `--php-extensions <8.2|8.3|8.4>`: runs `php<ver> -m` inside `hosting-server` and returns the filtered list of active PHP modules.
 
 8. **`service-control.sh <service> <reload|restart>`**
    - Enforces strict allowlists (`apache2`, `php8.2-fpm`, `php8.3-fpm`, `php8.4-fpm`; actions `reload`, `restart`).
@@ -107,10 +114,18 @@ Every script must:
 
 ---
 
-## 4. CI/CD Production Deployment
+## 4. Backup Storage & Retention
+
+- **Root directory:** `<sqlite_dir>/backups/` (overridable via `BACKUP_DIR`).
+- **System SQLite daily backups (`<BACKUP_DIR>/system/`):** Created automatically via `VACUUM INTO` (`0750` directory, `0600` file, filename `hostpanel-YYYYMMDD-HHMMSS.db`). The background worker starts after a 45-second delay, runs every 24 hours, skips duplicate snapshots for the same UTC day, and retains up to 7 snapshots (7-day retention).
+- **Client backups (`<BACKUP_DIR>/clients/<username>/`):** Self-service client archives (`full`, `files`, or `databases` scope), capped at 3 slots per user. Removed automatically when `AdminService.DeleteUser` deletes an account.
+
+---
+
+## 5. CI/CD Production Deployment
 
 Defined in `.github/workflows/deploy.yml`:
 - **Triggers:** `push` to `main` and manual `workflow_dispatch` (serialized via `concurrency.group: deploy-production`, `cancel-in-progress: false`).
 - **Build & Test (`ubuntu-latest`):** Runs `make test` (`go test -race ./...`) and `make build-linux` (builds `frontend/dist`, copies into `backend/internal/webui/dist` for `go:embed`, and compiles `dist/hostpanel-linux-amd64`).
 - **Network & Staging Upload:** Connects to the private tailnet via ephemeral Tailscale OAuth (`tailscale/github-action`, `tags: tag:ci`), then `rsync`s `dist/hostpanel-linux-amd64` to `/home/deploy/staging/hostpanel-linux-amd64` and `scripts/` (`--delete`) to `/home/deploy/staging/scripts/` on `DEPLOY_USER@DEPLOY_HOST` using `DEPLOY_SSH_KEY`.
-- **Remote Deploy & Healthcheck:** Executes `sudo /usr/local/sbin/deploy-hostpanel.sh` over SSH (via restricted `sudoers` for the `deploy` user), followed by `curl -fsS --retry 5 --retry-delay 3 https://hostp.my.id/api/public/status`.
+- **Remote Deploy, Auto-Rollback & Healthcheck:** Executes `sudo /usr/local/sbin/deploy-hostpanel.sh` over SSH (via restricted `sudoers` for the `deploy` user). The deploy script backs up the running binary to `hostpanel.prev` before replacing it, restarts `hostpanel`, verifies local `/api/health`, and automatically rolls back to `hostpanel.prev` if the local healthcheck fails. GitHub Actions then verifies `curl -fsS --retry 5 --retry-delay 3 https://hostp.my.id/api/public/status`.
