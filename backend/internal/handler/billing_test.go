@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"regexp"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -882,5 +883,213 @@ func TestAutoSuspendLifecycleAndRenewalRecovery(t *testing.T) {
 	}
 	if res := doAPIRequest(t, env.server, http.MethodGet, "/api/panel/domains", nil, freshCk); res.Code != http.StatusOK {
 		t.Fatalf("recovered GET /api/panel/domains = %d, want 200", res.Code)
+	}
+}
+
+func TestUpgradeBonusDaysRecomputedAtApproval(t *testing.T) {
+	t.Parallel()
+	env := newTestEnv(t, false, WithRateLimits(50, 50, time.Minute))
+	adminCk := loginCookie(t, env.server, "admin@example.my.id", "AdminPassword123!")
+	plans, err := env.store.ListActivePlans(context.Background())
+	if err != nil || len(plans) == 0 {
+		t.Fatalf("ListActivePlans() error = %v len=%d", err, len(plans))
+	}
+	basePlan := plans[0]
+
+	higherPlan, err := env.store.CreatePlan(context.Background(), store.PlanWrite{
+		Name:         "Upgrade Target",
+		PriceIDR:     basePlan.PriceIDR * 2,
+		MaxDomains:   5,
+		MaxDatabases: 5,
+		DiskQuotaMB:  1024,
+		MaxUploadMB:  50,
+		IsActive:     true,
+	})
+	if err != nil {
+		t.Fatalf("CreatePlan() error = %v", err)
+	}
+
+	// Subcase 1: expires_at passes before approval -> bonus_days recomputed to 0.
+	uPast, ckPast := registerWithMonths(t, env.server, "Past Upgrade", "past-up@example.test", basePlan.ID, 1)
+	if _, err := env.store.MarkEmailVerified(context.Background(), uPast.ID); err != nil {
+		t.Fatalf("MarkEmailVerified() error = %v", err)
+	}
+	regInvPast := listUserUnpaidInvoiceID(t, env.server, ckPast)
+	if res := doAPIRequest(t, env.server, http.MethodPost, fmt.Sprintf("/api/admin/billing/invoices/%d/approve", regInvPast), nil, adminCk); res.Code != http.StatusOK {
+		t.Fatalf("approve registration past = %d (%s)", res.Code, res.Body.String())
+	}
+
+	upPastRes := doAPIRequest(t, env.server, http.MethodPost, "/api/panel/billing/upgrade", map[string]any{
+		"plan_id": higherPlan.ID,
+		"months":  1,
+	}, ckPast)
+	if upPastRes.Code != http.StatusCreated {
+		t.Fatalf("create upgrade past = %d (%s)", upPastRes.Code, upPastRes.Body.String())
+	}
+	var upPastPayload struct {
+		Data struct {
+			Invoice store.Invoice `json:"invoice"`
+		} `json:"data"`
+	}
+	decodeResponse(t, upPastRes, &upPastPayload)
+	if upPastPayload.Data.Invoice.BonusDays <= 0 {
+		t.Fatalf("expected initial bonus_days > 0, got %d", upPastPayload.Data.Invoice.BonusDays)
+	}
+
+	pastExp := time.Now().UTC().Add(-1 * time.Hour).Format(time.RFC3339)
+	if _, err := env.store.DB().ExecContext(context.Background(), `UPDATE users SET expires_at = ? WHERE id = ?`, pastExp, uPast.ID); err != nil {
+		t.Fatalf("set past expires_at: %v", err)
+	}
+
+	beforeApprove := time.Now().UTC()
+	appPastRes := doAPIRequest(t, env.server, http.MethodPost, fmt.Sprintf("/api/admin/billing/invoices/%d/approve", upPastPayload.Data.Invoice.ID), nil, adminCk)
+	if appPastRes.Code != http.StatusOK {
+		t.Fatalf("approve upgrade past = %d (%s)", appPastRes.Code, appPastRes.Body.String())
+	}
+	var appPastPayload struct {
+		Data service.ApproveInvoiceResult `json:"data"`
+	}
+	decodeResponse(t, appPastRes, &appPastPayload)
+	if appPastPayload.Data.Invoice.BonusDays != 0 {
+		t.Fatalf("expected recomputed bonus_days=0 after expiry passed, got %d", appPastPayload.Data.Invoice.BonusDays)
+	}
+	persistedPast, err := env.store.GetInvoiceByID(context.Background(), upPastPayload.Data.Invoice.ID)
+	if err != nil {
+		t.Fatalf("GetInvoiceByID(past): %v", err)
+	}
+	if persistedPast.BonusDays != 0 {
+		t.Fatalf("expected persisted bonus_days=0, got %d", persistedPast.BonusDays)
+	}
+	if appPastPayload.Data.User.ExpiresAt == nil {
+		t.Fatal("expected non-nil expires_at after upgrade approval")
+	}
+	parsedPastExp, err := time.Parse(time.RFC3339, *appPastPayload.Data.User.ExpiresAt)
+	if err != nil {
+		t.Fatalf("parse expires_at %q: %v", *appPastPayload.Data.User.ExpiresAt, err)
+	}
+	expectedMaxPast := beforeApprove.Add(31 * 24 * time.Hour)
+	if parsedPastExp.After(expectedMaxPast) {
+		t.Fatalf("expected expires_at <= %s (no stale bonus days), got %s", expectedMaxPast, parsedPastExp)
+	}
+
+	// Subcase 2: remaining days drop to 4 before approval -> bonus_days recomputed to 2 (4 * 1 / 2).
+	uShort, ckShort := registerWithMonths(t, env.server, "Short Upgrade", "short-up@example.test", basePlan.ID, 1)
+	if _, err := env.store.MarkEmailVerified(context.Background(), uShort.ID); err != nil {
+		t.Fatalf("MarkEmailVerified() error = %v", err)
+	}
+	regInvShort := listUserUnpaidInvoiceID(t, env.server, ckShort)
+	if res := doAPIRequest(t, env.server, http.MethodPost, fmt.Sprintf("/api/admin/billing/invoices/%d/approve", regInvShort), nil, adminCk); res.Code != http.StatusOK {
+		t.Fatalf("approve registration short = %d (%s)", res.Code, res.Body.String())
+	}
+
+	upShortRes := doAPIRequest(t, env.server, http.MethodPost, "/api/panel/billing/upgrade", map[string]any{
+		"plan_id": higherPlan.ID,
+		"months":  1,
+	}, ckShort)
+	if upShortRes.Code != http.StatusCreated {
+		t.Fatalf("create upgrade short = %d (%s)", upShortRes.Code, upShortRes.Body.String())
+	}
+	var upShortPayload struct {
+		Data struct {
+			Invoice store.Invoice `json:"invoice"`
+		} `json:"data"`
+	}
+	decodeResponse(t, upShortRes, &upShortPayload)
+	if upShortPayload.Data.Invoice.BonusDays <= 2 {
+		t.Fatalf("expected initial bonus_days > 2, got %d", upShortPayload.Data.Invoice.BonusDays)
+	}
+
+	shortExp := time.Now().UTC().Add(4*24*time.Hour + time.Hour).Format(time.RFC3339)
+	if _, err := env.store.DB().ExecContext(context.Background(), `UPDATE users SET expires_at = ? WHERE id = ?`, shortExp, uShort.ID); err != nil {
+		t.Fatalf("set short expires_at: %v", err)
+	}
+
+	appShortRes := doAPIRequest(t, env.server, http.MethodPost, fmt.Sprintf("/api/admin/billing/invoices/%d/approve", upShortPayload.Data.Invoice.ID), nil, adminCk)
+	if appShortRes.Code != http.StatusOK {
+		t.Fatalf("approve upgrade short = %d (%s)", appShortRes.Code, appShortRes.Body.String())
+	}
+	var appShortPayload struct {
+		Data service.ApproveInvoiceResult `json:"data"`
+	}
+	decodeResponse(t, appShortRes, &appShortPayload)
+	if appShortPayload.Data.Invoice.BonusDays != 2 {
+		t.Fatalf("expected recomputed bonus_days=2, got %d", appShortPayload.Data.Invoice.BonusDays)
+	}
+}
+
+func TestPanelBillingMutationRateLimit(t *testing.T) {
+	t.Parallel()
+	env := newTestEnv(t, false, WithRateLimits(50, 50, time.Minute))
+	planID := firstPlanID(t, env.store)
+	adminCk := loginCookie(t, env.server, "admin@example.my.id", "AdminPassword123!")
+
+	u, userCk := registerWithMonths(t, env.server, "Rate Limit User", "billing-rl@example.test", planID, 1)
+	if _, err := env.store.MarkEmailVerified(context.Background(), u.ID); err != nil {
+		t.Fatalf("MarkEmailVerified() error = %v", err)
+	}
+	regInvID := listUserUnpaidInvoiceID(t, env.server, userCk)
+	if res := doAPIRequest(t, env.server, http.MethodPost, fmt.Sprintf("/api/admin/billing/invoices/%d/approve", regInvID), nil, adminCk); res.Code != http.StatusOK {
+		t.Fatalf("approve registration = %d", res.Code)
+	}
+
+	for i := range 15 {
+		rec := doAPIRequest(t, env.server, http.MethodPost, "/api/panel/billing/invoices", map[string]any{"months": 99}, userCk)
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("request #%d = %d (%s), want 400", i+1, rec.Code, rec.Body.String())
+		}
+	}
+
+	blocked := doAPIRequest(t, env.server, http.MethodPost, "/api/panel/billing/invoices", map[string]any{"months": 99}, userCk)
+	if blocked.Code != http.StatusTooManyRequests || decodeErrorCode(t, blocked) != "RATE_LIMITED" {
+		t.Fatalf("16th billing mutation = %d (%s), want 429 RATE_LIMITED", blocked.Code, blocked.Body.String())
+	}
+}
+
+func TestLifecycleConcurrencyNoDeadlock(t *testing.T) {
+	t.Parallel()
+	env := newTestEnv(t, false, WithRateLimits(50, 50, time.Minute))
+	planID := firstPlanID(t, env.store)
+	adminCk := loginCookie(t, env.server, "admin@example.my.id", "AdminPassword123!")
+
+	u, userCk := registerWithMonths(t, env.server, "Race User", "race@example.test", planID, 1)
+	if _, err := env.store.MarkEmailVerified(context.Background(), u.ID); err != nil {
+		t.Fatalf("MarkEmailVerified() error = %v", err)
+	}
+	regInvID := listUserUnpaidInvoiceID(t, env.server, userCk)
+
+	var wg sync.WaitGroup
+	wg.Add(5)
+	go func() {
+		defer wg.Done()
+		_ = doAPIRequest(t, env.server, http.MethodPost, "/api/panel/billing/invoices", map[string]any{"months": 1}, userCk)
+	}()
+	go func() {
+		defer wg.Done()
+		_ = doAPIRequest(t, env.server, http.MethodPost, fmt.Sprintf("/api/panel/billing/invoices/%d/cancel", regInvID), nil, userCk)
+	}()
+	go func() {
+		defer wg.Done()
+		_ = doAPIRequest(t, env.server, http.MethodPost, fmt.Sprintf("/api/admin/billing/invoices/%d/approve", regInvID), nil, adminCk)
+	}()
+	go func() {
+		defer wg.Done()
+		_ = doAPIRequest(t, env.server, http.MethodPost, fmt.Sprintf("/api/admin/users/%d/approve", u.ID), nil, adminCk)
+	}()
+	go func() {
+		defer wg.Done()
+		if _, err := env.server.Billing.RunLifecycleSweep(context.Background()); err != nil {
+			t.Errorf("RunLifecycleSweep() error = %v", err)
+		}
+	}()
+
+	done := make(chan struct{})
+	go func() {
+		wg.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("lifecycle concurrency test timed out (possible deadlock)")
 	}
 }

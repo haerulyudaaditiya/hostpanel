@@ -56,6 +56,7 @@ type ApproveInvoiceParams struct {
 	InvoiceID  int64
 	UserID     int64
 	NewPlanID  *int64
+	BonusDays  *int
 	ApprovedBy int64
 	AdminNote  string
 	PaidAt     string
@@ -379,12 +380,24 @@ func (s *Store) ApproveInvoiceTx(ctx context.Context, params ApproveInvoiceParam
 		}
 	}()
 
-	res, err := tx.ExecContext(ctx, `
-		UPDATE invoices
-		SET status = 'paid', paid_at = ?, approved_by = ?, admin_note = ?, updated_at = datetime('now')
-		WHERE id = ? AND status = 'unpaid'`,
-		params.PaidAt, params.ApprovedBy, params.AdminNote, params.InvoiceID,
+	var (
+		res sql.Result
 	)
+	if params.BonusDays != nil {
+		res, err = tx.ExecContext(ctx, `
+			UPDATE invoices
+			SET status = 'paid', bonus_days = ?, paid_at = ?, approved_by = ?, admin_note = ?, updated_at = datetime('now')
+			WHERE id = ? AND status = 'unpaid'`,
+			*params.BonusDays, params.PaidAt, params.ApprovedBy, params.AdminNote, params.InvoiceID,
+		)
+	} else {
+		res, err = tx.ExecContext(ctx, `
+			UPDATE invoices
+			SET status = 'paid', paid_at = ?, approved_by = ?, admin_note = ?, updated_at = datetime('now')
+			WHERE id = ? AND status = 'unpaid'`,
+			params.PaidAt, params.ApprovedBy, params.AdminNote, params.InvoiceID,
+		)
+	}
 	if err != nil {
 		return Invoice{}, User{}, fmt.Errorf("mark invoice %d paid: %w", params.InvoiceID, err)
 	}

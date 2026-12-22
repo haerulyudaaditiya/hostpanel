@@ -12,6 +12,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 
 	"hostpanel/internal/config"
 	"hostpanel/internal/executor"
@@ -27,6 +28,7 @@ import (
 const (
 	generatedPasswordLength = 16
 	maxPlanNameLength       = 64
+	maxPlanPriceIDR         = 100_000_000
 	maxAnnouncementLength   = 500
 	maxAuditLogLimit        = 200
 	passwordCharset         = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%^&*-_"
@@ -99,24 +101,25 @@ type AdminAuditLogQuery struct {
 }
 
 type AdminService struct {
-	store  *store.Store
-	exec   executor.Executor
-	cfg    config.Config
-	mailer mailer.Mailer
-	health *systemHealthState
+	store       *store.Store
+	exec        executor.Executor
+	cfg         config.Config
+	mailer      mailer.Mailer
+	health      *systemHealthState
+	lifecycleMu *sync.Mutex
 }
 
-func NewAdminService(st *store.Store, exec executor.Executor, cfg config.Config, mailers ...mailer.Mailer) *AdminService {
-	var m mailer.Mailer
-	if len(mailers) > 0 {
-		m = mailers[0]
+func NewAdminService(st *store.Store, exec executor.Executor, cfg config.Config, m mailer.Mailer, lifecycleMu *sync.Mutex) *AdminService {
+	if lifecycleMu == nil {
+		lifecycleMu = &sync.Mutex{}
 	}
 	return &AdminService{
-		store:  st,
-		exec:   exec,
-		cfg:    cfg,
-		mailer: m,
-		health: newSystemHealthState(),
+		store:       st,
+		exec:        exec,
+		cfg:         cfg,
+		mailer:      m,
+		health:      newSystemHealthState(),
+		lifecycleMu: lifecycleMu,
 	}
 }
 
@@ -192,6 +195,9 @@ func (s *AdminService) ListUsers(ctx context.Context, statusFilter string) ([]st
 }
 
 func (s *AdminService) ApproveUser(ctx context.Context, actor store.User, targetID int64, ip string) (ApproveUserResult, error) {
+	s.lifecycleMu.Lock()
+	defer s.lifecycleMu.Unlock()
+
 	target, err := s.getTargetUser(ctx, targetID)
 	if err != nil {
 		return ApproveUserResult{}, err
@@ -230,8 +236,11 @@ func (s *AdminService) ApproveUser(ctx context.Context, actor store.User, target
 		return ApproveUserResult{}, fmt.Errorf("provision user %s: %w", target.Username, err)
 	}
 
-	updated, err := s.store.UpdateUserStatus(ctx, target.ID, store.UserStatusActive)
+	updated, err := s.store.ActivatePendingUser(ctx, target.ID)
 	if err != nil {
+		if errors.Is(err, store.ErrInvalidState) {
+			return ApproveUserResult{}, newAppError(http.StatusConflict, "INVALID_STATE", "Only pending users can be approved")
+		}
 		return ApproveUserResult{}, err
 	}
 
@@ -632,8 +641,8 @@ func validatePlanInput(input PlanInput, isActive bool) (store.PlanWrite, error) 
 	if name == "" || len(name) > maxPlanNameLength {
 		return store.PlanWrite{}, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "Plan name must be between 1 and 64 characters")
 	}
-	if input.PriceIDR < 0 {
-		return store.PlanWrite{}, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "price_idr must be 0 or greater")
+	if input.PriceIDR < 0 || input.PriceIDR > maxPlanPriceIDR {
+		return store.PlanWrite{}, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "price_idr must be between 0 and 100000000")
 	}
 	if input.MaxDomains < 1 {
 		return store.PlanWrite{}, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "max_domains must be at least 1")

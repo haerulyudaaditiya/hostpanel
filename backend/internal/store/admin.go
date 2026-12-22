@@ -184,6 +184,26 @@ func (s *Store) UpdateUserStatus(ctx context.Context, userID int64, status strin
 	return s.UpdateUserStatusAndReason(ctx, userID, status, nil)
 }
 
+func (s *Store) ActivatePendingUser(ctx context.Context, userID int64) (User, error) {
+	const query = `
+		UPDATE users
+		SET status = 'active', suspend_reason = NULL, updated_at = datetime('now')
+		WHERE id = ? AND status = 'pending'`
+
+	res, err := s.db.ExecContext(ctx, query, userID)
+	if err != nil {
+		return User{}, fmt.Errorf("activate pending user %d: %w", userID, err)
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return User{}, fmt.Errorf("rows affected activating pending user %d: %w", userID, err)
+	}
+	if affected == 0 {
+		return User{}, ErrInvalidState
+	}
+	return s.GetUserByID(ctx, userID)
+}
+
 func (s *Store) UpdateUserStatusAndReason(ctx context.Context, userID int64, status string, suspendReason *string) (User, error) {
 	var reasonArg any
 	if status == UserStatusSuspended && suspendReason != nil && strings.TrimSpace(*suspendReason) != "" {

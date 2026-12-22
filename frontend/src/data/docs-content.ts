@@ -213,7 +213,7 @@ RewriteRule ^ index.php [L]`;
                 "Manajemen subdomain satu level dengan pilihan versi PHP 8.2, 8.3, dan 8.4 langsung di baris tabel.",
                 "File Manager berbasis browser dengan daftar folder, File Baru, Folder Baru, unggah drag-and-drop berindikator progres, ekstraksi ZIP aman, dan pindah/hapus massal.",
                 "Database MariaDB dengan pembuat password acak sekali tampil, reset password, dan tautan phpMyAdmin.",
-                "Tampilan Error Logs untuk membaca 50 hingga 500 baris terakhir (batas 64 KB), lengkap dengan filter Error/Warning, pencarian, mode wrap, dan bersihkan log.",
+                "Tampilan Error Logs untuk membaca 50 hingga 500 baris terakhir (batas 512 KB), lengkap dengan filter Error/Warning, pencarian, mode wrap, dan bersihkan log.",
                 "Kontrol keamanan akun: ganti password panel, reset password SFTP, dan pemantauan kuota otomatis.",
               ],
             },
@@ -725,7 +725,7 @@ RewriteRule ^ index.php [L]`;
           blocks: [
             {
               type: "p",
-              text: "Menu `Log` menampilkan baris terakhir dari file `.logs/error.log` akun Anda (dibatasi maksimal 64 KB) agar tidak membebani memori browser maupun server. Tersedia filter tingkat `Semua | Error | Warning` dan pencarian kata kunci dengan pintasan `/`.",
+              text: "Menu `Log` menampilkan baris terakhir dari file `.logs/error.log` akun Anda (dibatasi maksimal 512 KB) agar tidak membebani memori browser maupun server. Tersedia filter tingkat `Semua | Error | Warning` dan pencarian kata kunci dengan pintasan `/`.",
             },
             {
               type: "config-stack",
@@ -1098,7 +1098,7 @@ RewriteRule ^ index.php [L]`;
           blocks: [
             {
               type: "p",
-              text: "Data akun dan sumber daya disimpan selama akun aktif. Komunikasi antara browser dan server dilindungi dengan enkripsi HTTPS, pembatasan akses berbasis kepemilikan akun, serta pencabutan sesi seketika ketika password diatur ulang atau akun ditangguhkan.",
+              text: "Data akun dan sumber daya disimpan selama akun aktif. Komunikasi antara browser dan server dilindungi dengan enkripsi HTTPS, pembatasan akses berbasis kepemilikan akun, serta pencabutan sesi seketika ketika password direset atau akun ditangguhkan.",
             },
             {
               type: "p",

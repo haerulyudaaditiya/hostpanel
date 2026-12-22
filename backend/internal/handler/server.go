@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"path"
 	"strings"
+	"sync"
 	"time"
 
 	"hostpanel/internal/config"
@@ -38,6 +39,7 @@ type ServerConfig struct {
 	Turnstile         turnstile.Verifier
 	GoogleOAuth       oauth.GoogleProvider
 	WebUIFS           fs.FS
+	LifecycleMu       *sync.Mutex
 }
 
 type ServerOption func(*ServerConfig)
@@ -80,6 +82,12 @@ func WithWebUIFS(fsys fs.FS) ServerOption {
 	}
 }
 
+func WithLifecycleMutex(mu *sync.Mutex) ServerOption {
+	return func(sc *ServerConfig) {
+		sc.LifecycleMu = mu
+	}
+}
+
 func NewServer(cfg config.Config, st *store.Store, exec executor.Executor, opts ...ServerOption) *Server {
 	sc := ServerConfig{
 		LoginRateLimit:    10,
@@ -115,9 +123,13 @@ func NewServer(cfg config.Config, st *store.Store, exec executor.Executor, opts 
 		Turnstile: sc.Turnstile,
 		Google:    sc.GoogleOAuth,
 	})
-	adminSvc := service.NewAdminService(st, exec, cfg, sc.Mailer)
+	lifecycleMu := sc.LifecycleMu
+	if lifecycleMu == nil {
+		lifecycleMu = &sync.Mutex{}
+	}
+	adminSvc := service.NewAdminService(st, exec, cfg, sc.Mailer, lifecycleMu)
 	panelSvc := service.NewPanelService(st, exec, cfg)
-	billingSvc := service.NewBillingService(st, exec, cfg, sc.Mailer)
+	billingSvc := service.NewBillingService(st, exec, cfg, sc.Mailer, lifecycleMu)
 	publicHandler := NewPublicHandler(st, cfg)
 	authHandler := NewAuthHandler(authSvc, cfg)
 	adminHandler := NewAdminHandler(adminSvc)
@@ -139,6 +151,7 @@ func NewServer(cfg config.Config, st *store.Store, exec executor.Executor, opts 
 	panelLogsLimiter := middleware.NewIPRateLimiter(45, sc.RateWindow)
 	panelActivityLimiter := middleware.NewIPRateLimiter(60, sc.RateWindow)
 	panelSFTPLimiter := middleware.NewIPRateLimiter(5, sc.RateWindow)
+	panelBillingLimiter := middleware.NewIPRateLimiter(15, sc.RateWindow)
 	requireAuth := middleware.RequireAuth(authSvc, cfg.SessionCookieName())
 
 	api := e.Group("/api", middleware.StrictCSRF(cfg.AppOrigin))
@@ -166,9 +179,9 @@ func NewServer(cfg config.Config, st *store.Store, exec executor.Executor, opts 
 	panelBillingGroup := api.Group("/panel/billing", requireAuth, middleware.RequireBillingAccess())
 	panelBillingGroup.GET("", billingHandler.GetPanelBilling)
 	panelBillingGroup.GET("/upgrade-preview", billingHandler.GetPanelUpgradePreview)
-	panelBillingGroup.POST("/invoices", billingHandler.CreatePanelInvoice, middleware.BlockDuringImpersonation())
-	panelBillingGroup.POST("/upgrade", billingHandler.CreatePanelUpgradeInvoice, middleware.BlockDuringImpersonation())
-	panelBillingGroup.POST("/invoices/:id/cancel", billingHandler.CancelPanelInvoice, middleware.BlockDuringImpersonation())
+	panelBillingGroup.POST("/invoices", billingHandler.CreatePanelInvoice, middleware.BlockDuringImpersonation(), panelBillingLimiter.UserMiddleware())
+	panelBillingGroup.POST("/upgrade", billingHandler.CreatePanelUpgradeInvoice, middleware.BlockDuringImpersonation(), panelBillingLimiter.UserMiddleware())
+	panelBillingGroup.POST("/invoices/:id/cancel", billingHandler.CancelPanelInvoice, middleware.BlockDuringImpersonation(), panelBillingLimiter.UserMiddleware())
 
 	panelGroup := api.Group("/panel", requireAuth, middleware.RequireActiveUser())
 	panelGroup.GET("/overview", panelHandler.Overview)

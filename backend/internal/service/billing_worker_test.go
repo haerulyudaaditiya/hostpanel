@@ -183,7 +183,7 @@ func TestBillingServiceRunLifecycleSweep(t *testing.T) {
 	}
 	mailSpy := &spyLifecycleMailer{}
 	execSpy := &failingSuspendExecutor{MockExecutor: mockExec}
-	svc := NewBillingService(st, execSpy, cfg, mailSpy)
+	svc := NewBillingService(st, execSpy, cfg, mailSpy, nil)
 	svc.now = func() time.Time { return now }
 
 	// If executor fails on hp10002, DB must NOT be marked suspended.
