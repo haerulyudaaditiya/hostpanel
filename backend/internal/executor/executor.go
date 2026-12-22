@@ -3,6 +3,7 @@ package executor
 import (
 	"context"
 	"errors"
+	"io"
 
 	"hostpanel/internal/config"
 )
@@ -12,6 +13,7 @@ var (
 	ErrFeatureDisabled = errors.New("feature disabled")
 	ErrAlreadyExists   = errors.New("resource already exists")
 	ErrNotFound        = errors.New("resource not found")
+	ErrDumpTooLarge    = errors.New("database dump exceeds maximum allowed size")
 )
 
 type ServiceStatus struct {
@@ -76,6 +78,8 @@ type Executor interface {
 	ResetDatabasePassword(ctx context.Context, dbUser, newPassword string) error
 	DeleteDatabase(ctx context.Context, dbName, dbUser string) error
 	GetDatabaseSizes(ctx context.Context, dbNames []string) (map[string]int64, error)
+	DumpDatabase(ctx context.Context, dbName string, dst io.Writer, maxBytes int64) error
+	RestoreDatabase(ctx context.Context, dbName string, sqlData io.Reader) error
 	CheckServices(ctx context.Context) (ServiceStatus, error)
 	GetContainerHealth(ctx context.Context) (ContainerHealth, error)
 	ControlService(ctx context.Context, service, action string) (string, error)

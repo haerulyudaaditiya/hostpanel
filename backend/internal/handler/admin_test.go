@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -27,11 +28,15 @@ type spyExecutor struct {
 	onUpdateVhostConfig  func(username, subdomain, phpVersion string, opts executor.VhostOptions) error
 	onUpdateUserPHPConfig func(username string, cfg executor.PHPConfig) error
 	onListPHPExtensions  func(phpVersion string) ([]string, error)
+	onDumpDatabase       func(dbName string, dst io.Writer, maxBytes int64) error
+	onRestoreDatabase    func(dbName string, sqlData io.Reader) error
 	provisionCalls       []string
 	resetSFTPCalls       []string
 	vhostConfigCalls     []string
 	phpConfigCalls       []string
 	phpExtCalls          []string
+	dumpDBCalls          []string
+	restoreDBCalls       []string
 }
 
 func newSpyExecutor(t *testing.T) *spyExecutor {
@@ -151,6 +156,26 @@ func (s *spyExecutor) GetDatabaseSizes(_ context.Context, dbNames []string) (map
 		out[name] = 0
 	}
 	return out, nil
+}
+
+func (s *spyExecutor) DumpDatabase(_ context.Context, dbName string, dst io.Writer, maxBytes int64) error {
+	s.calls = append(s.calls, "dump_db:"+dbName)
+	s.dumpDBCalls = append(s.dumpDBCalls, dbName)
+	if s.onDumpDatabase != nil {
+		return s.onDumpDatabase(dbName, dst, maxBytes)
+	}
+	_, err := io.WriteString(dst, "-- dump "+dbName+"\nSELECT 1;\n")
+	return err
+}
+
+func (s *spyExecutor) RestoreDatabase(_ context.Context, dbName string, sqlData io.Reader) error {
+	s.calls = append(s.calls, "restore_db:"+dbName)
+	s.restoreDBCalls = append(s.restoreDBCalls, dbName)
+	if s.onRestoreDatabase != nil {
+		return s.onRestoreDatabase(dbName, sqlData)
+	}
+	_, err := io.Copy(io.Discard, sqlData)
+	return err
 }
 
 func (s *spyExecutor) CheckServices(_ context.Context) (executor.ServiceStatus, error) {

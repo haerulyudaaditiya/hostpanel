@@ -501,6 +501,8 @@ func AuditCategory(action string) string {
 		return "domain"
 	case strings.HasPrefix(action, "database."):
 		return "database"
+	case strings.HasPrefix(action, "backup."):
+		return "backup"
 	case strings.HasPrefix(action, "user."), strings.HasPrefix(action, "plan."), strings.HasPrefix(action, "announcement."), strings.HasPrefix(action, "service."), strings.HasPrefix(action, "billing."):
 		return "admin"
 	default:
@@ -607,7 +609,7 @@ func (s *Store) ListAuditLogsFiltered(ctx context.Context, filter AuditLogFilter
 func (s *Store) ListClientActivity(ctx context.Context, filter ClientActivityFilter) (items []ClientActivityRow, total int, retErr error) {
 	conditions := []string{
 		`(a.target_user_id = ? OR (a.actor_user_id = ? AND a.target_user_id IS NULL))`,
-		`(a.action LIKE 'auth.%' OR a.action = 'sftp.reset_password' OR a.action LIKE 'domain.%' OR a.action LIKE 'php.%' OR a.action LIKE 'database.%' OR a.action LIKE 'user.%' OR a.action LIKE 'admin.impersonate%' OR a.action LIKE 'billing.invoice_%' OR a.action = 'billing.auto_suspend')`,
+		`(a.action LIKE 'auth.%' OR a.action = 'sftp.reset_password' OR a.action LIKE 'domain.%' OR a.action LIKE 'php.%' OR a.action LIKE 'database.%' OR a.action LIKE 'backup.%' OR a.action LIKE 'user.%' OR a.action LIKE 'admin.impersonate%' OR a.action LIKE 'billing.invoice_%' OR a.action = 'billing.auto_suspend')`,
 	}
 	args := []any{filter.UserID, filter.UserID}
 	if clause := categorySQLClause(filter.Category); clause != "" {
@@ -742,6 +744,8 @@ func categorySQLClause(category string) string {
 		return `(a.action LIKE 'domain.%' OR a.action LIKE 'php.%')`
 	case "database":
 		return `a.action LIKE 'database.%'`
+	case "backup":
+		return `a.action LIKE 'backup.%'`
 	case "admin":
 		return `(a.action LIKE 'user.%' OR a.action LIKE 'plan.%' OR a.action LIKE 'announcement.%' OR a.action LIKE 'service.%' OR a.action LIKE 'billing.%')`
 	case "impersonation":

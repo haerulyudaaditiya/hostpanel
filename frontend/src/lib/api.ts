@@ -175,7 +175,14 @@ export interface AdminResources {
   total_database_bytes: number | null;
 }
 
-export type AuditLogCategory = "all" | "auth" | "domain" | "database" | "admin" | "impersonation";
+export type AuditLogCategory =
+  | "all"
+  | "auth"
+  | "domain"
+  | "database"
+  | "backup"
+  | "admin"
+  | "impersonation";
 export type AuditLogRange = "24h" | "7d" | "30d" | "all";
 
 export interface AuditLog {
@@ -374,6 +381,41 @@ export interface UpdatePHPOptionsInput {
 export interface PHPExtensionsResponse {
   version: string;
   extensions: string[];
+}
+
+export type BackupScope = "full" | "files" | "databases";
+
+export interface ClientBackup {
+  id: number;
+  user_id: number;
+  filename: string;
+  scope: BackupScope;
+  size_bytes: number;
+  files_count: number;
+  databases: string[];
+  note: string;
+  created_at: string;
+}
+
+export interface PanelBackupsResponse {
+  backups: ClientBackup[];
+  max_slots: number;
+}
+
+export interface CreateBackupInput {
+  scope: BackupScope;
+  note?: string;
+}
+
+export interface RestoreBackupInput {
+  restore_files: boolean;
+  restore_databases: boolean;
+}
+
+export interface RestoreBackupResult {
+  restored_files: number;
+  restored_databases: string[];
+  skipped_databases: string[];
 }
 
 export interface CreateDomainInput {
@@ -928,6 +970,30 @@ export const api = {
     request<PHPExtensionsResponse>(
       `/api/panel/php/extensions?version=${encodeURIComponent(version)}`,
     ),
+
+  panelListBackups: (): Promise<PanelBackupsResponse> =>
+    request<PanelBackupsResponse>("/api/panel/backups"),
+
+  panelCreateBackup: async (input: CreateBackupInput): Promise<ClientBackup> => {
+    const data = await request<{ backup: ClientBackup }>("/api/panel/backups", {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+    return data.backup;
+  },
+
+  panelBackupDownloadUrl: (id: number): string => `/api/panel/backups/${id}/download`,
+
+  panelRestoreBackup: (id: number, input: RestoreBackupInput): Promise<RestoreBackupResult> =>
+    request<RestoreBackupResult>(`/api/panel/backups/${id}/restore`, {
+      method: "POST",
+      body: JSON.stringify(input),
+    }),
+
+  panelDeleteBackup: (id: number): Promise<{ status: string }> =>
+    request<{ status: string }>(`/api/panel/backups/${id}`, {
+      method: "DELETE",
+    }),
 
   panelDeleteDomain: (id: number, deleteFiles: boolean): Promise<{ status: string }> =>
     request<{ status: string }>(`/api/panel/domains/${id}?delete_files=${deleteFiles ? "true" : "false"}`, {

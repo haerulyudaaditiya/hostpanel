@@ -81,7 +81,7 @@ func (s *Store) DB() *sql.DB {
 	return s.db
 }
 
-const currentSchemaVersion = 5
+const currentSchemaVersion = 6
 
 func (s *Store) Migrate(ctx context.Context) error {
 	var userVersion int
@@ -126,6 +126,11 @@ func (s *Store) Migrate(ctx context.Context) error {
 	}
 	if userVersion < 5 {
 		if err := s.migrateV4ToV5(ctx); err != nil {
+			return err
+		}
+	}
+	if userVersion < 6 {
+		if err := s.migrateV5ToV6(ctx); err != nil {
 			return err
 		}
 	}
@@ -437,6 +442,71 @@ func (s *Store) migrateV4ToV5(ctx context.Context) (retErr error) {
 
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit v5 migration tx: %w", err)
+	}
+	return nil
+}
+
+func (s *Store) migrateV5ToV6(ctx context.Context) (retErr error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin v6 migration tx: %w", err)
+	}
+	defer func() {
+		if rbErr := tx.Rollback(); rbErr != nil && !errors.Is(rbErr, sql.ErrTxDone) && retErr == nil {
+			retErr = fmt.Errorf("rollback v6 migration tx: %w", rbErr)
+		}
+	}()
+
+	stmts := []string{
+		`CREATE TABLE IF NOT EXISTS client_backups (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+			filename TEXT NOT NULL UNIQUE,
+			scope TEXT NOT NULL CHECK (scope IN ('full', 'files', 'databases')),
+			size_bytes INTEGER NOT NULL DEFAULT 0 CHECK (size_bytes >= 0),
+			files_count INTEGER NOT NULL DEFAULT 0 CHECK (files_count >= 0),
+			databases_json TEXT NOT NULL DEFAULT '[]',
+			note TEXT NOT NULL DEFAULT '',
+			created_at TEXT NOT NULL DEFAULT (datetime('now'))
+		)`,
+		`CREATE INDEX IF NOT EXISTS idx_client_backups_user_created ON client_backups(user_id, created_at DESC)`,
+		`PRAGMA user_version = 6`,
+	}
+	for _, stmt := range stmts {
+		if _, err := tx.ExecContext(ctx, stmt); err != nil {
+			return fmt.Errorf("v6 migration stmt failed: %w", err)
+		}
+	}
+
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit v6 migration tx: %w", err)
+	}
+	return nil
+}
+
+func (s *Store) BackupToFile(ctx context.Context, destPath string) error {
+	if strings.TrimSpace(destPath) == "" || strings.ContainsRune(destPath, 0) {
+		return errors.New("backup destination path is invalid")
+	}
+	cleaned := filepath.Clean(destPath)
+	dir := filepath.Dir(cleaned)
+	if err := os.MkdirAll(dir, 0o750); err != nil {
+		return fmt.Errorf("create backup directory %s: %w", dir, err)
+	}
+	if _, err := os.Lstat(cleaned); err == nil {
+		return fmt.Errorf("backup destination already exists: %s", cleaned)
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("stat backup destination %s: %w", cleaned, err)
+	}
+
+	if _, err := s.db.ExecContext(ctx, `VACUUM INTO ?`, cleaned); err != nil {
+		return fmt.Errorf("vacuum sqlite backup into %s: %w", cleaned, err)
+	}
+	if err := os.Chmod(cleaned, 0o600); err != nil {
+		if rmErr := os.Remove(cleaned); rmErr != nil && !errors.Is(rmErr, os.ErrNotExist) {
+			return fmt.Errorf("chmod backup %s: %w (remove failed: %v)", cleaned, err, rmErr)
+		}
+		return fmt.Errorf("chmod backup %s: %w", cleaned, err)
 	}
 	return nil
 }

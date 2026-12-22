@@ -54,6 +54,16 @@ validate_upload_max_mb() {
   fi
 }
 
+validate_db_name() {
+  local db="$1"
+  [[ "$db" =~ ^[a-z0-9_]{1,32}$ ]] || err "invalid database name"
+  case "$db" in
+    mysql|information_schema|performance_schema|sys|phpmyadmin|root|panel_admin|mariadb)
+      err "reserved database name: $db"
+      ;;
+  esac
+}
+
 render_php_pools() {
   local user="$1"
   local display_errors="$2"
@@ -92,6 +102,41 @@ DISPLAY_ERRORS="off"
 MEMORY_LIMIT_MB="128"
 MAX_EXECUTION_TIME="30"
 UPLOAD_MAX_MB="64"
+
+if [[ $# -eq 2 && "$1" == "--dump-db" ]]; then
+  DB_NAME="$2"
+  validate_container "$CONTAINER"
+  validate_db_name "$DB_NAME"
+  lxc_run bash -euo pipefail -c '
+    db="$1"
+    if command -v mariadb-dump >/dev/null 2>&1; then
+      exec mariadb-dump --single-transaction --quick --hex-blob --no-tablespaces -- "$db"
+    fi
+    exec mysqldump --single-transaction --quick --hex-blob --no-tablespaces -- "$db"
+  ' _ "$DB_NAME"
+  exit 0
+fi
+
+if [[ $# -eq 2 && "$1" == "--restore-db" ]]; then
+  DB_NAME="$2"
+  validate_container "$CONTAINER"
+  validate_db_name "$DB_NAME"
+  exists="$(lxc_run bash -euo pipefail -c '
+    db="$1"
+    cli="mariadb"
+    command -v mariadb >/dev/null 2>&1 || cli="mysql"
+    "$cli" -N -B -e "SELECT COUNT(*) FROM information_schema.SCHEMATA WHERE SCHEMA_NAME = '\''${db}'\'';"
+  ' _ "$DB_NAME" | tr -d "[:space:]")"
+  [[ "$exists" == "1" ]] || err "database not found: $DB_NAME"
+  lxc_pipe bash -euo pipefail -c '
+    db="$1"
+    if command -v mariadb >/dev/null 2>&1; then
+      exec mariadb -- "$db"
+    fi
+    exec mysql -- "$db"
+  ' _ "$DB_NAME"
+  exit 0
+fi
 
 if [[ $# -eq 6 && "$1" == "--update-php-config" ]]; then
   UPDATE_PHP_ONLY=1

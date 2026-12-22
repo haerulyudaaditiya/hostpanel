@@ -140,14 +140,18 @@ type PanelService struct {
 
 	phpExtMu    sync.Mutex
 	phpExtCache map[string]phpExtCacheEntry
+
+	backupOpMu        sync.Mutex
+	activeBackupUsers map[int64]bool
 }
 
 func NewPanelService(st *store.Store, exec executor.Executor, cfg config.Config) *PanelService {
 	return &PanelService{
-		store:       st,
-		exec:        exec,
-		cfg:         cfg,
-		phpExtCache: make(map[string]phpExtCacheEntry),
+		store:             st,
+		exec:              exec,
+		cfg:               cfg,
+		phpExtCache:       make(map[string]phpExtCacheEntry),
+		activeBackupUsers: make(map[int64]bool),
 	}
 }
 
@@ -867,7 +871,7 @@ func (s *PanelService) ListActivity(ctx context.Context, user store.User, query 
 	}
 	category := strings.ToLower(strings.TrimSpace(query.Category))
 	switch category {
-	case "", "all", "auth", "domain", "database", "admin", "impersonation":
+	case "", "all", "auth", "domain", "database", "backup", "admin", "impersonation":
 	default:
 		return PanelActivityPage{}, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "invalid category filter")
 	}
@@ -1000,6 +1004,12 @@ func formatClientActivityDescription(action, details string) string {
 			return "Menghapus database " + db
 		}
 		return "Menghapus database"
+	case "backup.create":
+		return "Membuat cadangan akun"
+	case "backup.restore":
+		return "Memulihkan cadangan akun"
+	case "backup.delete":
+		return "Menghapus cadangan akun"
 	case "billing.invoice_create":
 		if inv := meta["invoice"]; inv != "" {
 			return "Membuat tagihan " + inv

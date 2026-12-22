@@ -10,6 +10,7 @@ import (
 	"math/big"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -457,6 +458,16 @@ func (s *AdminService) DeleteUser(ctx context.Context, actor store.User, targetI
 		return err
 	}
 
+	if target.Username != "" && executor.ValidateUsername(target.Username) == nil {
+		clientsDir := filepath.Clean(filepath.Join(s.cfg.BackupDir(), "clients"))
+		userBackupDir := filepath.Clean(filepath.Join(clientsDir, target.Username))
+		if strings.HasPrefix(userBackupDir, clientsDir+string(os.PathSeparator)) {
+			if rmErr := os.RemoveAll(userBackupDir); rmErr != nil && !errors.Is(rmErr, os.ErrNotExist) {
+				slog.Warn("failed to remove user backup directory", "username", target.Username, "path", userBackupDir, "error", rmErr)
+			}
+		}
+	}
+
 	details := fmt.Sprintf("username=%s dropped_dbs=%d", target.Username, len(dbs))
 	return s.recordAudit(ctx, actor, "user.delete", "user", target.ID, details, ip)
 }
@@ -600,7 +611,7 @@ func (s *AdminService) ListAuditLogs(ctx context.Context, query AdminAuditLogQue
 
 	category := strings.ToLower(strings.TrimSpace(query.Category))
 	switch category {
-	case "", "all", "auth", "domain", "database", "admin", "impersonation":
+	case "", "all", "auth", "domain", "database", "backup", "admin", "impersonation":
 	default:
 		return AuditLogPage{}, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "invalid category filter")
 	}

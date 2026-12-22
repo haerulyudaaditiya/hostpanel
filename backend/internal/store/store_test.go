@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -87,8 +88,8 @@ func TestMigrateAndIdempotency(t *testing.T) {
 	if err := st.DB().QueryRowContext(ctx, `PRAGMA user_version;`).Scan(&uv); err != nil {
 		t.Fatalf("read user_version: %v", err)
 	}
-	if uv != 5 {
-		t.Fatalf("user_version = %d, want 5", uv)
+	if uv != 6 {
+		t.Fatalf("user_version = %d, want 6", uv)
 	}
 }
 
@@ -481,8 +482,8 @@ func TestMigrateV2ToV3AuditLogsAndIndexes(t *testing.T) {
 	if err := st.DB().QueryRowContext(ctx, `PRAGMA user_version`).Scan(&version); err != nil {
 		t.Fatalf("read user_version: %v", err)
 	}
-	if version != 5 {
-		t.Fatalf("user_version = %d, want 5", version)
+	if version != 6 {
+		t.Fatalf("user_version = %d, want 6", version)
 	}
 
 	var targetUserID sql.NullInt64
@@ -657,8 +658,8 @@ func TestMigrateV3ToV4PreservesDataAndIdempotency(t *testing.T) {
 	if err := st.DB().QueryRowContext(ctx, `PRAGMA user_version`).Scan(&version); err != nil {
 		t.Fatalf("read user_version: %v", err)
 	}
-	if version != 5 {
-		t.Fatalf("user_version = %d, want 5", version)
+	if version != 6 {
+		t.Fatalf("user_version = %d, want 6", version)
 	}
 
 	u, err := st.GetUserByEmail(ctx, "alice@example.test")
@@ -809,8 +810,8 @@ func TestMigrateV4ToV5PreservesDataAndConstraints(t *testing.T) {
 	if err := st.DB().QueryRowContext(ctx, `PRAGMA user_version`).Scan(&uv); err != nil {
 		t.Fatalf("read user_version: %v", err)
 	}
-	if uv != 5 {
-		t.Fatalf("user_version = %d, want 5", uv)
+	if uv != 6 {
+		t.Fatalf("user_version = %d, want 6", uv)
 	}
 
 	u, err := st.GetUserByEmail(ctx, "alice@example.test")
@@ -860,5 +861,153 @@ func TestMigrateV4ToV5PreservesDataAndConstraints(t *testing.T) {
 	}
 	if updatedDom.DocrootSubpath != "public" || !updatedDom.MaintenanceMode {
 		t.Fatalf("unexpected updated domain settings: %+v", updatedDom)
+	}
+}
+
+func TestMigrateV5ToV6AndClientBackupsCRUD(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	st := openTestStore(t)
+
+	v5Stmts := []string{
+		`CREATE TABLE plans (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			name TEXT NOT NULL UNIQUE,
+			price_idr INTEGER NOT NULL DEFAULT 20000,
+			max_domains INTEGER NOT NULL DEFAULT 2,
+			max_databases INTEGER NOT NULL DEFAULT 2,
+			disk_quota_mb INTEGER NOT NULL DEFAULT 150,
+			max_upload_mb INTEGER NOT NULL DEFAULT 30,
+			is_active INTEGER NOT NULL DEFAULT 1,
+			created_at TEXT NOT NULL DEFAULT (datetime('now')),
+			updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+		)`,
+		`CREATE TABLE users (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			name TEXT NOT NULL,
+			username TEXT UNIQUE,
+			email TEXT NOT NULL UNIQUE,
+			password_hash TEXT,
+			google_sub TEXT UNIQUE,
+			email_verified_at TEXT,
+			role TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('admin', 'user')),
+			status TEXT NOT NULL DEFAULT 'onboarding' CHECK (status IN ('onboarding', 'pending', 'active', 'suspended')),
+			plan_id INTEGER REFERENCES plans(id) ON DELETE RESTRICT,
+			token_version INTEGER NOT NULL DEFAULT 1,
+			expires_at TEXT,
+			expiry_reminded_at TEXT,
+			suspend_reason TEXT CHECK (suspend_reason IN ('billing', 'admin')),
+			php_display_errors INTEGER NOT NULL DEFAULT 0 CHECK (php_display_errors IN (0, 1)),
+			php_memory_limit_mb INTEGER NOT NULL DEFAULT 128 CHECK (php_memory_limit_mb IN (64, 128, 256)),
+			php_max_execution_time INTEGER NOT NULL DEFAULT 30 CHECK (php_max_execution_time IN (30, 60, 120)),
+			created_at TEXT NOT NULL DEFAULT (datetime('now')),
+			updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+		)`,
+		`INSERT INTO plans (name, price_idr) VALUES ('Starter', 20000)`,
+		`INSERT INTO users (name, username, email, role, status, plan_id) VALUES
+			('Alice', 'hp10001', 'alice@example.test', 'user', 'active', 1),
+			('Bob', 'hp10002', 'bob@example.test', 'user', 'active', 1)`,
+		`PRAGMA user_version = 5`,
+	}
+	for _, stmt := range v5Stmts {
+		if _, err := st.DB().ExecContext(ctx, stmt); err != nil {
+			t.Fatalf("seed v5 stmt error = %v", err)
+		}
+	}
+
+	if err := st.Migrate(ctx); err != nil {
+		t.Fatalf("Migrate() v5->v6 error = %v", err)
+	}
+	if err := st.Migrate(ctx); err != nil {
+		t.Fatalf("second Migrate() error = %v", err)
+	}
+
+	var uv int
+	if err := st.DB().QueryRowContext(ctx, `PRAGMA user_version`).Scan(&uv); err != nil {
+		t.Fatalf("read user_version: %v", err)
+	}
+	if uv != 6 {
+		t.Fatalf("user_version = %d, want 6", uv)
+	}
+
+	if _, err := st.DB().ExecContext(ctx,
+		`INSERT INTO client_backups (user_id, filename, scope) VALUES (1, 'bad.zip', 'invalid')`,
+	); err == nil {
+		t.Fatal("expected CHECK constraint failure for invalid backup scope")
+	}
+
+	created, err := st.CreateClientBackup(ctx, ClientBackupCreate{
+		UserID:        1,
+		Filename:      "backup-hp10001-20261223-000000-abcdef.zip",
+		Scope:         BackupScopeFull,
+		SizeBytes:     2048,
+		FilesCount:    5,
+		DatabasesJSON: `["hp10001_app"]`,
+		Note:          "before deploy",
+	})
+	if err != nil {
+		t.Fatalf("CreateClientBackup() error = %v", err)
+	}
+	if len(created.Databases) != 1 || created.Databases[0] != "hp10001_app" {
+		t.Fatalf("unexpected decoded databases: %+v", created.Databases)
+	}
+
+	if cnt, err := st.CountUserBackups(ctx, 1); err != nil || cnt != 1 {
+		t.Fatalf("CountUserBackups(1) = %d (err=%v), want 1", cnt, err)
+	}
+	if _, err := st.GetUserBackupByID(ctx, 2, created.ID); err != ErrNotFound {
+		t.Fatalf("cross-user GetUserBackupByID err = %v, want ErrNotFound", err)
+	}
+	if err := st.DeleteClientBackup(ctx, 2, created.ID); err != ErrNotFound {
+		t.Fatalf("cross-user DeleteClientBackup err = %v, want ErrNotFound", err)
+	}
+	if err := st.DeleteClientBackup(ctx, 1, created.ID); err != nil {
+		t.Fatalf("DeleteClientBackup() error = %v", err)
+	}
+	if cnt, err := st.CountUserBackups(ctx, 1); err != nil || cnt != 0 {
+		t.Fatalf("CountUserBackups(1) after delete = %d (err=%v), want 0", cnt, err)
+	}
+}
+
+func TestBackupToFileCreatesValidSQLiteCopy(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	st := openTestStore(t)
+	if err := st.Migrate(ctx); err != nil {
+		t.Fatalf("Migrate() error = %v", err)
+	}
+	if err := st.Seed(ctx, testConfig()); err != nil {
+		t.Fatalf("Seed() error = %v", err)
+	}
+
+	dest := filepath.Join(t.TempDir(), "nested", "hostpanel-backup.db")
+	if err := st.BackupToFile(ctx, dest); err != nil {
+		t.Fatalf("BackupToFile() error = %v", err)
+	}
+
+	info, err := os.Stat(dest)
+	if err != nil {
+		t.Fatalf("stat backup file: %v", err)
+	}
+	if info.Mode().Perm() != 0o600 {
+		t.Fatalf("backup file mode = %o, want 0600", info.Mode().Perm())
+	}
+
+	copyStore, err := Open(ctx, dest)
+	if err != nil {
+		t.Fatalf("open backup copy: %v", err)
+	}
+	defer func() {
+		if closeErr := copyStore.Close(); closeErr != nil {
+			t.Errorf("close copyStore: %v", closeErr)
+		}
+	}()
+	plans, err := copyStore.ListActivePlans(ctx)
+	if err != nil || len(plans) == 0 {
+		t.Fatalf("expected seeded plans in backup copy, len=%d err=%v", len(plans), err)
+	}
+
+	if err := st.BackupToFile(ctx, dest); err == nil {
+		t.Fatal("expected error when backup destination already exists")
 	}
 }

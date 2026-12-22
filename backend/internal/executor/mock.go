@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -29,6 +30,7 @@ type MockExecutor struct {
 	databases      map[string]string
 	dbPasswords    map[string]string
 	dbSizes        map[string]int64
+	dbDumps        map[string][]byte
 	sftpPasswords  map[string]string
 	serviceStarted map[string]time.Time
 }
@@ -60,6 +62,7 @@ func NewMockExecutor(cfg config.Config) (*MockExecutor, error) {
 		databases:          make(map[string]string),
 		dbPasswords:        make(map[string]string),
 		dbSizes:            make(map[string]int64),
+		dbDumps:            make(map[string][]byte),
 		sftpPasswords:      make(map[string]string),
 		serviceStarted: map[string]time.Time{
 			"apache2":    now.Add(-4*24*time.Hour - 3*time.Hour),
@@ -465,7 +468,87 @@ func (m *MockExecutor) DeleteDatabase(ctx context.Context, dbName, dbUser string
 	delete(m.databases, dbName)
 	delete(m.dbPasswords, dbUser)
 	delete(m.dbSizes, dbName)
+	delete(m.dbDumps, dbName)
 	m.mu.Unlock()
+	return nil
+}
+
+func (m *MockExecutor) SetDatabaseDump(dbName string, sqlBytes []byte) {
+	m.mu.Lock()
+	if m.dbDumps == nil {
+		m.dbDumps = make(map[string][]byte)
+	}
+	m.dbDumps[dbName] = slices.Clone(sqlBytes)
+	m.mu.Unlock()
+}
+
+func (m *MockExecutor) GetDatabaseDump(dbName string) ([]byte, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	b, ok := m.dbDumps[dbName]
+	return slices.Clone(b), ok
+}
+
+func (m *MockExecutor) DumpDatabase(ctx context.Context, dbName string, dst io.Writer, maxBytes int64) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if err := ValidateDBIdentifier(dbName); err != nil {
+		return err
+	}
+	if dst == nil {
+		return fmt.Errorf("%w: dump destination writer is required", ErrInvalidInput)
+	}
+	if maxBytes <= 0 {
+		maxBytes = defaultMaxDumpBytes
+	}
+
+	m.mu.Lock()
+	_, exists := m.databases[dbName]
+	raw, hasDump := m.dbDumps[dbName]
+	var data []byte
+	if hasDump {
+		data = slices.Clone(raw)
+	} else {
+		data = []byte(fmt.Sprintf("-- HostPanel mock dump for %s\nSELECT 1;\n", dbName))
+	}
+	m.mu.Unlock()
+
+	if !exists {
+		return fmt.Errorf("%w: database %q", ErrNotFound, dbName)
+	}
+	if int64(len(data)) > maxBytes {
+		return ErrDumpTooLarge
+	}
+	_, err := dst.Write(data)
+	return err
+}
+
+func (m *MockExecutor) RestoreDatabase(ctx context.Context, dbName string, sqlData io.Reader) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if err := ValidateDBIdentifier(dbName); err != nil {
+		return err
+	}
+	if sqlData == nil {
+		return fmt.Errorf("%w: restore SQL reader is required", ErrInvalidInput)
+	}
+
+	data, err := io.ReadAll(io.LimitReader(sqlData, defaultMaxDumpBytes+1))
+	if err != nil {
+		return fmt.Errorf("read restore sql: %w", err)
+	}
+	if int64(len(data)) > defaultMaxDumpBytes {
+		return ErrDumpTooLarge
+	}
+
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if _, exists := m.databases[dbName]; !exists {
+		return fmt.Errorf("%w: database %q", ErrNotFound, dbName)
+	}
+	m.dbDumps[dbName] = data
 	return nil
 }
 
