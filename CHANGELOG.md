@@ -6,6 +6,40 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-22
+
+### Fixed
+- **File transfer HTTP deadlines (`backend/internal/handler/files.go`):** Extended read and write deadlines to 5 minutes on `UploadFiles` and write deadline to 5 minutes on `DownloadFile` via `http.NewResponseController` (ignoring `http.ErrNotSupported`) so large transfers are not terminated by the global 30-second server timeout.
+- **Resilient disk usage calculation (`backend/internal/service/panel.go`):** Updated `calculateUserDiskBytes` to skip individual entries returning `os.ErrPermission` or `os.ErrNotExist` (returning `filepath.SkipDir` for unreadable directories and `nil` for files/metadata errors) and log `slog.Warn` instead of aborting the entire walk.
+- **Anchored container lookup (`backend/internal/executor/linux.go`):** Changed `lxc list` target argument in `CheckServices` to `^<container>$` so containers sharing a name prefix cannot produce false matches.
+- **Frontend lazy-chunk & route error handling (PR #45):** Added `RouteErrorBoundary` on the root router and a `vite:preloadError` reload guard in `main.tsx` with a 15-second `sessionStorage` cooldown.
+
+### Security
+- **Explicit `PATH` in host scripts:** Added `export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/snap/bin"` to `provision-user.sh`, `add-vhost.sh`, `delete-user.sh`, `delete-vhost.sh`, `suspend-user.sh`, and `reset-sftp-pass.sh`.
+- **Idempotent `@sftponly` PAM limits (`scripts/provision-user.sh`):** Ensured `/etc/security/limits.d/99-hostpanel-users.conf` (`0644 root:root`, `nproc 128/160`, `nofile 512/1024`, `as 524288/786432`, `priority 10`) is provisioned idempotently inside `hosting-server`.
+
+### Changed
+- **Documentation sync for v1.2:** Updated `README.md`, `SPEC.md`, `SECURITY.md`, and `docs/INFRA.md` to reflect 8 host scripts, manual billing + QRIS support, `1.2.x` security support, anchored `lxc list`, and `@sftponly` PAM limits.
+
+## [1.2.0] - 2026-12-22
+
+### Added
+- **Auto-generated username & email-only login (Phase 2.1, PR #35):** Generated `hpXXXXX` usernames via `crypto/rand` during onboarding and switched login to email-only (`email` + password or Google OAuth).
+- **Manual billing & invoices (Phase 2.2, PR #36):** Added schema v4 (`invoices`, `users.expires_at`, `expiry_reminded_at`, `suspend_reason`), bank transfer/e-wallet instructions with WhatsApp confirmation, billing-only access for `billing`-suspended accounts, and `/admin/billing` payment approval.
+- **EMVCo QRIS payment support (Phase 2.2b, PR #37):** Added pure-Go EMVCo TLV parser, CRC-16/CCITT-FALSE validator, dynamic amount injection with static fallback, and client-side `<canvas>` QR rendering.
+- **Plan upgrade & lifecycle worker (Phase 2.3, PR #38):** Added full-cycle higher-tier plan upgrades with remaining-days `bonus_days` conversion, H-7 expiry reminder emails, and automatic suspension of overdue accounts.
+- **Client self-service SFTP password setup (PR #42):** Removed one-time initial SFTP password exposure from admin approval responses and enabled active clients to generate/reset their own SFTP password in `/panel/settings`.
+
+### Changed
+- **Indonesian copywriting unification & guardrails (PR #39, PR #40):** Standardized UI, docs, and email copy against the locked glossary in `AGENTS.md`, added diff guardrails, and pinned `gosec` to `v2.31.0` in CI with justified `#nosec` annotations for intentional `os.Root` group permissions.
+
+### Fixed
+- **Atomic File Manager overwrites for SFTP files (PR #44):** Implemented crypto-random temp-file replacement inside `os.Root` (`0o660`, rejecting symlinks) for editor saves, uploads, and ZIP extraction so files uploaded via SFTP (`0644` / `mask::r--`) can be overwritten cleanly.
+- **Billing approval bypass guard (PR #41):** Blocked manual approval in `/admin/users` (`409 BILLING_APPROVAL_REQUIRED`) while a pending user has an unpaid registration invoice.
+
+### Security
+- **v1.2 pre-release audit hardening (PR #43):** Added shared `lifecycleMu` serialization across `BillingService` and `AdminService` with best-effort suspend rollback, atomic `WHERE status = 'pending'` activation, approval-time `bonus_days` recomputation, `100_000_000` IDR plan price cap, per-user rate limits on panel billing mutations, panic recovery in background workers, and strict `user.Role == UserRoleUser` enforcement in `RequireActiveUser`.
+
 ## [1.1.1] - 2026-12-20
 
 ### Security

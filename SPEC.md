@@ -1,4 +1,4 @@
-# SPEC.md — System Architecture & Scope
+# SPEC.md - System Architecture & Scope
 
 ## 1. Goal
 **hostpanel** is a self-hosted shared hosting control panel for deploying native PHP projects (migrated from XAMPP) onto an Ubuntu Server running LXD for campus/academic shared hosting, built from scratch with original Go and React code.
@@ -15,15 +15,15 @@
   - Runs **Apache2** (`mpm_event`, `mod_rewrite`, `mod_proxy_fcgi`, `mod_headers`), **PHP-FPM** (`8.2`, `8.3`, `8.4`, `pm = ondemand`), **MariaDB**, **phpMyAdmin**, and optional **OpenSSH SFTP** (`ChrootDirectory /home/hosting/%u`, `ForceCommand internal-sftp`, port `2222`, controlled by `SFTP_ENABLED` for LAN/Tailscale/port-forward). Web File Manager over HTTPS (Cloudflare Tunnel) is the primary upload path from the public internet.
   - Container IP is pinned statically on `lxdbr0` or exposed via LXD `proxy` devices (port `80` and `127.0.0.1:3306` -> container `3306`).
   - Client directory tree inside `hosting-server`:
-    - `/home/hosting/<username>` — `root:root`, `0755` (required by OpenSSH chroot).
+    - `/home/hosting/<username>`: `root:root`, `0755` (required by OpenSSH chroot).
     - `/home/hosting/<username>/.logs`: `root:hostpanel`, `0750` + ACL `u:<username>:rx`; `.logs/error.log` (`<username>:hostpanel`, `0664`) and `.logs/<subdomain>-access.log` (`root:hostpanel`, `0640`), both rotated via `logrotate` (`daily`, `maxsize 5M`, `rotate 3`, `compress`).
-    - `/home/hosting/<username>/.tmp` — `<username>:<username>`, `0700` (isolated PHP upload/session temp dir).
-    - `/home/hosting/<username>/<subdomain>/public_html` — `<username>:hostpanel`, `2770` (`setgid`) + access & default POSIX ACL (`u:<username>:rwx,g:hostpanel:rwx,o::---`, blocking cross-user reads in Web Terminal).
+    - `/home/hosting/<username>/.tmp`: `<username>:<username>`, `0700` (isolated PHP upload/session temp dir).
+    - `/home/hosting/<username>/<subdomain>/public_html`: `<username>:hostpanel`, `2770` (`setgid`) + access & default POSIX ACL (`u:<username>:rwx,g:hostpanel:rwx,o::---`, blocking cross-user reads in Web Terminal).
 - **Cloudflare Tunnel Ingress (on Host):**
   - `BASE_DOMAIN` -> `http://127.0.0.1:<APP_PORT>` (Landing Page, Go Panel, and authenticated `/terminal/` reverse proxy; protected with `__Host-` cookie, strict `Origin`/CSRF checks, and `SecurityHeaders` CSP)
   - `pma.BASE_DOMAIN` -> `http://<LXD_CONTAINER_IP>:80` (phpMyAdmin)
   - `*.BASE_DOMAIN` -> `http://<LXD_CONTAINER_IP>:80` (Client Apache VirtualHosts)
-  - Internal `ttyd` (`WEB_TERMINAL_UPSTREAM`, optional `WEB_TERMINAL_URL=/terminal/`) -> proxied behind `/terminal/` with session auth, strict `Origin == APP_ORIGIN` anti-CSWSH checks, and PAM `faillock` + UID `>= 1001` hardening, and monitored alongside `cloudflared` in `CheckServices`.
+  - Internal `ttyd` (`WEB_TERMINAL_UPSTREAM`, optional `WEB_TERMINAL_URL=/terminal/`) -> proxied behind `/terminal/` with session auth, strict `Origin == APP_ORIGIN` anti-CSWSH checks, PAM `faillock` + UID `>= 1001` hardening, and `/etc/security/limits.d/99-hostpanel-users.conf` (`@sftponly`: `nproc 128/160`, `nofile 512/1024`, `as 524288/786432`, `priority 10`), and monitored alongside `cloudflared` in `CheckServices`.
 - **Optional `.env` Integrations:** Google OAuth 2.0, Cloudflare Turnstile, Resend transactional email (falling back to `slog` in dev), and admin support contacts (`SUPPORT_WHATSAPP_URL`, `SUPPORT_EMAIL`).
 
 ---
@@ -36,32 +36,34 @@
 
 ---
 
-## 4. Scope (v1 MVP)
+## 4. Scope (v1.2)
 
 ### In-Scope
 1. **Public (`/` & `/docs`):**
    - 6-section Landing Page (`Hero` with live HTML/React preview, `TechStackSection` `#stack`, `ArchitectureDiagramSection` `#arsitektur`, `PlansSection` `#paket` pulling active plans from SQLite, `GetStartedSection`, and `FaqAndCtaSection` `#faq` + closing CTA banner) plus active announcement banner (if any).
    - Documentation portal (`/docs` & `/docs/:slug`, including Legal `terms`/`privacy`), optional support contacts from `.env`, and `NotFoundPage` (`*`).
 2. **Auth (`/login`, `/register`, `/onboarding`, `/verify-email`, `/forgot-password`, `/reset-password`, `/auth/callback`, `/panel/pending`):**
-   - Registration with `name`, `email`, and `password` (plus optional Cloudflare Turnstile and Resend email verification) or Google OAuth; all new accounts start as `onboarding` (with immediate session cookie) until `username` and `plan_id` are submitted via `POST /api/auth/onboarding`, moving status to `pending`. All 9 auth endpoints are rate-limited per client IP.
-   - Login (email/username + password, or Google OAuth) sets an `HttpOnly` JWT cookie; `pending` users land on `/panel/pending`.
+   - Registration with `name`, `email`, and `password` (plus optional Cloudflare Turnstile and Resend email verification) or Google OAuth; all new accounts start as `onboarding` (with immediate session cookie) until `plan_id` is submitted via `POST /api/auth/onboarding`, which auto-generates a unique `hpXXXXX` username, creates the initial registration invoice, and moves status to `pending`. All 9 auth endpoints are rate-limited per client IP.
+   - Email-only login (`email` + password, or Google OAuth) sets an `HttpOnly` JWT cookie; `pending` users land on `/panel/pending`.
    - Self-service password change, forgot/reset password via email token, and `POST /api/auth/logout-all`.
 3. **Admin (`/admin/*`):**
    - Host telemetry (CPU %, RAM, Disk) and 6-field `ServiceStatus` (`container`, `apache`, `mariadb`, `ssh`, `web_terminal`, `cloudflared`).
-   - Users: Filter by `onboarding`/`pending`/`active`/`suspended`; Approve (`pending` -> `active`, provisions OS/SFTP, sends best-effort email), Suspend/Unsuspend, Change Plan, Reset Panel Password, Impersonate client (`Mode Bantuan Admin`, audited), Delete (removes vhosts, DBs, Linux user, SQLite records).
-   - Plans CRUD (`/admin/plans`): 2 default seeded plans (`Starter Mahasiswa`, `Bisnis UMKM`); configurable price, `max_domains`, `max_databases`, `disk_quota_mb`, `max_upload_mb` (capped at `<= 95` MB due to Cloudflare Free 100 MB limit), `is_active`.
+   - Users: Filter by `onboarding`/`pending`/`active`/`suspended`; Approve (`pending` -> `active`, blocked with `409 BILLING_APPROVAL_REQUIRED` while an unpaid registration invoice exists, provisions OS without returning plaintext SFTP passwords to admins, sends best-effort email), Suspend/Unsuspend, Change Plan, Reset Panel Password, Impersonate client (`Mode Bantuan Admin`, audited), Delete (removes vhosts, DBs, Linux user, SQLite records).
+   - Billing (`/admin/billing`): Manual transfer/e-wallet and EMVCo QRIS settings, invoice approval/cancellation, payment activation/renewal/upgrade settlement (recomputing upgrade `bonus_days` at approval time under a shared lifecycle mutex).
+   - Plans CRUD (`/admin/plans`): 2 default seeded plans (`Starter Mahasiswa`, `Bisnis UMKM`); configurable price (capped at `<= 100_000_000` IDR), `max_domains`, `max_databases`, `disk_quota_mb`, `max_upload_mb` (capped at `<= 95` MB due to Cloudflare Free 100 MB limit), `is_active`.
    - Global Domains/Databases list, System Announcement editor, System Health & Resource Monitor (`/admin/system` with `/proc` host telemetry, 5s cached LXD container health, safe `apache2`/`php*-fpm` reload/restart with `apache2ctl configtest` and 10s cooldown), and filtered Audit Logs (`q`, `category`, `range`, with `AUDIT_RETENTION_DAYS` cleanup).
 4. **Client Panel (`/panel/*`):**
-   - Overview: Quota usage bars (disk, domains, databases), plan info, announcement banner.
+   - Overview: Quota usage bars (disk, domains, databases), plan info, expiry reminder banner, announcement banner.
+   - **Billing & Upgrades (`/panel/billing`):** View registration/renewal/upgrade invoices, pay via manual bank transfer/e-wallet or EMVCo dynamic/static QRIS with WhatsApp confirmation, request higher-tier plan upgrades with server-side remaining-days bonus conversion; accounts suspended for `billing` retain billing-only access while admin-suspended accounts remain locked out.
    - **Domains:** Create/delete `<subdomain>.BASE_DOMAIN`, switch PHP version (`8.2`/`8.3`/`8.4`), auto-create starter `index.html`, open external URL.
    - **Databases:** Create/delete `<username>_<suffix>` MariaDB DB + user, one-time password modal, reset DB password, link to phpMyAdmin.
-   - **File Manager & SFTP:** Browse `<subdomain>/...`, multi-file drag-and-drop upload, ZIP upload + safe extract, bulk delete & move, single file download, CodeMirror 6 text editor, plus optional SFTP (FileZilla) info card & Reset SFTP Password (shown only when `SFTP_ENABLED=true`).
+   - **File Manager & SFTP:** Browse `<subdomain>/...`, multi-file drag-and-drop upload (5m HTTP deadlines), ZIP upload + safe extract, bulk delete & move, single file download (5m HTTP deadline), atomic `os.Root` overwrites for SFTP-uploaded files, CodeMirror 6 text editor, plus optional SFTP (FileZilla) info card & client self-service Reset SFTP Password in `/panel/settings` (shown only when `SFTP_ENABLED=true`).
    - **Web Terminal (`/panel/terminal`):** Optional iframe integration backed by the authenticated `/terminal/` reverse proxy to internal `ttyd` when `WEB_TERMINAL_UPSTREAM` (or explicit `WEB_TERMINAL_URL`) is configured.
-   - **Error & Access Logs, Settings & Support:** View, filter (`q`, error level, HTTP status group), live-poll (with visibility pause and `429`/`401` guard), copy, download (`.log`), or clear combined PHP-FPM + Apache error logs and per-subdomain Apache access logs (last 512 KiB / up to 500 lines), manage security/password settings, view scoped **Aktivitas Akun** history (`GET /api/panel/activity` with admin identity redaction), and access optional admin support contacts.
+   - **Error & Access Logs, Settings & Support:** View, filter (`q`, error level, HTTP status group), live-poll (with visibility pause and `429`/`401` guard), copy, download (`.log`), or clear combined PHP-FPM + Apache error logs and per-subdomain Apache access logs (last 512 KiB / up to 500 lines), manage security/password/SFTP settings, view scoped **Aktivitas Akun** history (`GET /api/panel/activity` with admin identity and IP redaction), and access optional admin support contacts.
 
 ### Out-of-Scope (Deferred / Excluded)
 - In-browser SSH daemon or `XTerm.js` emulator (internal `ttyd` behind `/terminal/` reverse proxy via `WEB_TERMINAL_UPSTREAM` is used instead).
 - Classic FTP port 21 (`vsftpd`).
 - Custom external domains / DNS / ACME management.
-- Billing / payment gateway integration.
+- Automated third-party payment gateway integration (lightweight manual billing with bank transfer/e-wallet and QRIS is included).
 - PHP 7.x.

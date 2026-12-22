@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"hostpanel/internal/middleware"
 	"hostpanel/internal/service"
@@ -19,6 +20,7 @@ import (
 const (
 	multipartMemoryBytes   = 8 << 20
 	multipartOverheadBytes = 256 << 10
+	fileTransferTimeout    = 5 * time.Minute
 )
 
 func (h *PanelHandler) ListFiles(c echo.Context) error {
@@ -185,6 +187,15 @@ func (h *PanelHandler) UploadFiles(c echo.Context) error {
 	maxBodyBytes := int64(maxUploadMB)*1024*1024 + multipartOverheadBytes
 	c.Request().Body = http.MaxBytesReader(c.Response(), c.Request().Body, maxBodyBytes)
 
+	rc := http.NewResponseController(c.Response())
+	deadline := time.Now().Add(fileTransferTimeout)
+	if err := rc.SetReadDeadline(deadline); err != nil && !errors.Is(err, http.ErrNotSupported) {
+		slog.Warn("extend file upload read deadline failed", "error", err)
+	}
+	if err := rc.SetWriteDeadline(deadline); err != nil && !errors.Is(err, http.ErrNotSupported) {
+		slog.Warn("extend file upload write deadline failed", "error", err)
+	}
+
 	if err := c.Request().ParseMultipartForm(multipartMemoryBytes); err != nil {
 		var maxErr *http.MaxBytesError
 		if errors.As(err, &maxErr) {
@@ -259,6 +270,10 @@ func (h *PanelHandler) DownloadFile(c echo.Context) error {
 	headers := c.Response().Header()
 	headers.Set("Content-Disposition", disposition)
 	headers.Set("X-Content-Type-Options", "nosniff")
+	rc := http.NewResponseController(c.Response())
+	if err := rc.SetWriteDeadline(time.Now().Add(fileTransferTimeout)); err != nil && !errors.Is(err, http.ErrNotSupported) {
+		slog.Warn("extend file download write deadline failed", "error", err)
+	}
 	return c.Stream(http.StatusOK, "application/octet-stream", dl.File)
 }
 

@@ -330,7 +330,7 @@ func (l *LinuxExecutor) CheckServices(ctx context.Context) (ServiceStatus, error
 		Cloudflared: "unknown",
 	}
 
-	containerOut, err := l.run(ctx, "", "lxc", "list", l.containerName, "--format", "csv", "-c", "s")
+	containerOut, err := l.run(ctx, "", "lxc", "list", "^"+l.containerName+"$", "--format", "csv", "-c", "s")
 	if err == nil {
 		switch strings.ToUpper(strings.TrimSpace(string(containerOut))) {
 		case "RUNNING":

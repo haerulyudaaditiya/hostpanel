@@ -1183,3 +1183,78 @@ func TestFileManagerAtomicOverwriteReadOnlyAndSymlinkRejection(t *testing.T) {
 	}
 	assertNoAtomicTempFiles(t, siteDir)
 }
+
+type deadlineRecorder struct {
+	*httptest.ResponseRecorder
+	readDeadline  time.Time
+	writeDeadline time.Time
+}
+
+func (r *deadlineRecorder) SetReadDeadline(t time.Time) error {
+	r.readDeadline = t
+	return nil
+}
+
+func (r *deadlineRecorder) SetWriteDeadline(t time.Time) error {
+	r.writeDeadline = t
+	return nil
+}
+
+func TestUploadAndDownloadExtendHTTPDeadlines(t *testing.T) {
+	t.Parallel()
+	env := newTestEnv(t, false, WithRateLimits(50, 50, time.Minute))
+	planID := firstPlanID(t, env.store)
+	_, aliceCookie := createActivePanelUser(t, env, "alicedl", "alicedl@example.test", planID)
+
+	var body bytes.Buffer
+	mw := multipart.NewWriter(&body)
+	if err := mw.WriteField("path", "/"); err != nil {
+		t.Fatalf("WriteField: %v", err)
+	}
+	part, err := mw.CreateFormFile("files", "deadline.txt")
+	if err != nil {
+		t.Fatalf("CreateFormFile: %v", err)
+	}
+	wantContent := []byte("deadline-test-payload")
+	if _, err := part.Write(wantContent); err != nil {
+		t.Fatalf("write part: %v", err)
+	}
+	if err := mw.Close(); err != nil {
+		t.Fatalf("close multipart writer: %v", err)
+	}
+
+	uploadReq := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/api/panel/files/upload", &body)
+	uploadReq.Header.Set("Content-Type", mw.FormDataContentType())
+	uploadReq.Header.Set("Origin", env.cfg.AppOrigin)
+	uploadReq.Header.Set("X-Requested-With", "XMLHttpRequest")
+	uploadReq.AddCookie(aliceCookie)
+
+	uploadRec := &deadlineRecorder{ResponseRecorder: httptest.NewRecorder()}
+	beforeUpload := time.Now()
+	env.server.Echo.ServeHTTP(uploadRec, uploadReq)
+	if uploadRec.Code != http.StatusCreated {
+		t.Fatalf("upload status = %d (%s), want 201", uploadRec.Code, uploadRec.Body.String())
+	}
+	if uploadRec.readDeadline.Before(beforeUpload.Add(4 * time.Minute)) {
+		t.Fatalf("upload readDeadline = %v, want >= %v", uploadRec.readDeadline, beforeUpload.Add(4*time.Minute))
+	}
+	if uploadRec.writeDeadline.Before(beforeUpload.Add(4 * time.Minute)) {
+		t.Fatalf("upload writeDeadline = %v, want >= %v", uploadRec.writeDeadline, beforeUpload.Add(4*time.Minute))
+	}
+
+	dlReq := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/api/panel/files/download?path="+url.QueryEscape("/deadline.txt"), nil)
+	dlReq.AddCookie(aliceCookie)
+
+	dlRec := &deadlineRecorder{ResponseRecorder: httptest.NewRecorder()}
+	beforeDownload := time.Now()
+	env.server.Echo.ServeHTTP(dlRec, dlReq)
+	if dlRec.Code != http.StatusOK {
+		t.Fatalf("download status = %d (%s), want 200", dlRec.Code, dlRec.Body.String())
+	}
+	if !bytes.Equal(dlRec.Body.Bytes(), wantContent) {
+		t.Fatalf("download body = %q, want %q", dlRec.Body.String(), string(wantContent))
+	}
+	if dlRec.writeDeadline.Before(beforeDownload.Add(4 * time.Minute)) {
+		t.Fatalf("download writeDeadline = %v, want >= %v", dlRec.writeDeadline, beforeDownload.Add(4*time.Minute))
+	}
+}
