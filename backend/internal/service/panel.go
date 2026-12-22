@@ -452,6 +452,13 @@ func (s *PanelService) calculateUserDiskBytes(username string) (int64, error) {
 	var total int64
 	walkErr := filepath.WalkDir(userRoot, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
+			if errors.Is(err, os.ErrPermission) || errors.Is(err, os.ErrNotExist) {
+				slog.Warn("skip unreadable or missing entry during disk calculation", "username", username, "path", path, "error", err)
+				if d != nil && d.IsDir() {
+					return filepath.SkipDir
+				}
+				return nil
+			}
 			return err
 		}
 		if d.IsDir() {
@@ -465,6 +472,10 @@ func (s *PanelService) calculateUserDiskBytes(username string) (int64, error) {
 		}
 		info, infoErr := d.Info()
 		if infoErr != nil {
+			if errors.Is(infoErr, os.ErrNotExist) || errors.Is(infoErr, os.ErrPermission) {
+				slog.Warn("skip entry with unavailable metadata during disk calculation", "username", username, "path", path, "error", infoErr)
+				return nil
+			}
 			return infoErr
 		}
 		total += info.Size()

@@ -1,4 +1,4 @@
-# INFRA.md — Host, LXD & Provisioning Contract
+# INFRA.md - Host, LXD & Provisioning Contract
 
 ## 1. Host-to-Container Storage Mount
 
@@ -16,18 +16,19 @@ To allow the Go File Manager and Error Log reader on the Host to access client f
 
 ### Service Health Monitoring (`CheckServices`)
 `LinuxExecutor.CheckServices` checks 6 targets (`ServiceStatus`: `container`, `apache`, `mariadb`, `ssh`, `web_terminal`, `cloudflared`):
-- `container`: Host `lxc list <LXD_CONTAINER_NAME> --format csv -c s`.
+- `container`: Host `lxc list "^<LXD_CONTAINER_NAME>$" --format csv -c s`.
 - `apache`: `lxc exec <container> -- systemctl is-active apache2`.
 - `mariadb`: TCP `PingContext` to `MARIADB_HOST:MARIADB_PORT`, falling back to `lxc exec <container> -- systemctl is-active mariadb`.
 - `ssh`: `"disabled"` when `SFTP_ENABLED=false`; otherwise `lxc exec <container> -- systemctl is-active ssh`.
 - `web_terminal`: `"disabled"` when both `WEB_TERMINAL_UPSTREAM` and `WEB_TERMINAL_URL` are empty; otherwise `lxc exec <container> -- systemctl is-active ttyd` with fallback to Host `systemctl is-active ttyd`.
 - `cloudflared`: Host `systemctl is-active cloudflared`.
-- **Host Permissions:** Because `CheckServices` invokes `lxc` without `sudo`, add the `hostpanel` service user to the `lxd` group on the Host (in addition to `/etc/sudoers.d/hostpanel` for the 6 scripts).
+- **Host Permissions:** Because `CheckServices` invokes `lxc` without `sudo`, add the `hostpanel` service user to the `lxd` group on the Host (in addition to `/etc/sudoers.d/hostpanel` for the 8 scripts).
 
 ### Web Terminal Reverse Proxy (`ttyd`)
 - Bind `ttyd` strictly to loopback/internal LXD IP (never expose a public `terminal.<BASE_DOMAIN>` Cloudflare Tunnel route).
 - Set `WEB_TERMINAL_UPSTREAM` (e.g. `http://127.0.0.1:7681`) and leave `WEB_TERMINAL_URL` empty (or `/terminal/`) so HostPanel exposes `/terminal/` behind `RequireAuth` + `RequireActiveUser` + strict `Origin == APP_ORIGIN` anti-CSWSH checks, `frame-ancestors 'self'`, and `Cache-Control: no-store`.
 - Harden `/etc/pam.d/login` inside `hosting-server` for `ttyd` (`/bin/login`): enforce `pam_succeed_if.so uid >= 1001` (blocking `root`, `ubuntu`, and system accounts) and `pam_faillock.so` brute-force lockout.
+- Enforce per-tenant PAM resource limits in `/etc/security/limits.d/99-hostpanel-users.conf` (`0644 root:root`, managed idempotently by `provision-user.sh`): `@sftponly soft/hard nproc 128/160`, `nofile 512/1024`, `as 524288/786432`, and `- priority 10`.
 
 ## 2. Container Directory & SFTP Layout (Inside `hosting-server`)
 
@@ -61,7 +62,7 @@ Match Group sftponly
 All 8 scripts live on the Host at `/usr/local/sbin/panel-scripts/`, owned by `root:root` (`0750`).
 `/etc/sudoers.d/hostpanel` grants the `hostpanel` service user `NOPASSWD` strictly for these 8 absolute paths.
 Every script must:
-- Start with `#!/usr/bin/env bash` and `set -euo pipefail`.
+- Start with `#!/usr/bin/env bash`, `set -euo pipefail`, and `export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/snap/bin"`.
 - Re-validate every argument against strict regex allowlists before running `lxc exec`.
 - Pass all sensitive passwords via **stdin** (`read -r PASS` -> piped to `lxc exec -T hosting-server -- chpasswd`; use `-T` for stdin piping and `-T -n` for non-stdin `lxc exec` commands since LXD `lxc exec` has no `-i` flag), never as CLI arguments. Note: `sudo` strips environment variables by default, so scripts default `CONTAINER="${LXD_CONTAINER_NAME:-hosting-server}"`.
 
@@ -70,6 +71,7 @@ Every script must:
    - Sets password via `chpasswd` from stdin.
    - Creates `/home/hosting` (`root:root`, `0711`), `/home/hosting/<username>` (`root:root`, `0755`), `.logs` (`root:hostpanel`, `0750` + `setfacl -m u:<username>:rx`), `.logs/error.log` (`<username>:hostpanel`, `0664`), and `.tmp` (`<username>:<username>`, `0700`).
    - Ensures container `logrotate` rule for `/home/hosting/*/.logs/error.log` and `/home/hosting/*/.logs/*-access.log` (`daily`, `maxsize 5M`, `rotate 3`, `compress`, `delaycompress`) exists.
+   - Ensures `/etc/security/limits.d/99-hostpanel-users.conf` (`0644 root:root`) exists with `@sftponly` limits (`nproc 128/160`, `nofile 512/1024`, `as 524288/786432`, `priority 10`).
    - Renders PHP-FPM pool configs for `8.2`, `8.3`, and `8.4` (`root:root`, `0640`) from `scripts/templates/php-fpm-pool.conf.tmpl` and reloads `php8.2-fpm`, `php8.3-fpm`, `php8.4-fpm`.
 
 2. **`suspend-user.sh <username> <suspend|unsuspend>`**

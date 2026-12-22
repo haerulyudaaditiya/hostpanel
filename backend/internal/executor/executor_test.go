@@ -479,6 +479,10 @@ func TestLinuxExecutorCheckServices(t *testing.T) {
 			joined := strings.Join(args, " ")
 			switch {
 			case name == "lxc" && len(args) > 0 && args[0] == "list":
+				wantArgs := []string{"list", "^hosting-server$", "--format", "csv", "-c", "s"}
+				if !slices.Equal(args, wantArgs) {
+					t.Errorf("lxc list args = %v, want %v", args, wantArgs)
+				}
 				return []byte("RUNNING\n"), nil
 			case strings.Contains(joined, "apache2"):
 				return []byte("active\n"), nil
@@ -507,6 +511,10 @@ func TestLinuxExecutorCheckServices(t *testing.T) {
 		joined := strings.Join(args, " ")
 		switch {
 		case name == "lxc" && len(args) > 0 && args[0] == "list":
+			wantArgs := []string{"list", "^hosting-server$", "--format", "csv", "-c", "s"}
+			if !slices.Equal(args, wantArgs) {
+				t.Errorf("lxc list args = %v, want %v", args, wantArgs)
+			}
 			return []byte("RUNNING\n"), nil
 		case strings.Contains(joined, "apache2"):
 			return []byte("active\n"), nil

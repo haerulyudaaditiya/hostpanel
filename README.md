@@ -1,8 +1,8 @@
 # HostPanel
 
-HostPanel is a self-hosted shared hosting control panel for native PHP projects: one Go binary (`CGO_ENABLED=0`) with an embedded React UI (`go:embed`) and pure-Go SQLite (`modernc.org/sqlite`), managing one isolated Ubuntu 24.04 LXD container (`hosting-server`) through a strict allowlist of 6 host scripts.
+HostPanel is a self-hosted shared hosting control panel for native PHP projects: one Go binary (`CGO_ENABLED=0`) with an embedded React UI (`go:embed`) and pure-Go SQLite (`modernc.org/sqlite`), managing one isolated Ubuntu 24.04 LXD container (`hosting-server`) through a strict allowlist of 8 host scripts.
 
-**Status:** `v1.0.0` (SemVer), running in production at `https://hostp.my.id`, hardened through an internal security audit (no independent third-party audit yet). See [SECURITY.md](SECURITY.md) and [CHANGELOG.md](CHANGELOG.md).
+**Status:** `v1.2.1` (SemVer), running in production at `https://hostp.my.id`, hardened through internal security audits (no independent third-party audit yet). See [SECURITY.md](SECURITY.md) and [CHANGELOG.md](CHANGELOG.md).
 
 | | |
 | :---: | :---: |
@@ -18,16 +18,16 @@ HostPanel is a self-hosted shared hosting control panel for native PHP projects:
 
 HostPanel is built for campus labs, academic shared hosting, and small teams migrating native PHP projects (for example, from XAMPP) onto an Ubuntu Server + LXD host behind Cloudflare Tunnel.
 
-What it is **not**: HostPanel has no billing or payment gateway, no built-in mail server, no custom external domain DNS/ACME management, and no PHP 7.x support.
+What it is **not**: HostPanel has no automated third-party payment gateway (lightweight manual billing with bank transfer/e-wallet and QRIS is built in), no built-in mail server, no custom external domain DNS/ACME management, and no PHP 7.x support.
 
 ## Principles
 
 | Principle | Implementation |
 | :--- | :--- |
 | Host / container separation | The Go panel runs on the host (`127.0.0.1:<APP_PORT>`); Apache2, PHP-FPM (`8.2`/`8.3`/`8.4`), MariaDB, OpenSSH SFTP, and `ttyd` stay isolated inside LXD container `hosting-server`. |
-| Fixed script allowlist | The non-root `hostpanel` service invokes only 6 static Bash scripts in `/usr/local/sbin/panel-scripts/` via restricted `sudoers`, with regex input validation and passwords piped strictly over stdin. |
+| Fixed script allowlist | The non-root `hostpanel` service invokes only 8 static Bash scripts in `/usr/local/sbin/panel-scripts/` via restricted `sudoers`, with explicit `PATH`, regex input validation, and passwords piped strictly over stdin. |
 | Single binary | One statically compiled Go binary embeds the React/TypeScript frontend via `go:embed` and stores panel metadata in SQLite (`modernc.org/sqlite`, no CGO). |
-| Multi-tenant defense in depth | Per-client Linux users, `2770` + POSIX ACL (`o::---`), `0640` Apache vhost and PHP-FPM pool configs, authenticated `/terminal/` reverse proxy with anti-CSWSH, PAM `faillock` + UID `>= 1001` restriction, and escaped MariaDB wildcard grants. |
+| Multi-tenant defense in depth | Per-client Linux users, `2770` + POSIX ACL (`o::---`), `0640` Apache vhost and PHP-FPM pool configs, authenticated `/terminal/` reverse proxy with anti-CSWSH, PAM `faillock` + UID `>= 1001` restriction, `@sftponly` resource limits (`nproc 128/160`, `nofile 512/1024`, `as 524288/786432`), and escaped MariaDB wildcard grants. |
 | All Rights Reserved | Published for documentation, academic evaluation, and portfolio review without an open-source license grant. |
 
 ## What you can do with it
@@ -38,13 +38,14 @@ Status markers: `real` = verified on the live production server; `unit` = verifi
 | :--- | :--- | :--- |
 | Domains & Multi-PHP | Subdomain provisioning under `*.BASE_DOMAIN`, per-subdomain PHP `8.2`/`8.3`/`8.4` switching (`--php-only`), starter `index.html`. | `real` |
 | Databases | MariaDB `<username>_<suffix>` database + user provisioning, per-user anti-abuse resource limits, one-time password generation/reset, phpMyAdmin integration. | `real` |
-| File Manager & SFTP | Web File Manager with multi-file upload (`<= 95` MB), safe ZIP extraction, CodeMirror 6 editor, and disk quota enforcement (`real`); optional OpenSSH SFTP chroot on port `2222` (`unit`). | `real` / `unit` |
+| File Manager & SFTP | Web File Manager with multi-file upload (`<= 95` MB), atomic `os.Root` overwrites for SFTP-uploaded files, safe ZIP extraction, CodeMirror 6 editor, and disk quota enforcement (`real`); optional OpenSSH SFTP chroot on port `2222` with client self-service password reset (`unit`). | `real` / `unit` |
 | Web Terminal | Authenticated `/terminal/` reverse proxy to internal `ttyd`, strict `Origin == APP_ORIGIN` anti-CSWSH check, PAM `faillock` + UID `>= 1001` enforcement. | `real` |
-| Logs & Monitoring | Combined Apache + PHP-FPM error log viewer with 5 MB `logrotate`, host CPU/RAM/Disk telemetry, and 6-target service health checks. | `real` |
-| Auth & Admin Operations | Email/password and Google OAuth 2.0 registration + onboarding, Cloudflare Turnstile, Resend transactional email, Admin Impersonation, Plans CRUD, Audit Logs, and system announcement banner. | `real` |
+| Logs & Monitoring | Live Apache + PHP-FPM error log and per-subdomain access log viewer with 5 MB `logrotate`, host CPU/RAM/Disk telemetry, `/admin/system` container health monitor with safe `apache2`/`php*-fpm` control, and 6-target service health checks. | `real` |
+| Auth & Admin Operations | Email-only login and Google OAuth 2.0 registration + auto-generated `hpXXXXX` onboarding, Cloudflare Turnstile, Resend transactional email, Admin Impersonation, Plans CRUD, filtered Audit Logs, Account Activity, and system announcement banner. | `real` |
+| Billing & Subscriptions | Manual bank transfer/e-wallet and EMVCo dynamic/static QRIS invoices, WhatsApp confirmation flow, plan upgrades with remaining-days bonus conversion, H-7 expiry reminders, billing-only auto-suspend worker, and admin payment approval. | `real` |
 | CI/CD Deployment | Single-binary Linux build (`make build-linux`), ephemeral Tailscale OAuth upload, and staged production deploy via GitHub Actions. | `real` |
 
-**Not built (Out of scope):** Classic FTP port 21 (`vsftpd`), custom external domain DNS/ACME automation, billing/payment gateways, built-in mail server, and PHP 7.x.
+**Not built (Out of scope):** Classic FTP port 21 (`vsftpd`), custom external domain DNS/ACME automation, automated third-party payment gateways, built-in mail server, and PHP 7.x.
 
 ## Requirements & Quick Start
 
@@ -84,9 +85,9 @@ Production runs on Ubuntu 24.04 LTS with LXD (`hosting-server`), Cloudflare Tunn
 ## Security in short
 
 - **Session & CSRF:** `__Host-hp_session` `HttpOnly` `SameSite=Lax` cookie (`COOKIE_SECURE=true`), per-request SQLite validation of `role`, `status`, and `token_version`, plus strict `Origin == APP_ORIGIN` and custom header (`X-CSRF-Token` or `X-Requested-With`) CSRF enforcement on mutating `/api/*` endpoints.
-- **File & archive sandboxing:** Null-byte rejection, `filepath.EvalSymlinks` boundary checks, `.logs`/`.tmp` blocking, anti-Zip Slip and anti-Zip Bomb quota checks, and duplicate multipart target rejection.
-- **Tenant & OS isolation:** Non-root `hostpanel` service user, 6-script `sudoers` allowlist with stdin password passing, `0640` (`root:root`) Apache vhost and PHP-FPM pool configs, and `2770` + POSIX ACL (`o::---`) web roots.
-- **Web Terminal & DB hardening:** Internal `ttyd` exposed only through authenticated `/terminal/` reverse proxy (anti-CSWSH `Origin` check, `Cookie` stripped upstream, `Cache-Control: no-store`, `frame-ancestors 'self'`), PAM `faillock` + UID `>= 1001` login restriction, and escaped `\_` wildcard grants in MariaDB.
+- **File & archive sandboxing:** Null-byte rejection, `filepath.EvalSymlinks` boundary checks, atomic `os.Root` file overwrites (`0o660`, no symlink follow), `.logs`/`.tmp` blocking, anti-Zip Slip and anti-Zip Bomb quota checks, duplicate multipart target rejection, and 5-minute transfer deadlines.
+- **Tenant & OS isolation:** Non-root `hostpanel` service user, 8-script `sudoers` allowlist with explicit `PATH` and stdin password passing, client self-service SFTP password setup (no plaintext SFTP password returned to admins), `0640` (`root:root`) Apache vhost and PHP-FPM pool configs, and `2770` + POSIX ACL (`o::---`) web roots.
+- **Web Terminal & DB hardening:** Internal `ttyd` exposed only through authenticated `/terminal/` reverse proxy (anti-CSWSH `Origin` check, `Cookie` stripped upstream, `Cache-Control: no-store`, `frame-ancestors 'self'`), PAM `faillock` + UID `>= 1001` login restriction, `/etc/security/limits.d/99-hostpanel-users.conf` (`@sftponly`: `nproc 128/160`, `nofile 512/1024`, `as 524288/786432`, `priority 10`), and escaped `\_` wildcard grants in MariaDB.
 
 ### Honest limits
 
@@ -94,17 +95,17 @@ Compromising `root` on the host or the `hostpanel` service account compromises t
 
 ## Documentation
 
-- [SPEC.md](SPEC.md): System architecture, tech stack, and v1 scope.
+- [SPEC.md](SPEC.md): System architecture, tech stack, and v1.2 scope.
 - [docs/API.md](docs/API.md): REST API endpoints, security contracts, and `/terminal/` proxy behavior.
 - [docs/INFRA.md](docs/INFRA.md): Host, LXD, PAM, MariaDB, Bash script contracts, and CI/CD deployment.
 - [docs/DESIGN.md](docs/DESIGN.md): Active UI design system and typography/token rules.
-- [CHANGELOG.md](CHANGELOG.md): Release history (`v1.0.0`).
+- [CHANGELOG.md](CHANGELOG.md): Release history (`v1.0.0` through `v1.2.1`).
 - [SECURITY.md](SECURITY.md): Private vulnerability reporting and security boundaries.
 
 ## Project
 
 - **Vulnerability reporting:** Report security issues privately via the GitHub Security tab. See [SECURITY.md](SECURITY.md).
-- **Versioning:** Semantic Versioning (`v1.0.0`).
+- **Versioning:** Semantic Versioning (`v1.2.1`).
 - **Verification:** Run `make check` (`go vet`, `golangci-lint`, `gosec`, `shellcheck`, `tsc --noEmit`) and `make test` (`go test -race ./...`).
 
 ## Copyright

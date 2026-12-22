@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/snap/bin"
+
 CONTAINER="${LXD_CONTAINER_NAME:-hosting-server}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TEMPLATE_FILE="${SCRIPT_DIR}/templates/php-fpm-pool.conf.tmpl"
@@ -102,6 +104,22 @@ if [[ ! -f "$logrotate_conf" ]] || ! grep -q -- "-access.log" "$logrotate_conf";
 ROTATE
   chown root:root "$logrotate_conf"
   chmod 0644 "$logrotate_conf"
+fi
+
+limits_conf="/etc/security/limits.d/99-hostpanel-users.conf"
+if [[ ! -f "$limits_conf" ]] || ! grep -qE '^@sftponly[[:space:]]+hard[[:space:]]+nproc[[:space:]]+160$' "$limits_conf"; then
+  mkdir -p /etc/security/limits.d
+  cat >"$limits_conf" <<'LIMITS'
+@sftponly soft nproc 128
+@sftponly hard nproc 160
+@sftponly soft nofile 512
+@sftponly hard nofile 1024
+@sftponly soft as 524288
+@sftponly hard as 786432
+@sftponly - priority 10
+LIMITS
+  chown root:root "$limits_conf"
+  chmod 0644 "$limits_conf"
 fi
 EOF
 

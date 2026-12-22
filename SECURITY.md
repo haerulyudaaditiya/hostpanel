@@ -4,8 +4,8 @@
 
 | Version | Supported |
 | :--- | :--- |
-| `1.0.x` | Yes |
-| `< 1.0.0` | No |
+| `1.2.x` | Yes |
+| `< 1.2.0` | No |
 
 ## Reporting a Vulnerability
 
@@ -16,10 +16,10 @@ Do **not** open a public GitHub issue or pull request for security-sensitive bug
 ## Security Architecture Overview
 
 - **Host / container separation:** The Go control panel runs as a non-root `hostpanel` user on the host (`127.0.0.1:<APP_PORT>`), while client workloads (Apache2, PHP-FPM, MariaDB, OpenSSH SFTP, and `ttyd`) run inside an isolated Ubuntu 24.04 LXD container (`hosting-server`).
-- **Fixed 6-script allowlist:** Host-to-container provisioning uses 6 static Bash scripts in `/usr/local/sbin/panel-scripts/` invoked via restricted `sudoers`. Go validates all inputs against strict allowlist regexes, Bash scripts re-validate every argument, and passwords are piped over **stdin** only (never CLI arguments).
-- **Filesystem & tenant isolation:** Client web roots use `<username>:hostpanel 2770` with POSIX default ACLs (`o::---`), `.logs`/`.tmp` are blocked from the File Manager, all file operations resolve symlinks via `filepath.EvalSymlinks` before access, ZIP extraction blocks symlinks and Zip Bombs, and Apache vhost / PHP-FPM pool configs use `0640` (`root:root`) permissions to prevent cross-tenant enumeration.
-- **Sessions, CSRF & rate limiting:** Session JWTs are stored in `__Host-hp_session` (`HttpOnly`, `SameSite=Lax`, `Secure=true` in production), `RequireAuth` verifies `role`, `status`, and `token_version` against SQLite on every request, mutating `/api/*` endpoints enforce exact `Origin == APP_ORIGIN` plus a custom CSRF header, and all 9 auth endpoints are rate-limited per client IP (trusting `CF-Connecting-IP` only on loopback).
-- **Web Terminal proxy & PAM hardening:** `ttyd` binds strictly to loopback/internal LXD networking and is exposed only through `/terminal/` behind `RequireAuth` + `RequireActiveUser`, strict `Origin == APP_ORIGIN` anti-CSWSH checks, upstream `Cookie` stripping, `Cache-Control: no-store`, and `frame-ancestors 'self'`. Inside `hosting-server`, `/etc/pam.d/login` enforces `pam_succeed_if.so uid >= 1001` and `pam_faillock.so`.
+- **Fixed 8-script allowlist:** Host-to-container provisioning uses 8 static Bash scripts in `/usr/local/sbin/panel-scripts/` invoked via restricted `sudoers` with an explicit `PATH`. Go validates all inputs against strict allowlist regexes, Bash scripts re-validate every argument, and passwords are piped over **stdin** only (never CLI arguments).
+- **Filesystem & tenant isolation:** Client web roots use `<username>:hostpanel 2770` with POSIX default ACLs (`o::---`), `.logs`/`.tmp` are blocked from the File Manager, all file operations resolve symlinks via `filepath.EvalSymlinks` before access, file overwrites use atomic `os.Root` temp-file replacement (`0o660`, no symlink follow), ZIP extraction blocks symlinks and Zip Bombs, and Apache vhost / PHP-FPM pool configs use `0640` (`root:root`) permissions to prevent cross-tenant enumeration.
+- **Sessions, CSRF, billing isolation & rate limiting:** Session JWTs are stored in `__Host-hp_session` (`HttpOnly`, `SameSite=Lax`, `Secure=true` in production), `RequireAuth` verifies `role`, `status`, and `token_version` against SQLite on every request, `RequireActiveUser` enforces `role == user`, billing-suspended accounts (`suspend_reason = 'billing'`) retain billing-only access while admin-suspended accounts remain locked out, client SFTP passwords are set exclusively via self-service (never returned on admin approvals), mutating `/api/*` endpoints enforce exact `Origin == APP_ORIGIN` plus a custom CSRF header, and auth, panel logs, panel activity, and panel billing mutation endpoints are rate-limited (trusting `CF-Connecting-IP` only on loopback).
+- **Web Terminal proxy & PAM hardening:** `ttyd` binds strictly to loopback/internal LXD networking and is exposed only through `/terminal/` behind `RequireAuth` + `RequireActiveUser`, strict `Origin == APP_ORIGIN` anti-CSWSH checks, upstream `Cookie` stripping, `Cache-Control: no-store`, and `frame-ancestors 'self'`. Inside `hosting-server`, `/etc/pam.d/login` enforces `pam_succeed_if.so uid >= 1001` and `pam_faillock.so`, and `/etc/security/limits.d/99-hostpanel-users.conf` caps `@sftponly` sessions (`nproc 128/160`, `nofile 512/1024`, `as 524288/786432`, `priority 10`).
 - **MariaDB isolation:** Client database identifiers are regex-validated and backtick-quoted, `GRANT ALL PRIVILEGES` escapes `_` as `\_`, and client MariaDB accounts are capped with per-user connection and query limits.
 
 ## Honest Limits
