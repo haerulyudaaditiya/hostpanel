@@ -6,7 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-## [1.4.0] - 2026-12-23
+## [1.3.0] - 2026-12-23
 
 ### Added
 - **File Manager ZIP compress, folder download & copy (PR #47):** Added `POST /api/panel/files/compress` (atomic `.zip` archive creation inside `os.Root` with symlink, entry-count, and quota checks plus a 5-minute write deadline), streaming folder `.zip` download on `GET /api/panel/files/download`, and `POST /api/panel/files/bulk-copy` for copying/duplicating files and directories.

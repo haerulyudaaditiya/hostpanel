@@ -37,7 +37,7 @@
 
 ---
 
-## 4. Scope (v1.4)
+## 4. Scope (v1.3)
 
 ### In-Scope
 1. **Public (`/` & `/docs`):**
