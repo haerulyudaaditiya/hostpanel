@@ -9,8 +9,13 @@
     </IfModule>
 {{MAINTENANCE_BLOCK}}
 
+    <Directory /home/hosting/{{USERNAME}}>
+        Options SymLinksIfOwnerMatch
+        AllowOverride None
+    </Directory>
+
     <Directory /home/hosting/{{USERNAME}}/{{SUBDOMAIN}}/{{DOCROOT_REL}}>
-        Options -Indexes -ExecCGI +SymLinksIfOwnerMatch
+        Options SymLinksIfOwnerMatch
         DirectoryIndex index.php index.html
         AllowOverride None
         AllowOverrideList RewriteEngine RewriteBase RewriteCond RewriteRule RewriteOptions DirectoryIndex ErrorDocument Require

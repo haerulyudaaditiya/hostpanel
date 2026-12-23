@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.3.1] - 2026-12-23
+
+### Security
+- **Ephemeral least-privilege MariaDB restore & dump comment hardening (`scripts/provision-user.sh`, `backend/internal/service/backups.go`):** Added `--skip-comments` to `mariadb-dump`/`mysqldump` in `--dump-db`, executed `--restore-db` via a temporary per-restore MariaDB account restricted strictly to `` `<escaped_db>`.* `` with `--defaults-extra-file` (`0600`), `--sandbox`, and `--one-database` (cleaned up by `trap EXIT`), rejected oversized `.sql` entries (`> 200 MB`) in Pass 1 of `RestoreBackup`, and replaced silent stream truncation with `cappedSQLReader` returning `413 BACKUP_TOO_LARGE`.
+- **Apache `FollowSymLinks` inheritance fix (`scripts/templates/apache-vhost.conf.tmpl`):** Switched `<Directory>` options to non-relative `Options SymLinksIfOwnerMatch` and added a parent `<Directory /home/hosting/{{USERNAME}}>` block so tenant web roots and docroot subpaths cannot inherit `FollowSymLinks` from `<Directory />`.
+- **Backup & restore disk quota enforcement (`backend/internal/service/backups.go`):** Accounted for existing disk usage minus overwritten regular files during `RestoreBackup` (Pass 1 and Pass 2) to block rename-and-restore quota bypasses, and capped total file bytes archived in `writeUserFilesToBackupZip` against `plan.disk_quota_mb`.
+- **Non-regular file (FIFO) rejection (`backend/internal/service/files.go`):** Rejected non-regular files (`!info.Mode().IsRegular()`) with `400 VALIDATION_ERROR` before calling `root.Open` in `GetFileContent`, `ExtractArchive`, `OpenDownloadFile`, `writeRootZipEntries`, and `copyFileInRoot` to prevent indefinite blocking on named pipes.
+- **Per-account Admin 2FA rate limiting (`backend/internal/service/auth.go`):** Added a `UserID`-scoped failure limiter (max 5 failed attempts per 5 minutes, cleared on success, returning `429 RATE_LIMITED`) in `VerifyLogin2FA` to prevent distributed brute-force attempts across IPs.
+
 ## [1.3.0] - 2026-12-23
 
 ### Added

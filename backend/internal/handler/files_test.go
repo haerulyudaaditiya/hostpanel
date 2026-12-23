@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -1621,4 +1622,38 @@ func TestBulkCopyAndDuplicateSecurity(t *testing.T) {
 		t.Fatalf("dest/huge.bin should not exist after quota rejection")
 	}
 	assertNoAtomicTempFiles(t, filepath.Join(aliceRoot, "dest"))
+}
+
+func TestFileManagerRejectsFIFO(t *testing.T) {
+	t.Parallel()
+	env := newTestEnv(t, false, WithRateLimits(50, 50, time.Minute))
+	planID := firstPlanID(t, env.store)
+	aliceUser, aliceCookie := createActivePanelUser(t, env, "alicefifo", "alicefifo@example.test", planID)
+
+	siteDir := filepath.Join(env.cfg.DataDir, aliceUser.Username, "site")
+	if err := os.MkdirAll(siteDir, 0o770); err != nil {
+		t.Fatalf("mkdir siteDir: %v", err)
+	}
+	fifoPath := filepath.Join(siteDir, "pipe")
+	if err := syscall.Mkfifo(fifoPath, 0o600); err != nil {
+		t.Fatalf("mkfifo: %v", err)
+	}
+
+	dlRec := doAPIRequest(t, env.server, http.MethodGet, "/api/panel/files/download?path="+url.QueryEscape("/site/pipe"), nil, aliceCookie)
+	if dlRec.Code != http.StatusBadRequest || decodeErrorCode(t, dlRec) != "VALIDATION_ERROR" {
+		t.Fatalf("download FIFO = %d (%s), want 400 VALIDATION_ERROR", dlRec.Code, dlRec.Body.String())
+	}
+
+	contentRec := doAPIRequest(t, env.server, http.MethodGet, "/api/panel/files/content?path="+url.QueryEscape("/site/pipe"), nil, aliceCookie)
+	if contentRec.Code != http.StatusBadRequest || decodeErrorCode(t, contentRec) != "VALIDATION_ERROR" {
+		t.Fatalf("content FIFO = %d (%s), want 400 VALIDATION_ERROR", contentRec.Code, contentRec.Body.String())
+	}
+
+	extractRec := doAPIRequest(t, env.server, http.MethodPost, "/api/panel/files/extract", map[string]string{
+		"zip_path": "/site/pipe",
+		"dest_dir": "/site",
+	}, aliceCookie)
+	if extractRec.Code != http.StatusBadRequest || decodeErrorCode(t, extractRec) != "VALIDATION_ERROR" {
+		t.Fatalf("extract FIFO = %d (%s), want 400 VALIDATION_ERROR", extractRec.Code, extractRec.Body.String())
+	}
 }

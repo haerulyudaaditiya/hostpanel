@@ -1097,3 +1097,81 @@ func TestAdmin2FALifecycleAndSecurity(t *testing.T) {
 		t.Fatalf("post-disable login = %d (%s), want direct session", postDisableLogin.Code, postDisableLogin.Body.String())
 	}
 }
+
+func TestAdmin2FAPerAccountRateLimitAcrossIPs(t *testing.T) {
+	t.Parallel()
+	env := newTestEnv(t, false, WithRateLimits(50, 50, time.Minute))
+
+	adminCookie := loginCookie(t, env.server, "admin@example.my.id", "AdminPassword123!")
+	setupRec := doAPIRequest(t, env.server, http.MethodPost, "/api/auth/2fa/setup", map[string]string{}, adminCookie)
+	if setupRec.Code != http.StatusOK {
+		t.Fatalf("admin 2fa setup = %d (%s)", setupRec.Code, setupRec.Body.String())
+	}
+	var setupResp struct {
+		Data struct {
+			Secret string `json:"secret"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(setupRec.Body.Bytes(), &setupResp); err != nil {
+		t.Fatalf("unmarshal setupResp: %v", err)
+	}
+	enableCode, err := totp.GenerateCode(setupResp.Data.Secret, time.Now().UTC())
+	if err != nil {
+		t.Fatalf("GenerateCode(enable): %v", err)
+	}
+	enableRec := doAPIRequest(t, env.server, http.MethodPost, "/api/auth/2fa/enable", map[string]string{
+		"current_password": "AdminPassword123!",
+		"code":             enableCode,
+	}, adminCookie)
+	if enableRec.Code != http.StatusOK {
+		t.Fatalf("admin 2fa enable = %d (%s)", enableRec.Code, enableRec.Body.String())
+	}
+
+	loginRec := doAPIRequest(t, env.server, http.MethodPost, "/api/auth/login", map[string]string{
+		"email":    "admin@example.my.id",
+		"password": "AdminPassword123!",
+	})
+	if loginRec.Code != http.StatusOK {
+		t.Fatalf("admin login = %d (%s)", loginRec.Code, loginRec.Body.String())
+	}
+	var loginResp struct {
+		Data struct {
+			ChallengeToken string `json:"challenge_token"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(loginRec.Body.Bytes(), &loginResp); err != nil {
+		t.Fatalf("unmarshal loginResp: %v", err)
+	}
+
+	sendFromIP := func(cfIP string) *httptest.ResponseRecorder {
+		t.Helper()
+		var buf bytes.Buffer
+		if err := json.NewEncoder(&buf).Encode(map[string]string{
+			"challenge_token": loginResp.Data.ChallengeToken,
+			"code":            "000000",
+		}); err != nil {
+			t.Fatalf("encode body: %v", err)
+		}
+		req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/api/auth/login/2fa", &buf)
+		req.RemoteAddr = "127.0.0.1:12345"
+		req.Header.Set("CF-Connecting-IP", cfIP)
+		req.Header.Set("Origin", testOrigin)
+		req.Header.Set("X-Requested-With", "XMLHttpRequest")
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		env.server.ServeHTTP(rec, req)
+		return rec
+	}
+
+	for i := 1; i <= 5; i++ {
+		rec := sendFromIP("203.0.113." + strconv.Itoa(i))
+		if rec.Code != http.StatusUnauthorized || decodeErrorCode(t, rec) != "INVALID_2FA_CODE" {
+			t.Fatalf("attempt %d = %d (%s), want 401 INVALID_2FA_CODE", i, rec.Code, rec.Body.String())
+		}
+	}
+
+	sixth := sendFromIP("203.0.113.6")
+	if sixth.Code != http.StatusTooManyRequests || decodeErrorCode(t, sixth) != "RATE_LIMITED" {
+		t.Fatalf("attempt 6 = %d (%s), want 429 RATE_LIMITED", sixth.Code, sixth.Body.String())
+	}
+}

@@ -81,6 +81,39 @@ type backupManifest struct {
 	Note       string   `json:"note,omitempty"`
 }
 
+type cappedSQLReader struct {
+	r     io.Reader
+	limit int64
+	read  int64
+}
+
+func (c *cappedSQLReader) Read(p []byte) (int, error) {
+	if c.limit > 0 {
+		remaining := c.limit - c.read
+		if remaining <= 0 {
+			var probe [1]byte
+			n, err := c.r.Read(probe[:])
+			if n > 0 {
+				return 0, executor.ErrDumpTooLarge
+			}
+			return 0, err
+		}
+		if int64(len(p)) > remaining {
+			p = p[:remaining]
+		}
+	}
+	n, err := c.r.Read(p)
+	c.read += int64(n)
+	return n, err
+}
+
+func (s *PanelService) databaseDumpLimit() int64 {
+	if s.maxDBDumpBytes > 0 {
+		return s.maxDBDumpBytes
+	}
+	return maxDatabaseDumpBytes
+}
+
 func (s *PanelService) acquireBackupLock(userID int64) (func(), error) {
 	s.backupOpMu.Lock()
 	if s.activeBackupUsers == nil {
@@ -205,10 +238,16 @@ func (s *PanelService) CreateBackup(ctx context.Context, user store.User, input 
 		}
 	}()
 
+	var maxFilesBytes int64
+	var diskQuotaMB int
+	if user.Plan != nil && user.Plan.DiskQuotaMB > 0 {
+		diskQuotaMB = user.Plan.DiskQuotaMB
+		maxFilesBytes = int64(user.Plan.DiskQuotaMB) * 1024 * 1024
+	}
 	zw := zip.NewWriter(tmpFile)
 	filesCount := 0
 	if scope == store.BackupScopeFull || scope == store.BackupScopeFiles {
-		archived, walkErr := s.writeUserFilesToBackupZip(user.Username, zw)
+		archived, walkErr := s.writeUserFilesToBackupZip(user.Username, zw, maxFilesBytes, diskQuotaMB)
 		if walkErr != nil {
 			closeBackupWriters(zw, tmpFile)
 			return store.ClientBackup{}, walkErr
@@ -217,6 +256,7 @@ func (s *PanelService) CreateBackup(ctx context.Context, user store.User, input 
 	}
 
 	dbNames := make([]string, 0, len(dbs))
+	dumpLimit := s.databaseDumpLimit()
 	for _, db := range dbs {
 		w, createErr := zw.CreateHeader(&zip.FileHeader{
 			Name:     "databases/" + db.DBName + ".sql",
@@ -227,7 +267,7 @@ func (s *PanelService) CreateBackup(ctx context.Context, user store.User, input 
 			closeBackupWriters(zw, tmpFile)
 			return store.ClientBackup{}, fmt.Errorf("create zip entry for db %s: %w", db.DBName, createErr)
 		}
-		if dumpErr := s.exec.DumpDatabase(ctx, db.DBName, w, maxDatabaseDumpBytes); dumpErr != nil {
+		if dumpErr := s.exec.DumpDatabase(ctx, db.DBName, w, dumpLimit); dumpErr != nil {
 			closeBackupWriters(zw, tmpFile)
 			if errors.Is(dumpErr, executor.ErrDumpTooLarge) {
 				return store.ClientBackup{}, newAppError(http.StatusRequestEntityTooLarge, "BACKUP_TOO_LARGE", fmt.Sprintf("Database %s exceeds maximum backup size", db.DBName))
@@ -323,7 +363,7 @@ func (s *PanelService) CreateBackup(ctx context.Context, user store.User, input 
 	return created, nil
 }
 
-func (s *PanelService) writeUserFilesToBackupZip(username string, zw *zip.Writer) (int, error) {
+func (s *PanelService) writeUserFilesToBackupZip(username string, zw *zip.Writer, maxFilesBytes int64, diskQuotaMB int) (int, error) {
 	baseDir, err := filepath.Abs(filepath.Clean(s.cfg.HostingDataDir()))
 	if err != nil {
 		return 0, fmt.Errorf("resolve data dir: %w", err)
@@ -361,6 +401,7 @@ func (s *PanelService) writeUserFilesToBackupZip(username string, zw *zip.Writer
 
 	totalEntries := 0
 	filesCount := 0
+	var archivedBytes int64
 	for _, entry := range topEntries {
 		name := entry.Name()
 		if name == ".logs" || name == ".tmp" || strings.HasPrefix(name, atomicTempPrefix) {
@@ -392,6 +433,9 @@ func (s *PanelService) writeUserFilesToBackupZip(username string, zw *zip.Writer
 			if info.Mode()&os.ModeSymlink != 0 {
 				return filesCount, newAppError(http.StatusForbidden, "SYMLINK_FORBIDDEN", "Symlinks are not allowed")
 			}
+			if !item.isDir && !info.Mode().IsRegular() {
+				return filesCount, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "Only regular files can be backed up")
+			}
 			hdr, hdrErr := zip.FileInfoHeader(info)
 			if hdrErr != nil {
 				return filesCount, fmt.Errorf("build zip header for %s: %w", item.relSlash, hdrErr)
@@ -414,7 +458,18 @@ func (s *PanelService) writeUserFilesToBackupZip(username string, zw *zip.Writer
 			if openErr != nil {
 				return filesCount, fmt.Errorf("open backup source %s: %w", item.relSlash, openErr)
 			}
-			_, copyErr := io.Copy(w, src)
+			var reader io.Reader = src
+			remaining := maxFilesBytes - archivedBytes
+			if maxFilesBytes > 0 {
+				if remaining < 0 {
+					if closeErr := src.Close(); closeErr != nil {
+						slog.Warn("close backup source after quota error", "path", item.relSlash, "error", closeErr)
+					}
+					return filesCount, newAppError(http.StatusForbidden, "QUOTA_EXCEEDED", fmt.Sprintf("Backup files exceed disk quota (%d MB)", diskQuotaMB))
+				}
+				reader = io.LimitReader(src, remaining+1)
+			}
+			copied, copyErr := io.Copy(w, reader)
 			closeErr := src.Close()
 			if copyErr != nil {
 				return filesCount, fmt.Errorf("archive file %s: %w", item.relSlash, copyErr)
@@ -422,6 +477,10 @@ func (s *PanelService) writeUserFilesToBackupZip(username string, zw *zip.Writer
 			if closeErr != nil {
 				return filesCount, fmt.Errorf("close backup source %s: %w", item.relSlash, closeErr)
 			}
+			if maxFilesBytes > 0 && copied > remaining {
+				return filesCount, newAppError(http.StatusForbidden, "QUOTA_EXCEEDED", fmt.Sprintf("Backup files exceed disk quota (%d MB)", diskQuotaMB))
+			}
+			archivedBytes += copied
 			filesCount++
 		}
 	}
@@ -567,17 +626,44 @@ func (s *PanelService) RestoreBackup(ctx context.Context, user store.User, backu
 	}
 
 	var (
-		fileEntries []fileRestoreEntry
-		dbEntries   []dbRestoreEntry
-		skippedDBs  []string
-		totalBytes  uint64
-		quotaBytes  uint64
+		fileEntries       []fileRestoreEntry
+		dbEntries         []dbRestoreEntry
+		skippedDBs        []string
+		archiveFilesBytes int64
+		overwriteBytes    int64
+		usedBytes         int64
+		quotaBytes        int64
+		existingRoot      *os.Root
 	)
 	if user.Plan.DiskQuotaMB <= 0 {
 		return RestoreBackupResult{}, newAppError(http.StatusForbidden, "QUOTA_EXCEEDED", "Disk quota is not available on current plan")
 	}
-	quotaBytes = uint64(user.Plan.DiskQuotaMB) * 1024 * 1024
+	quotaBytes = int64(user.Plan.DiskQuotaMB) * 1024 * 1024
+	dumpLimit := s.databaseDumpLimit()
+	if input.RestoreFiles {
+		var calcErr error
+		usedBytes, calcErr = s.calculateUserDiskBytes(user.Username)
+		if calcErr != nil {
+			return RestoreBackupResult{}, calcErr
+		}
+		baseDir, absErr := filepath.Abs(filepath.Clean(s.cfg.HostingDataDir()))
+		if absErr != nil {
+			return RestoreBackupResult{}, fmt.Errorf("resolve data dir: %w", absErr)
+		}
+		userRoot := filepath.Clean(filepath.Join(baseDir, user.Username))
+		if !strings.HasPrefix(userRoot, baseDir+string(os.PathSeparator)) {
+			return RestoreBackupResult{}, newAppError(http.StatusForbidden, "FORBIDDEN", "User root escapes data directory")
+		}
+		uRoot, openErr := openUserRoot(userRoot, false)
+		if openErr == nil {
+			existingRoot = uRoot
+			defer closeRoot(existingRoot)
+		} else if !errors.Is(openErr, os.ErrNotExist) {
+			return RestoreBackupResult{}, openErr
+		}
+	}
 
+	seenRestoreFiles := make(map[string]struct{})
 	// Pass 1: validate every entry before mutating files or databases.
 	for _, zf := range zr.File {
 		if zf.Mode()&os.ModeSymlink != 0 {
@@ -596,10 +682,31 @@ func (s *PanelService) RestoreBackup(ctx context.Context, user store.User, backu
 			}
 			isDir := zf.FileInfo().IsDir()
 			if !isDir {
-				if totalBytes+zf.UncompressedSize64 > quotaBytes || zf.UncompressedSize64 > quotaBytes {
+				// #nosec G115 -- quotaBytes is positive after DiskQuotaMB > 0 check
+				if zf.UncompressedSize64 > uint64(quotaBytes) {
 					return RestoreBackupResult{}, newAppError(http.StatusForbidden, "QUOTA_EXCEEDED", fmt.Sprintf("Restored files exceed disk quota (%d MB)", user.Plan.DiskQuotaMB))
 				}
-				totalBytes += zf.UncompressedSize64
+				// #nosec G115 -- bounded by positive quotaBytes above
+				entrySize := int64(zf.UncompressedSize64)
+				if archiveFilesBytes > quotaBytes-entrySize {
+					return RestoreBackupResult{}, newAppError(http.StatusForbidden, "QUOTA_EXCEEDED", fmt.Sprintf("Restored files exceed disk quota (%d MB)", user.Plan.DiskQuotaMB))
+				}
+				archiveFilesBytes += entrySize
+				if existingRoot != nil {
+					if _, seen := seenRestoreFiles[cleanRel]; !seen {
+						seenRestoreFiles[cleanRel] = struct{}{}
+						if exInfo, lerr := existingRoot.Lstat(cleanRel); lerr == nil {
+							if exInfo.Mode()&os.ModeSymlink != 0 {
+								return RestoreBackupResult{}, newAppError(http.StatusForbidden, "SYMLINK_FORBIDDEN", "Symlinks are not allowed")
+							}
+							if exInfo.Mode().IsRegular() {
+								overwriteBytes += exInfo.Size()
+							}
+						} else if !errors.Is(lerr, os.ErrNotExist) {
+							return RestoreBackupResult{}, fmt.Errorf("stat existing restore target %s: %w", cleanRel, lerr)
+						}
+					}
+				}
 			}
 			fileEntries = append(fileEntries, fileRestoreEntry{zf: zf, relPath: cleanRel, isDir: isDir})
 
@@ -619,7 +726,21 @@ func (s *PanelService) RestoreBackup(ctx context.Context, user store.User, backu
 				skippedDBs = append(skippedDBs, dbName)
 				continue
 			}
+			// #nosec G115 -- dumpLimit is always positive
+			if zf.UncompressedSize64 > uint64(dumpLimit) {
+				return RestoreBackupResult{}, newAppError(http.StatusRequestEntityTooLarge, "BACKUP_TOO_LARGE", fmt.Sprintf("Database dump %s exceeds maximum allowed size", dbName))
+			}
 			dbEntries = append(dbEntries, dbRestoreEntry{zf: zf, dbName: dbName})
+		}
+	}
+
+	if input.RestoreFiles && len(fileEntries) > 0 {
+		baseUsed := usedBytes - overwriteBytes
+		if baseUsed < 0 {
+			baseUsed = 0
+		}
+		if baseUsed+archiveFilesBytes > quotaBytes {
+			return RestoreBackupResult{}, newAppError(http.StatusForbidden, "QUOTA_EXCEEDED", fmt.Sprintf("Restored files exceed disk quota (%d MB)", user.Plan.DiskQuotaMB))
 		}
 	}
 
@@ -640,8 +761,7 @@ func (s *PanelService) RestoreBackup(ctx context.Context, user store.User, backu
 		}
 		defer closeRoot(uRoot)
 
-		var writtenTotal int64
-		maxTotal := int64(user.Plan.DiskQuotaMB) * 1024 * 1024
+		currentUsed := usedBytes
 
 		for _, entry := range fileEntries {
 			if entry.isDir {
@@ -656,7 +776,25 @@ func (s *PanelService) RestoreBackup(ctx context.Context, user store.User, backu
 					return RestoreBackupResult{}, mkErr
 				}
 			}
-			remaining := maxTotal - writtenTotal
+			var existingSize int64
+			if exInfo, lerr := uRoot.Lstat(entry.relPath); lerr == nil {
+				if exInfo.Mode()&os.ModeSymlink != 0 {
+					return RestoreBackupResult{}, newAppError(http.StatusForbidden, "SYMLINK_FORBIDDEN", "Symlinks are not allowed")
+				}
+				if exInfo.IsDir() {
+					return RestoreBackupResult{}, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "Target path is a directory")
+				}
+				if exInfo.Mode().IsRegular() {
+					existingSize = exInfo.Size()
+				}
+			} else if !errors.Is(lerr, os.ErrNotExist) {
+				return RestoreBackupResult{}, fmt.Errorf("stat restore target %s: %w", entry.relPath, lerr)
+			}
+			baseForFile := currentUsed - existingSize
+			if baseForFile < 0 {
+				baseForFile = 0
+			}
+			remaining := quotaBytes - baseForFile
 			if remaining < 0 {
 				return RestoreBackupResult{}, newAppError(http.StatusForbidden, "QUOTA_EXCEEDED", fmt.Sprintf("Restored files exceed disk quota (%d MB)", user.Plan.DiskQuotaMB))
 			}
@@ -681,7 +819,7 @@ func (s *PanelService) RestoreBackup(ctx context.Context, user store.User, backu
 			if closeErr != nil {
 				return RestoreBackupResult{}, fmt.Errorf("close zip entry %s: %w", entry.relPath, closeErr)
 			}
-			writtenTotal += writtenInfo.Size()
+			currentUsed = baseForFile + writtenInfo.Size()
 			restoredFiles++
 		}
 	}
@@ -693,9 +831,12 @@ func (s *PanelService) RestoreBackup(ctx context.Context, user store.User, backu
 		if openEntryErr != nil {
 			return RestoreBackupResult{}, fmt.Errorf("open db dump %s: %w", entry.dbName, openEntryErr)
 		}
-		restoreErr := s.exec.RestoreDatabase(ctx, entry.dbName, io.LimitReader(rc, maxDatabaseDumpBytes+1))
+		restoreErr := s.exec.RestoreDatabase(ctx, entry.dbName, &cappedSQLReader{r: rc, limit: dumpLimit})
 		closeErr := rc.Close()
 		if restoreErr != nil {
+			if errors.Is(restoreErr, executor.ErrDumpTooLarge) {
+				return RestoreBackupResult{}, newAppError(http.StatusRequestEntityTooLarge, "BACKUP_TOO_LARGE", fmt.Sprintf("Database dump %s exceeds maximum allowed size", entry.dbName))
+			}
 			return RestoreBackupResult{}, fmt.Errorf("restore database %s: %w", entry.dbName, restoreErr)
 		}
 		if closeErr != nil {
