@@ -7,6 +7,7 @@
     <IfModule mod_headers.c>
         Header always set X-Content-Type-Options "nosniff"
     </IfModule>
+    RedirectMatch 404 (?i)(^|/)(\.git(/|$)|\.env(\.|$))
 {{MAINTENANCE_BLOCK}}
 
     <Directory /home/hosting/{{USERNAME}}>

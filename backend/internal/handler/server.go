@@ -29,6 +29,7 @@ type Server struct {
 	Panel   *echo.Group
 	Admin   *echo.Group
 	Billing *service.BillingService
+	PanelSvc *service.PanelService
 }
 
 type ServerConfig struct {
@@ -147,7 +148,7 @@ func NewServer(cfg config.Config, st *store.Store, exec executor.Executor, opts 
 		lifecycleMu = &sync.Mutex{}
 	}
 	adminSvc := service.NewAdminService(st, exec, cfg, sc.Mailer, lifecycleMu)
-	panelSvc := service.NewPanelService(st, exec, cfg)
+	panelSvc := service.NewPanelService(st, exec, cfg, sc.GitHubOAuth)
 	billingSvc := service.NewBillingService(st, exec, cfg, sc.Mailer, lifecycleMu)
 	publicHandler := NewPublicHandler(st, cfg)
 	authHandler := NewAuthHandler(authSvc, cfg)
@@ -173,6 +174,9 @@ func NewServer(cfg config.Config, st *store.Store, exec executor.Executor, opts 
 	panelBackupCreateLimiter := middleware.NewIPRateLimiter(5, sc.RateWindow)
 	panelBackupRestoreLimiter := middleware.NewIPRateLimiter(5, sc.RateWindow)
 	panelBillingLimiter := middleware.NewIPRateLimiter(15, sc.RateWindow)
+	gitAPILimiter := middleware.NewIPRateLimiter(30, sc.RateWindow)
+	gitDeployLimiter := middleware.NewIPRateLimiter(6, sc.RateWindow)
+	webhookLimiter := middleware.NewIPRateLimiter(30, sc.RateWindow)
 	requireAuth := middleware.RequireAuth(authSvc, cfg.SessionCookieName())
 
 	api := e.Group("/api", middleware.StrictCSRF(cfg.AppOrigin))
@@ -190,6 +194,7 @@ func NewServer(cfg config.Config, st *store.Store, exec executor.Executor, opts 
 	api.GET("/auth/google/callback", authHandler.GoogleCallback, oauthLimiter.Middleware())
 	api.GET("/auth/github", authHandler.GitHubStart, oauthLimiter.Middleware())
 	api.GET("/auth/github/callback", authHandler.GitHubCallback, oauthLimiter.Middleware())
+	api.POST("/webhooks/github/:domain_id", panelHandler.GitHubWebhook, webhookLimiter.Middleware())
 
 	authGroup := api.Group("/auth", requireAuth)
 	authGroup.POST("/logout", authHandler.Logout)
@@ -218,6 +223,12 @@ func NewServer(cfg config.Config, st *store.Store, exec executor.Executor, opts 
 	panelGroup.PATCH("/domains/:id/php", panelHandler.SwitchDomainPHP)
 	panelGroup.PATCH("/domains/:id/settings", panelHandler.UpdateDomainSettings)
 	panelGroup.DELETE("/domains/:id", panelHandler.DeleteDomain)
+	panelGroup.GET("/github/repos", panelHandler.ListGitHubRepos, gitAPILimiter.UserMiddleware())
+	panelGroup.GET("/github/repos/:owner/:repo/branches", panelHandler.ListGitHubBranches, gitAPILimiter.UserMiddleware())
+	panelGroup.GET("/domains/:id/git", panelHandler.GetDomainGit)
+	panelGroup.PUT("/domains/:id/git", panelHandler.UpsertDomainGit, middleware.BlockDuringImpersonation())
+	panelGroup.DELETE("/domains/:id/git", panelHandler.DeleteDomainGit, middleware.BlockDuringImpersonation())
+	panelGroup.POST("/domains/:id/git/deploy", panelHandler.DeployDomainGit, middleware.BlockDuringImpersonation(), gitDeployLimiter.UserMiddleware())
 	panelGroup.GET("/php/options", panelHandler.GetPHPOptions)
 	panelGroup.PUT("/php/options", panelHandler.UpdatePHPOptions)
 	panelGroup.GET("/php/extensions", panelHandler.GetPHPExtensions)
@@ -306,10 +317,11 @@ func NewServer(cfg config.Config, st *store.Store, exec executor.Executor, opts 
 	}
 
 	return &Server{
-		Echo:    e,
-		Panel:   panelGroup,
-		Admin:   adminGroup,
-		Billing: billingSvc,
+		Echo:     e,
+		Panel:    panelGroup,
+		Admin:    adminGroup,
+		Billing:  billingSvc,
+		PanelSvc: panelSvc,
 	}
 }
 

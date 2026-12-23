@@ -224,6 +224,42 @@ func (l *LinuxExecutor) RestoreDatabase(ctx context.Context, dbName string, sqlD
 	return nil
 }
 
+func (l *LinuxExecutor) GitDeploy(ctx context.Context, req GitDeployRequest) (GitDeployResult, error) {
+	if err := ValidateUsername(req.Username); err != nil {
+		return GitDeployResult{}, err
+	}
+	if err := ValidateSubdomain(req.Subdomain); err != nil {
+		return GitDeployResult{}, err
+	}
+	if err := ValidateGitRepoFullName(req.RepoFullName); err != nil {
+		return GitDeployResult{}, err
+	}
+	if err := ValidateGitBranch(req.Branch); err != nil {
+		return GitDeployResult{}, err
+	}
+	if err := ValidateGitHubToken(req.AccessToken); err != nil {
+		return GitDeployResult{}, err
+	}
+
+	deployCtx, cancel := context.WithTimeout(ctx, 130*time.Second)
+	defer cancel()
+
+	script := filepath.Join(l.scriptsDir, "provision-user.sh")
+	out, err := l.run(deployCtx, req.AccessToken+"\n", "sudo", script, "--git-deploy", req.Username, req.Subdomain, req.RepoFullName, req.Branch)
+	sanitized := sanitizeGitOutput(string(out), req.AccessToken)
+	sha, msg, cleaned := parseGitDeployMarkers(sanitized)
+	res := GitDeployResult{
+		CommitSHA:     sha,
+		CommitMessage: msg,
+		Output:        cleaned,
+	}
+	if err != nil {
+		errMsg := strings.ReplaceAll(err.Error(), req.AccessToken, "[REDACTED]")
+		return res, fmt.Errorf("provision-user.sh --git-deploy for %s/%s failed: %s (%s)", req.Username, req.Subdomain, errMsg, cleaned)
+	}
+	return res, nil
+}
+
 func (l *LinuxExecutor) ProvisionUser(ctx context.Context, username, sftpPassword string) error {
 	if err := ValidateUsername(username); err != nil {
 		return err

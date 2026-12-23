@@ -133,3 +133,31 @@ CREATE INDEX IF NOT EXISTS idx_audit_logs_actor_user_created ON audit_logs(actor
 CREATE INDEX IF NOT EXISTS idx_audit_logs_action_created ON audit_logs(action, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_invoices_user_created ON invoices(user_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_invoices_status_created ON invoices(status, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS domain_git_configs (
+    domain_id INTEGER PRIMARY KEY REFERENCES domains(id) ON DELETE CASCADE,
+    repo_full_name TEXT NOT NULL,
+    branch TEXT NOT NULL,
+    auto_deploy INTEGER NOT NULL DEFAULT 0 CHECK (auto_deploy IN (0, 1)),
+    webhook_secret_enc TEXT NOT NULL DEFAULT '',
+    last_commit_sha TEXT NOT NULL DEFAULT '',
+    last_commit_message TEXT NOT NULL DEFAULT '',
+    last_deploy_status TEXT NOT NULL DEFAULT '',
+    last_deployed_at DATETIME,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS git_deploy_logs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    domain_id INTEGER NOT NULL REFERENCES domains(id) ON DELETE CASCADE,
+    trigger TEXT NOT NULL CHECK (trigger IN ('manual', 'webhook')),
+    commit_sha TEXT NOT NULL DEFAULT '',
+    commit_message TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL CHECK (status IN ('success', 'failed')),
+    output TEXT NOT NULL DEFAULT '',
+    duration_ms INTEGER NOT NULL DEFAULT 0,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_git_deploy_logs_domain_id ON git_deploy_logs(domain_id, id DESC);

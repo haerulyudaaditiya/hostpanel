@@ -88,8 +88,8 @@ func TestMigrateAndIdempotency(t *testing.T) {
 	if err := st.DB().QueryRowContext(ctx, `PRAGMA user_version;`).Scan(&uv); err != nil {
 		t.Fatalf("read user_version: %v", err)
 	}
-	if uv != 8 {
-		t.Fatalf("user_version = %d, want 8", uv)
+	if uv != 9 {
+		t.Fatalf("user_version = %d, want 9", uv)
 	}
 }
 
@@ -482,8 +482,8 @@ func TestMigrateV2ToV3AuditLogsAndIndexes(t *testing.T) {
 	if err := st.DB().QueryRowContext(ctx, `PRAGMA user_version`).Scan(&version); err != nil {
 		t.Fatalf("read user_version: %v", err)
 	}
-	if version != 8 {
-		t.Fatalf("user_version = %d, want 8", version)
+	if version != 9 {
+		t.Fatalf("user_version = %d, want 9", version)
 	}
 
 	var targetUserID sql.NullInt64
@@ -658,8 +658,8 @@ func TestMigrateV3ToV4PreservesDataAndIdempotency(t *testing.T) {
 	if err := st.DB().QueryRowContext(ctx, `PRAGMA user_version`).Scan(&version); err != nil {
 		t.Fatalf("read user_version: %v", err)
 	}
-	if version != 8 {
-		t.Fatalf("user_version = %d, want 8", version)
+	if version != 9 {
+		t.Fatalf("user_version = %d, want 9", version)
 	}
 
 	u, err := st.GetUserByEmail(ctx, "alice@example.test")
@@ -810,8 +810,8 @@ func TestMigrateV4ToV5PreservesDataAndConstraints(t *testing.T) {
 	if err := st.DB().QueryRowContext(ctx, `PRAGMA user_version`).Scan(&uv); err != nil {
 		t.Fatalf("read user_version: %v", err)
 	}
-	if uv != 8 {
-		t.Fatalf("user_version = %d, want 8", uv)
+	if uv != 9 {
+		t.Fatalf("user_version = %d, want 9", uv)
 	}
 
 	u, err := st.GetUserByEmail(ctx, "alice@example.test")
@@ -926,8 +926,8 @@ func TestMigrateV5ToV6AndClientBackupsCRUD(t *testing.T) {
 	if err := st.DB().QueryRowContext(ctx, `PRAGMA user_version`).Scan(&uv); err != nil {
 		t.Fatalf("read user_version: %v", err)
 	}
-	if uv != 8 {
-		t.Fatalf("user_version = %d, want 8", uv)
+	if uv != 9 {
+		t.Fatalf("user_version = %d, want 9", uv)
 	}
 
 	if _, err := st.DB().ExecContext(ctx,
@@ -1071,8 +1071,8 @@ func TestMigrateV6ToV7AndTOTPLifecycle(t *testing.T) {
 	if err := st.DB().QueryRowContext(ctx, `PRAGMA user_version`).Scan(&uv); err != nil {
 		t.Fatalf("read user_version: %v", err)
 	}
-	if uv != 8 {
-		t.Fatalf("user_version = %d, want 8", uv)
+	if uv != 9 {
+		t.Fatalf("user_version = %d, want 9", uv)
 	}
 
 	admin, err := st.GetUserByEmail(ctx, "admin@example.test")
@@ -1183,8 +1183,8 @@ func TestMigrateV7ToV8AndGitHubConnection(t *testing.T) {
 	if err := st.DB().QueryRowContext(ctx, `PRAGMA user_version`).Scan(&uv); err != nil {
 		t.Fatalf("read user_version: %v", err)
 	}
-	if uv != 8 {
-		t.Fatalf("user_version = %d, want 8", uv)
+	if uv != 9 {
+		t.Fatalf("user_version = %d, want 9", uv)
 	}
 
 	u1, err := st.GetUserByEmail(ctx, "one@example.test")
@@ -1262,5 +1262,151 @@ func TestUserGoogleConnectionLifecycle(t *testing.T) {
 	}
 	if cleared.GoogleLinked || cleared.GoogleSub != "" {
 		t.Fatalf("unexpected cleared google user: %+v", cleared)
+	}
+}
+
+func TestMigrateV8ToV9AndGitDeployLogsPruning(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	st := openTestStore(t)
+
+	// Seed a v8 database with one user and one domain.
+	v8Stmts := []string{
+		`CREATE TABLE plans (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			name TEXT NOT NULL UNIQUE,
+			price_idr INTEGER NOT NULL DEFAULT 20000,
+			max_domains INTEGER NOT NULL DEFAULT 2,
+			max_databases INTEGER NOT NULL DEFAULT 2,
+			disk_quota_mb INTEGER NOT NULL DEFAULT 150,
+			max_upload_mb INTEGER NOT NULL DEFAULT 30,
+			is_active INTEGER NOT NULL DEFAULT 1,
+			created_at TEXT NOT NULL DEFAULT (datetime('now')),
+			updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+		)`,
+		`CREATE TABLE users (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			name TEXT NOT NULL,
+			username TEXT UNIQUE,
+			email TEXT NOT NULL UNIQUE,
+			password_hash TEXT,
+			google_sub TEXT UNIQUE,
+			github_id TEXT,
+			github_username TEXT NOT NULL DEFAULT '',
+			github_token_enc TEXT NOT NULL DEFAULT '',
+			github_scope TEXT NOT NULL DEFAULT '',
+			github_connected_at DATETIME,
+			email_verified_at TEXT,
+			role TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('admin', 'user')),
+			status TEXT NOT NULL DEFAULT 'onboarding' CHECK (status IN ('onboarding', 'pending', 'active', 'suspended')),
+			plan_id INTEGER REFERENCES plans(id) ON DELETE RESTRICT,
+			token_version INTEGER NOT NULL DEFAULT 1,
+			expires_at TEXT,
+			expiry_reminded_at TEXT,
+			suspend_reason TEXT CHECK (suspend_reason IN ('billing', 'admin')),
+			php_display_errors INTEGER NOT NULL DEFAULT 0 CHECK (php_display_errors IN (0, 1)),
+			php_memory_limit_mb INTEGER NOT NULL DEFAULT 128 CHECK (php_memory_limit_mb IN (64, 128, 256)),
+			php_max_execution_time INTEGER NOT NULL DEFAULT 30 CHECK (php_max_execution_time IN (30, 60, 120)),
+			totp_secret_enc TEXT NOT NULL DEFAULT '',
+			totp_enabled INTEGER NOT NULL DEFAULT 0 CHECK (totp_enabled IN (0, 1)),
+			totp_recovery_hashes TEXT NOT NULL DEFAULT '[]',
+			totp_last_step INTEGER NOT NULL DEFAULT 0,
+			created_at TEXT NOT NULL DEFAULT (datetime('now')),
+			updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+		)`,
+		`CREATE TABLE domains (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+			subdomain TEXT NOT NULL UNIQUE,
+			php_version TEXT NOT NULL DEFAULT '8.3',
+			docroot_subpath TEXT NOT NULL DEFAULT '',
+			maintenance_mode INTEGER NOT NULL DEFAULT 0 CHECK (maintenance_mode IN (0, 1)),
+			created_at TEXT NOT NULL DEFAULT (datetime('now')),
+			updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+		)`,
+		`INSERT INTO users (name, username, email, role, status) VALUES ('Dev', 'devuser', 'dev@example.test', 'user', 'active')`,
+		`INSERT INTO domains (user_id, subdomain, php_version) VALUES (1, 'myapp', '8.3')`,
+		`PRAGMA user_version = 8`,
+	}
+	for _, stmt := range v8Stmts {
+		if _, err := st.DB().ExecContext(ctx, stmt); err != nil {
+			t.Fatalf("seed v8 stmt error = %v", err)
+		}
+	}
+
+	if err := st.Migrate(ctx); err != nil {
+		t.Fatalf("Migrate() v8->v9 error = %v", err)
+	}
+	if err := st.Migrate(ctx); err != nil {
+		t.Fatalf("second Migrate() error = %v", err)
+	}
+
+	var uv int
+	if err := st.DB().QueryRowContext(ctx, `PRAGMA user_version`).Scan(&uv); err != nil {
+		t.Fatalf("read user_version: %v", err)
+	}
+	if uv != 9 {
+		t.Fatalf("user_version = %d, want 9", uv)
+	}
+
+	cfg, err := st.UpsertDomainGitConfig(ctx, 1, "octocat/myapp", "main", true, "v1:secret")
+	if err != nil {
+		t.Fatalf("UpsertDomainGitConfig: %v", err)
+	}
+	if !cfg.HasWebhookSecret || !cfg.AutoDeploy || cfg.RepoFullName != "octocat/myapp" || cfg.Branch != "main" {
+		t.Fatalf("unexpected git config: %+v", cfg)
+	}
+
+	// Empty secret on subsequent upsert preserves existing encrypted secret.
+	cfg2, err := st.UpsertDomainGitConfig(ctx, 1, "octocat/myapp", "develop", false, "")
+	if err != nil {
+		t.Fatalf("second UpsertDomainGitConfig: %v", err)
+	}
+	if cfg2.WebhookSecretEnc != "v1:secret" || !cfg2.HasWebhookSecret || cfg2.Branch != "develop" || cfg2.AutoDeploy {
+		t.Fatalf("expected secret preserved on upsert: %+v", cfg2)
+	}
+
+	if err := st.UpdateDomainGitDeployResult(ctx, 1, "abc1234", "initial deploy", GitDeployStatusSuccess); err != nil {
+		t.Fatalf("UpdateDomainGitDeployResult: %v", err)
+	}
+	cfg3, err := st.GetDomainGitConfig(ctx, 1)
+	if err != nil {
+		t.Fatalf("GetDomainGitConfig: %v", err)
+	}
+	if cfg3.LastCommitSHA != "abc1234" || cfg3.LastDeployStatus != GitDeployStatusSuccess || cfg3.LastDeployedAt == nil {
+		t.Fatalf("unexpected git config after deploy result: %+v", cfg3)
+	}
+
+	// Insert 12 logs; only latest 10 should remain in DESC order.
+	for i := 1; i <= 12; i++ {
+		if _, err := st.InsertGitDeployLog(ctx, GitDeployLog{
+			DomainID:      1,
+			Trigger:       GitDeployTriggerManual,
+			CommitSHA:     "sha" + string(rune('a'+(i-1))),
+			CommitMessage: "deploy",
+			Status:        GitDeployStatusSuccess,
+			Output:        "ok",
+			DurationMS:    int64(i * 100),
+		}); err != nil {
+			t.Fatalf("InsertGitDeployLog(%d): %v", i, err)
+		}
+	}
+
+	logs, err := st.ListGitDeployLogs(ctx, 1, 10)
+	if err != nil {
+		t.Fatalf("ListGitDeployLogs: %v", err)
+	}
+	if len(logs) != 10 {
+		t.Fatalf("got %d logs, want 10", len(logs))
+	}
+	if logs[0].DurationMS != 1200 || logs[9].DurationMS != 300 {
+		t.Fatalf("unexpected pruning/order: first=%d last=%d", logs[0].DurationMS, logs[9].DurationMS)
+	}
+
+	if err := st.DeleteDomainGitConfig(ctx, 1); err != nil {
+		t.Fatalf("DeleteDomainGitConfig: %v", err)
+	}
+	if _, err := st.GetDomainGitConfig(ctx, 1); err != ErrNotFound {
+		t.Fatalf("GetDomainGitConfig after delete err = %v, want ErrNotFound", err)
 	}
 }

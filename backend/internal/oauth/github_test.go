@@ -220,3 +220,64 @@ func TestGitHubClientEmailSelectionAndErrors(t *testing.T) {
 		}
 	})
 }
+
+func TestGitHubClientListReposAndBranches(t *testing.T) {
+	t.Parallel()
+
+	apiSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer tok-gh" {
+			t.Errorf("unexpected auth header: %q", r.Header.Get("Authorization"))
+		}
+		switch r.URL.Path {
+		case "/user/repos":
+			if r.URL.Query().Get("per_page") != "100" || r.URL.Query().Get("sort") != "updated" {
+				t.Errorf("unexpected repos query: %s", r.URL.RawQuery)
+			}
+			if _, err := w.Write([]byte(`[
+				{"full_name":"octocat/site","private":true,"default_branch":"main","updated_at":"2026-12-24T00:00:00Z","html_url":"https://github.com/octocat/site"},
+				{"full_name":"octocat/docs","private":false,"default_branch":"master","updated_at":"2026-12-23T00:00:00Z","html_url":"https://github.com/octocat/docs"}
+			]`)); err != nil {
+				t.Errorf("write repos: %v", err)
+			}
+		case "/repos/octocat/site/branches":
+			if _, err := w.Write([]byte(`[{"name":"main"},{"name":"staging"}]`)); err != nil {
+				t.Errorf("write branches: %v", err)
+			}
+		default:
+			w.WriteHeader(http.StatusInternalServerError)
+		}
+	}))
+	defer apiSrv.Close()
+
+	client := NewGitHubClientWithEndpoints(config.Config{
+		GitHubClientID:     "id",
+		GitHubClientSecret: "sec",
+		GitHubRedirectURL:  "http://localhost/cb",
+	}, GitHubEndpoints{APIBaseURL: apiSrv.URL})
+
+	repos, err := client.ListRepos(context.Background(), "tok-gh")
+	if err != nil {
+		t.Fatalf("ListRepos() error = %v", err)
+	}
+	if len(repos) != 2 || repos[0].FullName != "octocat/site" || !repos[0].Private || repos[0].DefaultBranch != "main" {
+		t.Fatalf("unexpected repos: %+v", repos)
+	}
+
+	branches, err := client.ListBranches(context.Background(), "tok-gh", "octocat", "site")
+	if err != nil {
+		t.Fatalf("ListBranches() error = %v", err)
+	}
+	if len(branches) != 2 || branches[0] != "main" || branches[1] != "staging" {
+		t.Fatalf("unexpected branches: %+v", branches)
+	}
+
+	for _, bad := range [][2]string{{"..", "repo"}, {"owner", ".."}, {"a/b", "repo"}, {"owner", "a;b"}} {
+		if _, err := client.ListBranches(context.Background(), "tok-gh", bad[0], bad[1]); err == nil {
+			t.Fatalf("expected invalid slug error for %v", bad)
+		}
+	}
+
+	if _, err := client.ListBranches(context.Background(), "tok-gh", "octocat", "missing"); err == nil {
+		t.Fatal("expected non-200 error for missing repo")
+	}
+}

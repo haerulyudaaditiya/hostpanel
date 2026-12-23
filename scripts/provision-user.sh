@@ -64,6 +64,32 @@ validate_db_name() {
   esac
 }
 
+validate_subdomain() {
+  local sub="$1"
+  [[ "$sub" =~ ^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$ ]] || err "invalid subdomain format"
+  case "$sub" in
+    www|pma|phpmyadmin|admin|panel|api|mail|ftp|sftp|terminal)
+      err "reserved subdomain: $sub"
+      ;;
+  esac
+}
+
+validate_git_repo() {
+  local repo="$1"
+  [[ "$repo" =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]] || err "invalid git repository name"
+  [[ "$repo" != *".."* ]] || err "invalid git repository name"
+  local owner="${repo%%/*}"
+  local name="${repo#*/}"
+  [[ "$owner" != "." && "$owner" != ".." && "$owner" != -* ]] || err "invalid git repository owner"
+  [[ "$name" != "." && "$name" != ".." && "$name" != -* ]] || err "invalid git repository name"
+}
+
+validate_git_branch() {
+  local branch="$1"
+  [[ "$branch" =~ ^[A-Za-z0-9][A-Za-z0-9._/-]{0,127}$ ]] || err "invalid git branch name"
+  [[ "$branch" != *".."* && "$branch" != *"//"* && "$branch" != *"@{"* && "$branch" != *"/."* && "$branch" != */ && "$branch" != *. && "$branch" != *.lock ]] || err "invalid git branch name"
+}
+
 render_php_pools() {
   local user="$1"
   local display_errors="$2"
@@ -146,6 +172,139 @@ if [[ $# -eq 2 && "$1" == "--restore-db" ]]; then
     "$cli" -e "CREATE USER '\''${rst_user}'\''@'\''localhost'\'' IDENTIFIED BY '\''${rst_pass}'\''; GRANT ALL PRIVILEGES ON \`${escaped_db}\`.* TO '\''${rst_user}'\''@'\''localhost'\''; FLUSH PRIVILEGES;" </dev/null
     "$cli" --defaults-extra-file="$tmp_cnf" --sandbox --one-database -- "$db"
   ' _ "$DB_NAME"
+  exit 0
+fi
+
+if [[ $# -eq 5 && "$1" == "--git-deploy" ]]; then
+  USERNAME="$2"
+  SUBDOMAIN="$3"
+  REPO_FULL_NAME="$4"
+  BRANCH="$5"
+  validate_container "$CONTAINER"
+  validate_username "$USERNAME"
+  validate_subdomain "$SUBDOMAIN"
+  validate_git_repo "$REPO_FULL_NAME"
+  validate_git_branch "$BRANCH"
+  lxc_run id -u "$USERNAME" >/dev/null 2>&1 || err "user not found in container: $USERNAME"
+  GH_TOKEN=""
+  IFS= read -r GH_TOKEN || true
+  if [[ -z "$GH_TOKEN" || ${#GH_TOKEN} -gt 512 ]]; then
+    unset GH_TOKEN
+    err "github token from stdin is missing or too long"
+  fi
+  if [[ "$GH_TOKEN" == *$'\r'* ]]; then
+    unset GH_TOKEN
+    err "github token contains forbidden carriage return"
+  fi
+  printf '%s\n' "$GH_TOKEN" | lxc_pipe bash -euo pipefail -c '
+    user="$1"
+    sub="$2"
+    repo="$3"
+    branch="$4"
+    token=""
+    IFS= read -r token || true
+    if [[ -z "$token" ]]; then
+      echo "missing github token" >&2
+      exit 1
+    fi
+    home_dir="/home/hosting/${user}"
+    tmp_root="${home_dir}/.tmp"
+    site_dir="${home_dir}/${sub}"
+    target_dir="${site_dir}/public_html"
+    repo_url="https://github.com/${repo}.git"
+
+    [[ -d "$home_dir" && ! -L "$home_dir" ]] || { echo "invalid home directory" >&2; exit 1; }
+    [[ -d "$site_dir" && ! -L "$site_dir" ]] || { echo "invalid site directory" >&2; exit 1; }
+    [[ ! -L "$target_dir" ]] || { echo "target directory cannot be a symlink" >&2; exit 1; }
+    [[ ! -L "${target_dir}/.git" ]] || { echo ".git cannot be a symlink" >&2; exit 1; }
+    mkdir -p "$tmp_root" "$target_dir"
+    chown -h "${user}:${user}" "$tmp_root"
+    chmod 0700 "$tmp_root"
+
+    token_file="$(mktemp /tmp/hp-ghtok.XXXXXX)"
+    askpass="$(mktemp /tmp/hp-askpass.XXXXXX)"
+    clone_dir=""
+    env_backup=""
+    cleanup() {
+      rm -f "$token_file" "$askpass" "$env_backup"
+      if [[ -n "$clone_dir" && -d "$clone_dir" ]]; then
+        rm -rf "$clone_dir"
+      fi
+    }
+    trap cleanup EXIT
+
+    printf "%s" "$token" > "$token_file"
+    unset token
+    chown "${user}:${user}" "$token_file"
+    chmod 0600 "$token_file"
+
+    cat > "$askpass" <<ASKPASS
+#!/bin/sh
+case "\$1" in
+  *Username*) echo "x-access-token" ;;
+  *) cat "${token_file}" ;;
+esac
+ASKPASS
+    chown "${user}:${user}" "$askpass"
+    chmod 0700 "$askpass"
+
+    run_git() {
+      runuser -u "$user" -- env \
+        GIT_TERMINAL_PROMPT=0 \
+        GIT_CONFIG_NOSYSTEM=1 \
+        GIT_ASKPASS="$askpass" \
+        timeout 120 git \
+          -c core.symlinks=false \
+          -c core.hooksPath=/dev/null \
+          -c protocol.allow=never \
+          -c protocol.https.allow=always \
+          "$@"
+    }
+
+    if [[ ! -d "${target_dir}/.git" ]]; then
+      clone_dir="$(mktemp -d "${tmp_root}/git-deploy.XXXXXX")"
+      chown "${user}:${user}" "$clone_dir"
+      chmod 0700 "$clone_dir"
+
+      run_git clone --depth=1 --single-branch --branch "$branch" -- "$repo_url" "$clone_dir/repo"
+
+      if [[ -f "${target_dir}/.env" && ! -L "${target_dir}/.env" ]]; then
+        env_backup="$(mktemp /tmp/hp-env.XXXXXX)"
+        chmod 0600 "$env_backup"
+        cp -p "${target_dir}/.env" "$env_backup"
+      fi
+
+      find "$target_dir" -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +
+      find "$clone_dir/repo" -mindepth 1 -maxdepth 1 -exec mv -- {} "$target_dir"/ \;
+
+      if [[ -n "$env_backup" && -f "$env_backup" ]]; then
+        rm -f "${target_dir}/.env"
+        cp -P -p "$env_backup" "${target_dir}/.env"
+        chown -h "${user}:hostpanel" "${target_dir}/.env"
+        chmod 0640 "${target_dir}/.env"
+      fi
+    else
+      if run_git -C "$target_dir" remote get-url origin >/dev/null 2>&1; then
+        run_git -C "$target_dir" remote set-url origin "$repo_url"
+      else
+        run_git -C "$target_dir" remote add origin "$repo_url"
+      fi
+      run_git -C "$target_dir" fetch --depth=1 origin "$branch"
+      run_git -C "$target_dir" reset --hard FETCH_HEAD
+      run_git -C "$target_dir" clean -fd -e .env
+    fi
+
+    chown -Rh "${user}:hostpanel" "$target_dir"
+    chmod 2770 "$target_dir"
+    setfacl -R -P -m "u:${user}:rwx,g:hostpanel:rwx,o::---" "$target_dir" 2>/dev/null || true
+    setfacl -P -d -m "u:${user}:rwx,g:hostpanel:rwx,o::---" "$target_dir" 2>/dev/null || true
+
+    sha="$(run_git -C "$target_dir" rev-parse --short HEAD)"
+    msg="$(run_git -C "$target_dir" log -1 --pretty=%s)"
+    printf "HP_COMMIT_SHA=%s\n" "$sha"
+    printf "HP_COMMIT_MSG=%s\n" "$msg"
+  ' _ "$USERNAME" "$SUBDOMAIN" "$REPO_FULL_NAME" "$BRANCH"
+  unset GH_TOKEN
   exit 0
 fi
 

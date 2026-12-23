@@ -898,3 +898,100 @@ func TestLinuxAndMockExecutorDumpRestoreDatabase(t *testing.T) {
 		t.Fatalf("mock restored dump = %q (ok=%v), want SELECT 99;\\n", string(got), ok)
 	}
 }
+
+func TestGitDeployValidationAndRedaction(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+
+	// Valid repo & branch names.
+	for _, repo := range []string{"octocat/hello-world", "my_org/my.repo-1"} {
+		if err := ValidateGitRepoFullName(repo); err != nil {
+			t.Fatalf("expected valid repo %q, got %v", repo, err)
+		}
+	}
+	for _, branch := range []string{"main", "release/v1.0", "feature_auth-2"} {
+		if err := ValidateGitBranch(branch); err != nil {
+			t.Fatalf("expected valid branch %q, got %v", branch, err)
+		}
+	}
+
+	// Unsafe repo names.
+	for _, bad := range []string{"", "noslash", "../evil", "a/../b", "-owner/repo", "owner/-repo", "owner/repo;rm", "a/b/c", "owner/repo$x"} {
+		if err := ValidateGitRepoFullName(bad); !errors.Is(err, ErrInvalidInput) {
+			t.Fatalf("expected ErrInvalidInput for repo %q, got %v", bad, err)
+		}
+	}
+	// Unsafe branch names.
+	for _, bad := range []string{"", "-main", "a..b", "a//b", "main@{0}", "feat/.hidden", "main/", "main.", "main.lock", "main;id", "main\nid"} {
+		if err := ValidateGitBranch(bad); !errors.Is(err, ErrInvalidInput) {
+			t.Fatalf("expected ErrInvalidInput for branch %q, got %v", bad, err)
+		}
+	}
+
+	// LinuxExecutor passes token via stdin only and redacts token from output and errors.
+	secretToken := "gho_super_secret_token_999"
+	linuxExec, cmds, _ := newTestLinuxExecutor(t, false)
+	linuxExec.run = func(_ context.Context, stdin string, name string, args ...string) ([]byte, error) {
+		*cmds = append(*cmds, recordedCmd{stdin: stdin, name: name, args: args})
+		return []byte("Cloning with " + secretToken + "\nHP_COMMIT_SHA=deadbee\nHP_COMMIT_MSG=fix auth\n"), nil
+	}
+	res, err := linuxExec.GitDeploy(ctx, GitDeployRequest{
+		Username:     "alice",
+		Subdomain:    "blog",
+		RepoFullName: "octocat/blog",
+		Branch:       "main",
+		AccessToken:  secretToken,
+	})
+	if err != nil {
+		t.Fatalf("LinuxExecutor.GitDeploy error = %v", err)
+	}
+	wantArgs := []string{"/usr/local/sbin/panel-scripts/provision-user.sh", "--git-deploy", "alice", "blog", "octocat/blog", "main"}
+	if len(*cmds) != 1 || (*cmds)[0].name != "sudo" || !slices.Equal((*cmds)[0].args, wantArgs) {
+		t.Fatalf("unexpected git deploy cmd: %+v", *cmds)
+	}
+	if (*cmds)[0].stdin != secretToken+"\n" {
+		t.Fatalf("expected token via stdin, got %q", (*cmds)[0].stdin)
+	}
+	if res.CommitSHA != "deadbee" || res.CommitMessage != "fix auth" {
+		t.Fatalf("unexpected markers parsed: %+v", res)
+	}
+	if strings.Contains(res.Output, secretToken) || !strings.Contains(res.Output, "[REDACTED]") {
+		t.Fatalf("expected redacted token in output, got %q", res.Output)
+	}
+
+	// Error redaction check.
+	linuxFail, _, _ := newTestLinuxExecutor(t, false)
+	linuxFail.run = func(_ context.Context, _ string, _ string, _ ...string) ([]byte, error) {
+		return []byte("fatal: auth failed for " + secretToken), errors.New("exit 128: " + secretToken)
+	}
+	_, failErr := linuxFail.GitDeploy(ctx, GitDeployRequest{
+		Username:     "alice",
+		Subdomain:    "blog",
+		RepoFullName: "octocat/blog",
+		Branch:       "main",
+		AccessToken:  secretToken,
+	})
+	if failErr == nil || strings.Contains(failErr.Error(), secretToken) {
+		t.Fatalf("expected redacted error, got %v", failErr)
+	}
+
+	// MockExecutor writes marker file inside public_html.
+	tmpDir := t.TempDir()
+	mockExec, err := NewMockExecutor(testDevConfig(tmpDir, false))
+	if err != nil {
+		t.Fatalf("NewMockExecutor: %v", err)
+	}
+	mockRes, err := mockExec.GitDeploy(ctx, GitDeployRequest{
+		Username:     "alice",
+		Subdomain:    "blog",
+		RepoFullName: "octocat/blog",
+		Branch:       "main",
+		AccessToken:  secretToken,
+	})
+	if err != nil {
+		t.Fatalf("MockExecutor.GitDeploy: %v", err)
+	}
+	if mockRes.CommitSHA != "mock123" || strings.Contains(mockRes.Output, secretToken) {
+		t.Fatalf("unexpected mock git deploy result: %+v", mockRes)
+	}
+}

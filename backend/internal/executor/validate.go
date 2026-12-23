@@ -20,6 +20,8 @@ var (
 	dbSuffixRe       = regexp.MustCompile(`^[a-z0-9_]{1,16}$`)
 	dbIdentifierRe   = regexp.MustCompile(`^[a-z0-9_]{1,32}$`)
 	docrootSubpathRe = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._/-]{0,63}$`)
+	gitRepoRe        = regexp.MustCompile(`^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$`)
+	gitBranchRe      = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/-]{0,127}$`)
 
 	supportedPHPSet = map[string]struct{}{
 		"8.2": {},
@@ -212,6 +214,49 @@ func ValidatePHPConfig(cfg PHPConfig) error {
 	}
 	if cfg.UploadMaxMB < 1 || cfg.UploadMaxMB > 95 {
 		return fmt.Errorf("%w: upload_max_mb must be between 1 and 95", ErrInvalidInput)
+	}
+	return nil
+}
+
+func ValidateGitRepoFullName(repo string) error {
+	if !gitRepoRe.MatchString(repo) || strings.Contains(repo, "..") {
+		return fmt.Errorf("%w: invalid git repository name", ErrInvalidInput)
+	}
+	owner, name, ok := strings.Cut(repo, "/")
+	if !ok || owner == "" || name == "" {
+		return fmt.Errorf("%w: invalid git repository name", ErrInvalidInput)
+	}
+	if owner == "." || owner == ".." || strings.HasPrefix(owner, "-") {
+		return fmt.Errorf("%w: invalid git repository owner", ErrInvalidInput)
+	}
+	if name == "." || name == ".." || strings.HasPrefix(name, "-") {
+		return fmt.Errorf("%w: invalid git repository name", ErrInvalidInput)
+	}
+	return nil
+}
+
+func ValidateGitBranch(branch string) error {
+	if !gitBranchRe.MatchString(branch) {
+		return fmt.Errorf("%w: invalid git branch name", ErrInvalidInput)
+	}
+	if strings.Contains(branch, "..") ||
+		strings.Contains(branch, "//") ||
+		strings.Contains(branch, "@{") ||
+		strings.Contains(branch, "/.") ||
+		strings.HasSuffix(branch, "/") ||
+		strings.HasSuffix(branch, ".") ||
+		strings.HasSuffix(branch, ".lock") {
+		return fmt.Errorf("%w: invalid git branch name", ErrInvalidInput)
+	}
+	return nil
+}
+
+func ValidateGitHubToken(token string) error {
+	if token == "" || len(token) > 512 {
+		return fmt.Errorf("%w: github token must be between 1 and 512 characters", ErrInvalidInput)
+	}
+	if strings.ContainsAny(token, "\x00\r\n") {
+		return fmt.Errorf("%w: github token contains forbidden control characters", ErrInvalidInput)
 	}
 	return nil
 }

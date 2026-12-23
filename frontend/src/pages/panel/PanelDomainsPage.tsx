@@ -17,6 +17,7 @@ import { DestructiveConfirmModal } from "@/components/shared/destructive-confirm
 import { EmptyState } from "@/components/shared/empty-state";
 import { Modal } from "@/components/shared/modal";
 import { StatusIndicator } from "@/components/shared/status-indicator";
+import { GitDeployModal } from "@/components/panel/GitDeployModal";
 import { Button } from "@/components/ui/button";
 import {
   Drawer,
@@ -128,6 +129,7 @@ export function PanelDomainsPage() {
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const [settingsTarget, setSettingsTarget] = useState<PanelDomain | null>(null);
+  const [gitDeployTarget, setGitDeployTarget] = useState<PanelDomain | null>(null);
   const [settingsDocroot, setSettingsDocroot] = useState("");
   const [settingsMaintenance, setSettingsMaintenance] = useState(false);
   const [savingSettings, setSavingSettings] = useState(false);
@@ -778,7 +780,18 @@ export function PanelDomainsPage() {
                           {formatTimestamp(dom.created_at)}
                         </TableCell>
                         <TableCell className="text-right">
-                          <DropdownMenu modal={false}>
+                          <div className="inline-flex items-center justify-end gap-1">
+                            <Button
+                              type="button"
+                              variant="secondary"
+                              size="sm"
+                              disabled={isBusy}
+                              onClick={() => setGitDeployTarget(dom)}
+                              className="h-11 sm:h-8"
+                            >
+                              Git Deploy
+                            </Button>
+                            <DropdownMenu modal={false}>
                             <DropdownMenuTrigger asChild>
                               <Button
                                 type="button"
@@ -870,6 +883,7 @@ export function PanelDomainsPage() {
                               </DropdownMenuItem>
                             </DropdownMenuContent>
                           </DropdownMenu>
+                          </div>
                         </TableCell>
                       </TableRow>
                     );
@@ -1363,6 +1377,12 @@ export function PanelDomainsPage() {
           }
           return undefined;
         }}
+      />
+
+      <GitDeployModal
+        domain={gitDeployTarget}
+        onClose={() => setGitDeployTarget(null)}
+        onDeployed={() => void loadData(true)}
       />
     </div>
   );

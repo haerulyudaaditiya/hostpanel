@@ -3,17 +3,25 @@ package middleware
 import (
 	"mime"
 	"net/http"
+	"strings"
 
 	"github.com/labstack/echo/v4"
 )
 
-const uploadPath = "/api/panel/files/upload"
+const (
+	uploadPath          = "/api/panel/files/upload"
+	githubWebhookPrefix = "/api/webhooks/github/"
+)
 
 func StrictCSRF(appOrigin string) echo.MiddlewareFunc {
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c echo.Context) error {
 			req := c.Request()
 			if !isMutatingMethod(req.Method) {
+				return next(c)
+			}
+			// GitHub webhooks authenticate via HMAC-SHA256 signature, not browser cookies.
+			if strings.HasPrefix(req.URL.Path, githubWebhookPrefix) {
 				return next(c)
 			}
 

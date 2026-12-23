@@ -4,9 +4,12 @@ import (
 	"context"
 	"errors"
 	"io"
+	"strings"
 
 	"hostpanel/internal/config"
 )
+
+const maxGitOutputBytes = 4096
 
 var (
 	ErrInvalidInput    = errors.New("invalid executor input")
@@ -62,6 +65,48 @@ type VhostOptions struct {
 	MaintenanceMode bool   `json:"maintenance_mode"`
 }
 
+type GitDeployRequest struct {
+	Username     string
+	Subdomain    string
+	RepoFullName string
+	Branch       string
+	AccessToken  string
+}
+
+type GitDeployResult struct {
+	CommitSHA     string
+	CommitMessage string
+	Output        string
+}
+
+func sanitizeGitOutput(raw, token string) string {
+	out := raw
+	if token != "" {
+		out = strings.ReplaceAll(out, token, "[REDACTED]")
+	}
+	out = strings.TrimSpace(out)
+	if len(out) > maxGitOutputBytes {
+		out = out[:maxGitOutputBytes] + "\n...[truncated]"
+	}
+	return out
+}
+
+func parseGitDeployMarkers(output string) (sha, msg, cleaned string) {
+	lines := strings.Split(output, "\n")
+	kept := make([]string, 0, len(lines))
+	for _, line := range lines {
+		switch {
+		case strings.HasPrefix(line, "HP_COMMIT_SHA="):
+			sha = strings.TrimSpace(strings.TrimPrefix(line, "HP_COMMIT_SHA="))
+		case strings.HasPrefix(line, "HP_COMMIT_MSG="):
+			msg = strings.TrimSpace(strings.TrimPrefix(line, "HP_COMMIT_MSG="))
+		default:
+			kept = append(kept, line)
+		}
+	}
+	return sha, msg, strings.TrimSpace(strings.Join(kept, "\n"))
+}
+
 type Executor interface {
 	ProvisionUser(ctx context.Context, username, sftpPassword string) error
 	SuspendUser(ctx context.Context, username string) error
@@ -80,6 +125,7 @@ type Executor interface {
 	GetDatabaseSizes(ctx context.Context, dbNames []string) (map[string]int64, error)
 	DumpDatabase(ctx context.Context, dbName string, dst io.Writer, maxBytes int64) error
 	RestoreDatabase(ctx context.Context, dbName string, sqlData io.Reader) error
+	GitDeploy(ctx context.Context, req GitDeployRequest) (GitDeployResult, error)
 	CheckServices(ctx context.Context) (ServiceStatus, error)
 	GetContainerHealth(ctx context.Context) (ContainerHealth, error)
 	ControlService(ctx context.Context, service, action string) (string, error)

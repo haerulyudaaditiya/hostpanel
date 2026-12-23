@@ -81,7 +81,7 @@ func (s *Store) DB() *sql.DB {
 	return s.db
 }
 
-const currentSchemaVersion = 8
+const currentSchemaVersion = 9
 
 func (s *Store) Migrate(ctx context.Context) error {
 	var userVersion int
@@ -141,6 +141,11 @@ func (s *Store) Migrate(ctx context.Context) error {
 	}
 	if userVersion < 8 {
 		if err := s.migrateV7ToV8(ctx); err != nil {
+			return err
+		}
+	}
+	if userVersion < 9 {
+		if err := s.migrateV8ToV9(ctx); err != nil {
 			return err
 		}
 	}
@@ -610,6 +615,58 @@ func (s *Store) migrateV7ToV8(ctx context.Context) (retErr error) {
 
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit v8 migration tx: %w", err)
+	}
+	return nil
+}
+
+func (s *Store) migrateV8ToV9(ctx context.Context) (retErr error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin v9 migration tx: %w", err)
+	}
+	defer func() {
+		if rbErr := tx.Rollback(); rbErr != nil && !errors.Is(rbErr, sql.ErrTxDone) && retErr == nil {
+			retErr = fmt.Errorf("rollback v9 migration tx: %w", rbErr)
+		}
+	}()
+
+	stmts := []string{
+		`CREATE TABLE IF NOT EXISTS domain_git_configs (
+			domain_id INTEGER PRIMARY KEY REFERENCES domains(id) ON DELETE CASCADE,
+			repo_full_name TEXT NOT NULL,
+			branch TEXT NOT NULL,
+			auto_deploy INTEGER NOT NULL DEFAULT 0 CHECK (auto_deploy IN (0, 1)),
+			webhook_secret_enc TEXT NOT NULL DEFAULT '',
+			last_commit_sha TEXT NOT NULL DEFAULT '',
+			last_commit_message TEXT NOT NULL DEFAULT '',
+			last_deploy_status TEXT NOT NULL DEFAULT '',
+			last_deployed_at DATETIME,
+			created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+		)`,
+		`CREATE TABLE IF NOT EXISTS git_deploy_logs (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			domain_id INTEGER NOT NULL REFERENCES domains(id) ON DELETE CASCADE,
+			trigger TEXT NOT NULL CHECK (trigger IN ('manual', 'webhook')),
+			commit_sha TEXT NOT NULL DEFAULT '',
+			commit_message TEXT NOT NULL DEFAULT '',
+			status TEXT NOT NULL CHECK (status IN ('success', 'failed')),
+			output TEXT NOT NULL DEFAULT '',
+			duration_ms INTEGER NOT NULL DEFAULT 0,
+			created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+		)`,
+		`CREATE INDEX IF NOT EXISTS idx_git_deploy_logs_domain_id ON git_deploy_logs(domain_id, id DESC)`,
+		`PRAGMA user_version = 9`,
+	}
+
+	for _, stmt := range stmts {
+		if _, err := tx.ExecContext(ctx, stmt); err != nil {
+			return fmt.Errorf("v9 migration stmt failed: %w", err)
+		}
+	}
+
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit v9 migration tx: %w", err)
 	}
 	return nil
 }
