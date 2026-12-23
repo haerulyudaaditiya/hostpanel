@@ -23,46 +23,40 @@ interface FaqItem {
 
 const FAQ_ITEMS: readonly FaqItem[] = [
   {
+    id: "billing",
+    question: "Bagaimana proses pembayaran dan perpanjangan langganan?",
+    answer:
+      "Pilih siklus 1, 3, atau 6 bulan lalu selesaikan pembayaran lewat transfer bank, e-wallet, atau QRIS. Konfirmasi dikirim melalui WhatsApp agar admin dapat memproses aktivasi atau perpanjangan dengan cepat.",
+  },
+  {
+    id: "upgrade",
+    question: "Apakah paket bisa ditingkatkan di tengah masa aktif?",
+    answer:
+      "Ya. Ajukan upgrade ke paket lebih tinggi langsung dari menu Tagihan. Sisa masa aktif sebelumnya dikonversi otomatis dan seluruh file serta database tetap aman tanpa migrasi manual.",
+  },
+  {
+    id: "backup",
+    question: "Apakah tersedia fitur cadangan dan pemulihan data?",
+    answer:
+      "Setiap akun memiliki hingga 3 slot cadangan mandiri untuk menyimpan arsip file dan database. Cadangan dapat diunduh atau dipulihkan langsung dari Panel Klien.",
+  },
+  {
+    id: "security",
+    question: "Bagaimana keamanan akun dan data antar pengguna dijaga?",
+    answer:
+      "Setiap akun memiliki ruang penyimpanan dan kredensial terpisah sehingga tidak dapat diakses akun lain. Panel juga menyediakan verifikasi email, riwayat aktivitas akun, dan opsi keluar dari seluruh perangkat.",
+  },
+  {
     id: "approval",
-    question: "Mengapa akun menunggu persetujuan setelah mendaftar?",
+    question: "Mengapa akun perlu konfirmasi admin sebelum aktif?",
     answer:
-      "Setiap pendaftaran baru ditinjau oleh admin agar ruang hosting dan kuota paket siap digunakan dengan aman. Setelah disetujui, seluruh menu panel aktif secara otomatis.",
+      "Peninjauan admin memastikan pembayaran terverifikasi dan kuota akun siap dipakai sebelum layanan dibuka. Setelah disetujui, seluruh menu panel aktif secara otomatis.",
   },
   {
-    id: "php-switch",
-    question: "Bagaimana cara mengganti versi PHP untuk setiap subdomain?",
+    id: "quota",
+    question: "Bagaimana jika kuota disk atau batas unggah tidak mencukupi?",
     answer:
-      "Buka menu Domain di Panel Klien, lalu pilih versi yang tersedia langsung pada baris subdomain. Perubahan berlaku seketika tanpa mengganggu subdomain lain.",
-  },
-  {
-    id: "upload-limit",
-    question: "Berapa batas ukuran unggah file?",
-    answer:
-      "Batas ukuran unggah mengikuti kuota paket yang Anda pilih, dengan batas maksimal 95 MB. Untuk proyek besar, unggah arsip ZIP lalu ekstrak langsung di File Manager.",
-  },
-  {
-    id: "database",
-    question: "Bagaimana cara membuat dan mengelola database?",
-    answer:
-      "Buka menu Database, masukkan nama database baru, lalu salin password yang tampil satu kali. Anda dapat langsung mengelola tabel dan impor SQL melalui tombol phpMyAdmin di halaman yang sama.",
-  },
-  {
-    id: "isolation",
-    question: "Apakah file dan database antar pengguna terpisah aman?",
-    answer:
-      "Ya. Setiap akun memiliki ruang penyimpanan, kredensial database, dan pengaturan akses terpisah sehingga akun lain tidak dapat melihat atau membaca isi proyek Anda.",
-  },
-  {
-    id: "sftp-terminal",
-    question: "Bagaimana cara mengunggah dan menyunting file situs web?",
-    answer:
-      "Unggah file, ekstrak arsip ZIP, dan sunting kode dapat dilakukan langsung dari browser melalui File Manager. Jika admin mengaktifkan akses tambahan, detail aksesnya tampil otomatis di Pengaturan.",
-  },
-  {
-    id: "plan-upgrade",
-    question: "Bagaimana cara meningkatkan kapasitas paket?",
-    answer:
-      "Ajukan upgrade paket langsung dari menu Tagihan tanpa menghapus file atau database yang ada.",
+      "Untuk unggahan berukuran besar, kemas proyek dalam arsip ZIP lalu ekstrak di File Manager (batas unggah mengikuti paket hingga 95 MB). Jika ruang disk mulai penuh, bersihkan file lama atau tingkatkan paket.",
   },
 ];
 
@@ -145,20 +139,23 @@ export function PlansSection({
 
   const includedFeatures = [
     {
-      title: "HTTPS otomatis",
-      detail: `Subdomain di bawah *.${displayDomain} aktif dengan enkripsi HTTPS.`,
+      title: "Pembayaran fleksibel",
+      detail: "Pilihan siklus 1, 3, atau 6 bulan melalui transfer bank, e-wallet, maupun QRIS.",
     },
     {
-      title: "PHP 8.2-8.4 per subdomain",
-      detail: "Ubah versi PHP dan subfolder Document Root langsung dari menu Domain.",
+      title: "Upgrade tanpa migrasi",
+      detail:
+        "Tingkatkan paket dari menu Tagihan dengan sisa masa aktif yang otomatis dikonversi.",
     },
     {
-      title: "MariaDB & akses file SFTP",
-      detail: "Database privat per akun, File Manager browser, serta akses SFTP port 2222.",
+      title: "Cadangan mandiri",
+      detail:
+        "Simpan hingga 3 arsip cadangan file dan database serta pulihkan langsung dari panel.",
     },
     {
-      title: "Kontainer terisolasi",
-      detail: "Ruang penyimpanan, proses PHP, dan log dipisahkan untuk setiap akun.",
+      title: "Keamanan akun terjaga",
+      detail:
+        "Verifikasi email, pemulihan password, log aktivitas akun, dan cabut sesi seluruh perangkat.",
     },
   ] as const;
 
@@ -178,21 +175,19 @@ export function PlansSection({
     <section
       ref={sectionRef}
       id="paket"
+      data-domain={baseDomain ? displayDomain : undefined}
       className="scroll-mt-24 bg-[#0D1110] text-[#EFF3F1] dark:border-y dark:border-white/[0.08] dark:bg-[#111615]"
     >
       <div className="mx-auto w-full max-w-[1380px] px-5 py-20 sm:px-8 lg:px-10 lg:py-28">
         <Reveal className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
           <div>
-            <p className="text-xs font-medium text-[#74E3BE]">
-              Paket Hosting
-            </p>
-            <h2 className="mt-3 text-3xl font-semibold leading-[1.08] tracking-[-0.03em] [text-wrap:balance] sm:text-4xl lg:text-[2.75rem]">
-              <span className="text-[#EFF3F1]">Kuota dan tarif bulanan.</span>{" "}
-              <span className="text-[#8B9892]">Transparan per paket.</span>
+            <h2 className="text-3xl font-semibold leading-[1.08] tracking-[-0.03em] [text-wrap:balance] sm:text-4xl lg:text-[2.75rem]">
+              <span className="text-[#EFF3F1]">Paket transparan.</span>{" "}
+              <span className="text-[#8B9892]">Pilih kuota sesuai skala proyek.</span>
             </h2>
             <p className="mt-4 max-w-2xl text-[15px] leading-relaxed text-[#9BA8A2] [text-wrap:pretty] sm:text-base">
-              Bandingkan batas disk, ukuran unggah, jumlah subdomain, dan database MariaDB di tiap
-              paket.
+              Tarif bulanan tetap dengan rincian kuota disk, ukuran unggah, jumlah subdomain, dan
+              database yang jelas di setiap paket.
             </p>
           </div>
 
@@ -240,7 +235,7 @@ export function PlansSection({
                   >
                     <div className="skeleton-shimmer h-6 w-40 rounded-md bg-[rgba(255,255,255,0.06)]" />
                     <div className="skeleton-shimmer mt-4 h-9 w-36 rounded-md bg-[rgba(255,255,255,0.06)]" />
-                    <div className="skeleton-shimmer mt-6 h-1.5 w-full rounded-full bg-[rgba(255,255,255,0.06)]" />
+                    <div className="skeleton-shimmer mt-6 h-1.5 w-full rounded-sm bg-[rgba(255,255,255,0.06)]" />
                     <div className="mt-6 space-y-3 border-y border-white/[0.08] py-4">
                       <div className="skeleton-shimmer h-4 w-full rounded bg-[rgba(255,255,255,0.06)]" />
                       <div className="skeleton-shimmer h-4 w-full rounded bg-[rgba(255,255,255,0.06)]" />
@@ -300,9 +295,9 @@ export function PlansSection({
                     <div
                       key={plan.id}
                       className={cn(
-                        "flex flex-col rounded-[18px] border bg-[#131917] p-7 transition-[border-color,transform,box-shadow] duration-200 ease-[var(--ease-out)] [@media(hover:hover)]:hover:-translate-y-0.5",
+                        "flex flex-col rounded-lg border bg-[#131917] p-7 transition-[border-color,transform] duration-200 ease-[var(--ease-out)] [@media(hover:hover)]:hover:-translate-y-0.5",
                         isHighlighted
-                          ? "border-[#74E3BE]/60 shadow-[0_0_0_1px_rgba(116,227,190,0.16),0_18px_40px_-24px_rgba(116,227,190,0.28)] [@media(hover:hover)]:hover:border-[#74E3BE]/85"
+                          ? "border-[#74E3BE]/65 bg-[#151D1A] [@media(hover:hover)]:hover:border-[#74E3BE]"
                           : "border-white/[0.1] [@media(hover:hover)]:hover:border-white/[0.22]",
                       )}
                     >
@@ -333,11 +328,11 @@ export function PlansSection({
                           </div>
                           <div
                             aria-hidden="true"
-                            className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[rgba(255,255,255,0.10)]"
+                            className="mt-2 h-1.5 w-full overflow-hidden rounded-sm bg-[rgba(255,255,255,0.10)]"
                           >
                             <div
                               className={cn(
-                                "h-full rounded-full transition-[width] duration-500 ease-[var(--ease-out)]",
+                                "h-full rounded-sm transition-[width] duration-500 ease-[var(--ease-out)]",
                                 isHighlighted ? "bg-[#74E3BE]" : "bg-[#74E3BE]/65",
                               )}
                               style={{ width: barsVisible ? `${diskPercent}%` : "0%" }}
@@ -433,12 +428,9 @@ export function FaqAndCtaSection({
         <div className="mx-auto w-full max-w-[1380px] px-5 py-24 sm:px-8 sm:py-28 lg:px-10 lg:py-36">
           <div className="grid grid-cols-1 items-start gap-12 lg:grid-cols-12 lg:gap-16">
             <Reveal className="lg:col-span-4">
-              <p className="text-xs font-medium text-brand-accent">
-                Pertanyaan Umum
-              </p>
               <h2
                 id={`${faqBaseId}-heading`}
-                className="mt-3 text-3xl font-semibold leading-[1.08] tracking-[-0.03em] sm:text-4xl lg:text-[2.65rem]"
+                className="text-3xl font-semibold leading-[1.08] tracking-[-0.03em] sm:text-4xl lg:text-[2.65rem]"
               >
                 <span className="block text-text-primary">Hal yang</span>
                 <span className="block text-text-muted">sering ditanyakan.</span>
@@ -605,12 +597,11 @@ export function FaqAndCtaSection({
 
           <div className="relative z-10 w-full max-w-[36rem] p-8 sm:p-14 lg:p-16 xl:p-20">
             <h2 className="text-3xl font-semibold leading-[1.04] tracking-[-0.03em] sm:text-4xl lg:text-[3.25rem] xl:text-[3.75rem]">
-              <span className="block text-text-primary">Siapkan ruang hosting</span>
-              <span className="block text-text-muted">PHP dan MariaDB.</span>
+              <span className="block text-text-primary">Siap menerbitkan proyek</span>
+              <span className="block text-text-muted">berikutnya?</span>
             </h2>
             <p className="mt-6 max-w-md text-base leading-relaxed text-text-secondary sm:text-lg">
-              Daftar akun, pilih kuota paket, lalu kelola subdomain, file, dan database dari satu
-              panel.
+              Buat akun, pilih paket yang sesuai, dan kelola seluruh situs Anda dari satu panel.
             </p>
             <div className="mt-8 flex flex-wrap items-center gap-3.5 sm:mt-10">
               <Link

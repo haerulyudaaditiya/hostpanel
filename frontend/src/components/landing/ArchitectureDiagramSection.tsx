@@ -3,15 +3,27 @@ import {
   Database,
   FolderOpen,
   Globe,
+  Lock,
   ShieldCheck,
   type LucideIcon,
 } from "lucide-react";
+import { m, useReducedMotion } from "motion/react";
 import { useState } from "react";
 import { HostpanelLogo } from "@/components/brand/hostpanel-logo";
 import { Reveal } from "@/components/landing/Reveal";
 import { cn } from "@/lib/utils";
 
+type NodeKey = "visitor" | "gateway" | "website" | "database" | "files";
 type ServiceKey = "website" | "database" | "files";
+
+interface ArchNodeInfo {
+  key: NodeKey;
+  title: string;
+  roleLabel: string;
+  description: string;
+  routeSummary: string;
+  icon: LucideIcon;
+}
 
 interface ServiceNode {
   key: ServiceKey;
@@ -31,43 +43,91 @@ const SERVICE_NODES: readonly ServiceNode[] = [
   {
     key: "website",
     title: "Layanan Website",
-    subtitle: "Domain dan aplikasi aktif",
-    routeLabel: "website",
+    subtitle: "Proses aplikasi terpisah per akun",
+    routeLabel: "web",
     statusLabel: "Aktif",
-    mobileFlow: "Pengunjung -> HTTPS -> HostPanel -> Layanan Website terisolasi",
+    mobileFlow: "Pengunjung -> HTTPS -> HostPanel -> Layanan Website",
     requestPreview: (domain) => `https://tokobatik.${domain}`,
     requestAction: "GET / · HTTPS terenkripsi",
-    hubRoute: "Rute aktif · HTTPS -> Web Server",
+    hubRoute: "Rute · HTTPS -> Web",
     icon: Globe,
     pathD: "M 610 208 C 675 208, 675 62, 740 62",
   },
   {
     key: "database",
     title: "Ruang Database",
-    subtitle: "Akses data terpisah per akun",
-    routeLabel: "database",
+    subtitle: "Hak akses terbatas per database",
+    routeLabel: "data",
     statusLabel: "Terisolasi",
-    mobileFlow: "Pengunjung -> HTTPS -> HostPanel -> Koneksi data privat per akun",
+    mobileFlow: "Pengunjung -> HTTPS -> HostPanel -> Ruang Database",
     requestPreview: () => "127.0.0.1:3306 · tokobatik_db",
     requestAction: "Koneksi lokal · Akses privat",
-    hubRoute: "Rute aktif · Panel -> Ruang Database",
+    hubRoute: "Rute · Panel -> Data",
     icon: Database,
     pathD: "M 610 208 L 740 208",
   },
   {
     key: "files",
     title: "Penyimpanan File",
-    subtitle: "Direktori privat per pengguna",
+    subtitle: "Direktori terpisah antar pengguna",
     routeLabel: "file",
     statusLabel: "Terpisah",
-    mobileFlow: "Pengunjung -> HTTPS -> HostPanel -> Direktori proyek terpisah aman",
+    mobileFlow: "Pengunjung -> HTTPS -> HostPanel -> Penyimpanan File",
     requestPreview: () => "/tokobatik/public_html",
-    requestAction: "Kelola file · Browser / SFTP",
-    hubRoute: "Rute aktif · Akses -> Direktori Privat",
+    requestAction: "Direktori terkunci per akun",
+    hubRoute: "Rute · Akses -> File",
     icon: FolderOpen,
     pathD: "M 610 208 C 675 208, 675 354, 740 354",
   },
 ];
+
+const NODE_INFO: Record<NodeKey, ArchNodeInfo> = {
+  visitor: {
+    key: "visitor",
+    title: "Pengunjung",
+    roleLabel: "Terenkripsi",
+    description:
+      "Seluruh lalu lintas pengunjung dienkripsi sebelum mencapai origin sehingga port server tidak pernah terbuka langsung.",
+    routeSummary: "Pengunjung -> HTTPS -> HostPanel",
+    icon: Lock,
+  },
+  gateway: {
+    key: "gateway",
+    title: "HostPanel Gateway",
+    roleLabel: "Kontrol Akses",
+    description:
+      "Memverifikasi sesi, kepemilikan akun, dan aturan keamanan sebelum meneruskan permintaan ke ruang pengguna.",
+    routeSummary: "HostPanel -> Validasi Sesi -> Ruang Akun",
+    icon: ShieldCheck,
+  },
+  website: {
+    key: "website",
+    title: "Layanan Website",
+    roleLabel: "Terisolasi",
+    description:
+      "Permintaan domain diproses terpisah per akun sehingga gangguan pada satu situs tidak memengaruhi akun lain.",
+    routeSummary: "Pengunjung -> HTTPS -> Web Terisolasi",
+    icon: Globe,
+  },
+  database: {
+    key: "database",
+    title: "Ruang Database",
+    roleLabel: "Terisolasi",
+    description:
+      "Setiap database hanya dapat diakses menggunakan kredensial khusus miliknya dan tertutup dari jaringan publik.",
+    routeSummary: "Aplikasi -> Koneksi Lokal -> Data Privat",
+    icon: Database,
+  },
+  files: {
+    key: "files",
+    title: "Penyimpanan File",
+    roleLabel: "Terpisah",
+    description:
+      "Operasi file dikunci pada direktori pemilik akun untuk mencegah pembacaan lintas folder maupun jalur tidak sah.",
+    routeSummary: "Akses Terotorisasi -> Direktori Akun",
+    icon: FolderOpen,
+  },
+};
 
 interface ArchitectureDiagramSectionProps {
   baseDomain: string;
@@ -75,42 +135,49 @@ interface ArchitectureDiagramSectionProps {
 
 export function ArchitectureDiagramSection({ baseDomain }: ArchitectureDiagramSectionProps) {
   const displayDomain = !baseDomain || baseDomain === "example.my.id" ? "hostp.my.id" : baseDomain;
-  const [activeService, setActiveService] = useState<ServiceKey>("website");
-  const activeNode =
-    SERVICE_NODES.find((node) => node.key === activeService) ?? SERVICE_NODES[0];
+  const [selectedNodeKey, setSelectedNodeKey] = useState<NodeKey>("website");
+  const reduceMotion = useReducedMotion();
 
-  function handleHover(key: ServiceKey) {
-    if (
-      typeof window !== "undefined" &&
-      window.matchMedia("(hover: hover)").matches
-    ) {
-      setActiveService(key);
+  const activeServiceKey: ServiceKey | null =
+    selectedNodeKey === "website" || selectedNodeKey === "database" || selectedNodeKey === "files"
+      ? selectedNodeKey
+      : null;
+
+  const activePreviewService =
+    SERVICE_NODES.find((node) => node.key === (activeServiceKey ?? "website")) ?? SERVICE_NODES[0];
+  const selectedInfo = NODE_INFO[selectedNodeKey];
+  const SelectedIcon = selectedInfo.icon;
+
+  function isLaneHighlighted(key: ServiceKey): boolean {
+    if (selectedNodeKey === "visitor" || selectedNodeKey === "gateway") {
+      return true;
+    }
+    return key === selectedNodeKey;
+  }
+
+  function handleHover(key: NodeKey) {
+    if (typeof window !== "undefined" && window.matchMedia("(hover: hover)").matches) {
+      setSelectedNodeKey(key);
     }
   }
 
   return (
-    <section
-      id="arsitektur"
-      className="scroll-mt-24 border-t border-border-hairline"
-    >
+    <section id="arsitektur" className="scroll-mt-24 border-t border-border-hairline">
       <div className="mx-auto w-full max-w-[1380px] px-5 py-20 sm:px-8 lg:px-10 lg:py-28">
         <Reveal className="mx-auto max-w-2xl text-center">
-          <p className="text-xs font-medium text-brand-accent">
-            Arsitektur
-          </p>
-          <h2 className="mt-3 text-3xl font-semibold leading-[1.08] tracking-[-0.03em] [text-wrap:balance] sm:text-4xl lg:text-[2.75rem]">
+          <h2 className="text-3xl font-semibold leading-[1.08] tracking-[-0.03em] [text-wrap:balance] sm:text-4xl lg:text-[2.75rem]">
             <span className="text-text-primary">Setiap akun berjalan</span>{" "}
-            <span className="text-text-muted">di ruang terpisah.</span>
+            <span className="text-text-muted">di ruang terisolasi.</span>
           </h2>
           <p className="mx-auto mt-4 max-w-2xl text-[15px] leading-relaxed text-text-secondary [text-wrap:pretty] sm:text-base">
-            Permintaan HTTPS diarahkan ke layanan Apache dengan PHP 8.2-8.4, database MariaDB
-            lokal, serta direktori file dan SFTP yang terisolasi di dalam kontainer.
+            Permintaan pengunjung melewati lapisan enkripsi sebelum diarahkan ke layanan web, data,
+            dan penyimpanan yang dipisahkan antar pengguna.
           </p>
         </Reveal>
 
         <Reveal
-          delay={0.1}
-          className="mt-12 overflow-hidden rounded-[20px] border border-border-hairline bg-surface-inset/60"
+          delay={0.08}
+          className="mt-12 overflow-hidden rounded-xl border border-border-hairline bg-surface-inset/60"
         >
           <div className="p-6 sm:p-10 lg:p-12">
             <div className="relative hidden md:block">
@@ -139,7 +206,7 @@ export function ArchitectureDiagramSection({ baseDomain }: ArchitectureDiagramSe
                 />
 
                 {SERVICE_NODES.map((node) => {
-                  const isActive = node.key === activeService;
+                  const isActive = isLaneHighlighted(node.key);
                   return (
                     <g key={node.key}>
                       <path
@@ -172,70 +239,91 @@ export function ArchitectureDiagramSection({ baseDomain }: ArchitectureDiagramSe
 
               <div className="relative z-10 grid h-[416px] grid-cols-[23%_14%_24%_13%_26%] items-center gap-0">
                 <div>
-                  <div className="surface-card overflow-hidden rounded-lg">
+                  <button
+                    type="button"
+                    aria-pressed={selectedNodeKey === "visitor"}
+                    onClick={() => setSelectedNodeKey("visitor")}
+                    onFocus={() => setSelectedNodeKey("visitor")}
+                    onMouseEnter={() => handleHover("visitor")}
+                    className={cn(
+                      "surface-card w-full overflow-hidden rounded-lg text-left transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas cursor-pointer",
+                      selectedNodeKey === "visitor"
+                        ? "border-brand-accent bg-surface"
+                        : "[@media(hover:hover)]:hover:border-border-strong",
+                    )}
+                  >
                     <div className="flex items-center justify-between border-b border-border-hairline bg-surface-inset/80 px-3.5 py-2.5">
                       <span className="inline-flex items-center gap-1.5 text-[11.5px] font-medium text-text-secondary">
-                        <Globe className="h-3.5 w-3.5 shrink-0 text-text-muted" strokeWidth={1.5} aria-hidden="true" />
+                        <Globe
+                          className="h-3.5 w-3.5 shrink-0 text-text-muted"
+                          strokeWidth={1.5}
+                          aria-hidden="true"
+                        />
                         <span>Pengunjung</span>
                       </span>
-                      <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-text-muted">
-                        BROWSER
-                      </span>
+                      <span className="font-mono text-[11px] text-text-muted">HTTPS</span>
                     </div>
-                    <div key={activeNode.key} className="panel-tab-enter space-y-1.5 p-4">
+                    <div key={activePreviewService.key} className="panel-tab-enter space-y-1.5 p-4">
                       <p className="truncate font-mono text-[11.5px] font-medium text-text-primary tabular-nums">
-                        {activeNode.requestPreview(displayDomain)}
+                        {activePreviewService.requestPreview(displayDomain)}
                       </p>
-                      <p className="flex items-center gap-1.5 font-mono text-[10.5px] text-text-muted">
-                        <span
-                          aria-hidden="true"
-                          className="h-1.5 w-1.5 shrink-0 rounded-full bg-brand-accent"
-                        />
-                        <span className="truncate">{activeNode.requestAction}</span>
+                      <p className="inline-flex items-center gap-1.5 font-mono text-[11px] text-text-muted">
+                        <Lock className="h-3 w-3 shrink-0 text-brand-accent" strokeWidth={1.5} aria-hidden="true" />
+                        <span className="truncate">{activePreviewService.requestAction}</span>
                       </p>
                     </div>
-                  </div>
+                  </button>
                 </div>
 
                 <div className="flex items-center justify-center px-1.5">
-                  <span className="rounded-[4px] bg-[#F4F6F5] px-2 py-0.5 font-mono text-[11px] font-medium text-brand-accent dark:bg-[#111514]">
+                  <span className="rounded-sm border border-border-hairline bg-canvas px-2 py-0.5 font-mono text-[11px] font-medium text-brand-accent">
                     HTTPS
                   </span>
                 </div>
 
                 <div>
-                  <div className="landing-focal-card rounded-[16px] p-5">
+                  <button
+                    type="button"
+                    aria-pressed={selectedNodeKey === "gateway"}
+                    onClick={() => setSelectedNodeKey("gateway")}
+                    onFocus={() => setSelectedNodeKey("gateway")}
+                    onMouseEnter={() => handleHover("gateway")}
+                    className={cn(
+                      "landing-focal-card w-full rounded-lg p-5 text-left transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas cursor-pointer",
+                      selectedNodeKey === "gateway"
+                        ? "border-brand-accent"
+                        : "[@media(hover:hover)]:hover:border-brand-accent/60",
+                    )}
+                  >
                     <div className="flex items-center gap-3">
                       <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-border-hairline bg-surface-inset">
                         <HostpanelLogo showWordmark={false} iconClassName="h-5 w-5" />
                       </div>
                       <div className="min-w-0">
-                        <p className="text-[15px] font-semibold text-text-primary">
-                          HostPanel
-                        </p>
+                        <p className="text-[15px] font-semibold text-text-primary">HostPanel</p>
                         <p className="truncate font-mono text-[12px] text-text-secondary">
                           {displayDomain}
                         </p>
                       </div>
                     </div>
                     <p
-                      key={activeNode.key}
-                      className="panel-tab-enter mt-4 truncate font-mono text-[11px] text-brand-accent"
+                      key={activePreviewService.key}
+                      className="panel-tab-enter mt-4 truncate font-mono text-[11px] font-medium text-brand-accent"
                     >
-                      {activeNode.hubRoute}
+                      {activePreviewService.hubRoute}
                     </p>
-                  </div>
+                  </button>
                 </div>
 
                 <div className="relative h-full">
                   {SERVICE_NODES.map((node, idx) => {
-                    const isActive = node.key === activeService;
+                    const isActive = isLaneHighlighted(node.key);
                     const topPos = idx === 0 ? "top-[31%]" : idx === 1 ? "top-1/2" : "top-[69%]";
                     return (
                       <span
                         key={node.key}
                         className={cn(
-                          "absolute left-1/2 -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-[4px] bg-[#F4F6F5] px-2 py-0.5 font-mono text-[11px] transition-[color,opacity] duration-200 ease-[var(--ease-out)] dark:bg-[#111514]",
+                          "absolute left-1/2 -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-sm border border-border-hairline bg-canvas px-2 py-0.5 font-mono text-[11px] transition-[color,opacity] duration-200 ease-[var(--ease-out)]",
                           topPos,
                           isActive
                             ? "font-medium text-brand-accent opacity-100"
@@ -251,20 +339,22 @@ export function ArchitectureDiagramSection({ baseDomain }: ArchitectureDiagramSe
                 <div className="grid h-full grid-rows-3 gap-5">
                   {SERVICE_NODES.map((node) => {
                     const Icon = node.icon;
-                    const isActive = node.key === activeService;
+                    const isActive = isLaneHighlighted(node.key);
                     return (
                       <button
                         key={node.key}
                         type="button"
-                        aria-pressed={isActive}
-                        onClick={() => setActiveService(node.key)}
-                        onFocus={() => setActiveService(node.key)}
+                        aria-pressed={selectedNodeKey === node.key}
+                        onClick={() => setSelectedNodeKey(node.key)}
+                        onFocus={() => setSelectedNodeKey(node.key)}
                         onMouseEnter={() => handleHover(node.key)}
                         className={cn(
-                          "surface-card flex flex-col justify-center rounded-lg px-4 py-3.5 text-left transition-[border-color,box-shadow,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas cursor-pointer",
-                          isActive
-                            ? "border-brand-accent/65 shadow-[0_8px_24px_-14px_rgba(29,111,90,0.28)] dark:shadow-[0_10px_28px_-14px_rgba(116,227,190,0.22)]"
-                            : "[@media(hover:hover)]:hover:-translate-y-0.5 [@media(hover:hover)]:hover:border-border-strong",
+                          "surface-card flex flex-col justify-center rounded-lg px-4 py-3.5 text-left transition-[border-color,background-color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas cursor-pointer",
+                          selectedNodeKey === node.key
+                            ? "border-brand-accent bg-surface"
+                            : isActive
+                              ? "border-border-strong bg-surface"
+                              : "[@media(hover:hover)]:hover:-translate-y-0.5 [@media(hover:hover)]:hover:border-border-strong",
                         )}
                       >
                         <div className="flex w-full items-center justify-between gap-2">
@@ -281,17 +371,11 @@ export function ArchitectureDiagramSection({ baseDomain }: ArchitectureDiagramSe
                           </span>
                           <span
                             className={cn(
-                              "inline-flex shrink-0 items-center gap-1.5 font-mono text-[11px]",
-                              isActive ? "font-medium text-brand-accent" : "text-text-muted",
+                              "shrink-0 font-mono text-[11px]",
+                              isActive ? "font-medium text-status-active" : "text-text-muted",
                             )}
                           >
-                            {isActive ? (
-                              <span
-                                aria-hidden="true"
-                                className="h-1.5 w-1.5 shrink-0 rounded-full bg-brand-accent"
-                              />
-                            ) : null}
-                            <span>{node.statusLabel}</span>
+                            {node.statusLabel}
                           </span>
                         </div>
                         <p className="mt-1.5 truncate text-[12px] text-text-muted">
@@ -305,38 +389,55 @@ export function ArchitectureDiagramSection({ baseDomain }: ArchitectureDiagramSe
             </div>
 
             <div className="space-y-3 md:hidden">
-              <div className="surface-card overflow-hidden rounded-lg">
+              <button
+                type="button"
+                aria-pressed={selectedNodeKey === "visitor"}
+                onClick={() => setSelectedNodeKey("visitor")}
+                className={cn(
+                  "surface-card w-full overflow-hidden rounded-lg text-left transition-colors",
+                  selectedNodeKey === "visitor" && "border-brand-accent",
+                )}
+              >
                 <div className="flex items-center justify-between border-b border-border-hairline bg-surface-inset/80 px-3.5 py-2">
                   <span className="inline-flex items-center gap-1.5 text-[11.5px] font-medium text-text-secondary">
-                    <Globe className="h-3.5 w-3.5 shrink-0 text-text-muted" strokeWidth={1.5} aria-hidden="true" />
+                    <Globe
+                      className="h-3.5 w-3.5 shrink-0 text-text-muted"
+                      strokeWidth={1.5}
+                      aria-hidden="true"
+                    />
                     <span>Pengunjung</span>
                   </span>
-                  <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-text-muted">
-                    BROWSER
-                  </span>
+                  <span className="font-mono text-[11px] text-text-muted">HTTPS</span>
                 </div>
-                <div key={activeNode.key} className="panel-tab-enter space-y-1 p-3.5">
+                <div key={activePreviewService.key} className="panel-tab-enter space-y-1 p-3.5">
                   <p className="truncate font-mono text-[11.5px] font-medium text-text-primary tabular-nums">
-                    {activeNode.requestPreview(displayDomain)}
+                    {activePreviewService.requestPreview(displayDomain)}
                   </p>
-                  <p className="flex items-center gap-1.5 font-mono text-[10.5px] text-text-muted">
-                    <span
-                      aria-hidden="true"
-                      className="h-1.5 w-1.5 shrink-0 rounded-full bg-brand-accent"
-                    />
-                    <span className="truncate">{activeNode.requestAction}</span>
+                  <p className="inline-flex items-center gap-1.5 font-mono text-[11px] text-text-muted">
+                    <Lock className="h-3 w-3 shrink-0 text-brand-accent" strokeWidth={1.5} aria-hidden="true" />
+                    <span className="truncate">{activePreviewService.requestAction}</span>
                   </p>
                 </div>
-              </div>
+              </button>
 
               <div className="flex flex-col items-center gap-1 py-1">
-                <span className="font-mono text-[11px] font-medium text-brand-accent">
-                  HTTPS
-                </span>
-                <ArrowDown className="h-3.5 w-3.5 text-brand-accent" strokeWidth={1.5} aria-hidden="true" />
+                <span className="font-mono text-[11px] font-medium text-brand-accent">HTTPS</span>
+                <ArrowDown
+                  className="h-3.5 w-3.5 text-brand-accent"
+                  strokeWidth={1.5}
+                  aria-hidden="true"
+                />
               </div>
 
-              <div className="landing-focal-card rounded-[16px] p-4">
+              <button
+                type="button"
+                aria-pressed={selectedNodeKey === "gateway"}
+                onClick={() => setSelectedNodeKey("gateway")}
+                className={cn(
+                  "landing-focal-card w-full rounded-lg p-4 text-left transition-colors",
+                  selectedNodeKey === "gateway" && "border-brand-accent",
+                )}
+              >
                 <div className="flex items-center gap-3">
                   <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-border-hairline bg-surface-inset">
                     <HostpanelLogo showWordmark={false} iconClassName="h-5 w-5" />
@@ -349,26 +450,26 @@ export function ArchitectureDiagramSection({ baseDomain }: ArchitectureDiagramSe
                   </div>
                 </div>
                 <p
-                  key={activeNode.key}
-                  className="panel-tab-enter mt-3 truncate font-mono text-[11px] text-brand-accent"
+                  key={activePreviewService.key}
+                  className="panel-tab-enter mt-3 truncate font-mono text-[11px] font-medium text-brand-accent"
                 >
-                  {activeNode.hubRoute}
+                  {activePreviewService.hubRoute}
                 </p>
-              </div>
+              </button>
 
               <div className="ml-4 space-y-3 border-l border-border-strong pl-4 pt-1">
                 {SERVICE_NODES.map((node) => {
                   const Icon = node.icon;
-                  const isActive = node.key === activeService;
+                  const isActive = isLaneHighlighted(node.key);
                   return (
                     <button
                       key={node.key}
                       type="button"
-                      aria-pressed={isActive}
-                      onClick={() => setActiveService(node.key)}
+                      aria-pressed={selectedNodeKey === node.key}
+                      onClick={() => setSelectedNodeKey(node.key)}
                       className={cn(
-                        "surface-card block w-full rounded-lg p-3.5 text-left transition-[border-color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas cursor-pointer",
-                        isActive && "border-brand-accent/65",
+                        "surface-card block w-full rounded-lg p-3.5 text-left transition-[border-color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas cursor-pointer",
+                        isActive && "border-brand-accent",
                       )}
                     >
                       <div className="flex items-center justify-between gap-2">
@@ -385,23 +486,17 @@ export function ArchitectureDiagramSection({ baseDomain }: ArchitectureDiagramSe
                         </span>
                         <span
                           className={cn(
-                            "inline-flex shrink-0 items-center gap-1.5 font-mono text-[11px]",
-                            isActive ? "font-medium text-brand-accent" : "text-text-muted",
+                            "shrink-0 font-mono text-[11px]",
+                            isActive ? "font-medium text-status-active" : "text-text-muted",
                           )}
                         >
-                          {isActive ? (
-                            <span
-                              aria-hidden="true"
-                              className="h-1.5 w-1.5 shrink-0 rounded-full bg-brand-accent"
-                            />
-                          ) : null}
-                          <span>{node.statusLabel}</span>
+                          {node.statusLabel}
                         </span>
                       </div>
                       <p className="mt-1 text-[11.5px] text-text-muted">
                         {node.routeLabel} · {node.subtitle}
                       </p>
-                      {isActive ? (
+                      {isActive && selectedNodeKey === node.key ? (
                         <p className="panel-tab-enter mt-2 border-t border-border-hairline pt-2 font-mono text-[11px] text-brand-accent">
                           {node.mobileFlow}
                         </p>
@@ -413,19 +508,36 @@ export function ArchitectureDiagramSection({ baseDomain }: ArchitectureDiagramSe
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border-hairline bg-surface/80 px-6 py-4 sm:px-10 lg:px-12">
-            <p className="inline-flex items-center gap-2 font-mono text-[12px] text-text-secondary">
-              <ShieldCheck
-                className="h-4 w-4 shrink-0 text-brand-accent"
-                strokeWidth={1.5}
-                aria-hidden="true"
-              />
-              <span>Isolasi kontainer per akun</span>
+          <m.div
+            key={selectedInfo.key}
+            initial={reduceMotion ? false : { opacity: 0, y: 4 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={reduceMotion ? { duration: 0 } : { duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+            className="flex flex-col justify-between gap-3 border-t border-border-hairline bg-surface/90 px-6 py-4 sm:px-10 lg:flex-row lg:items-center lg:px-12"
+          >
+            <div className="min-w-0 space-y-1">
+              <p className="inline-flex flex-wrap items-center gap-2 text-[13.5px] font-medium text-text-primary">
+                <SelectedIcon
+                  className="h-4 w-4 shrink-0 text-brand-accent"
+                  strokeWidth={1.5}
+                  aria-hidden="true"
+                />
+                <span>{selectedInfo.title}</span>
+                <span className="text-text-muted" aria-hidden="true">
+                  ·
+                </span>
+                <span className="font-mono text-[11.5px] font-medium text-status-active">
+                  {selectedInfo.roleLabel}
+                </span>
+              </p>
+              <p className="max-w-2xl text-[13px] leading-relaxed text-text-secondary">
+                {selectedInfo.description}
+              </p>
+            </div>
+            <p className="shrink-0 font-mono text-[11.5px] text-text-muted">
+              {selectedInfo.routeSummary}
             </p>
-            <p className="font-mono text-[12px] text-text-muted">
-              PHP 8.2-8.4 · MariaDB · SFTP · Log error & akses
-            </p>
-          </div>
+          </m.div>
         </Reveal>
       </div>
     </section>

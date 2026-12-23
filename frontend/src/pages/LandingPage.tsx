@@ -125,16 +125,15 @@ export function LandingPage() {
             transition={reduceMotion ? { duration: 0 } : { duration: 0.42, ease: HERO_EASE }}
             className="min-w-0"
           >
-            <h1 className="text-[2.75rem] font-semibold leading-[1.03] tracking-[-0.035em] [text-wrap:balance] sm:text-[3.5rem] lg:text-[4.125rem] xl:text-[4.375rem]">
-              <span className="block text-text-primary">Shared hosting PHP 8.2-8.4.</span>
-              <span className="block text-text-muted">
-                MariaDB, SFTP, dan kontainer terisolasi.
-              </span>
+            <h1 className="text-[2.75rem] font-semibold leading-[1.03] tracking-[-0.03em] [text-wrap:balance] sm:text-[3.5rem] lg:text-[4.125rem] xl:text-[4.375rem]">
+              <span className="block text-text-primary">Terbitkan situs web lebih cepat.</span>
+              <span className="block text-text-muted">Semua kontrol di satu panel.</span>
             </h1>
 
             <p className="mt-6 max-w-[34rem] text-base leading-relaxed text-text-secondary [text-wrap:pretty] sm:text-lg">
-              Kelola subdomain HTTPS, versi PHP per situs, database MariaDB, cadangan, dan file
-              proyek dari satu panel web untuk aplikasi kampus, portofolio, maupun UMKM.
+              Kelola alamat situs, file proyek, cadangan, dan pemantauan langsung dari browser.
+              Dirancang agar proyek kuliah, portofolio, maupun situs bisnis berjalan rapi sejak hari
+              pertama.
             </p>
 
             <div className="mt-8 flex flex-wrap items-center gap-3">
@@ -177,9 +176,17 @@ export function LandingPage() {
         </div>
       </section>
 
-      <TechStackSection baseDomain={baseDomain} />
+      <GetStartedSection
+        baseDomain={baseDomain}
+        status={status}
+        isAuthenticated={Boolean(user)}
+        primaryCtaTarget={primaryCtaTarget}
+        primaryCtaLabel={primaryCtaLabel}
+      />
 
       <ArchitectureDiagramSection baseDomain={baseDomain} />
+
+      <TechStackSection baseDomain={baseDomain} />
 
       <PlansSection
         baseDomain={baseDomain}
@@ -187,15 +194,6 @@ export function LandingPage() {
         plansLoading={plansLoading}
         plansError={plansError}
         onRetryPlans={() => void loadPlans()}
-        isAuthenticated={Boolean(user)}
-        primaryCtaTarget={primaryCtaTarget}
-        primaryCtaLabel={primaryCtaLabel}
-      />
-
-      <GetStartedSection
-        baseDomain={baseDomain}
-        plans={plans}
-        status={status}
         isAuthenticated={Boolean(user)}
         primaryCtaTarget={primaryCtaTarget}
         primaryCtaLabel={primaryCtaLabel}
