@@ -1,4 +1,4 @@
-# TASKS.md — Implementation Checklist
+# TASKS.md - Implementation Checklist
 
 Work one phase/slice at a time. Run `make check` and `make test` before marking any task `DONE`.
 
@@ -30,22 +30,22 @@ Work one phase/slice at a time. Run `make check` and `make test` before marking 
 - [x] `DONE` Implement `/api/admin/plans` (list, create, update enforcing `1 <= max_upload_mb <= 95`), `/api/admin/resources`, `/api/admin/announcement`, and `/api/admin/audit-logs`.
 - [x] `DONE` Build `/admin/*` UI pages (Overview, Users, Plans, Resources, Audit Logs) including one-time password modal and typed destructive confirmation modal.
 
-## Phase 5: Panel — Domains & Multi-PHP
+## Phase 5: Panel - Domains & Multi-PHP
 - [x] `DONE` Implement `GET /api/panel/overview` and `/api/panel/domains` (list, create subdomain + starter `index.html`, switch PHP version `8.2`/`8.3`/`8.4` via idempotent `add-vhost.sh`, delete) enforcing `max_domains`.
 - [x] `DONE` Build `/panel` overview and `/panel/domains` UI (with inline PHP-version segmented switcher and typed confirmation when `delete_files=true`).
 - [x] `DONE` Add negative tests (dots in subdomain, reserved names, quota exceeded, cross-user IDOR).
 
-## Phase 6: Panel — Databases
+## Phase 6: Panel - Databases
 - [x] `DONE` Implement `/api/panel/databases` (list, create `<username>_<suffix>` DB + user returning one-time password, reset DB password, delete) enforcing `max_databases`.
 - [x] `DONE` Build `/panel/databases` UI with one-time credential modal, typed drop confirmation, and phpMyAdmin link.
 - [x] `DONE` Add negative tests (invalid DB suffix, quota exceeded, cross-user IDOR).
 
-## Phase 7A: Panel — File Manager Core & Sandbox Security
+## Phase 7A: Panel - File Manager Core & Sandbox Security
 - [x] `DONE` Implement `/api/panel/files` core endpoints (list, mkdir, multi-file upload, download, bulk delete) blocking `.logs`/`.tmp` and enforcing `disk_quota_mb` & `max_upload_mb <= 95`.
 - [x] `DONE` Build `/panel/files` core UI (directory browser, drag-and-drop upload, mkdir, bulk delete, download).
 - [x] `DONE` Add security tests for `../` traversal, symlink escape, `.logs`/`.tmp` access denial, and `disk_quota_mb`/`max_upload_mb` enforcement.
 
-## Phase 7B: Panel — ZIP Extract, Text Editor, Bulk Move, Optional SFTP & Error Log
+## Phase 7B: Panel - ZIP Extract, Text Editor, Bulk Move, Optional SFTP & Error Log
 - [x] `DONE` Implement `/api/panel/files/extract` (anti-Zip Slip, no symlinks, quota-checked anti-Zip Bomb), `/api/panel/files/bulk-move` (blocking move-into-self), and `/api/panel/files/content` (UTF-8 text read/save max 1 MB).
 - [x] `DONE` Implement `POST /api/panel/sftp/reset-password` (returning `403 FEATURE_DISABLED` when `SFTP_ENABLED=false`), `GET /api/panel/logs`, and `DELETE /api/panel/logs`.
 - [x] `DONE` Build `/panel/files` extract/move/text-editor modals + conditional SFTP FileZilla info card (hidden when `sftp_enabled=false`) and `/panel/logs` UI.
@@ -76,3 +76,18 @@ Work one phase/slice at a time. Run `make check` and `make test` before marking 
 - [x] `DONE` Phase 2.2 - Manual Billing (Bank Transfer/E-Wallet + WhatsApp Confirmation), Invoices, `suspend_reason` Billing-Only Access & Admin Payment Approval
 - [x] `DONE` Phase 2.2b - QRIS Payment Support (EMVCo Dynamic Amount + Static Fallback)
 - [x] `DONE` Phase 2.3 - Plan Upgrade (Full Cycle + Remaining Days Conversion), H-7 Reminder & Auto-Suspend Worker
+
+## v1.3 - Productivity, Backups & Admin 2FA
+- [x] `DONE` File Manager ZIP compress, streaming folder ZIP download, and bulk copy/duplicate (PR #47)
+- [x] `DONE` Real-time MariaDB database size visibility via batched `information_schema.TABLES` query (PR #48)
+- [x] `DONE` Safe PHP options, active extensions modal/endpoint, upload limit sync, Document Root subpath, and Maintenance Mode (PR #49)
+- [x] `DONE` Self-service client Backup & Restore (3 slots) and daily `hostpanel.db` `VACUUM INTO` worker (PR #50)
+- [x] `DONE` Admin 2FA TOTP (RFC 6238, AES-256-GCM, recovery codes) and strict CSP with external `/theme-init.js` (PR #51)
+
+## v1.3.1 - Security Hardening
+- [x] `DONE` Ephemeral least-privilege MariaDB restore, Apache `FollowSymLinks` fix, backup/restore quota enforcement, FIFO rejection, and per-account 2FA rate limiting (PR #53)
+
+## v1.3.2 - Enterprise UI Polish & Landing Redesign
+- [x] `DONE` Geist + Geist Mono typography, flat hairline cards, dotless `StatusIndicator`, and `Ekstensi PHP Aktif` modal (PR #54)
+- [x] `DONE` Streamlined page headers, centralized Indonesian `formatApiError` mapper, and deterministic 2FA test clock (PR #55)
+- [x] `DONE` Landing Page section hierarchy, interactive 4-tab `HeroPanelPreview`, dark Plans estimator, stepper, architecture pipeline, and tech stack explorer (PR #56, PR #57)

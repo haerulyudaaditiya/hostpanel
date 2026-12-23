@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.3.2] - 2026-12-23
+
+### Changed
+- **Enterprise UI foundation & Geist typography (PR #54):** Replaced Plus Jakarta Sans and JetBrains Mono with self-hosted `Geist Variable` (`@fontsource-variable/geist`) and `Geist Mono Variable` (`@fontsource-variable/geist-mono`), standardized flat hairline `.surface-card` containers (`box-shadow: none` in light and dark modes, reserving `--shadow-raised` for overlays), updated `StatusIndicator` to dotless colored semantic text without pulsing animations, refined `DashboardShell` topbar/sidebar chrome, and moved active PHP extensions on `/panel/domains` (`PanelDomainsPage.tsx`) into the `Ekstensi PHP Aktif` modal.
+- **Streamlined headers, Indonesian API error mapping & copy polish (PR #55):** Removed duplicate `<h2>` page titles and filler subtitles across `/panel/*` and `/admin/*` in favor of compact single-row action bars beneath the topbar `<h1>` (demoting `/panel` refresh to `ghost`/`sm`), added centralized Indonesian `formatApiError` mapping in `frontend/src/lib/error-messages.ts` across auth, panel, admin, and landing flows, and unified toast/empty-state microcopy.
+- **Landing Page hierarchy & interactive demos (PR #56, PR #57):** Removed remaining manual status dots and step circles across landing components, reordered `/` and `PublicShell` scroll-spy to `Hero` -> `Paket` (`#paket`) -> `Cara Kerja` (`#cara-kerja`) -> `Arsitektur` (`#arsitektur`) -> `Teknologi` (`#stack`) -> `FAQ` (`#faq`) + CTA, expanded `HeroPanelPreview` to 4 interactive tabs (`Domain` PHP 8.2/8.3/8.4 + Maintenance toggle, `Database`, `File Manager`, `Cadangan`), added `1 / 3 / 6 / 12 Bulan` pricing estimator in `PlansSection`, interactive 3-step stepper in `GetStartedSection`, 4-stage pipeline in `ArchitectureDiagramSection`, categorized `<SegmentedControl>` explorer in `TechStackSection`, and updated 6-item `v1.3` FAQ + title-case footer columns.
+
+### Fixed
+- **Deterministic 2FA TOTP test clock (PR #55):** Added injectable `AuthDeps.Now` / `handler.WithAuthClock` and updated `TestAdmin2FALifecycleAndSecurity` and `TestAdmin2FAPerAccountRateLimitAcrossIPs` in `backend/internal/handler/auth_test.go` to use deterministic UTC clocks, preventing 30-second TOTP step-boundary flakiness.
+
 ## [1.3.1] - 2026-12-23
 
 ### Security

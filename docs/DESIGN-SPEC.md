@@ -1,6 +1,6 @@
 # HostPanel Design Spec - UI/UX Polish
 
-> **Spesifikasi Historis (14 Desember 2026):** Dokumen ini disimpan sebagai arsip perencanaan awal. Sumber kebenaran aktif untuk token warna, komponen, Auth, Panel, dan Landing Page berada di `docs/DESIGN.md`.
+> **Spesifikasi Historis (14 Desember 2026):** Dokumen ini disimpan sebagai arsip perencanaan awal. Sumber kebenaran aktif (`v1.3.2`) untuk token warna, komponen, Auth, Panel, dan Landing Page berada di `docs/DESIGN.md`.
 
 Status: disepakati untuk diskusi dan pengerjaan panel lebih dulu, 14 Desember 2026.
 Referensi: Gutsverse landing dan console, RunCloud. Diadaptasi, bukan disalin.
@@ -111,8 +111,8 @@ Primitif yang harus distandarkan sebelum memoles halaman:
   Destructive terisi hanya di danger zone dan konfirmasi akhir.
 - Input, textarea, select, label, helper text, error text.
 - Card, stat strip berdivider, quota meter.
-- Badge/status pill: tint transparan, dot, teks. Aktif teal, pending amber,
-  suspended/error merah, netral untuk metadata.
+- `StatusIndicator`: teks berwarna semantik tanpa dot dan tanpa pill badge (Zero-Badge Policy). Aktif teal, pending amber,
+  suspended/error merah, info biru, netral untuk metadata.
 - Table: header muted, divider hairline, hover, angka mono rata kanan,
   menu overflow per baris, checkbox bulk, search kiri atas, filter kanan atas.
 - Tabs dan segmented control untuk 2-4 opsi, menggantikan dropdown.
@@ -132,13 +132,13 @@ Hierarki: plan dulu, kesehatan kedua, detail ketiga.
   dan kartu keamanan akun sepertiga (status SFTP, keamanan akun).
 - Stat strip: disk dengan meter, domain, database.
 - Baris status layanan: Container, Apache, MariaDB, SSH/SFTP, Web Terminal, Cloudflared,
-  dengan dot dan label.
+  dengan teks status berwarna (`StatusIndicator`, tanpa dot).
 - Signature dipertahankan: quota strip mono.
 
 ### Domains
 
-Pola tabel API Keys referensi: search, pill status aktif/pending/suspended,
-domain mono, document root, kuota, tanggal dibuat, menu overflow.
+Pola tabel API Keys referensi: search, status teks berwarna aktif/pending/suspended,
+domain mono, document root, kuota, tanggal dibuat, menu overflow, dan modal `Ekstensi PHP Aktif`.
 PHP version segmented switcher 8.2 | 8.3 | 8.4 inline di baris, optimistic
 update dengan rollback bila gagal. Buat subdomain lewat drawer kanan.
 Hapus dengan delete_files memakai typed confirmation.
@@ -194,6 +194,8 @@ Pending page menampilkan status, plan terpilih, dan langkah berikutnya,
 bukan halaman mati.
 
 ## 10. Landing, terakhir
+
+> Catatan sinkronisasi `v1.3.2`: implementasi aktif di `main` menggunakan satu aksen emerald (`#1D6F5A` light / `#74E3BE` dark), nol status dot, dan urutan 6 section: `Hero` (4-item Trust Strip + `HeroPanelPreview` 4 tab) -> `Paket` (`#paket`) -> `Cara Kerja` (`#cara-kerja`) -> `Arsitektur` (`#arsitektur`) -> `Teknologi` (`#stack`) -> `FAQ & CTA` (`#faq`). Rincian aktif ada di `docs/DESIGN.md`.
 
 Struktur jelas dengan bukti UI HostPanel asli (nada layanan kampus/proyek kuliah,
 tanpa klaim komersial, SLA 24/7, atau fitur non-operasional).

@@ -2,7 +2,7 @@
 
 HostPanel is a self-hosted shared hosting control panel for native PHP projects: one Go binary (`CGO_ENABLED=0`) with an embedded React UI (`go:embed`) and pure-Go SQLite (`modernc.org/sqlite`), managing one isolated Ubuntu 24.04 LXD container (`hosting-server`) through a strict allowlist of 8 host scripts.
 
-**Status:** `v1.3.0` (SemVer), running in production at `https://hostp.my.id`, hardened through internal security audits (no independent third-party audit yet). See [SECURITY.md](SECURITY.md) and [CHANGELOG.md](CHANGELOG.md).
+**Status:** `v1.3.2` (SemVer), running in production at `https://hostp.my.id`, hardened through internal security audits (no independent third-party audit yet). See [SECURITY.md](SECURITY.md) and [CHANGELOG.md](CHANGELOG.md).
 
 | | |
 | :---: | :---: |
@@ -100,13 +100,13 @@ Compromising `root` on the host or the `hostpanel` service account compromises t
 - [docs/API.md](docs/API.md): REST API endpoints, security contracts, and `/terminal/` proxy behavior.
 - [docs/INFRA.md](docs/INFRA.md): Host, LXD, PAM, MariaDB, Bash script contracts, backup retention, and CI/CD deployment.
 - [docs/DESIGN.md](docs/DESIGN.md): Active UI design system and typography/token rules.
-- [CHANGELOG.md](CHANGELOG.md): Release history (`v1.0.0` through `v1.3.0`).
+- [CHANGELOG.md](CHANGELOG.md): Release history (`v1.0.0` through `v1.3.2`).
 - [SECURITY.md](SECURITY.md): Private vulnerability reporting and security boundaries.
 
 ## Project
 
 - **Vulnerability reporting:** Report security issues privately via the GitHub Security tab. See [SECURITY.md](SECURITY.md).
-- **Versioning:** Semantic Versioning (`v1.3.0`).
+- **Versioning:** Semantic Versioning (`v1.3.2`).
 - **Verification:** Run `make check` (`go vet`, `golangci-lint`, `gosec`, `shellcheck`, `tsc --noEmit`) and `make test` (`go test -race ./...`).
 
 ## Copyright
