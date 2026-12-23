@@ -279,8 +279,7 @@ export function PanelBackupsPage() {
                 backups.map((backup) => (
                   <TableRow key={backup.id}>
                     <TableCell className="whitespace-nowrap">
-                      <p className="font-mono text-xs tabular-nums text-text-primary">
-                        {formatTimestamp(backup.created_at)}
+                      <p className="text-xs tabular-nums text-text-primary">{formatTimestamp(backup.created_at)}
                       </p>
                       <p className="mt-0.5 truncate font-mono text-[11px] text-text-muted max-w-[220px]">
                         {backup.filename}

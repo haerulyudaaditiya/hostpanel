@@ -193,23 +193,23 @@ export function AdminPlansPage() {
 
       <section
         aria-label="Ringkasan paket"
-        className="surface-card grid grid-cols-1 divide-y divide-border-hairline overflow-hidden rounded-[14px] sm:grid-cols-3 sm:divide-y-0 sm:divide-x"
+        className="surface-card grid grid-cols-1 divide-y divide-border-hairline overflow-hidden rounded-lg sm:grid-cols-3 sm:divide-y-0 sm:divide-x"
       >
         <div className="px-5 py-4">
           <p className="text-[12.5px] font-medium text-text-muted">Total Paket</p>
-          <p className="mt-1.5 font-mono text-[24px] font-semibold tracking-tight text-text-primary tabular-nums">
+          <p className="mt-1.5 text-[24px] font-semibold tracking-tight text-text-primary tabular-nums">
             {loading && plans.length === 0 ? "-" : plans.length}
           </p>
         </div>
         <div className="px-5 py-4">
           <p className="text-[12.5px] font-medium text-text-muted">Paket Aktif</p>
-          <p className="mt-1.5 font-mono text-[24px] font-semibold tracking-tight text-text-primary tabular-nums">
+          <p className="mt-1.5 text-[24px] font-semibold tracking-tight text-text-primary tabular-nums">
             {loading && plans.length === 0 ? "-" : activeCount}
           </p>
         </div>
         <div className="px-5 py-4">
           <p className="text-[12.5px] font-medium text-text-muted">Paket Nonaktif</p>
-          <p className="mt-1.5 font-mono text-[24px] font-semibold tracking-tight text-text-primary tabular-nums">
+          <p className="mt-1.5 text-[24px] font-semibold tracking-tight text-text-primary tabular-nums">
             {loading && plans.length === 0 ? "-" : inactiveCount}
           </p>
         </div>
@@ -218,7 +218,7 @@ export function AdminPlansPage() {
       {error ? (
         <div
           role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-destructive/35 bg-destructive/10 px-4 py-3 text-sm text-text-primary"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/35 bg-destructive/10 px-4 py-3 text-sm text-text-primary"
         >
           <span>{error}</span>
           <Button type="button" variant="secondary" size="sm" onClick={() => void loadPlans(true)}>
@@ -229,9 +229,9 @@ export function AdminPlansPage() {
 
       {loading && plans.length === 0 ? (
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3" aria-busy="true">
-          <SkeletonCard className="h-52 rounded-[14px]" />
-          <SkeletonCard className="h-52 rounded-[14px]" />
-          <SkeletonCard className="h-52 rounded-[14px]" />
+          <SkeletonCard className="h-52 rounded-lg" />
+          <SkeletonCard className="h-52 rounded-lg" />
+          <SkeletonCard className="h-52 rounded-lg" />
         </div>
       ) : plans.length === 0 ? (
         <EmptyState
@@ -255,7 +255,7 @@ export function AdminPlansPage() {
           {plans.map((p) => (
             <article
               key={p.id}
-              className="surface-card flex flex-col justify-between rounded-[14px] p-5"
+              className="surface-card flex flex-col justify-between rounded-lg p-5"
             >
               <div>
                 <div className="flex items-start justify-between gap-3">
@@ -280,12 +280,12 @@ export function AdminPlansPage() {
                   </Button>
                 </div>
 
-                <p className="mt-4 font-mono text-[24px] font-semibold tracking-tight text-text-primary tabular-nums">
+                <p className="mt-4 text-[24px] font-semibold tracking-tight text-text-primary tabular-nums">
                   {formatIDR(p.price_idr)}
                 </p>
               </div>
 
-              <dl className="mt-4 grid grid-cols-2 gap-3 rounded-[10px] border border-border-hairline bg-surface-inset p-3.5 text-xs">
+              <dl className="mt-4 grid grid-cols-2 gap-3 rounded-md border border-border-hairline bg-surface-inset p-3.5 text-xs">
                 <div>
                   <dt className="text-text-muted">Kuota Disk</dt>
                   <dd className="mt-0.5 font-mono font-medium text-text-primary tabular-nums">

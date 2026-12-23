@@ -8,7 +8,6 @@ import {
   Globe,
   LayoutDashboard,
   LifeBuoy,
-  Plus,
   Settings,
   ShieldAlert,
   Terminal,
@@ -52,7 +51,7 @@ function PlanFooterCard({ overview }: { overview: PanelOverview | null }) {
       </div>
 
       <div className="space-y-1.5">
-        <p className="font-mono text-[12px] text-text-secondary tabular-nums">
+        <p className="text-[12px] text-text-secondary tabular-nums">
           {overview.disk_used_mb.toFixed(0)}/{overview.plan.disk_quota_mb} MB ·{" "}
           {overview.domains_count}/{overview.plan.max_domains} domain
         </p>
@@ -62,17 +61,6 @@ function PlanFooterCard({ overview }: { overview: PanelOverview | null }) {
           label="Kuota disk paket aktif"
         />
       </div>
-
-      <Link
-        to="/panel/domains?create=1"
-        className={cn(
-          buttonVariants({ variant: "primary" }),
-          "h-11 sm:h-9 w-full rounded-md px-3 text-[13px]",
-        )}
-      >
-        <Plus className="h-4 w-4" strokeWidth={1.5} />
-        <span>Buat Subdomain</span>
-      </Link>
     </div>
   );
 }

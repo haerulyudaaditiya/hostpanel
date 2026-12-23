@@ -402,11 +402,11 @@ export function AdminUsersPage() {
 
       <section
         aria-label="Ringkasan pengguna"
-        className="surface-card grid grid-cols-2 overflow-hidden rounded-[14px] lg:grid-cols-4 lg:divide-x lg:divide-border-hairline"
+        className="surface-card grid grid-cols-2 overflow-hidden rounded-lg lg:grid-cols-4 lg:divide-x lg:divide-border-hairline"
       >
         <div className="border-b border-r border-border-hairline px-5 py-4 lg:border-b-0 lg:border-r-0">
           <p className="text-[12.5px] font-medium text-text-muted">Total Pengguna</p>
-          <p className="mt-1.5 font-mono text-[24px] font-semibold tracking-tight text-text-primary tabular-nums">
+          <p className="mt-1.5 text-[24px] font-semibold tracking-tight text-text-primary tabular-nums">
             {loading && users.length === 0 ? "-" : counts.total}
           </p>
           {counts.onboarding > 0 ? (
@@ -417,7 +417,7 @@ export function AdminUsersPage() {
         </div>
         <div className="border-b border-border-hairline px-5 py-4 lg:border-b-0">
           <p className="text-[12.5px] font-medium text-text-muted">Aktif</p>
-          <p className="mt-1.5 font-mono text-[24px] font-semibold tracking-tight text-text-primary tabular-nums">
+          <p className="mt-1.5 text-[24px] font-semibold tracking-tight text-text-primary tabular-nums">
             {loading && users.length === 0 ? "-" : counts.active}
           </p>
         </div>
@@ -425,7 +425,7 @@ export function AdminUsersPage() {
           <p className="text-[12.5px] font-medium text-text-muted">Menunggu Persetujuan</p>
           <p
             className={cn(
-              "mt-1.5 font-mono text-[24px] font-semibold tracking-tight tabular-nums",
+              "mt-1.5 text-[24px] font-semibold tracking-tight tabular-nums",
               counts.pending > 0 ? "text-status-pending" : "text-text-primary",
             )}
           >
@@ -434,7 +434,7 @@ export function AdminUsersPage() {
         </div>
         <div className="px-5 py-4">
           <p className="text-[12.5px] font-medium text-text-muted">Ditangguhkan</p>
-          <p className="mt-1.5 font-mono text-[24px] font-semibold tracking-tight text-text-primary tabular-nums">
+          <p className="mt-1.5 text-[24px] font-semibold tracking-tight text-text-primary tabular-nums">
             {loading && users.length === 0 ? "-" : counts.suspended}
           </p>
         </div>
@@ -490,7 +490,7 @@ export function AdminUsersPage() {
       {error ? (
         <div
           role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-destructive/35 bg-destructive/10 px-4 py-3 text-sm text-text-primary"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/35 bg-destructive/10 px-4 py-3 text-sm text-text-primary"
         >
           <span>{error}</span>
           <Button type="button" variant="secondary" size="sm" onClick={() => void loadUsers(true)}>
@@ -500,7 +500,7 @@ export function AdminUsersPage() {
       ) : null}
 
       {loading && users.length === 0 ? (
-        <div className="surface-card overflow-hidden rounded-[14px]" aria-busy="true">
+        <div className="surface-card overflow-hidden rounded-lg" aria-busy="true">
           <SkeletonTableRows rows={5} cols={5} />
         </div>
       ) : filteredUsers.length === 0 ? (
@@ -535,7 +535,7 @@ export function AdminUsersPage() {
           role="region"
           aria-label="Tabel pengguna"
           className={cn(
-            "surface-card overflow-hidden rounded-[14px] transition-opacity duration-150",
+            "surface-card overflow-hidden rounded-lg transition-opacity duration-150",
             refreshing && "opacity-70",
           )}
         >
@@ -628,8 +628,7 @@ export function AdminUsersPage() {
                         <span className="font-mono text-xs text-text-muted">-</span>
                       )}
                     </TableCell>
-                    <TableCell className="align-top font-mono text-xs text-text-muted tabular-nums whitespace-nowrap">
-                      {formatTimestamp(u.created_at)}
+                    <TableCell className="align-top text-xs text-text-muted tabular-nums whitespace-nowrap">{formatTimestamp(u.created_at)}
                     </TableCell>
                     <TableCell className="align-top">
                       <div className="flex items-center justify-end gap-1.5">

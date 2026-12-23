@@ -100,7 +100,7 @@ export function FileEditorPane({
       </div>
 
       {/* Editor Body */}
-      <div className="flex-1 bg-white dark:bg-surface-inset">
+      <div className="flex-1 bg-surface dark:bg-surface-inset">
         {loading ? (
           <div aria-busy="true">
             <SkeletonLogLines lines={14} />

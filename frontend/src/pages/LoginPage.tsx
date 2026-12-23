@@ -266,7 +266,7 @@ export function LoginPage() {
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             disabled={submitting}
-            className="h-11 sm:h-10 bg-white dark:bg-surface-inset"
+            className="h-11 sm:h-10 bg-surface dark:bg-surface-inset"
             required
           />
         </div>
@@ -293,7 +293,7 @@ export function LoginPage() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               disabled={submitting}
-              className="h-11 sm:h-10 bg-white pr-12 sm:pr-11 dark:bg-surface-inset"
+              className="h-11 sm:h-10 bg-surface pr-12 sm:pr-11 dark:bg-surface-inset"
               required
             />
             <button
@@ -301,7 +301,7 @@ export function LoginPage() {
               onClick={() => setShowPassword((prev) => !prev)}
               aria-label={showPassword ? "Sembunyikan password" : "Tampilkan password"}
               aria-pressed={showPassword}
-              className="absolute inset-y-0 right-0 flex h-11 w-11 sm:h-10 sm:w-10 items-center justify-center rounded-[10px] text-text-muted transition-[color,transform] duration-150 ease-[var(--ease-out)] [@media(hover:hover)]:hover:text-text-primary active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas cursor-pointer"
+              className="absolute inset-y-0 right-0 flex h-11 w-11 sm:h-10 sm:w-10 items-center justify-center rounded-md text-text-muted transition-[color,transform] duration-150 ease-[var(--ease-out)] [@media(hover:hover)]:hover:text-text-primary active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas cursor-pointer"
             >
               <Eye
                 strokeWidth={1.5}
@@ -326,7 +326,7 @@ export function LoginPage() {
           resetSignal={turnstileResetSignal}
         />
 
-        <Button type="submit" className="h-11 sm:h-10 w-full rounded-[10px]" loading={submitting}>
+        <Button type="submit" className="h-11 sm:h-10 w-full rounded-md" loading={submitting}>
           {submitting ? "Memproses..." : "Masuk"}
         </Button>
       </form>

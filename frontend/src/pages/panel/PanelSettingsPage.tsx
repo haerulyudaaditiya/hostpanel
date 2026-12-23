@@ -174,7 +174,7 @@ export function PanelSettingsPage() {
       {error ? (
         <div
           role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-destructive/35 bg-destructive/10 px-4 py-3 text-sm text-text-primary"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/35 bg-destructive/10 px-4 py-3 text-sm text-text-primary"
         >
           <span>{error}</span>
           <Button
@@ -190,7 +190,7 @@ export function PanelSettingsPage() {
       ) : null}
 
       {/* Section: Profil & Paket */}
-      <section aria-labelledby="settings-profile" className="surface-card rounded-[14px] p-5">
+      <section aria-labelledby="settings-profile" className="surface-card rounded-lg p-5">
         <h3
           id="settings-profile"
           className="text-[15.5px] font-semibold tracking-[-0.015em] text-text-primary"
@@ -295,7 +295,7 @@ export function PanelSettingsPage() {
       </section>
 
       {/* Section: Keamanan & Akses */}
-      <section aria-labelledby="settings-security" className="surface-card rounded-[14px] p-5">
+      <section aria-labelledby="settings-security" className="surface-card rounded-lg p-5">
         <h3
           id="settings-security"
           className="text-[15.5px] font-semibold tracking-[-0.015em] text-text-primary"
@@ -408,7 +408,7 @@ export function PanelSettingsPage() {
       </section>
 
       {/* Section: Preferensi */}
-      <section aria-labelledby="settings-preferences" className="surface-card rounded-[14px] p-5">
+      <section aria-labelledby="settings-preferences" className="surface-card rounded-lg p-5">
         <h3
           id="settings-preferences"
           className="text-[15.5px] font-semibold tracking-[-0.015em] text-text-primary"
@@ -434,7 +434,7 @@ export function PanelSettingsPage() {
 
       {/* Section: Kontak Bantuan (optional from .env) */}
       {supportWhatsAppUrl || supportEmail ? (
-        <section aria-labelledby="settings-support-contact" className="surface-card rounded-[14px] p-5">
+        <section aria-labelledby="settings-support-contact" className="surface-card rounded-lg p-5">
           <h3
             id="settings-support-contact"
             className="text-[15.5px] font-semibold tracking-[-0.015em] text-text-primary"
@@ -495,7 +495,7 @@ export function PanelSettingsPage() {
       ) : null}
 
       {/* Section: Aktivitas Akun */}
-      <section aria-labelledby="settings-activity" className="surface-card rounded-[14px] p-5">
+      <section aria-labelledby="settings-activity" className="surface-card rounded-lg p-5">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h3
@@ -547,7 +547,7 @@ export function PanelSettingsPage() {
         {activityError ? (
           <div
             role="alert"
-            className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-destructive/35 bg-destructive/10 px-3.5 py-2.5 text-sm text-text-primary"
+            className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-md border border-destructive/35 bg-destructive/10 px-3.5 py-2.5 text-sm text-text-primary"
           >
             <span>{activityError}</span>
             <Button
@@ -562,9 +562,9 @@ export function PanelSettingsPage() {
           </div>
         ) : activityLoading && activityData.items.length === 0 ? (
           <div className="mt-4 space-y-2.5" aria-busy="true">
-            <Skeleton className="h-12 w-full rounded-[10px]" />
-            <Skeleton className="h-12 w-full rounded-[10px]" />
-            <Skeleton className="h-12 w-full rounded-[10px]" />
+            <Skeleton className="h-12 w-full rounded-md" />
+            <Skeleton className="h-12 w-full rounded-md" />
+            <Skeleton className="h-12 w-full rounded-md" />
           </div>
         ) : activityData.items.length === 0 ? (
           <div className="mt-4">
@@ -673,7 +673,7 @@ export function PanelSettingsPage() {
       </section>
 
       {/* Section: Sesi */}
-      <section aria-labelledby="settings-session" className="surface-card rounded-[14px] p-5">
+      <section aria-labelledby="settings-session" className="surface-card rounded-lg p-5">
         <h3
           id="settings-session"
           className="text-[15.5px] font-semibold tracking-[-0.015em] text-text-primary"

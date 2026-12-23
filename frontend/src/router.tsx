@@ -123,13 +123,13 @@ function AuthLoadingScreen({ variant = "shell" }: { variant?: "shell" | "auth" }
         </div>
         <div className="flex-1 space-y-5 px-3 py-4">
           <div className="space-y-2">
-            <Skeleton className="h-8 w-full rounded-[10px]" />
+            <Skeleton className="h-8 w-full rounded-md" />
           </div>
           <div className="space-y-2">
             <Skeleton className="h-2.5 w-14 mx-2" />
-            <Skeleton className="h-8 w-full rounded-[10px]" />
-            <Skeleton className="h-8 w-full rounded-[10px]" />
-            <Skeleton className="h-8 w-full rounded-[10px]" />
+            <Skeleton className="h-8 w-full rounded-md" />
+            <Skeleton className="h-8 w-full rounded-md" />
+            <Skeleton className="h-8 w-full rounded-md" />
           </div>
         </div>
         <div className="border-t border-border-hairline px-3 py-3">
@@ -146,10 +146,10 @@ function AuthLoadingScreen({ variant = "shell" }: { variant?: "shell" | "auth" }
         <header className="flex h-14 items-center justify-between border-b border-border-hairline bg-canvas px-4 sm:px-6 lg:px-8">
           <Skeleton className="h-4 w-24" />
           <div className="flex items-center gap-2">
-            <Skeleton className="hidden sm:block h-9 w-52 rounded-[10px]" />
-            <Skeleton className="hidden md:block h-9 w-20 rounded-[10px]" />
-            <Skeleton className="h-9 w-9 rounded-[10px]" />
-            <Skeleton className="h-9 w-9 rounded-[10px]" />
+            <Skeleton className="hidden sm:block h-9 w-52 rounded-md" />
+            <Skeleton className="hidden md:block h-9 w-20 rounded-md" />
+            <Skeleton className="h-9 w-9 rounded-md" />
+            <Skeleton className="h-9 w-9 rounded-md" />
           </div>
         </header>
         <main className="w-full space-y-5 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
@@ -158,13 +158,13 @@ function AuthLoadingScreen({ variant = "shell" }: { variant?: "shell" | "auth" }
             <Skeleton className="h-4 w-96 max-w-full" />
           </div>
           <div className="grid gap-4 lg:grid-cols-12">
-            <Skeleton className="h-[214px] rounded-[14px] lg:col-span-8" />
-            <Skeleton className="h-[214px] rounded-[14px] lg:col-span-4" />
+            <Skeleton className="h-[214px] rounded-lg lg:col-span-8" />
+            <Skeleton className="h-[214px] rounded-lg lg:col-span-4" />
           </div>
-          <Skeleton className="h-24 w-full rounded-[14px]" />
+          <Skeleton className="h-24 w-full rounded-lg" />
           <div className="grid gap-4 lg:grid-cols-12">
-            <Skeleton className="h-64 rounded-[14px] lg:col-span-7" />
-            <Skeleton className="h-64 rounded-[14px] lg:col-span-5" />
+            <Skeleton className="h-64 rounded-lg lg:col-span-7" />
+            <Skeleton className="h-64 rounded-lg lg:col-span-5" />
           </div>
         </main>
       </div>

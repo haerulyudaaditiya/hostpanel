@@ -80,7 +80,7 @@ function OverviewSkeleton() {
         <SkeletonCard className="lg:col-span-8 min-h-[248px]" />
         <SkeletonCard className="lg:col-span-4 min-h-[248px]" />
       </div>
-      <div className="surface-card grid grid-cols-2 overflow-hidden rounded-[14px] lg:grid-cols-4 lg:divide-x lg:divide-border-hairline">
+      <div className="surface-card grid grid-cols-2 overflow-hidden rounded-lg lg:grid-cols-4 lg:divide-x lg:divide-border-hairline">
         <div className="border-b border-r border-border-hairline px-5 py-4 lg:border-b-0 lg:border-r-0 space-y-2">
           <Skeleton className="h-3 w-20" />
           <Skeleton className="h-7 w-24" />
@@ -210,7 +210,7 @@ export function PanelOverviewPage() {
       {error ? (
         <div
           role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-destructive/35 bg-destructive/10 px-4 py-3 text-sm text-text-primary"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/35 bg-destructive/10 px-4 py-3 text-sm text-text-primary"
         >
           <span>{error}</span>
           <Button type="button" variant="secondary" size="sm" onClick={() => void loadData(true)}>
@@ -226,7 +226,7 @@ export function PanelOverviewPage() {
           {overview.announcement ? (
             <div
               role="status"
-              className="flex items-start gap-3 rounded-[14px] border border-status-pending/30 bg-status-pending/10 px-4 py-3 text-sm text-text-primary"
+              className="flex items-start gap-3 rounded-lg border border-status-pending/30 bg-status-pending/10 px-4 py-3 text-sm text-text-primary"
             >
               <Megaphone className="mt-0.5 h-4 w-4 shrink-0 text-status-pending" strokeWidth={1.5} />
               <p className="whitespace-pre-wrap">{overview.announcement}</p>
@@ -235,7 +235,7 @@ export function PanelOverviewPage() {
 
           {/* Row 1: Hero Plan (8) + Akses & Layanan (4) */}
           <div className="grid items-stretch gap-4 lg:grid-cols-12">
-            <section className="hero-centerpiece-card relative flex h-full min-h-[248px] flex-col justify-between overflow-hidden rounded-[14px] p-6 lg:col-span-8">
+            <section className="hero-centerpiece-card relative flex h-full min-h-[248px] flex-col justify-between overflow-hidden rounded-lg p-6 lg:col-span-8">
               <img
                 src="/assets/hero-overview-light.webp"
                 alt=""
@@ -254,26 +254,22 @@ export function PanelOverviewPage() {
               />
               <div className="relative z-10 flex h-full max-w-lg flex-1 flex-col justify-between gap-6">
                 <div>
-                  <p className="inline-flex items-center gap-2 font-mono text-xs text-text-muted tabular-nums">
-                    <span
-                      aria-hidden="true"
-                      className={cn(
-                        "h-2 w-2 shrink-0 rounded-full",
-                        diskPct >= 100
-                          ? "bg-status-suspended"
-                          : diskPct >= 90
-                            ? "bg-status-pending"
-                            : "bg-status-active",
-                      )}
-                    />
-                    <span>
-                      Paket aktif ·{" "}
-                      {diskPct >= 100
-                        ? "Kuota penuh"
+                  <p
+                    className={cn(
+                      "text-xs font-medium tabular-nums",
+                      diskPct >= 100
+                        ? "text-status-suspended"
                         : diskPct >= 90
-                          ? "Hampir penuh"
-                          : "Aktif"}
-                    </span>
+                          ? "text-status-pending"
+                          : "text-status-active",
+                    )}
+                  >
+                    Paket aktif ·{" "}
+                    {diskPct >= 100
+                      ? "Kuota penuh"
+                      : diskPct >= 90
+                        ? "Hampir penuh"
+                        : "Aktif"}
                   </p>
                   <div className="mt-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
                     <h3 className="text-[28px] sm:text-[32px] font-semibold leading-[1.1] tracking-[-0.03em] text-text-primary">
@@ -318,7 +314,7 @@ export function PanelOverviewPage() {
               </div>
             </section>
 
-            <section className="surface-card flex h-full flex-col justify-between rounded-[14px] p-5 lg:col-span-4">
+            <section className="surface-card flex h-full flex-col justify-between rounded-lg p-5 lg:col-span-4">
               <div className="flex items-baseline justify-between gap-2">
                 <h3 className="text-[15.5px] font-semibold tracking-[-0.015em] text-text-primary">
                   Akses & Layanan
@@ -425,14 +421,14 @@ export function PanelOverviewPage() {
           {/* Row 2: Single Container 4-Cell Stat Strip */}
           <section
             aria-label="Ringkasan kuota"
-            className="surface-card grid grid-cols-2 overflow-hidden rounded-[14px] lg:grid-cols-4 lg:divide-x lg:divide-border-hairline"
+            className="surface-card grid grid-cols-2 overflow-hidden rounded-lg lg:grid-cols-4 lg:divide-x lg:divide-border-hairline"
           >
             <Link
               to="/panel/files"
               className="border-b border-r border-border-hairline px-5 py-4 transition-colors duration-150 [@media(hover:hover)]:hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-brand-accent lg:border-b-0 lg:border-r-0"
             >
               <p className="text-[12.5px] font-medium text-text-muted">Disk Terpakai</p>
-              <p className="mt-1.5 font-mono text-[24px] font-semibold tracking-tight text-text-primary tabular-nums">
+              <p className="mt-1.5 text-[24px] font-semibold tracking-tight text-text-primary tabular-nums">
                 <span>{overview.disk_used_mb.toFixed(1)}</span>
                 <span className="ml-1 text-sm font-normal text-text-muted">MB</span>
               </p>
@@ -446,7 +442,7 @@ export function PanelOverviewPage() {
               className="border-b border-border-hairline px-5 py-4 transition-colors duration-150 [@media(hover:hover)]:hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-brand-accent lg:border-b-0"
             >
               <p className="text-[12.5px] font-medium text-text-muted">Domain</p>
-              <p className="mt-1.5 font-mono text-[24px] font-semibold tracking-tight text-text-primary tabular-nums">
+              <p className="mt-1.5 text-[24px] font-semibold tracking-tight text-text-primary tabular-nums">
                 <span>{overview.domains_count}</span>
                 <span className="ml-1 text-sm font-normal text-text-muted">
                   / {overview.plan.max_domains}
@@ -462,7 +458,7 @@ export function PanelOverviewPage() {
               className="border-r border-border-hairline px-5 py-4 transition-colors duration-150 [@media(hover:hover)]:hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-brand-accent lg:border-r-0"
             >
               <p className="text-[12.5px] font-medium text-text-muted">Database</p>
-              <p className="mt-1.5 font-mono text-[24px] font-semibold tracking-tight text-text-primary tabular-nums">
+              <p className="mt-1.5 text-[24px] font-semibold tracking-tight text-text-primary tabular-nums">
                 <span>{overview.databases_count}</span>
                 <span className="ml-1 text-sm font-normal text-text-muted">
                   / {overview.plan.max_databases}
@@ -479,7 +475,7 @@ export function PanelOverviewPage() {
 
             <div className="px-5 py-4">
               <p className="text-[12.5px] font-medium text-text-muted">Batas Unggah</p>
-              <p className="mt-1.5 font-mono text-[24px] font-semibold tracking-tight text-text-primary tabular-nums">
+              <p className="mt-1.5 text-[24px] font-semibold tracking-tight text-text-primary tabular-nums">
                 <span>{overview.plan.max_upload_mb}</span>
                 <span className="ml-1 text-sm font-normal text-text-muted">MB</span>
               </p>
@@ -489,7 +485,7 @@ export function PanelOverviewPage() {
 
           {/* Row 3: Domains Summary (7) + Penggunaan Kuota (5) */}
           <div className="grid gap-4 lg:grid-cols-12">
-            <section className="surface-card rounded-[14px] p-5 lg:col-span-7">
+            <section className="surface-card rounded-lg p-5 lg:col-span-7">
               <div className="flex items-center justify-between gap-3">
                 <h3 className="text-[15.5px] font-semibold tracking-[-0.015em] text-text-primary">
                   Daftar Domain
@@ -555,7 +551,7 @@ export function PanelOverviewPage() {
               )}
             </section>
 
-            <section className="surface-card rounded-[14px] p-5 lg:col-span-5">
+            <section className="surface-card rounded-lg p-5 lg:col-span-5">
               <h3 className="text-[15.5px] font-semibold tracking-[-0.015em] text-text-primary">
                 Penggunaan Kuota
               </h3>

@@ -140,6 +140,7 @@ export function PanelDomainsPage() {
   const [phpSaving, setPhpSaving] = useState(false);
   const [phpError, setPhpError] = useState<string | null>(null);
 
+  const [extModalOpen, setExtModalOpen] = useState(false);
   const [extVersion, setExtVersion] = useState("8.3");
   const [extCache, setExtCache] = useState<Record<string, string[]>>({});
   const [extLoading, setExtLoading] = useState(false);
@@ -215,10 +216,10 @@ export function PanelDomainsPage() {
   }, [loadData]);
 
   useEffect(() => {
-    if (!phpOptions) return;
+    if (!extModalOpen || !phpOptions) return;
     if (!phpOptions.enabled_php_versions.includes(extVersion)) return;
     void loadExtensions(extVersion);
-  }, [phpOptions, extVersion, loadExtensions]);
+  }, [extModalOpen, phpOptions, extVersion, loadExtensions]);
 
   useEffect(() => {
     if (loading || searchParams.get("create") !== "1") {
@@ -502,7 +503,7 @@ export function PanelDomainsPage() {
       {atQuota ? (
         <div
           role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-status-suspended/30 bg-status-suspended/10 px-4 py-3 text-sm text-text-primary"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-status-suspended/30 bg-status-suspended/10 px-4 py-3 text-sm text-text-primary"
         >
           <span className="tabular-nums">
             Kuota domain penuh ({domains.length}/{maxDomains}). Hapus subdomain yang tidak terpakai
@@ -518,7 +519,7 @@ export function PanelDomainsPage() {
       ) : nearQuota ? (
         <div
           role="status"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-status-pending/30 bg-status-pending/10 px-4 py-3 text-sm text-text-primary"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-status-pending/30 bg-status-pending/10 px-4 py-3 text-sm text-text-primary"
         >
           <span className="tabular-nums">
             Kuota domain hampir penuh ({domains.length}/{maxDomains}). Tersisa {remainingSlots} slot
@@ -537,7 +538,7 @@ export function PanelDomainsPage() {
       {error ? (
         <div
           role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-destructive/35 bg-destructive/10 px-4 py-3 text-sm text-text-primary"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/35 bg-destructive/10 px-4 py-3 text-sm text-text-primary"
         >
           <span>{error}</span>
           <Button type="button" variant="secondary" size="sm" onClick={() => void loadData(true)}>
@@ -549,11 +550,11 @@ export function PanelDomainsPage() {
       {/* 4-Cell Stat Strip */}
       <section
         aria-label="Ringkasan domain"
-        className="surface-card grid grid-cols-2 rounded-[14px] lg:grid-cols-4 lg:divide-x lg:divide-border-hairline"
+        className="surface-card grid grid-cols-2 rounded-lg lg:grid-cols-4 lg:divide-x lg:divide-border-hairline"
       >
         <div className="border-b border-r border-border-hairline px-5 py-4 lg:border-b-0 lg:border-r-0">
           <p className="text-[12.5px] font-medium text-text-muted">Total Domain</p>
-          <p className="mt-1.5 font-mono text-[24px] font-semibold tracking-tight text-text-primary tabular-nums">
+          <p className="mt-1.5 text-[24px] font-semibold tracking-tight text-text-primary tabular-nums">
             <span>{overview ? domains.length : "-"}</span>
             {overview ? (
               <span className="ml-1 text-sm font-normal text-text-muted">/ {maxDomains}</span>
@@ -572,7 +573,7 @@ export function PanelDomainsPage() {
 
         <div className="border-b border-border-hairline px-5 py-4 lg:border-b-0">
           <p className="text-[12.5px] font-medium text-text-muted">Aktif</p>
-          <p className="mt-1.5 font-mono text-[24px] font-semibold tracking-tight text-text-primary tabular-nums">
+          <p className="mt-1.5 text-[24px] font-semibold tracking-tight text-text-primary tabular-nums">
             {overview ? activeCount : "-"}
           </p>
           <p className="mt-1 text-[12.5px] text-text-secondary">index.html atau index.php siap</p>
@@ -580,7 +581,7 @@ export function PanelDomainsPage() {
 
         <div className="border-r border-border-hairline px-5 py-4 lg:border-r-0">
           <p className="text-[12.5px] font-medium text-text-muted">Tanpa index</p>
-          <p className="mt-1.5 font-mono text-[24px] font-semibold tracking-tight text-text-primary tabular-nums">
+          <p className="mt-1.5 text-[24px] font-semibold tracking-tight text-text-primary tabular-nums">
             {overview ? noIndexCount : "-"}
           </p>
           <p className="mt-1 text-[12.5px] text-text-secondary">Perlu file di public_html</p>
@@ -588,10 +589,10 @@ export function PanelDomainsPage() {
 
         <div className="px-5 py-4">
           <p className="text-[12.5px] font-medium text-text-muted">PHP digunakan</p>
-          <p className="mt-1.5 truncate font-mono text-[24px] font-semibold tracking-tight text-text-primary tabular-nums">
+          <p className="mt-1.5 truncate text-[24px] font-semibold tracking-tight text-text-primary tabular-nums">
             {phpInUse.length ? phpInUse.join(" · ") : "-"}
           </p>
-          <p className="mt-1 font-mono text-[12.5px] text-text-secondary tabular-nums">
+          <p className="mt-1 text-[12.5px] text-text-secondary tabular-nums">
             {overview
               ? `Disk ${overview.disk_used_mb.toFixed(1)} / ${overview.plan.disk_quota_mb} MB`
               : "Memuat kuota..."}
@@ -645,7 +646,7 @@ export function PanelDomainsPage() {
       </div>
 
       {/* Hairline Table Frame */}
-      <div className="surface-card overflow-hidden rounded-[14px]">
+      <div className="surface-card overflow-hidden rounded-lg">
         {loading ? (
           <div aria-busy="true">
             <SkeletonTableRows rows={3} cols={5} />
@@ -777,7 +778,7 @@ export function PanelDomainsPage() {
                             />
                           )}
                         </TableCell>
-                        <TableCell className="whitespace-nowrap font-mono text-xs tabular-nums text-text-secondary">
+                        <TableCell className="whitespace-nowrap text-xs tabular-nums text-text-secondary">
                           {formatTimestamp(dom.created_at)}
                         </TableCell>
                         <TableCell className="text-right">
@@ -880,7 +881,7 @@ export function PanelDomainsPage() {
                 )}
               </TableBody>
             </Table>
-            <div className="flex items-center justify-between border-t border-border-hairline px-4 py-2.5 font-mono text-[11px] tabular-nums text-text-muted">
+            <div className="flex items-center justify-between border-t border-border-hairline px-4 py-2.5 text-[11px] tabular-nums text-text-muted">
               <span>
                 {filtered.length} dari {domains.length} domain
               </span>
@@ -890,9 +891,9 @@ export function PanelDomainsPage() {
         )}
       </div>
 
-      {/* PHP Options & Extensions */}
-      <section aria-label="Pengaturan PHP dan ekstensi" className="grid gap-4 lg:grid-cols-2">
-        <div className="surface-card rounded-[14px] p-5">
+      {/* PHP Options */}
+      <section aria-label="Pengaturan PHP" className="surface-card rounded-lg p-5">
+        <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h3 className="text-[15px] font-semibold tracking-[-0.015em] text-text-primary">
               Pengaturan PHP
@@ -901,107 +902,118 @@ export function PanelDomainsPage() {
               Berlaku untuk seluruh domain di akun ini.
             </p>
           </div>
-
-          {phpLoading && !phpOptions ? (
-            <p className="mt-4 text-xs text-text-muted">Memuat pengaturan PHP...</p>
-          ) : phpOptions ? (
-            <form onSubmit={(e) => void handleSavePHPOptions(e)} className="mt-4 space-y-4">
-              <div className="flex items-start justify-between gap-4 rounded-md border border-border-hairline bg-surface-inset px-3.5 py-3">
-                <div>
-                  <Label htmlFor={phpDisplayErrorsId} className="cursor-pointer">
-                    Tampilkan Error PHP (display_errors)
-                  </Label>
-                  <p className="mt-0.5 text-xs text-text-secondary">
-                    {phpDisplayErrors
-                      ? "Matikan pada situs produksi agar detail error tidak tampil ke pengunjung."
-                      : "Error dicatat ke log tanpa ditampilkan ke pengunjung."}
-                  </p>
-                </div>
-                <Switch
-                  id={phpDisplayErrorsId}
-                  checked={phpDisplayErrors}
-                  onCheckedChange={setPhpDisplayErrors}
-                  disabled={phpSaving}
-                />
-              </div>
-
-              <div>
-                <span
-                  id={phpMemoryLabelId}
-                  className="block text-xs font-medium text-text-secondary"
-                >
-                  Batas Memori (memory_limit)
-                </span>
-                <SegmentedControl
-                  ariaLabelledBy={phpMemoryLabelId}
-                  size="sm"
-                  className="mt-2"
-                  value={phpMemoryLimitMB}
-                  onChange={setPhpMemoryLimitMB}
-                  options={MEMORY_LIMIT_OPTIONS.map((opt) => ({
-                    ...opt,
-                    disabled: phpSaving,
-                  }))}
-                />
-              </div>
-
-              <div>
-                <span
-                  id={phpMaxExecLabelId}
-                  className="block text-xs font-medium text-text-secondary"
-                >
-                  Batas Waktu Eksekusi (max_execution_time)
-                </span>
-                <SegmentedControl
-                  ariaLabelledBy={phpMaxExecLabelId}
-                  size="sm"
-                  className="mt-2"
-                  value={phpMaxExecTime}
-                  onChange={setPhpMaxExecTime}
-                  options={MAX_EXEC_OPTIONS.map((opt) => ({
-                    ...opt,
-                    disabled: phpSaving,
-                  }))}
-                />
-              </div>
-
-              <div className="rounded-md border border-border-hairline bg-surface-inset px-3.5 py-2.5 text-xs">
-                <div className="flex flex-wrap items-center justify-between gap-2 font-mono tabular-nums text-text-primary">
-                  <span>upload_max_filesize: {phpOptions.upload_max_mb} MB</span>
-                  <span>post_max_size: {phpOptions.post_max_mb} MB</span>
-                </div>
-                <p className="mt-1 text-text-muted">
-                  Mengikuti batas unggah paket hosting Anda.
-                </p>
-              </div>
-
-              {phpError ? (
-                <p role="alert" className="text-xs font-medium text-destructive">
-                  {phpError}
-                </p>
-              ) : null}
-
-              <div className="flex justify-end">
-                <Button type="submit" size="sm" loading={phpSaving} disabled={!phpDirty || phpSaving}>
-                  {phpSaving ? "Menyimpan..." : "Simpan Pengaturan PHP"}
-                </Button>
-              </div>
-            </form>
-          ) : null}
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={() => setExtModalOpen(true)}
+          >
+            Lihat ekstensi aktif
+          </Button>
         </div>
 
-        <div className="surface-card flex flex-col rounded-[14px] p-5">
-          <div className="flex flex-wrap items-start justify-between gap-3">
+        {phpLoading && !phpOptions ? (
+          <p className="mt-4 text-xs text-text-muted">Memuat pengaturan PHP...</p>
+        ) : phpOptions ? (
+          <form onSubmit={(e) => void handleSavePHPOptions(e)} className="mt-4 space-y-4">
+            <div className="flex items-start justify-between gap-4 rounded-md border border-border-hairline bg-surface-inset px-3.5 py-3">
+              <div>
+                <Label htmlFor={phpDisplayErrorsId} className="cursor-pointer">
+                  Tampilkan Error PHP (display_errors)
+                </Label>
+                <p className="mt-0.5 text-xs text-text-secondary">
+                  {phpDisplayErrors
+                    ? "Matikan pada situs produksi agar detail error tidak tampil ke pengunjung."
+                    : "Error dicatat ke log tanpa ditampilkan ke pengunjung."}
+                </p>
+              </div>
+              <Switch
+                id={phpDisplayErrorsId}
+                checked={phpDisplayErrors}
+                onCheckedChange={setPhpDisplayErrors}
+                disabled={phpSaving}
+              />
+            </div>
+
             <div>
-              <h3 className="text-[15px] font-semibold tracking-[-0.015em] text-text-primary">
-                Ekstensi PHP Aktif
-              </h3>
-              <p className="mt-1 font-mono text-xs tabular-nums text-text-muted">
-                {extLoading && currentExtensions.length === 0
-                  ? "Memuat ekstensi..."
-                  : `${currentExtensions.length} ekstensi aktif`}
+              <span
+                id={phpMemoryLabelId}
+                className="block text-xs font-medium text-text-secondary"
+              >
+                Batas Memori (memory_limit)
+              </span>
+              <SegmentedControl
+                ariaLabelledBy={phpMemoryLabelId}
+                size="sm"
+                className="mt-2"
+                value={phpMemoryLimitMB}
+                onChange={setPhpMemoryLimitMB}
+                options={MEMORY_LIMIT_OPTIONS.map((opt) => ({
+                  ...opt,
+                  disabled: phpSaving,
+                }))}
+              />
+            </div>
+
+            <div>
+              <span
+                id={phpMaxExecLabelId}
+                className="block text-xs font-medium text-text-secondary"
+              >
+                Batas Waktu Eksekusi (max_execution_time)
+              </span>
+              <SegmentedControl
+                ariaLabelledBy={phpMaxExecLabelId}
+                size="sm"
+                className="mt-2"
+                value={phpMaxExecTime}
+                onChange={setPhpMaxExecTime}
+                options={MAX_EXEC_OPTIONS.map((opt) => ({
+                  ...opt,
+                  disabled: phpSaving,
+                }))}
+              />
+            </div>
+
+            <div className="rounded-md border border-border-hairline bg-surface-inset px-3.5 py-2.5 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2 font-mono tabular-nums text-text-primary">
+                <span>upload_max_filesize: {phpOptions.upload_max_mb} MB</span>
+                <span>post_max_size: {phpOptions.post_max_mb} MB</span>
+              </div>
+              <p className="mt-1 text-text-muted">
+                Mengikuti batas unggah paket hosting Anda.
               </p>
             </div>
+
+            {phpError ? (
+              <p role="alert" className="text-xs font-medium text-destructive">
+                {phpError}
+              </p>
+            ) : null}
+
+            <div className="flex justify-end">
+              <Button type="submit" size="sm" loading={phpSaving} disabled={!phpDirty || phpSaving}>
+                {phpSaving ? "Menyimpan..." : "Simpan Pengaturan PHP"}
+              </Button>
+            </div>
+          </form>
+        ) : null}
+      </section>
+
+      {/* PHP Extensions Modal */}
+      <Modal
+        open={extModalOpen}
+        onClose={() => setExtModalOpen(false)}
+        title="Ekstensi PHP Aktif"
+        description="Dikelola global di level server untuk memeriksa kompatibilitas aplikasi"
+      >
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-xs tabular-nums text-text-muted">
+              {extLoading && currentExtensions.length === 0
+                ? "Memuat ekstensi..."
+                : `${currentExtensions.length} ekstensi aktif`}
+            </p>
             <div aria-labelledby={phpExtVersionLabelId}>
               <span id={phpExtVersionLabelId} className="sr-only">
                 Pilih versi PHP untuk melihat ekstensi
@@ -1020,38 +1032,42 @@ export function PanelDomainsPage() {
             </div>
           </div>
 
-          <div className="mt-4 flex-1">
-            {extError ? (
-              <div
-                role="alert"
-                className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-destructive/35 bg-destructive/10 px-3.5 py-3 text-xs text-text-primary"
+          {extError ? (
+            <div
+              role="alert"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-destructive/35 bg-destructive/10 px-3.5 py-3 text-xs text-text-primary"
+            >
+              <span>{extError}</span>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => void loadExtensions(extVersion, true)}
               >
-                <span>{extError}</span>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => void loadExtensions(extVersion, true)}
-                >
-                  Coba lagi
-                </Button>
-              </div>
-            ) : extLoading && currentExtensions.length === 0 ? (
-              <div className="rounded-md border border-border-hairline bg-surface-inset p-4 text-xs text-text-muted">
-                Memuat daftar ekstensi PHP {extVersion}...
-              </div>
-            ) : (
-              <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 rounded-md border border-border-hairline bg-surface-inset p-3.5 font-mono text-xs text-text-primary sm:grid-cols-3">
-                {currentExtensions.map((ext) => (
-                  <span key={ext} className="truncate">
-                    {ext}
-                  </span>
-                ))}
-              </div>
-            )}
+                Coba lagi
+              </Button>
+            </div>
+          ) : extLoading && currentExtensions.length === 0 ? (
+            <div className="rounded-md border border-border-hairline bg-surface-inset p-4 text-xs text-text-muted">
+              Memuat daftar ekstensi PHP {extVersion}...
+            </div>
+          ) : (
+            <div className="grid max-h-[55vh] grid-cols-2 gap-x-4 gap-y-1.5 overflow-y-auto rounded-md border border-border-hairline bg-surface-inset p-3.5 font-mono text-xs text-text-primary sm:grid-cols-3">
+              {currentExtensions.map((ext) => (
+                <span key={ext} className="truncate">
+                  {ext}
+                </span>
+              ))}
+            </div>
+          )}
+
+          <div className="flex justify-end pt-1">
+            <Button type="button" variant="secondary" onClick={() => setExtModalOpen(false)}>
+              Tutup
+            </Button>
           </div>
         </div>
-      </section>
+      </Modal>
 
       {/* Domain Settings Modal */}
       <Modal
@@ -1192,7 +1208,7 @@ export function PanelDomainsPage() {
                     className="rounded-r-none font-mono"
                     autoFocus
                   />
-                  <span className="inline-flex shrink-0 items-center rounded-r-[10px] border border-l-0 border-input bg-surface-inset px-3 font-mono text-xs text-text-secondary">
+                  <span className="inline-flex shrink-0 items-center rounded-r-md border border-l-0 border-input bg-surface-inset px-3 font-mono text-xs text-text-secondary">
                     .{baseDomain}
                   </span>
                 </div>
@@ -1200,7 +1216,7 @@ export function PanelDomainsPage() {
                   Huruf kecil, angka, dan tanda hubung. Tanpa titik.
                 </p>
                 {subdomain.trim() ? (
-                  <p className="mt-2 truncate rounded-[10px] border border-border-hairline bg-surface-inset px-3 py-2 font-mono text-xs text-text-secondary">
+                  <p className="mt-2 truncate rounded-md border border-border-hairline bg-surface-inset px-3 py-2 font-mono text-xs text-text-secondary">
                     https://{subdomain.trim()}.{baseDomain}
                   </p>
                 ) : null}
@@ -1231,7 +1247,7 @@ export function PanelDomainsPage() {
               </div>
 
               {overview ? (
-                <div className="rounded-[10px] border border-border-hairline bg-surface-inset px-3.5 py-3">
+                <div className="rounded-md border border-border-hairline bg-surface-inset px-3.5 py-3">
                   <div className="flex items-center justify-between gap-3">
                     <span className="text-xs font-medium text-text-secondary">Kuota domain</span>
                     <span className="font-mono text-xs tabular-nums text-text-primary">
@@ -1286,7 +1302,7 @@ export function PanelDomainsPage() {
         <form onSubmit={handleDeleteOptionSubmit} className="space-y-4">
           <label
             htmlFor={deleteFilesId}
-            className="flex cursor-pointer items-start gap-3 rounded-[10px] border border-border-hairline bg-surface-inset p-3.5"
+            className="flex cursor-pointer items-start gap-3 rounded-md border border-border-hairline bg-surface-inset p-3.5"
           >
             <input
               id={deleteFilesId}

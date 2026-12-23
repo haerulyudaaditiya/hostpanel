@@ -16,7 +16,7 @@ export function NotFoundPage() {
           </p>
         </div>
 
-        <section className="surface-card mt-10 rounded-[14px] px-6 py-14 text-center sm:py-16">
+        <section className="surface-card mt-10 rounded-lg px-6 py-14 text-center sm:py-16">
           <p className="text-[15px] font-medium text-text-primary">
             Akses halaman lain
           </p>
@@ -28,7 +28,7 @@ export function NotFoundPage() {
               to="/"
               className={cn(
                 buttonVariants({ variant: "primary" }),
-                "rounded-[10px] px-5",
+                "rounded-md px-5",
               )}
             >
               Kembali ke Beranda
@@ -37,7 +37,7 @@ export function NotFoundPage() {
               to="/docs"
               className={cn(
                 buttonVariants({ variant: "secondary" }),
-                "rounded-[10px] px-5",
+                "rounded-md px-5",
               )}
             >
               Baca Dokumentasi

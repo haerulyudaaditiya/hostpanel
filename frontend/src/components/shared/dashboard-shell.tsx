@@ -79,16 +79,6 @@ function isMacPlatform(): boolean {
   return /mac|iphone|ipad|ipod/i.test(navigator.platform);
 }
 
-function formatWIBClock(date: Date): string {
-  const formatted = new Intl.DateTimeFormat("id-ID", {
-    timeZone: "Asia/Jakarta",
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  }).format(date);
-  return `${formatted.replace(".", ":")} WIB`;
-}
-
 export function DashboardShell({
   sectionLabel,
   navItems,
@@ -101,7 +91,6 @@ export function DashboardShell({
   adminOverview,
 }: DashboardShellProps) {
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [wibTime, setWibTime] = useState(() => formatWIBClock(new Date()));
   const [collapsed, setCollapsed] = useState<boolean>(() => {
     try {
       return localStorage.getItem("hostpanel-sidebar") === "collapsed";
@@ -137,13 +126,6 @@ export function DashboardShell({
   useEffect(() => {
     setDrawerOpen(false);
   }, [location.pathname]);
-
-  useEffect(() => {
-    const id = window.setInterval(() => {
-      setWibTime(formatWIBClock(new Date()));
-    }, 60_000);
-    return () => window.clearInterval(id);
-  }, []);
 
   async function handleSignOut() {
     await logout();
@@ -437,7 +419,7 @@ export function DashboardShell({
               title="Perkecil sidebar"
               aria-label="Perkecil sidebar"
               aria-expanded={true}
-              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] text-text-muted transition-[color,background-color,transform] duration-150 ease-[var(--ease-out)] [@media(hover:hover)]:hover:bg-surface-hover [@media(hover:hover)]:hover:text-text-primary active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas cursor-pointer"
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-sm text-text-muted transition-[color,background-color,transform] duration-150 ease-[var(--ease-out)] [@media(hover:hover)]:hover:bg-surface-hover [@media(hover:hover)]:hover:text-text-primary active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas cursor-pointer"
             >
               <PanelLeftClose className="h-4 w-4" strokeWidth={1.5} />
             </button>
@@ -451,7 +433,7 @@ export function DashboardShell({
               title="Perluas sidebar"
               aria-label="Perluas sidebar"
               aria-expanded={false}
-              className="inline-flex h-9 w-9 items-center justify-center rounded-[8px] border border-border-hairline bg-surface/70 text-text-secondary transition-[color,background-color,border-color,transform] duration-150 ease-[var(--ease-out)] [@media(hover:hover)]:hover:border-border-strong [@media(hover:hover)]:hover:bg-surface-hover [@media(hover:hover)]:hover:text-text-primary active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas cursor-pointer"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-sm border border-border-hairline bg-surface/70 text-text-secondary transition-[color,background-color,border-color,transform] duration-150 ease-[var(--ease-out)] [@media(hover:hover)]:hover:border-border-strong [@media(hover:hover)]:hover:bg-surface-hover [@media(hover:hover)]:hover:text-text-primary active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas cursor-pointer"
             >
               <PanelLeftOpen className="h-4 w-4" strokeWidth={1.5} />
             </button>
@@ -481,7 +463,7 @@ export function DashboardShell({
               type="button"
               onClick={() => setDrawerOpen(false)}
               aria-label="Tutup menu navigasi"
-              className="inline-flex h-11 w-11 items-center justify-center rounded-[10px] text-text-secondary transition-[color,background-color,transform] duration-150 ease-[var(--ease-out)] [@media(hover:hover)]:hover:bg-surface-hover [@media(hover:hover)]:hover:text-text-primary active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas cursor-pointer"
+              className="inline-flex h-11 w-11 items-center justify-center rounded-md text-text-secondary transition-[color,background-color,transform] duration-150 ease-[var(--ease-out)] [@media(hover:hover)]:hover:bg-surface-hover [@media(hover:hover)]:hover:text-text-primary active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas cursor-pointer"
             >
               <X className="h-4 w-4" strokeWidth={1.5} />
             </button>
@@ -505,7 +487,7 @@ export function DashboardShell({
               type="button"
               onClick={() => setDrawerOpen(true)}
               aria-label="Buka menu navigasi"
-              className="inline-flex h-11 w-11 items-center justify-center rounded-[10px] border border-border-strong bg-transparent text-text-secondary transition-[color,background-color,transform] duration-150 ease-[var(--ease-out)] [@media(hover:hover)]:hover:bg-surface-hover [@media(hover:hover)]:hover:text-text-primary active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas lg:hidden cursor-pointer"
+              className="inline-flex h-11 w-11 items-center justify-center rounded-md border border-border-strong bg-transparent text-text-secondary transition-[color,background-color,transform] duration-150 ease-[var(--ease-out)] [@media(hover:hover)]:hover:bg-surface-hover [@media(hover:hover)]:hover:text-text-primary active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas lg:hidden cursor-pointer"
             >
               <Menu className="h-4 w-4" strokeWidth={1.5} />
             </button>
@@ -519,7 +501,7 @@ export function DashboardShell({
               type="button"
               onClick={() => setCommandOpen(true)}
               aria-label="Cari halaman atau aksi"
-              className="inline-flex h-11 w-11 justify-center sm:h-9 sm:w-auto sm:justify-start items-center gap-2 rounded-[10px] border border-border-hairline bg-white px-3 text-xs text-text-muted shadow-[0_1px_2px_rgba(16,24,20,0.03)] transition-[color,background-color,border-color,transform] duration-150 ease-[var(--ease-out)] [@media(hover:hover)]:hover:border-border-strong [@media(hover:hover)]:hover:text-text-primary active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas sm:min-w-52 dark:bg-surface-inset dark:shadow-none cursor-pointer"
+              className="inline-flex h-11 w-11 justify-center sm:h-9 sm:w-auto sm:justify-start items-center gap-2 rounded-md border border-border-hairline bg-surface px-3 text-xs text-text-muted transition-[color,background-color,border-color,transform] duration-150 ease-[var(--ease-out)] [@media(hover:hover)]:hover:border-border-strong [@media(hover:hover)]:hover:text-text-primary active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas sm:min-w-52 dark:bg-surface-inset cursor-pointer"
             >
               <Search className="h-3.5 w-3.5 shrink-0" strokeWidth={1.5} />
               <span className="hidden sm:inline">Cari halaman atau aksi...</span>
@@ -527,13 +509,6 @@ export function DashboardShell({
                 {shortcutLabel}
               </kbd>
             </button>
-
-            <span
-              className="hidden md:inline-flex h-9 items-center rounded-[10px] border border-border-hairline bg-surface px-2.5 font-mono text-[11px] font-medium text-text-secondary tabular-nums"
-              title="Waktu Indonesia Barat (UTC+7)"
-            >
-              {wibTime}
-            </span>
 
             <NotificationMenu
               role={user?.role}
@@ -548,17 +523,9 @@ export function DashboardShell({
         {topBanner ? topBanner : null}
 
         <main className="flex-1">
-          <m.div
-            key={location.pathname}
-            initial={reduceMotion ? false : { opacity: 0, y: 4 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={
-              reduceMotion ? { duration: 0 } : { duration: 0.15, ease: [0.23, 1, 0.32, 1] }
-            }
-            className="w-full px-4 py-6 sm:px-6 lg:px-8 lg:py-8"
-          >
+          <div className="w-full px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
             {children}
-          </m.div>
+          </div>
         </main>
       </div>
 

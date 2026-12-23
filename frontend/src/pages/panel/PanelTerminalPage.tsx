@@ -95,13 +95,13 @@ export function PanelTerminalPage() {
 
       {loading ? (
         <div className="space-y-4" aria-busy="true">
-          <Skeleton className="h-[68px] w-full rounded-[14px]" />
-          <Skeleton className="h-[65vh] min-h-[460px] w-full rounded-[14px]" />
+          <Skeleton className="h-[68px] w-full rounded-lg" />
+          <Skeleton className="h-[65vh] min-h-[460px] w-full rounded-lg" />
         </div>
       ) : error ? (
         <div
           role="alert"
-          className="flex flex-col items-start justify-between gap-3 rounded-[14px] border border-destructive/30 bg-destructive/10 px-4 py-4 text-sm text-text-primary sm:flex-row sm:items-center sm:px-5"
+          className="flex flex-col items-start justify-between gap-3 rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-4 text-sm text-text-primary sm:flex-row sm:items-center sm:px-5"
         >
           <span>{error}</span>
           <Button type="button" variant="secondary" size="sm" onClick={() => void loadOverview()}>
@@ -112,7 +112,7 @@ export function PanelTerminalPage() {
         <>
           <section
             aria-label="Informasi kredensial terminal"
-            className="surface-card flex flex-col gap-3 rounded-[14px] px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-5"
+            className="surface-card flex flex-col gap-3 rounded-lg px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-5"
           >
             <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5">
               <span className="text-[12.5px] font-medium text-text-muted">Username</span>
@@ -189,7 +189,7 @@ export function PanelTerminalPage() {
           icon="logs"
           title="Web Terminal Belum Diaktifkan"
           description="Web Terminal belum diaktifkan oleh admin. Anda tetap bisa mengelola file lewat File Manager atau SFTP."
-          className="surface-card rounded-[14px] border-solid border-border-hairline py-14"
+          className="surface-card rounded-lg border-solid border-border-hairline py-14"
           action={
             <div className="flex flex-wrap items-center justify-center gap-2.5">
               <Link to="/panel/files" className={cn(buttonVariants({ variant: "primary" }))}>

@@ -12,23 +12,22 @@ export type StatusTone =
   | "neutral"
   | "muted";
 
-const TONE_DOT: Record<StatusTone, string> = {
-  active: "bg-status-active",
-  success: "bg-status-active",
-  pending: "bg-status-pending",
-  warning: "bg-status-pending",
-  danger: "bg-status-suspended",
-  error: "bg-status-suspended",
-  info: "bg-status-info",
-  neutral: "bg-text-muted",
-  muted: "bg-text-muted",
+const TONE_TEXT: Record<StatusTone, string> = {
+  active: "text-status-active",
+  success: "text-status-active",
+  pending: "text-status-pending",
+  warning: "text-status-pending",
+  danger: "text-status-suspended",
+  error: "text-status-suspended",
+  info: "text-status-info",
+  neutral: "text-text-muted",
+  muted: "text-text-muted",
 };
 
 export interface StatusIndicatorProps {
   tone: StatusTone;
   label: string;
   mono?: boolean;
-  pulse?: boolean;
   title?: string;
   className?: string;
 }
@@ -37,7 +36,6 @@ export function StatusIndicator({
   tone,
   label,
   mono = false,
-  pulse = false,
   title,
   className,
 }: StatusIndicatorProps) {
@@ -45,20 +43,13 @@ export function StatusIndicator({
     <span
       title={title}
       className={cn(
-        "inline-flex items-center gap-1.5 text-xs font-medium text-text-primary",
+        "inline-flex items-center text-xs font-medium",
+        TONE_TEXT[tone],
         mono && "font-mono",
         className,
       )}
     >
-      <span
-        aria-hidden="true"
-        className={cn(
-          "h-2 w-2 shrink-0 rounded-full",
-          TONE_DOT[tone],
-          pulse && "animate-pulse motion-reduce:animate-none",
-        )}
-      />
-      <span>{label}</span>
+      {label}
     </span>
   );
 }

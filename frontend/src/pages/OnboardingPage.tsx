@@ -128,7 +128,7 @@ export function OnboardingPage() {
               {[0, 1, 2].map((idx) => (
                 <div
                   key={idx}
-                  className="space-y-2 rounded-[14px] border border-border-hairline bg-surface-inset p-4"
+                  className="space-y-2 rounded-lg border border-border-hairline bg-surface-inset p-4"
                 >
                   <div className="flex justify-between">
                     <Skeleton className="h-4 w-24" />
@@ -139,7 +139,7 @@ export function OnboardingPage() {
               ))}
             </div>
           ) : plansError ? (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-destructive/35 bg-destructive/10 px-4 py-3 text-xs text-text-primary">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-destructive/35 bg-destructive/10 px-4 py-3 text-xs text-text-primary">
               <span>{plansError}</span>
               <Button
                 type="button"
@@ -153,7 +153,7 @@ export function OnboardingPage() {
               </Button>
             </div>
           ) : plans.length === 0 ? (
-            <div className="rounded-[10px] border border-border-hairline bg-surface-inset px-4 py-3 text-xs text-text-muted">
+            <div className="rounded-md border border-border-hairline bg-surface-inset px-4 py-3 text-xs text-text-muted">
               Belum ada paket aktif yang tersedia saat ini.
             </div>
           ) : (
@@ -164,7 +164,7 @@ export function OnboardingPage() {
                   <label
                     key={plan.id}
                     className={cn(
-                      "block cursor-pointer rounded-[14px] border p-4 transition-[border-color,background-color,box-shadow,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.99] has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring has-[:focus-visible]:ring-offset-2 has-[:focus-visible]:ring-offset-canvas",
+                      "block cursor-pointer rounded-lg border p-4 transition-[border-color,background-color,box-shadow,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.99] has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring has-[:focus-visible]:ring-offset-2 has-[:focus-visible]:ring-offset-canvas",
                       selected
                         ? "border-brand-accent bg-brand-accent/8 dark:bg-brand-accent/10"
                         : "border-border-hairline bg-surface [@media(hover:hover)]:hover:border-border-strong",
@@ -257,7 +257,7 @@ export function OnboardingPage() {
 
         <Button
           type="submit"
-          className="h-11 sm:h-10 w-full rounded-[10px]"
+          className="h-11 sm:h-10 w-full rounded-md"
           loading={submitting}
           disabled={plansLoading || plans.length === 0}
         >

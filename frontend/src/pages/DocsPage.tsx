@@ -57,7 +57,7 @@ function renderInlineText(text: string): ReactNode[] {
 
 function StackedConfigBox({ items }: { items: readonly DocConfigItem[] }) {
   return (
-    <div className="surface-card divide-y divide-border-hairline overflow-hidden rounded-[14px]">
+    <div className="surface-card divide-y divide-border-hairline overflow-hidden rounded-lg">
       {items.map((item, idx) => {
         const isTeal = item.badgeTone === "teal";
         return (
@@ -107,7 +107,7 @@ function SpecTable({
   rows: readonly (readonly string[])[];
 }) {
   return (
-    <div className="surface-card overflow-x-auto rounded-[14px]">
+    <div className="surface-card overflow-x-auto rounded-lg">
       <table className="w-full border-collapse text-left">
         <thead>
           <tr className="border-b border-border-hairline font-mono text-[10.5px] uppercase tracking-[0.08em] text-text-muted">
@@ -152,7 +152,7 @@ function CodeBlock({
   code: string;
 }) {
   return (
-    <div className="overflow-hidden rounded-[14px] border border-border-hairline bg-surface-inset">
+    <div className="overflow-hidden rounded-lg border border-border-hairline bg-surface-inset">
       <div className="flex items-center justify-between gap-2 border-b border-border-hairline px-4 py-2">
         <div className="flex min-w-0 items-center gap-2">
           <span className="shrink-0 font-mono text-[10.5px] font-medium uppercase tracking-[0.06em] text-brand-accent">
@@ -181,11 +181,11 @@ function CodeBlock({
 
 function FlowDiagram({ nodes }: { nodes: readonly { label: string; detail: string }[] }) {
   return (
-    <div className="surface-card overflow-x-auto rounded-[14px] p-4">
+    <div className="surface-card overflow-x-auto rounded-lg p-4">
       <div className="flex min-w-max items-center gap-2">
         {nodes.map((node, idx) => (
           <div key={node.label} className="flex items-center gap-2">
-            <div className="rounded-[10px] border border-border-hairline bg-surface-inset px-3.5 py-2.5">
+            <div className="rounded-md border border-border-hairline bg-surface-inset px-3.5 py-2.5">
               <p className="font-mono text-[12.5px] font-medium text-text-primary">{node.label}</p>
               <p className="mt-0.5 text-[11px] text-text-muted">{node.detail}</p>
             </div>
@@ -239,7 +239,7 @@ function renderDocBlock(block: DocBlock, index: number): ReactNode {
           {block.items.map((step, i) => (
             <li
               key={i}
-              className="surface-card flex gap-3.5 rounded-[14px] p-4"
+              className="surface-card flex gap-3.5 rounded-lg p-4"
             >
               <span className="mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px] bg-brand-accent-soft font-mono text-[11px] font-semibold text-brand-accent tabular-nums">
                 {i + 1}
@@ -261,7 +261,7 @@ function renderDocBlock(block: DocBlock, index: number): ReactNode {
         <div
           key={index}
           className={cn(
-            "flex gap-3 rounded-[14px] border p-4",
+            "flex gap-3 rounded-lg border p-4",
             isWarning
               ? "border-warning/30 bg-warning/8"
               : "border-brand-accent/25 bg-brand-accent-soft",
@@ -466,7 +466,7 @@ export function DocsPage() {
             onChange={(event) => setQuery(event.target.value)}
             placeholder="Cari dokumentasi..."
             aria-label="Cari dokumentasi"
-            className="h-11 sm:h-9 w-full rounded-[10px] border border-border-hairline bg-surface pl-8 pr-11 sm:pr-9 text-[13px] text-text-primary placeholder:text-text-muted transition-[border-color,box-shadow] duration-150 hover:border-border-strong focus:outline-none focus-visible:outline-none focus-visible:border-brand-accent focus-visible:ring-1 focus-visible:ring-brand-accent"
+            className="h-11 sm:h-9 w-full rounded-md border border-border-hairline bg-surface pl-8 pr-11 sm:pr-9 text-[13px] text-text-primary placeholder:text-text-muted transition-[border-color,box-shadow] duration-150 hover:border-border-strong focus:outline-none focus-visible:outline-none focus-visible:border-brand-accent focus-visible:ring-1 focus-visible:ring-brand-accent"
           />
           {query ? (
             <button
@@ -492,7 +492,7 @@ export function DocsPage() {
           ) : (
             groupedArticles.map(({ group, items }) => (
               <div key={group}>
-                <p className="mt-6 mb-2 px-2.5 font-mono text-[10.5px] uppercase tracking-[0.12em] text-text-muted">
+                <p className="mt-6 mb-2 px-2.5 text-xs font-medium text-text-muted">
                   {group}
                 </p>
                 <div className="space-y-0.5">
@@ -563,7 +563,7 @@ export function DocsPage() {
           type="button"
           onClick={() => setDrawerOpen(true)}
           aria-label="Buka daftar dokumentasi"
-          className="inline-flex min-h-11 min-w-11 sm:min-h-9 sm:min-w-9 items-center justify-center rounded-[10px] border border-border-strong bg-transparent text-text-secondary hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent lg:hidden cursor-pointer"
+          className="inline-flex min-h-11 min-w-11 sm:min-h-9 sm:min-w-9 items-center justify-center rounded-md border border-border-strong bg-transparent text-text-secondary hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent lg:hidden cursor-pointer"
         >
           <PanelLeft className="h-4 w-4" strokeWidth={1.5} />
         </button>
@@ -615,7 +615,7 @@ export function DocsPage() {
           </nav>
 
           {/* Editorial Dither Hero Banner */}
-          <div className="relative mt-3.5 mb-8 h-[196px] w-full overflow-hidden rounded-[14px] border border-border-hairline bg-[#F2F7F5] sm:h-[214px] dark:bg-[#0E1513]">
+          <div className="relative mt-3.5 mb-8 h-[196px] w-full overflow-hidden rounded-lg border border-border-hairline bg-[#F2F7F5] sm:h-[214px] dark:bg-[#0E1513]">
             <img
               src="/assets/docs-banner-light.webp"
               alt=""
@@ -631,7 +631,7 @@ export function DocsPage() {
               className="pointer-events-none select-none absolute inset-0 hidden h-full w-full object-cover dark:block"
             />
             <div className="absolute bottom-3.5 left-3.5">
-              <span className="inline-flex items-center gap-1.5 rounded-[6px] border border-black/10 bg-white/95 px-2.5 py-1 font-mono text-[10.5px] font-medium uppercase tracking-[0.12em] text-[#111F1B] shadow-sm dark:border-white/12 dark:bg-[#0E1110]/88 dark:text-[#E8F2EE] dark:shadow-none dark:backdrop-blur-sm">
+              <span className="inline-flex items-center gap-1.5 rounded-[6px] border border-black/10 bg-surface/95 px-2.5 py-1 text-xs font-medium text-[#111F1B] shadow-sm dark:border-white/12 dark:bg-[#0E1110]/88 dark:text-[#E8F2EE] dark:shadow-none dark:backdrop-blur-sm">
                 <BookOpen className="h-3 w-3" strokeWidth={1.5} />
                 {activeArticle.showFullHero
                   ? "DOKUMENTASI HOSTPANEL"
@@ -680,7 +680,7 @@ export function DocsPage() {
             {activeArticle.slug === "ringkasan" && (supportWhatsAppUrl || supportEmail) ? (
               <section
                 aria-labelledby="docs-support-contact"
-                className="surface-card mt-10 rounded-[14px] p-5"
+                className="surface-card mt-10 rounded-lg p-5"
               >
                 <h2
                   id="docs-support-contact"
@@ -700,7 +700,7 @@ export function DocsPage() {
                       rel="noopener noreferrer"
                       className={cn(
                         buttonVariants({ variant: "outline" }),
-                        "rounded-[10px] px-3.5 text-[13px]",
+                        "rounded-md px-3.5 text-[13px]",
                       )}
                     >
                       <MessageCircle className="h-4 w-4 text-brand-accent" strokeWidth={1.5} />
@@ -712,7 +712,7 @@ export function DocsPage() {
                       href={`mailto:${supportEmail}`}
                       className={cn(
                         buttonVariants({ variant: "outline" }),
-                        "rounded-[10px] px-3.5 font-mono text-[12.5px]",
+                        "rounded-md px-3.5 font-mono text-[12.5px]",
                       )}
                     >
                       <Mail className="h-4 w-4 shrink-0 text-text-muted" strokeWidth={1.5} />
@@ -729,7 +729,7 @@ export function DocsPage() {
             {prevArticle ? (
               <Link
                 to={getArticlePath(prevArticle.slug)}
-                className="surface-card group flex flex-col items-start rounded-[14px] p-4 text-left transition-colors [@media(hover:hover)]:hover:border-border-strong [@media(hover:hover)]:hover:bg-surface-hover focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent"
+                className="surface-card group flex flex-col items-start rounded-lg p-4 text-left transition-colors [@media(hover:hover)]:hover:border-border-strong [@media(hover:hover)]:hover:bg-surface-hover focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent"
               >
                 <span className="inline-flex items-center gap-1 font-mono text-[11px] text-text-muted">
                   <ArrowLeft
@@ -748,7 +748,7 @@ export function DocsPage() {
             {nextArticle ? (
               <Link
                 to={getArticlePath(nextArticle.slug)}
-                className="surface-card group flex flex-col items-end rounded-[14px] p-4 text-right transition-colors [@media(hover:hover)]:hover:border-border-strong [@media(hover:hover)]:hover:bg-surface-hover focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent"
+                className="surface-card group flex flex-col items-end rounded-lg p-4 text-right transition-colors [@media(hover:hover)]:hover:border-border-strong [@media(hover:hover)]:hover:bg-surface-hover focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent"
               >
                 <span className="inline-flex items-center gap-1 font-mono text-[11px] text-text-muted">
                   Berikutnya
@@ -767,7 +767,7 @@ export function DocsPage() {
 
         {/* Right Sticky TOC Rail */}
         <aside className="sticky top-20 hidden h-[calc(100vh-5rem)] w-[228px] shrink-0 overflow-y-auto py-8 pl-2 xl:block">
-          <p className="mb-3 font-mono text-[10.5px] uppercase tracking-[0.12em] text-text-muted">
+          <p className="mb-3 text-xs font-medium text-text-muted">
             DI HALAMAN INI
           </p>
           <ul className="relative space-y-0.5 border-l border-border-hairline">
@@ -809,7 +809,7 @@ export function DocsPage() {
             })}
           </ul>
 
-          <div className="surface-card mt-7 w-full rounded-[14px] p-4">
+          <div className="surface-card mt-7 w-full rounded-lg p-4">
             <p className="text-[13.5px] font-semibold text-text-primary">Butuh bantuan?</p>
             <p className="mt-1.5 text-[12.5px] leading-relaxed text-text-secondary">
               Kendala kuota, subdomain, atau akun? Periksa panduan bantuan atau hubungi admin.

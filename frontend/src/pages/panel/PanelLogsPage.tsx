@@ -364,17 +364,16 @@ export function PanelLogsPage() {
             aria-pressed={liveEnabled}
           >
             <span
-              aria-hidden="true"
               className={cn(
-                "h-2 w-2 shrink-0 rounded-full",
                 !liveEnabled
-                  ? "bg-text-muted"
+                  ? "text-text-secondary"
                   : liveActive
-                    ? "bg-status-active animate-pulse motion-reduce:animate-none"
-                    : "bg-status-pending",
+                    ? "text-status-active"
+                    : "text-status-pending",
               )}
-            />
-            <span>{liveEnabled ? "Live · 3,5d" : "Live"}</span>
+            >
+              {liveEnabled ? "Live · 3,5d" : "Live"}
+            </span>
           </Button>
 
           {liveEnabled ? (
@@ -435,7 +434,7 @@ export function PanelLogsPage() {
       {liveNotice ? (
         <div
           role="status"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-status-pending/40 bg-status-pending/10 px-4 py-3 text-sm text-text-primary"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-status-pending/40 bg-status-pending/10 px-4 py-3 text-sm text-text-primary"
         >
           <div className="flex items-center gap-2">
             <AlertTriangle className="h-4 w-4 shrink-0 text-status-pending" strokeWidth={1.5} />
@@ -451,7 +450,7 @@ export function PanelLogsPage() {
       {error ? (
         <div
           role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-destructive/35 bg-destructive/10 px-4 py-3 text-sm text-text-primary"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/35 bg-destructive/10 px-4 py-3 text-sm text-text-primary"
         >
           <span>{error}</span>
           <Button
@@ -633,7 +632,7 @@ export function PanelLogsPage() {
       </div>
 
       {/* Editorial Log Console Surface */}
-      <div className="surface-card overflow-hidden rounded-[14px]">
+      <div className="surface-card overflow-hidden rounded-lg">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-hairline px-4 py-2.5 font-mono text-[12px] text-text-muted tabular-nums">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
             <span className="text-text-secondary">
