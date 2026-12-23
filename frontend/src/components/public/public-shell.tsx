@@ -320,7 +320,7 @@ export function PublicShell({
 
       <div className={cn('flex-1', mainClassName)}>{children}</div>
 
-      <footer className="relative flex min-h-[72vh] w-full flex-col justify-between overflow-hidden border-t border-border-hairline bg-[#F2F4F2] sm:min-h-[80vh] dark:bg-[#0E1110]">
+      <footer className="relative flex min-h-[72vh] w-full flex-col justify-between overflow-hidden border-t border-border-hairline bg-canvas sm:min-h-[80vh]">
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-x-0 bottom-0 z-0 h-[76%] w-full select-none"
@@ -443,14 +443,14 @@ export function PublicShell({
         <div className="relative z-10 flex w-full flex-1 items-end justify-center px-2 pt-12 pb-5 sm:px-4 sm:pb-7">
           <p
             aria-hidden="true"
-            className="pointer-events-none w-full select-none whitespace-nowrap text-center text-[clamp(4.5rem,20.2vw,20.5rem)] font-bold leading-[1.02] tracking-[-0.055em] text-[#102620]/[0.26] dark:text-[#EAF5F1]/[0.28]"
+            className="pointer-events-none w-full select-none whitespace-nowrap text-center text-[clamp(4.5rem,20.2vw,20.5rem)] font-bold leading-[1.02] tracking-[-0.055em] text-text-primary/[0.12]"
           >
             hostpanel
           </p>
         </div>
 
-        <div className="relative z-20 w-full bg-gradient-to-t from-[#F2F4F2]/95 via-[#F2F4F2]/80 to-transparent dark:from-[#0E1110]/95 dark:via-[#0E1110]/82 dark:to-transparent">
-          <div className="mx-auto flex w-full max-w-[1380px] flex-col items-center justify-between gap-3 px-5 py-5 text-[13px] text-[#2A3833] sm:flex-row sm:px-8 sm:py-6 lg:px-10 dark:text-[#C5D1CC]">
+        <div className="relative z-20 w-full bg-gradient-to-t from-canvas/95 via-canvas/80 to-transparent">
+          <div className="mx-auto flex w-full max-w-[1280px] flex-col items-center justify-between gap-3 px-5 py-5 text-[13px] text-text-secondary sm:flex-row sm:px-8 sm:py-6 lg:px-10">
             <span>© 2026 HostPanel</span>
             <div className="flex flex-wrap items-center justify-center gap-5">
               <Link to="/docs/terms" className="hover:text-text-primary">

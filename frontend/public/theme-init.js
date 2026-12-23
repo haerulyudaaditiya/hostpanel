@@ -17,7 +17,7 @@
   var root = document.documentElement;
   root.classList.remove("dark", "light");
   root.classList.add(resolved);
-  var bg = resolved === "dark" ? "#0E1110" : "#F2F4F2";
+  var bg = resolved === "dark" ? "#000000" : "#FAFAFA";
   root.style.backgroundColor = bg;
   if (location.pathname === "/") {
     var preload = document.createElement("link");

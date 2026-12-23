@@ -108,7 +108,7 @@ export function LandingPage() {
 
   const announcementBanner = announcement ? (
     <div className="border-b border-border-hairline bg-surface-inset px-5 py-2 text-center text-[12.5px] text-text-secondary sm:px-8 lg:px-10">
-      <div className="mx-auto flex max-w-[1380px] items-center justify-center gap-2">
+      <div className="mx-auto flex max-w-[1280px] items-center justify-center gap-2">
         <Megaphone className="h-3.5 w-3.5 shrink-0 text-brand-accent" strokeWidth={1.5} aria-hidden="true" />
         <span>{announcement}</span>
       </div>
@@ -117,23 +117,23 @@ export function LandingPage() {
 
   return (
     <PublicShell topBanner={announcementBanner}>
-      <section className="mx-auto w-full max-w-[1380px] px-5 py-12 sm:px-8 sm:py-16 lg:flex lg:min-h-[calc(100dvh-5rem)] lg:items-center lg:px-10 lg:py-20">
-        <div className="grid w-full grid-cols-1 items-center gap-10 lg:grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)] xl:gap-14">
+      <section className="mx-auto w-full max-w-[1280px] border-x border-b border-border-hairline">
+        <div className="grid w-full grid-cols-1 divide-y divide-border-hairline lg:grid-cols-12 lg:divide-x lg:divide-y-0">
           <m.div
             initial={reduceMotion ? false : { opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
             transition={reduceMotion ? { duration: 0 } : { duration: 0.42, ease: HERO_EASE }}
-            className="min-w-0"
+            className="flex min-w-0 flex-col justify-center bg-canvas p-6 sm:p-10 lg:col-span-5 lg:p-12"
           >
-            <h1 className="text-[2.625rem] font-semibold leading-[1.02] tracking-[-0.035em] [text-wrap:balance] sm:text-[3.5rem] lg:text-[4rem] xl:text-[4.25rem]">
+            <h1 className="text-[2.375rem] font-semibold leading-[1.03] tracking-[-0.035em] [text-wrap:balance] sm:text-[3.125rem] lg:text-[3.25rem]">
               <span className="block text-text-primary">Terbitkan situs web lebih cepat.</span>
               <span className="block text-text-muted">Semua kontrol di satu panel.</span>
             </h1>
 
-            <p className="mt-6 max-w-[34rem] text-base leading-relaxed text-text-secondary [text-wrap:pretty] sm:text-lg">
+            <p className="mt-5 max-w-[30rem] text-[15px] leading-relaxed text-text-secondary [text-wrap:pretty] sm:text-base">
               Hosting siap pakai untuk mahasiswa, developer, dan UMKM. Kelola alamat situs, file
-              proyek, cadangan, dan aktivitas harian langsung dari browser tanpa konfigurasi
-              server manual.
+              proyek, cadangan, dan aktivitas harian langsung dari browser tanpa pengaturan server
+              manual.
             </p>
 
             <div className="mt-8 flex flex-wrap items-center gap-3">
@@ -141,7 +141,7 @@ export function LandingPage() {
                 to={primaryCtaTarget}
                 className={cn(
                   buttonVariants({ variant: "primary" }),
-                  "group h-11 sm:h-12 rounded-md px-6 text-[15px]",
+                  "group h-11 rounded-md px-5 text-sm font-medium",
                 )}
               >
                 <span>{primaryCtaLabel}</span>
@@ -155,31 +155,12 @@ export function LandingPage() {
                 to="/docs"
                 className={cn(
                   buttonVariants({ variant: "secondary" }),
-                  "h-11 sm:h-12 rounded-md px-6 text-[15px]",
+                  "h-11 rounded-md px-5 text-sm font-medium",
                 )}
               >
                 <span>Baca Dokumentasi</span>
               </Link>
             </div>
-
-            <dl className="mt-8 grid grid-cols-2 gap-x-6 gap-y-4 border-t border-border-hairline pt-6 sm:grid-cols-4">
-              <div>
-                <dt className="text-[13px] font-medium text-text-primary">HTTPS otomatis</dt>
-                <dd className="mt-0.5 text-[12px] text-text-muted">Aktif tiap subdomain</dd>
-              </div>
-              <div>
-                <dt className="text-[13px] font-medium text-text-primary">Pembayaran QRIS</dt>
-                <dd className="mt-0.5 text-[12px] text-text-muted">Transfer & e-wallet</dd>
-              </div>
-              <div>
-                <dt className="text-[13px] font-medium text-text-primary">Backup mandiri</dt>
-                <dd className="mt-0.5 text-[12px] text-text-muted">Hingga 3 slot arsip</dd>
-              </div>
-              <div>
-                <dt className="text-[13px] font-medium text-text-primary">Isolasi per akun</dt>
-                <dd className="mt-0.5 text-[12px] text-text-muted">Ruang file & data terpisah</dd>
-              </div>
-            </dl>
           </m.div>
 
           <m.div
@@ -188,11 +169,30 @@ export function LandingPage() {
             transition={
               reduceMotion ? { duration: 0 } : { duration: 0.48, delay: 0.06, ease: HERO_EASE }
             }
-            className="min-w-0"
+            className="flex min-w-0 items-center bg-surface-inset p-4 sm:p-6 lg:col-span-7 lg:p-8"
           >
             <HeroPanelPreview baseDomain={baseDomain} />
           </m.div>
         </div>
+
+        <dl className="grid grid-cols-2 gap-px border-t border-border-hairline bg-border-hairline sm:grid-cols-4">
+          <div className="bg-surface px-5 py-4 sm:px-6 sm:py-5">
+            <dt className="text-[13px] font-medium text-text-primary">HTTPS otomatis</dt>
+            <dd className="mt-0.5 text-[12px] text-text-muted">Aktif tiap subdomain</dd>
+          </div>
+          <div className="bg-surface px-5 py-4 sm:px-6 sm:py-5">
+            <dt className="text-[13px] font-medium text-text-primary">Pembayaran QRIS</dt>
+            <dd className="mt-0.5 text-[12px] text-text-muted">Transfer & e-wallet</dd>
+          </div>
+          <div className="bg-surface px-5 py-4 sm:px-6 sm:py-5">
+            <dt className="text-[13px] font-medium text-text-primary">Backup mandiri</dt>
+            <dd className="mt-0.5 text-[12px] text-text-muted">Hingga 3 slot arsip</dd>
+          </div>
+          <div className="bg-surface px-5 py-4 sm:px-6 sm:py-5">
+            <dt className="text-[13px] font-medium text-text-primary">Isolasi per akun</dt>
+            <dd className="mt-0.5 text-[12px] text-text-muted">Ruang file & data terpisah</dd>
+          </div>
+        </dl>
       </section>
 
       <PlansSection

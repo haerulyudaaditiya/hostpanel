@@ -282,15 +282,18 @@ export function TechStackSection({ baseDomain }: TechStackSectionProps) {
   }
 
   return (
-    <section id="stack" className="scroll-mt-24 border-t border-border-hairline">
-      <div className="mx-auto w-full max-w-[1380px] px-5 py-20 sm:px-8 lg:px-10 lg:py-28">
+    <section
+      id="stack"
+      className="mx-auto w-full max-w-[1280px] scroll-mt-24 border-x border-b border-border-hairline"
+    >
+      <div className="border-b border-border-hairline bg-canvas p-6 sm:p-10 lg:p-12">
         <Reveal className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
           <div className="max-w-2xl">
-            <h2 className="text-3xl font-semibold leading-[1.06] tracking-[-0.03em] [text-wrap:balance] sm:text-4xl lg:text-[2.75rem]">
+            <h2 className="text-3xl font-semibold leading-[1.06] tracking-[-0.03em] [text-wrap:balance] sm:text-4xl">
               <span className="text-text-primary">Stack produksi yang teruji.</span>{" "}
               <span className="text-text-muted">Spesifikasi terbuka di satu tempat.</span>
             </h2>
-            <p className="mt-4 text-[15px] leading-relaxed text-text-secondary [text-wrap:pretty] sm:text-base">
+            <p className="mt-3 text-[15px] leading-relaxed text-text-secondary [text-wrap:pretty]">
               Telusuri komponen runtime web, database, dan lapisan isolasi yang menopang setiap
               situs di HostPanel.
             </p>
@@ -304,133 +307,127 @@ export function TechStackSection({ baseDomain }: TechStackSectionProps) {
             className="self-start overflow-x-auto lg:self-end"
           />
         </Reveal>
+      </div>
 
-        <div className="mt-10 grid grid-cols-1 items-start gap-8 lg:mt-12 lg:grid-cols-[minmax(0,0.82fr)_minmax(0,1.18fr)] lg:gap-12">
-          <Reveal delay={0.04}>
-            <div
-              role="group"
-              aria-label="Pilih komponen teknologi"
-              className="divide-y divide-border-hairline rounded-lg border border-border-hairline bg-surface p-2"
-            >
-              {categoryItems.map((item, idx) => {
-                const Icon = item.icon;
-                const isSelected = item.id === activeItem.id;
-                return (
-                  <button
-                    key={item.id}
-                    ref={(el) => {
-                      itemRefs.current[item.id] = el;
-                    }}
-                    type="button"
-                    aria-pressed={isSelected}
-                    tabIndex={isSelected ? 0 : -1}
-                    onClick={() => setActiveId(item.id)}
-                    onKeyDown={(e) => handleItemKeyDown(e, idx)}
+      <div className="grid grid-cols-1 divide-y divide-border-hairline lg:grid-cols-12 lg:divide-x lg:divide-y-0">
+        <div
+          role="group"
+          aria-label="Pilih komponen teknologi"
+          className="divide-y divide-border-hairline bg-canvas lg:col-span-4"
+        >
+          {categoryItems.map((item, idx) => {
+            const Icon = item.icon;
+            const isSelected = item.id === activeItem.id;
+            return (
+              <button
+                key={item.id}
+                ref={(el) => {
+                  itemRefs.current[item.id] = el;
+                }}
+                type="button"
+                aria-pressed={isSelected}
+                tabIndex={isSelected ? 0 : -1}
+                onClick={() => setActiveId(item.id)}
+                onKeyDown={(e) => handleItemKeyDown(e, idx)}
+                className={cn(
+                  "group relative flex min-h-14 w-full items-center justify-between gap-3 px-6 py-4 text-left transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset cursor-pointer",
+                  isSelected
+                    ? "text-text-primary"
+                    : "text-text-secondary [@media(hover:hover)]:hover:bg-surface-hover/50 [@media(hover:hover)]:hover:text-text-primary",
+                )}
+              >
+                {isSelected ? (
+                  <m.span
+                    layoutId="tech-stack-active-bg"
+                    transition={
+                      reduceMotion
+                        ? { duration: 0 }
+                        : { type: "spring", stiffness: 500, damping: 38 }
+                    }
+                    aria-hidden="true"
+                    className="absolute inset-0 bg-surface"
+                  />
+                ) : null}
+
+                <span className="relative z-10 flex min-w-0 items-center gap-3">
+                  <Icon
                     className={cn(
-                      "group relative flex min-h-14 w-full items-center justify-between gap-3 rounded-md px-3.5 py-3 text-left transition-colors duration-150 ease-[var(--ease-out)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas cursor-pointer",
+                      "h-4 w-4 shrink-0 transition-colors duration-150",
                       isSelected
-                        ? "text-text-primary"
-                        : "text-text-secondary [@media(hover:hover)]:hover:text-text-primary",
+                        ? "text-brand-accent"
+                        : "text-text-muted [@media(hover:hover)]:group-hover:text-text-primary",
                     )}
-                  >
-                    {isSelected ? (
-                      <m.span
-                        layoutId="tech-stack-active-bg"
-                        transition={
-                          reduceMotion
-                            ? { duration: 0 }
-                            : { type: "spring", stiffness: 500, damping: 38 }
-                        }
-                        aria-hidden="true"
-                        className="absolute inset-0 rounded-md bg-brand-accent-soft"
-                      />
-                    ) : null}
-
-                    <span className="relative z-10 flex min-w-0 items-center gap-3">
-                      <Icon
-                        className={cn(
-                          "h-4 w-4 shrink-0 transition-colors duration-150",
-                          isSelected
-                            ? "text-brand-accent"
-                            : "text-text-muted [@media(hover:hover)]:group-hover:text-text-primary",
-                        )}
-                        strokeWidth={1.5}
-                        aria-hidden="true"
-                      />
-                      <span className="truncate text-[14.5px] font-medium">{item.name}</span>
-                    </span>
-
-                    {isSelected ? (
-                      <ArrowRight
-                        className="relative z-10 h-4 w-4 shrink-0 text-brand-accent transition-transform duration-150 ease-[var(--ease-out)] [@media(hover:hover)]:group-hover:translate-x-0.5"
-                        strokeWidth={1.5}
-                        aria-hidden="true"
-                      />
-                    ) : (
-                      <span className="relative z-10 shrink-0 font-mono text-[11px] text-text-muted tabular-nums">
-                        {item.tag}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          </Reveal>
-
-          <Reveal delay={0.1} className="min-w-0">
-            <div className="landing-focal-card overflow-hidden rounded-xl">
-              <div className="flex items-center justify-between gap-3 border-b border-border-hairline bg-surface-inset px-4 py-3 sm:px-5">
-                <span className="inline-flex min-w-0 items-center gap-2 font-mono text-[12px] text-text-secondary">
-                  <Terminal
-                    className="h-3.5 w-3.5 shrink-0 text-brand-accent"
                     strokeWidth={1.5}
                     aria-hidden="true"
                   />
-                  <span className="truncate">{activeItem.windowTitle}</span>
+                  <span className="truncate text-[14.5px] font-medium">{item.name}</span>
                 </span>
-                <span className="shrink-0 font-mono text-[11px] text-text-muted">
-                  {activeItem.tag}
-                </span>
-              </div>
 
-              <m.div
-                key={activeItem.id}
-                initial={reduceMotion ? false : { opacity: 0, y: 4 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={
-                  reduceMotion ? { duration: 0 } : { duration: 0.16, ease: [0.22, 1, 0.36, 1] }
-                }
-                className="min-h-[280px] overflow-x-auto p-5 font-mono text-[12.5px] leading-[1.8] sm:min-h-[300px] sm:p-7 sm:text-[13px]"
-              >
-                <pre className="tabular-nums">
-                  <code className="block space-y-0.5">
-                    {snippetLines.map((line, idx) => (
-                      <span key={idx} className="block whitespace-pre">
-                        {renderSnippetLine(line)}
-                      </span>
-                    ))}
-                  </code>
-                </pre>
+                {isSelected ? (
+                  <ArrowRight
+                    className="relative z-10 h-4 w-4 shrink-0 text-brand-accent"
+                    strokeWidth={1.5}
+                    aria-hidden="true"
+                  />
+                ) : (
+                  <span className="relative z-10 shrink-0 font-mono text-[11px] text-text-muted tabular-nums">
+                    {item.tag}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
 
-                <div className="mt-6 space-y-1.5 border-t border-border-hairline pt-5">
-                  <p className="font-sans text-[13.5px] font-semibold text-brand-accent">
-                    {activeItem.runtimeTitle}
-                  </p>
-                  {activeItem.runtimeLines.map((meta) => (
-                    <p key={meta.label} className="flex flex-wrap gap-x-4 text-[12px]">
-                      <span className="w-24 shrink-0 text-text-muted">{meta.label}</span>
-                      <span className="font-sans text-text-primary tabular-nums">{meta.value}</span>
-                    </p>
-                  ))}
-                </div>
-              </m.div>
+        <div className="min-w-0 bg-surface lg:col-span-8">
+          <div className="flex items-center justify-between gap-3 border-b border-border-hairline bg-surface-inset px-5 py-3">
+            <span className="inline-flex min-w-0 items-center gap-2 font-mono text-[12px] text-text-secondary">
+              <Terminal
+                className="h-3.5 w-3.5 shrink-0 text-brand-accent"
+                strokeWidth={1.5}
+                aria-hidden="true"
+              />
+              <span className="truncate">{activeItem.windowTitle}</span>
+            </span>
+            <span className="shrink-0 font-mono text-[11px] text-text-muted">{activeItem.tag}</span>
+          </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border-hairline bg-surface-inset px-5 py-3 text-[12px]">
-                <span className="text-text-muted">{activeItem.footerNote}</span>
-                <span className="shrink-0 font-medium text-status-active">Tersedia</span>
-              </div>
+          <m.div
+            key={activeItem.id}
+            initial={reduceMotion ? false : { opacity: 0, y: 4 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={
+              reduceMotion ? { duration: 0 } : { duration: 0.16, ease: [0.22, 1, 0.36, 1] }
+            }
+            className="min-h-[260px] overflow-x-auto p-6 font-mono text-[12.5px] leading-[1.8] sm:p-8 sm:text-[13px]"
+          >
+            <pre className="tabular-nums">
+              <code className="block space-y-0.5">
+                {snippetLines.map((line, idx) => (
+                  <span key={idx} className="block whitespace-pre">
+                    {renderSnippetLine(line)}
+                  </span>
+                ))}
+              </code>
+            </pre>
+
+            <div className="mt-6 space-y-1.5 border-t border-border-hairline pt-5">
+              <p className="font-sans text-[13.5px] font-semibold text-brand-accent">
+                {activeItem.runtimeTitle}
+              </p>
+              {activeItem.runtimeLines.map((meta) => (
+                <p key={meta.label} className="flex flex-wrap gap-x-4 text-[12px]">
+                  <span className="w-24 shrink-0 text-text-muted">{meta.label}</span>
+                  <span className="font-sans text-text-primary tabular-nums">{meta.value}</span>
+                </p>
+              ))}
             </div>
-          </Reveal>
+          </m.div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border-hairline bg-surface-inset px-5 py-3 text-[12px]">
+            <span className="text-text-muted">{activeItem.footerNote}</span>
+            <span className="shrink-0 font-medium text-status-active">Tersedia</span>
+          </div>
         </div>
       </div>
     </section>
