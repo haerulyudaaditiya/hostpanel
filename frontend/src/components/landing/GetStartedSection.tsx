@@ -1,4 +1,5 @@
 import { ArrowRight, Globe, Mail } from "lucide-react";
+import { m, useReducedMotion } from "motion/react";
 import { useId, useState } from "react";
 import { Link } from "react-router-dom";
 import { Reveal } from "@/components/landing/Reveal";
@@ -16,6 +17,34 @@ interface GetStartedSectionProps {
 
 type JourneyStep = 1 | 2 | 3;
 
+interface StepMeta {
+  num: JourneyStep;
+  code: string;
+  title: string;
+  summary: string;
+}
+
+const JOURNEY_STEPS: readonly StepMeta[] = [
+  {
+    num: 1,
+    code: "01",
+    title: "Buat akun",
+    summary: "Daftar dengan email atau masuk lewat akun Google tanpa formulir panjang.",
+  },
+  {
+    num: 2,
+    code: "02",
+    title: "Aktivasi & tagihan",
+    summary: "Verifikasi email dan selesaikan konfirmasi pembayaran agar ruang hosting dibuka.",
+  },
+  {
+    num: 3,
+    code: "03",
+    title: "Situs langsung tayang",
+    summary: "Tentukan alamat subdomain di panel, unggah file proyek, dan situs siap diakses.",
+  },
+];
+
 interface ActivationCheckpoint {
   id: "registered" | "verified" | "active";
   label: string;
@@ -30,7 +59,7 @@ const ACTIVATION_CHECKPOINTS: readonly ActivationCheckpoint[] = [
     label: "Akun terdaftar",
     status: "Selesai",
     tone: "active",
-    detail: "Identitas akun tersimpan dan siap melanjutkan proses aktivasi.",
+    detail: "Identitas akun tersimpan dan siap melanjutkan proses verifikasi email.",
   },
   {
     id: "verified",
@@ -41,7 +70,7 @@ const ACTIVATION_CHECKPOINTS: readonly ActivationCheckpoint[] = [
   },
   {
     id: "active",
-    label: "Ruang hosting aktif",
+    label: "Konfirmasi tagihan & aktivasi",
     status: "Otomatis",
     tone: "active",
     detail: "Setelah pembayaran dikonfirmasi admin, seluruh menu panel langsung terbuka.",
@@ -96,6 +125,7 @@ export function GetStartedSection({
   const [activeCheckpoint, setActiveCheckpoint] = useState<ActivationCheckpoint["id"]>("verified");
   const [demoSubdomain, setDemoSubdomain] = useState("tokobatik");
   const sectionId = useId();
+  const reduceMotion = useReducedMotion();
 
   const cleanedSubdomain = demoSubdomain.trim().toLowerCase();
   const subdomainState = !cleanedSubdomain
@@ -118,322 +148,350 @@ export function GetStartedSection({
     <section id="cara-kerja" className="scroll-mt-24 border-t border-border-hairline">
       <div className="mx-auto w-full max-w-[1380px] px-5 py-20 sm:px-8 lg:px-10 lg:py-28">
         <Reveal>
-          <h2 className="text-3xl font-semibold leading-[1.08] tracking-[-0.03em] text-text-primary [text-wrap:balance] sm:text-4xl lg:text-[2.75rem]">
+          <h2 className="text-3xl font-semibold leading-[1.06] tracking-[-0.03em] text-text-primary [text-wrap:balance] sm:text-4xl lg:text-[2.75rem]">
             Dari pendaftaran hingga situs tayang.
           </h2>
           <p className="mt-4 max-w-2xl text-[15px] leading-relaxed text-text-secondary [text-wrap:pretty] sm:text-base">
-            Alur aktivasi yang jelas di setiap tahap, tanpa konfigurasi manual di sisi server.
+            Alur terstruktur dari pembuatan akun sampai alamat situs aktif, tanpa pengaturan manual
+            di sisi server.
           </p>
         </Reveal>
 
-        <div className="mt-12 grid grid-cols-1 gap-8 lg:mt-14 lg:grid-cols-3">
-          <Reveal delay={0.05} className="flex flex-col">
+        <div className="mt-12 grid grid-cols-1 items-start gap-8 lg:mt-14 lg:grid-cols-12 lg:gap-12">
+          <Reveal delay={0.04} className="lg:col-span-5">
             <div
-              className="flex flex-col flex-1"
-              onMouseEnter={() => setActiveStep(1)}
-              onFocusCapture={() => setActiveStep(1)}
-              onClick={() => setActiveStep(1)}
+              role="group"
+              aria-label="Tahapan mulai menggunakan HostPanel"
+              className="divide-y divide-border-hairline border-y border-border-hairline"
             >
-              <div className="flex items-center gap-3">
-                <span
-                  className={cn(
-                    "font-mono text-xs font-semibold tabular-nums transition-colors duration-150",
-                    activeStep === 1 ? "text-brand-accent" : "text-text-muted",
-                  )}
-                >
-                  01
-                </span>
-                <span className="h-px flex-1 bg-border-hairline" aria-hidden="true" />
-              </div>
-
-              <h3 className="mt-5 text-xl font-semibold tracking-[-0.015em] text-text-primary">
-                Buat akun
-              </h3>
-              <p className="mt-2 text-[14.5px] leading-relaxed text-text-secondary">
-                Daftar dengan email atau masuk lewat Google. Akun langsung disiapkan untuk tahap
-                aktivasi.
-              </p>
-
-              <div className="mt-auto pt-6">
-                <div
-                  className={cn(
-                    "surface-card flex min-h-[212px] flex-col justify-between rounded-lg p-5 transition-colors duration-150",
-                    activeStep === 1 && "border-border-strong",
-                  )}
-                >
-                  {isAuthenticated ? (
-                    <>
-                      <div className="space-y-2.5">
-                        <Link
-                          to={primaryCtaTarget}
-                          className={cn(
-                            buttonVariants({ variant: "primary" }),
-                            "group h-11 sm:h-10 sm:min-h-10 w-full rounded-md text-[13px]",
-                          )}
-                        >
-                          <span>
-                            {primaryCtaTarget === "/admin" ? "Buka Panel Admin" : "Buka Panel"}
-                          </span>
-                          <ArrowRight
-                            className="h-4 w-4 shrink-0 transition-transform duration-150 ease-[var(--ease-out)] [@media(hover:hover)]:group-hover:translate-x-0.5"
-                            strokeWidth={1.5}
-                            aria-hidden="true"
-                          />
-                        </Link>
-
-                        <Link
-                          to="/docs"
-                          className={cn(
-                            buttonVariants({ variant: "secondary" }),
-                            "h-11 sm:h-10 sm:min-h-10 w-full rounded-md text-[13px]",
-                          )}
-                        >
-                          Baca Dokumentasi
-                        </Link>
-                      </div>
-
-                      <p className="border-t border-border-hairline pt-3 font-mono text-[11px] text-status-active">
-                        Sesi akun aktif
+              {JOURNEY_STEPS.map((step) => {
+                const isSelected = activeStep === step.num;
+                return (
+                  <button
+                    key={step.num}
+                    type="button"
+                    aria-pressed={isSelected}
+                    onClick={() => setActiveStep(step.num)}
+                    className={cn(
+                      "group relative flex w-full items-start gap-5 py-6 text-left transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas cursor-pointer",
+                      isSelected ? "text-text-primary" : "text-text-secondary",
+                    )}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={cn(
+                        "absolute inset-y-4 left-0 w-[2px] transition-colors duration-150",
+                        isSelected ? "bg-brand-accent" : "bg-transparent",
+                      )}
+                    />
+                    <span
+                      className={cn(
+                        "pl-4 text-3xl font-semibold leading-none tracking-[-0.03em] tabular-nums transition-colors duration-150 sm:text-4xl",
+                        isSelected
+                          ? "text-brand-accent"
+                          : "text-text-muted [@media(hover:hover)]:group-hover:text-text-primary",
+                      )}
+                    >
+                      {step.code}
+                    </span>
+                    <div className="min-w-0 flex-1 pr-2">
+                      <p className="text-lg font-semibold tracking-[-0.015em] text-text-primary">
+                        {step.title}
                       </p>
-                    </>
-                  ) : (
-                    <>
-                      <div className="space-y-2.5">
-                        {googleEnabled ? (
-                          <a
-                            href={googleStartHref}
-                            className={cn(
-                              buttonVariants({ variant: "outline" }),
-                              "h-11 sm:h-10 sm:min-h-10 w-full rounded-md text-[13px]",
-                            )}
-                          >
-                            <GoogleIcon className="h-4 w-4 shrink-0" />
-                            <span>Masuk dengan Google</span>
-                          </a>
-                        ) : (
-                          <Link
-                            to="/login"
-                            className={cn(
-                              buttonVariants({ variant: "outline" }),
-                              "h-11 sm:h-10 sm:min-h-10 w-full rounded-md text-[13px]",
-                            )}
-                          >
-                            <GoogleIcon className="h-4 w-4 shrink-0" />
-                            <span>Masuk dengan Google</span>
-                          </Link>
-                        )}
+                      <p className="mt-1.5 text-[14px] leading-relaxed text-text-secondary">
+                        {step.summary}
+                      </p>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </Reveal>
 
-                        <Link
-                          to={registerTarget}
-                          className={cn(
-                            buttonVariants({ variant: "primary" }),
-                            "h-11 sm:h-10 sm:min-h-10 w-full rounded-md text-[13px]",
-                          )}
-                        >
-                          <Mail className="h-4 w-4 shrink-0" strokeWidth={1.5} aria-hidden="true" />
-                          <span>Daftar dengan Email</span>
-                        </Link>
+          <Reveal delay={0.1} className="lg:col-span-7">
+            <div className="landing-focal-card flex min-h-[300px] flex-col justify-between rounded-xl p-6 sm:p-8 lg:min-h-[332px]">
+              <m.div
+                key={activeStep}
+                initial={reduceMotion ? false : { opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={
+                  reduceMotion ? { duration: 0 } : { duration: 0.2, ease: [0.22, 1, 0.36, 1] }
+                }
+                className="flex flex-1 flex-col justify-between gap-6"
+              >
+                {activeStep === 1 ? (
+                  <>
+                    <div className="flex items-baseline justify-between gap-3 border-b border-border-hairline pb-4">
+                      <div>
+                        <p className="text-xs font-medium text-text-muted">Langkah 01</p>
+                        <h3 className="mt-1 text-xl font-semibold tracking-[-0.015em] text-text-primary">
+                          Buat akun baru
+                        </h3>
                       </div>
+                      <span className="text-xs font-medium text-status-active tabular-nums">
+                        Proses kurang dari 2 menit
+                      </span>
+                    </div>
 
-                      <p className="border-t border-border-hairline pt-3 text-[12px] text-text-muted">
+                    {isAuthenticated ? (
+                      <div className="space-y-4">
+                        <p className="text-sm leading-relaxed text-text-secondary">
+                          Anda sudah masuk. Buka panel untuk melanjutkan pengelolaan situs atau baca
+                          dokumentasi penggunaan.
+                        </p>
+                        <div className="flex flex-wrap gap-3">
+                          <Link
+                            to={primaryCtaTarget}
+                            className={cn(
+                              buttonVariants({ variant: "primary" }),
+                              "group h-11 rounded-md px-5 text-sm",
+                            )}
+                          >
+                            <span>
+                              {primaryCtaTarget === "/admin" ? "Buka Panel Admin" : "Buka Panel"}
+                            </span>
+                            <ArrowRight
+                              className="h-4 w-4 transition-transform duration-150 [@media(hover:hover)]:group-hover:translate-x-0.5"
+                              strokeWidth={1.5}
+                              aria-hidden="true"
+                            />
+                          </Link>
+                          <Link
+                            to="/docs"
+                            className={cn(
+                              buttonVariants({ variant: "secondary" }),
+                              "h-11 rounded-md px-5 text-sm",
+                            )}
+                          >
+                            Baca Dokumentasi
+                          </Link>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="space-y-4">
+                        <p className="text-sm leading-relaxed text-text-secondary">
+                          Pilih metode pendaftaran yang paling praktis. Anda langsung diarahkan ke
+                          tahap pemilihan paket dan verifikasi email.
+                        </p>
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                          {googleEnabled ? (
+                            <a
+                              href={googleStartHref}
+                              className={cn(
+                                buttonVariants({ variant: "outline" }),
+                                "h-11 w-full rounded-md text-sm",
+                              )}
+                            >
+                              <GoogleIcon className="h-4 w-4 shrink-0" />
+                              <span>Masuk dengan Google</span>
+                            </a>
+                          ) : (
+                            <Link
+                              to="/login"
+                              className={cn(
+                                buttonVariants({ variant: "outline" }),
+                                "h-11 w-full rounded-md text-sm",
+                              )}
+                            >
+                              <GoogleIcon className="h-4 w-4 shrink-0" />
+                              <span>Masuk dengan Google</span>
+                            </Link>
+                          )}
+
+                          <Link
+                            to={registerTarget}
+                            className={cn(
+                              buttonVariants({ variant: "primary" }),
+                              "h-11 w-full rounded-md text-sm",
+                            )}
+                          >
+                            <Mail
+                              className="h-4 w-4 shrink-0"
+                              strokeWidth={1.5}
+                              aria-hidden="true"
+                            />
+                            <span>Daftar dengan Email</span>
+                          </Link>
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border-hairline pt-4 text-[12.5px] text-text-muted">
+                      <span>
                         Sudah punya akun?{" "}
                         <Link
                           to="/login"
-                          className="rounded-sm font-medium text-text-primary underline underline-offset-4 transition-opacity duration-150 [@media(hover:hover)]:hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
+                          className="rounded-sm font-medium text-text-primary underline underline-offset-4 [@media(hover:hover)]:hover:opacity-80"
                         >
-                          Masuk
+                          Masuk ke panel
                         </Link>
-                      </p>
-                    </>
-                  )}
-                </div>
-              </div>
-            </div>
-          </Reveal>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setActiveStep(2)}
+                        className="inline-flex items-center gap-1 font-medium text-brand-accent [@media(hover:hover)]:hover:opacity-80 cursor-pointer"
+                      >
+                        <span>Lihat langkah 02</span>
+                        <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+                      </button>
+                    </div>
+                  </>
+                ) : null}
 
-          <Reveal delay={0.11} className="flex flex-col">
-            <div
-              className="flex flex-col flex-1"
-              onMouseEnter={() => setActiveStep(2)}
-              onFocusCapture={() => setActiveStep(2)}
-              onClick={() => setActiveStep(2)}
-            >
-              <div className="flex items-center gap-3">
-                <span
-                  className={cn(
-                    "font-mono text-xs font-semibold tabular-nums transition-colors duration-150",
-                    activeStep === 2 ? "text-brand-accent" : "text-text-muted",
-                  )}
-                >
-                  02
-                </span>
-                <span className="h-px flex-1 bg-border-hairline" aria-hidden="true" />
-              </div>
-
-              <h3 className="mt-5 text-xl font-semibold tracking-[-0.015em] text-text-primary">
-                Aktivasi terarah
-              </h3>
-              <p className="mt-2 text-[14.5px] leading-relaxed text-text-secondary">
-                Verifikasi email dan selesaikan konfirmasi tagihan agar ruang hosting Anda
-                diaktifkan.
-              </p>
-
-              <div className="mt-auto pt-6">
-                <div
-                  className={cn(
-                    "surface-card flex min-h-[212px] flex-col justify-between rounded-lg p-5 transition-colors duration-150",
-                    activeStep === 2 && "border-border-strong",
-                  )}
-                >
-                  <div className="divide-y divide-border-hairline rounded-md border border-border-hairline">
-                    {ACTIVATION_CHECKPOINTS.map((item) => {
-                      const isSelected = item.id === activeCheckpoint;
-                      return (
-                        <button
-                          key={item.id}
-                          type="button"
-                          aria-pressed={isSelected}
-                          onClick={() => setActiveCheckpoint(item.id)}
-                          className={cn(
-                            "flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-[12.5px] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas cursor-pointer",
-                            isSelected
-                              ? "bg-brand-accent-soft text-text-primary"
-                              : "text-text-secondary [@media(hover:hover)]:hover:bg-surface-hover",
-                          )}
-                        >
-                          <span className="font-medium">{item.label}</span>
-                          <span
-                            className={cn(
-                              "shrink-0 font-mono text-[11px] font-medium",
-                              item.tone === "active"
-                                ? "text-status-active"
-                                : "text-status-pending",
-                            )}
-                          >
-                            {item.status}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  <div className="border-t border-border-hairline pt-3">
-                    <p
-                      key={selectedCheckpoint.id}
-                      className="panel-tab-enter text-[12px] leading-relaxed text-text-secondary"
-                    >
-                      {selectedCheckpoint.detail}
-                    </p>
-                    <a
-                      href="#paket"
-                      className="mt-2 inline-block rounded-sm text-[12px] font-medium text-brand-accent transition-opacity duration-150 [@media(hover:hover)]:hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
-                    >
-                      Lihat pilihan paket
-                    </a>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </Reveal>
-
-          <Reveal delay={0.17} className="flex flex-col">
-            <div
-              className="flex flex-col flex-1"
-              onMouseEnter={() => setActiveStep(3)}
-              onFocusCapture={() => setActiveStep(3)}
-              onClick={() => setActiveStep(3)}
-            >
-              <div className="flex items-center gap-3">
-                <span
-                  className={cn(
-                    "font-mono text-xs font-semibold tabular-nums transition-colors duration-150",
-                    activeStep === 3 ? "text-brand-accent" : "text-text-muted",
-                  )}
-                >
-                  03
-                </span>
-                <span className="h-px flex-1 bg-border-hairline" aria-hidden="true" />
-              </div>
-
-              <h3 className="mt-5 text-xl font-semibold tracking-[-0.015em] text-text-primary">
-                Situs langsung tayang
-              </h3>
-              <p className="mt-2 text-[14.5px] leading-relaxed text-text-secondary">
-                Tentukan alamat subdomain di panel, unggah proyek, dan situs siap diakses lewat
-                HTTPS.
-              </p>
-
-              <div className="mt-auto pt-6">
-                <div
-                  className={cn(
-                    "landing-focal-card flex min-h-[212px] flex-col justify-between rounded-lg p-5 transition-colors duration-150",
-                    activeStep === 3 && "border-brand-accent/70",
-                  )}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="text-xs font-medium text-text-secondary">Pratinjau alamat</p>
-                    <span className="font-mono text-[11px] text-text-muted">Coba ketik nama</span>
-                  </div>
-
-                  <div className="space-y-2">
-                    <div className="flex min-h-11 items-center gap-2 rounded-md border border-border-hairline bg-surface-inset px-3 py-1.5 transition-[border-color,box-shadow] duration-150 focus-within:border-brand-accent focus-within:ring-2 focus-within:ring-ring/25">
-                      <Globe
-                        className="h-4 w-4 shrink-0 text-brand-accent"
-                        strokeWidth={1.5}
-                        aria-hidden="true"
-                      />
-                      <label htmlFor={`${sectionId}-subdomain`} className="sr-only">
-                        Simulasi nama subdomain
-                      </label>
-                      <div className="flex min-w-0 flex-1 items-center font-mono text-[13px]">
-                        <input
-                          id={`${sectionId}-subdomain`}
-                          type="text"
-                          value={demoSubdomain}
-                          onChange={(e) => setDemoSubdomain(e.target.value.toLowerCase())}
-                          maxLength={32}
-                          autoComplete="off"
-                          autoCapitalize="none"
-                          autoCorrect="off"
-                          spellCheck={false}
-                          placeholder="proyekanda"
-                          className="min-w-0 flex-1 bg-transparent font-medium text-text-primary placeholder:text-text-muted focus:outline-none"
-                        />
-                        <span className="shrink-0 text-text-muted">.{displayDomain}</span>
+                {activeStep === 2 ? (
+                  <>
+                    <div className="flex items-baseline justify-between gap-3 border-b border-border-hairline pb-4">
+                      <div>
+                        <p className="text-xs font-medium text-text-muted">Langkah 02</p>
+                        <h3 className="mt-1 text-xl font-semibold tracking-[-0.015em] text-text-primary">
+                          Aktivasi & konfirmasi tagihan
+                        </h3>
                       </div>
+                      <span className="text-xs font-medium text-status-pending">
+                        Klik tahap untuk detail
+                      </span>
                     </div>
 
-                    <p
-                      className={cn(
-                        "font-mono text-[11px] font-medium",
-                        subdomainState === "valid"
-                          ? "text-status-active"
-                          : subdomainState === "empty"
-                            ? "text-text-muted"
-                            : "text-status-pending",
-                      )}
-                    >
-                      {subdomainState === "valid"
-                        ? "HTTPS aktif · Siap dibuat di panel"
-                        : subdomainState === "empty"
-                          ? "Ketik nama proyek untuk pratinjau alamat"
-                          : subdomainState === "reserved"
-                            ? "Nama dicadangkan sistem, pilih nama lain"
-                            : "Gunakan huruf kecil, angka, atau tanda hubung"}
-                    </p>
-                  </div>
+                    <div className="space-y-4">
+                      <div className="divide-y divide-border-hairline rounded-md border border-border-hairline">
+                        {ACTIVATION_CHECKPOINTS.map((item) => {
+                          const isSelected = item.id === activeCheckpoint;
+                          return (
+                            <button
+                              key={item.id}
+                              type="button"
+                              aria-pressed={isSelected}
+                              onClick={() => setActiveCheckpoint(item.id)}
+                              className={cn(
+                                "flex w-full items-center justify-between gap-3 px-4 py-3 text-left text-[13.5px] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
+                                isSelected
+                                  ? "bg-brand-accent-soft text-text-primary"
+                                  : "text-text-secondary [@media(hover:hover)]:hover:bg-surface-hover",
+                              )}
+                            >
+                              <span className="font-medium">{item.label}</span>
+                              <span
+                                className={cn(
+                                  "shrink-0 text-xs font-medium",
+                                  item.tone === "active"
+                                    ? "text-status-active"
+                                    : "text-status-pending",
+                                )}
+                              >
+                                {item.status}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
 
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border-hairline pt-3 text-[12px]">
-                    <span className="font-mono text-[11px] text-text-secondary">Panel Klien</span>
-                    <Link
-                      to={isAuthenticated ? primaryCtaTarget : registerTarget}
-                      className="rounded-sm font-medium text-brand-accent transition-opacity duration-150 [@media(hover:hover)]:hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
-                    >
-                      <span>{isAuthenticated ? primaryCtaLabel : "Mulai sekarang"}</span>
-                    </Link>
-                  </div>
-                </div>
-              </div>
+                      <p
+                        key={selectedCheckpoint.id}
+                        className="panel-tab-enter text-sm leading-relaxed text-text-secondary"
+                      >
+                        {selectedCheckpoint.detail}
+                      </p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border-hairline pt-4 text-[12.5px]">
+                      <a
+                        href="#paket"
+                        className="font-medium text-text-primary underline underline-offset-4 [@media(hover:hover)]:hover:opacity-80"
+                      >
+                        Kembali ke pilihan paket
+                      </a>
+                      <button
+                        type="button"
+                        onClick={() => setActiveStep(3)}
+                        className="inline-flex items-center gap-1 font-medium text-brand-accent [@media(hover:hover)]:hover:opacity-80 cursor-pointer"
+                      >
+                        <span>Lihat langkah 03</span>
+                        <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+                      </button>
+                    </div>
+                  </>
+                ) : null}
+
+                {activeStep === 3 ? (
+                  <>
+                    <div className="flex items-baseline justify-between gap-3 border-b border-border-hairline pb-4">
+                      <div>
+                        <p className="text-xs font-medium text-text-muted">Langkah 03</p>
+                        <h3 className="mt-1 text-xl font-semibold tracking-[-0.015em] text-text-primary">
+                          Situs langsung tayang
+                        </h3>
+                      </div>
+                      <span className="text-xs font-medium text-text-muted">
+                        Simulasi subdomain
+                      </span>
+                    </div>
+
+                    <div className="space-y-3">
+                      <p className="text-sm leading-relaxed text-text-secondary">
+                        Coba ketik nama proyek Anda untuk melihat format alamat subdomain yang akan
+                        aktif setelah ruang hosting terbuka.
+                      </p>
+
+                      <div className="flex min-h-12 items-center gap-2.5 rounded-md border border-border-hairline bg-surface-inset px-3.5 py-2 transition-[border-color,box-shadow] duration-150 focus-within:border-brand-accent focus-within:ring-2 focus-within:ring-ring/25">
+                        <Globe
+                          className="h-4 w-4 shrink-0 text-brand-accent"
+                          strokeWidth={1.5}
+                          aria-hidden="true"
+                        />
+                        <label htmlFor={`${sectionId}-subdomain`} className="sr-only">
+                          Simulasi nama subdomain
+                        </label>
+                        <div className="flex min-w-0 flex-1 items-center font-mono text-[13.5px]">
+                          <input
+                            id={`${sectionId}-subdomain`}
+                            type="text"
+                            value={demoSubdomain}
+                            onChange={(e) => setDemoSubdomain(e.target.value.toLowerCase())}
+                            maxLength={32}
+                            autoComplete="off"
+                            autoCapitalize="none"
+                            autoCorrect="off"
+                            spellCheck={false}
+                            placeholder="proyekanda"
+                            className="min-w-0 flex-1 bg-transparent font-medium text-text-primary placeholder:text-text-muted focus:outline-none"
+                          />
+                          <span className="shrink-0 text-text-muted">.{displayDomain}</span>
+                        </div>
+                      </div>
+
+                      <p
+                        className={cn(
+                          "text-[12.5px] font-medium",
+                          subdomainState === "valid"
+                            ? "text-status-active"
+                            : subdomainState === "empty"
+                              ? "text-text-muted"
+                              : "text-status-pending",
+                        )}
+                      >
+                        {subdomainState === "valid"
+                          ? "HTTPS aktif · Siap dibuat di panel"
+                          : subdomainState === "empty"
+                            ? "Ketik nama proyek untuk pratinjau alamat"
+                            : subdomainState === "reserved"
+                              ? "Nama dicadangkan sistem, pilih nama lain"
+                              : "Gunakan huruf kecil, angka, atau tanda hubung"}
+                      </p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border-hairline pt-4 text-[12.5px]">
+                      <span className="text-text-muted">Siap mengunggah proyek?</span>
+                      <Link
+                        to={isAuthenticated ? primaryCtaTarget : registerTarget}
+                        className="inline-flex items-center gap-1 font-medium text-brand-accent [@media(hover:hover)]:hover:opacity-80"
+                      >
+                        <span>{isAuthenticated ? primaryCtaLabel : "Daftar sekarang"}</span>
+                        <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+                      </Link>
+                    </div>
+                  </>
+                ) : null}
+              </m.div>
             </div>
           </Reveal>
         </div>

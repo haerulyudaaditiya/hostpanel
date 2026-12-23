@@ -125,15 +125,15 @@ export function LandingPage() {
             transition={reduceMotion ? { duration: 0 } : { duration: 0.42, ease: HERO_EASE }}
             className="min-w-0"
           >
-            <h1 className="text-[2.75rem] font-semibold leading-[1.03] tracking-[-0.03em] [text-wrap:balance] sm:text-[3.5rem] lg:text-[4.125rem] xl:text-[4.375rem]">
+            <h1 className="text-[2.625rem] font-semibold leading-[1.02] tracking-[-0.035em] [text-wrap:balance] sm:text-[3.5rem] lg:text-[4rem] xl:text-[4.25rem]">
               <span className="block text-text-primary">Terbitkan situs web lebih cepat.</span>
               <span className="block text-text-muted">Semua kontrol di satu panel.</span>
             </h1>
 
             <p className="mt-6 max-w-[34rem] text-base leading-relaxed text-text-secondary [text-wrap:pretty] sm:text-lg">
-              Kelola alamat situs, file proyek, cadangan, dan pemantauan langsung dari browser.
-              Dirancang agar proyek kuliah, portofolio, maupun situs bisnis berjalan rapi sejak hari
-              pertama.
+              Hosting siap pakai untuk mahasiswa, developer, dan UMKM. Kelola alamat situs, file
+              proyek, cadangan, dan aktivitas harian langsung dari browser tanpa konfigurasi
+              server manual.
             </p>
 
             <div className="mt-8 flex flex-wrap items-center gap-3">
@@ -161,6 +161,25 @@ export function LandingPage() {
                 <span>Baca Dokumentasi</span>
               </Link>
             </div>
+
+            <dl className="mt-8 grid grid-cols-2 gap-x-6 gap-y-4 border-t border-border-hairline pt-6 sm:grid-cols-4">
+              <div>
+                <dt className="text-[13px] font-medium text-text-primary">HTTPS otomatis</dt>
+                <dd className="mt-0.5 text-[12px] text-text-muted">Aktif tiap subdomain</dd>
+              </div>
+              <div>
+                <dt className="text-[13px] font-medium text-text-primary">Pembayaran QRIS</dt>
+                <dd className="mt-0.5 text-[12px] text-text-muted">Transfer & e-wallet</dd>
+              </div>
+              <div>
+                <dt className="text-[13px] font-medium text-text-primary">Backup mandiri</dt>
+                <dd className="mt-0.5 text-[12px] text-text-muted">Hingga 3 slot arsip</dd>
+              </div>
+              <div>
+                <dt className="text-[13px] font-medium text-text-primary">Isolasi per akun</dt>
+                <dd className="mt-0.5 text-[12px] text-text-muted">Ruang file & data terpisah</dd>
+              </div>
+            </dl>
           </m.div>
 
           <m.div
@@ -176,6 +195,17 @@ export function LandingPage() {
         </div>
       </section>
 
+      <PlansSection
+        baseDomain={baseDomain}
+        plans={plans}
+        plansLoading={plansLoading}
+        plansError={plansError}
+        onRetryPlans={() => void loadPlans()}
+        isAuthenticated={Boolean(user)}
+        primaryCtaTarget={primaryCtaTarget}
+        primaryCtaLabel={primaryCtaLabel}
+      />
+
       <GetStartedSection
         baseDomain={baseDomain}
         status={status}
@@ -187,17 +217,6 @@ export function LandingPage() {
       <ArchitectureDiagramSection baseDomain={baseDomain} />
 
       <TechStackSection baseDomain={baseDomain} />
-
-      <PlansSection
-        baseDomain={baseDomain}
-        plans={plans}
-        plansLoading={plansLoading}
-        plansError={plansError}
-        onRetryPlans={() => void loadPlans()}
-        isAuthenticated={Boolean(user)}
-        primaryCtaTarget={primaryCtaTarget}
-        primaryCtaLabel={primaryCtaLabel}
-      />
 
       <FaqAndCtaSection
         status={status}
