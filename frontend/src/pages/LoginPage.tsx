@@ -8,8 +8,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuthPublicConfig } from "@/hooks/use-auth-public-config";
-import { ApiError, api } from "@/lib/api";
+import { api } from "@/lib/api";
 import { getDefaultRouteForUser, useAuth } from "@/lib/auth";
+import { formatApiError } from "@/lib/error-messages";
 import { cn } from "@/lib/utils";
 
 interface LoginLocationState {
@@ -147,11 +148,7 @@ export function LoginPage() {
       navigate(target, { replace: true });
     } catch (err) {
       setTurnstileResetSignal((prev) => prev + 1);
-      if (err instanceof ApiError) {
-        triggerError(err.message);
-      } else {
-        triggerError("Tidak dapat masuk ke akun. Silakan coba lagi.");
-      }
+      triggerError(formatApiError(err, "Tidak dapat masuk ke akun. Coba lagi."));
     } finally {
       setSubmitting(false);
     }
@@ -176,11 +173,7 @@ export function LoginPage() {
       const target = resolvePostLoginRoute(getDefaultRouteForUser(user), locationState?.from);
       navigate(target, { replace: true });
     } catch (err) {
-      if (err instanceof ApiError) {
-        triggerError(err.message);
-      } else {
-        triggerError("Gagal memverifikasi kode 2FA. Silakan coba lagi.");
-      }
+      triggerError(formatApiError(err, "Gagal memverifikasi kode 2FA. Coba lagi."));
     } finally {
       setSubmitting(false);
     }

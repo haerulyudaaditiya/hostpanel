@@ -6,6 +6,7 @@ import { AuthAlert, AuthShell } from "@/components/auth/auth-shell";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { ApiError, api, type User } from "@/lib/api";
 import { getDefaultRouteForUser, useAuth } from "@/lib/auth";
+import { formatApiError } from "@/lib/error-messages";
 import { cn } from "@/lib/utils";
 
 interface VerifyLocationState {
@@ -70,15 +71,7 @@ export function VerifyEmailPage() {
           return;
         }
         setTokenState("expired");
-        if (err instanceof ApiError) {
-          setTokenError(
-            err.code === "TOKEN_EXPIRED"
-              ? "Tautan verifikasi sudah kedaluwarsa. Minta tautan baru untuk melanjutkan."
-              : "Tautan verifikasi tidak valid atau sudah digunakan sebelumnya.",
-          );
-        } else {
-          setTokenError("Gagal memverifikasi email. Silakan coba lagi.");
-        }
+        setTokenError(formatApiError(err, "Gagal memverifikasi email. Coba lagi."));
       });
 
     return () => {
@@ -103,7 +96,7 @@ export function VerifyEmailPage() {
       return;
     }
     if (!user) {
-      toast.info("Silakan masuk terlebih dahulu untuk mengirim ulang email verifikasi.");
+      toast.info("Masuk terlebih dahulu untuk mengirim ulang verifikasi");
       return;
     }
     setResending(true);
@@ -112,21 +105,17 @@ export function VerifyEmailPage() {
       const res = await api.resendVerifyEmail();
       if (res.already_verified) {
         await refresh();
-        toast.success("Email Anda sudah terverifikasi.");
+        toast.success("Email sudah terverifikasi");
         return;
       }
       setCooldown(RESEND_COOLDOWN_SEC);
-      toast.success("Tautan verifikasi baru telah dikirim.");
+      toast.success("Tautan verifikasi dikirim");
     } catch (err) {
-      if (err instanceof ApiError) {
-        if (err.code === "RATE_LIMITED") {
-          setCooldown(RESEND_COOLDOWN_SEC);
-          setResendError("Mohon tunggu 60 detik sebelum meminta email verifikasi lagi.");
-        } else {
-          setResendError(err.message);
-        }
+      if (err instanceof ApiError && err.code === "RATE_LIMITED") {
+        setCooldown(RESEND_COOLDOWN_SEC);
+        setResendError("Mohon tunggu 60 detik sebelum meminta email verifikasi lagi.");
       } else {
-        setResendError("Gagal mengirim ulang email verifikasi.");
+        setResendError(formatApiError(err, "Gagal mengirim ulang email verifikasi."));
       }
     } finally {
       setResending(false);

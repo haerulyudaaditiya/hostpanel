@@ -9,7 +9,8 @@ import { StatusIndicator } from "@/components/shared/status-indicator";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { ApiError, api, type Setup2FAResult } from "@/lib/api";
+import { api, type Setup2FAResult } from "@/lib/api";
+import { formatApiError } from "@/lib/error-messages";
 import { useAuth } from "@/lib/auth";
 
 export function AdminSecurityPage() {
@@ -67,7 +68,7 @@ export function AdminSecurityPage() {
       const res = await api.setup2FA();
       setSetupData(res);
     } catch (err) {
-      setSetupError(err instanceof ApiError ? err.message : "Gagal menyiapkan 2FA.");
+      setSetupError(formatApiError(err, "Gagal menyiapkan 2FA."));
     } finally {
       setSetupLoading(false);
     }
@@ -88,9 +89,9 @@ export function AdminSecurityPage() {
       });
       setRecoveryCodes(res.recovery_codes);
       await refresh();
-      toast.success("Autentikasi dua faktor (2FA) berhasil diaktifkan");
+      toast.success("2FA diaktifkan");
     } catch (err) {
-      setSetupError(err instanceof ApiError ? err.message : "Gagal mengaktifkan 2FA.");
+      setSetupError(formatApiError(err, "Gagal mengaktifkan 2FA."));
     } finally {
       setEnabling(false);
     }
@@ -111,9 +112,9 @@ export function AdminSecurityPage() {
       });
       setDisableOpen(false);
       await refresh();
-      toast.success("Autentikasi dua faktor (2FA) dinonaktifkan");
+      toast.success("2FA dinonaktifkan");
     } catch (err) {
-      setDisableError(err instanceof ApiError ? err.message : "Gagal menonaktifkan 2FA.");
+      setDisableError(formatApiError(err, "Gagal menonaktifkan 2FA."));
     } finally {
       setDisabling(false);
     }
@@ -121,15 +122,6 @@ export function AdminSecurityPage() {
 
   return (
     <div className="space-y-5">
-      <div>
-        <h2 className="text-[26px] sm:text-[28px] font-semibold leading-tight tracking-[-0.025em] text-text-primary">
-          Keamanan Akun
-        </h2>
-        <p className="mt-1 text-[14px] text-text-secondary">
-          Kelola password dan perlindungan autentikasi dua faktor untuk akun admin.
-        </p>
-      </div>
-
       {user?.role === "admin" ? (
         <section className="surface-card rounded-lg p-5">
           <div className="flex flex-wrap items-start justify-between gap-4">

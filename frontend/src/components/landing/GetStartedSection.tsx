@@ -122,7 +122,7 @@ export function GetStartedSection({
       <div className="mx-auto w-full max-w-[1380px] px-5 py-20 sm:px-8 lg:px-10 lg:py-28">
         <Reveal>
           <h2 className="text-3xl font-semibold leading-[1.08] tracking-[-0.03em] text-text-primary [text-wrap:balance] sm:text-4xl lg:text-[2.75rem]">
-            Tiga langkah sampai website online.
+            Alur pendaftaran dan aktivasi akun.
           </h2>
         </Reveal>
 
@@ -139,8 +139,7 @@ export function GetStartedSection({
               Daftar atau masuk
             </h3>
             <p className="mt-2 text-[14.5px] leading-relaxed text-text-secondary">
-              Masuk cepat menggunakan akun Google atau daftar dengan alamat email dan password
-              pilihan Anda.
+              Daftar dengan email dan password atau masuk menggunakan akun Google.
             </p>
 
             <div className="mt-auto pt-6">
@@ -246,7 +245,7 @@ export function GetStartedSection({
               Tentukan paket
             </h3>
             <p className="mt-2 text-[14.5px] leading-relaxed text-text-secondary">
-              Pilih paket dan durasi langganan sesuai kebutuhan proyek atau usaha Anda.
+              Pilih kuota disk, jumlah domain, database MariaDB, dan durasi langganan.
             </p>
 
             <div className="mt-auto pt-6">
@@ -284,7 +283,7 @@ export function GetStartedSection({
                   <p className="mt-1 font-mono text-[11.5px] text-text-secondary tabular-nums">
                     {formatDiskSummary(activePlan.disk_quota_mb)} · {activePlan.max_domains} Domain
                     {" · "}
-                    {activePlan.max_databases} Database · Upload {activePlan.max_upload_mb} MB
+                    {activePlan.max_databases} Database · Unggah {activePlan.max_upload_mb} MB
                   </p>
                   <p className="mt-1.5 text-[11.5px] text-text-muted">
                     Aktif setelah disetujui admin
@@ -318,17 +317,18 @@ export function GetStartedSection({
             </div>
 
             <h3 className="mt-5 text-xl font-semibold tracking-[-0.015em] text-text-primary">
-              Online dan mudah dikelola
+              Kelola domain, file, dan database
             </h3>
             <p className="mt-2 text-[14.5px] leading-relaxed text-text-secondary">
-              Buat subdomain, unggah proyek, dan website Anda langsung online dengan HTTPS otomatis.
+              Buat subdomain HTTPS, pilih PHP 8.2-8.4, lalu unggah proyek lewat File Manager atau
+              SFTP.
             </p>
 
             <div className="mt-auto pt-6">
               <div className="landing-focal-card flex min-h-[212px] flex-col justify-between rounded-[16px] p-5">
                 <div className="flex items-center justify-between gap-2">
                   <p className="text-xs font-medium text-brand-accent">
-                    ALAMAT SUBDOMAIN
+                    Alamat Subdomain
                   </p>
                   <span className="font-mono text-[10.5px] text-text-muted">Coba ketik nama</span>
                 </div>

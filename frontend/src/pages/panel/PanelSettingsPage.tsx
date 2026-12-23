@@ -14,7 +14,6 @@ import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Select } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
-  ApiError,
   api,
   formatIDR,
   type AuditLogCategory,
@@ -23,6 +22,7 @@ import {
   type SFTPResetResult,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { formatApiError } from "@/lib/error-messages";
 import { formatRelativeTime, formatTimestamp } from "@/lib/format";
 import { useTheme, type Theme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
@@ -87,7 +87,7 @@ export function PanelSettingsPage() {
       });
       setActivityData(res);
     } catch (err) {
-      setActivityError(err instanceof ApiError ? err.message : "Gagal memuat aktivitas akun.");
+      setActivityError(formatApiError(err, "Gagal memuat aktivitas akun."));
     } finally {
       setActivityLoading(false);
     }
@@ -111,7 +111,7 @@ export function PanelSettingsPage() {
         setSupportEmail(status.support_email.trim());
       }
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Gagal memuat pengaturan akun.");
+      setError(formatApiError(err, "Gagal memuat pengaturan akun."));
     } finally {
       setLoading(false);
     }
@@ -127,9 +127,9 @@ export function PanelSettingsPage() {
       const res = await api.panelResetSFTPPassword();
       setSftpConfirmOpen(false);
       setSftpResult(res);
-      toast.success("Password SFTP baru berhasil dibuat");
+      toast.success("Password SFTP dibuat");
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Gagal membuat password SFTP.");
+      toast.error(formatApiError(err, "Gagal membuat password SFTP."));
     } finally {
       setResettingSftp(false);
     }
@@ -151,10 +151,10 @@ export function PanelSettingsPage() {
       await api.logoutAll();
       setLogoutAllOpen(false);
       setUser(null);
-      toast.success("Seluruh sesi aktif telah dicabut.");
+      toast.success("Semua sesi aktif dicabut");
       navigate("/login", { replace: true });
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Gagal keluar dari semua perangkat.");
+      toast.error(formatApiError(err, "Gagal keluar dari semua perangkat."));
     } finally {
       setLoggingOutAll(false);
     }
@@ -162,15 +162,6 @@ export function PanelSettingsPage() {
 
   return (
     <div className="w-full space-y-5 pb-16">
-      <div>
-        <h2 className="text-[26px] sm:text-[28px] font-semibold leading-tight tracking-[-0.025em] text-text-primary">
-          Pengaturan
-        </h2>
-        <p className="mt-1 text-[14px] text-text-secondary">
-          Profil akun, keamanan login, akses SFTP, dan preferensi tampilan panel.
-        </p>
-      </div>
-
       {error ? (
         <div
           role="alert"
@@ -573,8 +564,8 @@ export function PanelSettingsPage() {
               title={activityCategory !== "all" ? "Tidak ada aktivitas yang cocok" : "Belum ada aktivitas"}
               description={
                 activityCategory !== "all"
-                  ? "Tidak ada catatan aktivitas pada kategori yang dipilih."
-                  : "Riwayat login, perubahan password, domain, dan database Anda akan tampil di sini."
+                  ? "Tidak ada aktivitas pada kategori ini."
+                  : "Riwayat login, password, domain, dan database tampil di sini."
               }
               action={
                 activityCategory !== "all" ? (

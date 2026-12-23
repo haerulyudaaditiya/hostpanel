@@ -8,7 +8,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuthPublicConfig } from "@/hooks/use-auth-public-config";
-import { ApiError, api } from "@/lib/api";
+import { api } from "@/lib/api";
+import { formatApiError } from "@/lib/error-messages";
 
 const RESEND_COOLDOWN_SEC = 60;
 
@@ -50,14 +51,10 @@ export function ForgotPasswordPage() {
       });
       setSent(true);
       setCooldown(RESEND_COOLDOWN_SEC);
-      toast.success("Permintaan reset password telah dikirim.");
+      toast.success("Tautan reset password dikirim");
     } catch (err) {
       setTurnstileResetSignal((prev) => prev + 1);
-      if (err instanceof ApiError) {
-        triggerError(err.message);
-      } else {
-        triggerError("Gagal mengirim permintaan reset password. Silakan coba lagi.");
-      }
+      triggerError(formatApiError(err, "Gagal mengirim permintaan reset password. Coba lagi."));
     } finally {
       setSubmitting(false);
     }

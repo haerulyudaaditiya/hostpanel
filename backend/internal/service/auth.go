@@ -156,6 +156,7 @@ type AuthDeps struct {
 	Mailer    mailer.Mailer
 	Turnstile turnstile.Verifier
 	Google    oauth.GoogleProvider
+	Now       func() time.Time
 }
 
 type totpFailureWindow struct {
@@ -187,6 +188,10 @@ func NewAuthService(st *store.Store, jwtSecret string, deps ...AuthDeps) *AuthSe
 	if d.Turnstile == nil {
 		d.Turnstile = turnstile.NoopVerifier{}
 	}
+	nowFn := d.Now
+	if nowFn == nil {
+		nowFn = time.Now
+	}
 	return &AuthService{
 		store:            st,
 		jwtSecret:        []byte(jwtSecret),
@@ -194,7 +199,7 @@ func NewAuthService(st *store.Store, jwtSecret string, deps ...AuthDeps) *AuthSe
 		mailer:           d.Mailer,
 		turnstile:        d.Turnstile,
 		google:           d.Google,
-		now:              time.Now,
+		now:              nowFn,
 		generateUsername: generateAutoUsername,
 		totpFailures:     make(map[int64]totpFailureWindow),
 	}

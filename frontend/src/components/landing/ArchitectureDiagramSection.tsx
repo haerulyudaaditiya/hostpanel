@@ -96,15 +96,15 @@ export function ArchitectureDiagramSection({ baseDomain }: ArchitectureDiagramSe
       <div className="mx-auto w-full max-w-[1380px] px-5 py-20 sm:px-8 lg:px-10 lg:py-28">
         <Reveal className="mx-auto max-w-2xl text-center">
           <p className="text-xs font-medium text-brand-accent">
-            ARSITEKTUR
+            Arsitektur
           </p>
           <h2 className="mt-3 text-3xl font-semibold leading-[1.08] tracking-[-0.03em] [text-wrap:balance] sm:text-4xl lg:text-[2.75rem]">
             <span className="text-text-primary">Setiap akun berjalan</span>{" "}
             <span className="text-text-muted">di ruang terpisah.</span>
           </h2>
           <p className="mx-auto mt-4 max-w-2xl text-[15px] leading-relaxed text-text-secondary [text-wrap:pretty] sm:text-base">
-            Trafik pengunjung masuk lewat koneksi HTTPS terenkripsi, lalu diarahkan ke layanan
-            website, database, dan penyimpanan yang terisolasi per akun.
+            Permintaan HTTPS diarahkan ke layanan Apache dengan PHP 8.2-8.4, database MariaDB
+            lokal, serta direktori file dan SFTP yang terisolasi di dalam kontainer.
           </p>
         </Reveal>
 
@@ -420,10 +420,10 @@ export function ArchitectureDiagramSection({ baseDomain }: ArchitectureDiagramSe
                 strokeWidth={1.5}
                 aria-hidden="true"
               />
-              <span>Isolasi lingkungan per akun</span>
+              <span>Isolasi kontainer per akun</span>
             </p>
             <p className="font-mono text-[12px] text-text-muted">
-              HTTPS otomatis · Pantau log error dari panel
+              PHP 8.2-8.4 · MariaDB · SFTP · Log error & akses
             </p>
           </div>
         </Reveal>

@@ -18,7 +18,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { ApiError, api, type BackupScope, type ClientBackup } from "@/lib/api";
+import { api, type BackupScope, type ClientBackup } from "@/lib/api";
+import { formatApiError } from "@/lib/error-messages";
 import { formatBytes, formatTimestamp } from "@/lib/format";
 
 const SCOPE_OPTIONS: { value: BackupScope; label: string }[] = [
@@ -70,7 +71,7 @@ export function PanelBackupsPage() {
       setBackups(res.backups);
       setMaxSlots(res.max_slots);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Gagal memuat daftar cadangan.");
+      setError(formatApiError(err, "Gagal memuat daftar cadangan."));
     } finally {
       setLoading(false);
     }
@@ -99,10 +100,10 @@ export function PanelBackupsPage() {
         note: createNote.trim(),
       });
       setCreateOpen(false);
-      toast.success(`Cadangan ${created.filename} berhasil dibuat`);
+      toast.success(`Cadangan ${created.filename} dibuat`);
       await loadBackups(true);
     } catch (err) {
-      setCreateError(err instanceof ApiError ? err.message : "Gagal membuat cadangan.");
+      setCreateError(formatApiError(err, "Gagal membuat cadangan."));
     } finally {
       setCreating(false);
     }
@@ -140,11 +141,11 @@ export function PanelBackupsPage() {
       toast.success(`Pemulihan selesai (${parts.join(", ")})`);
       if (res.skipped_databases.length > 0) {
         toast.info(
-          `Database dilewati karena tidak lagi aktif di akun: ${res.skipped_databases.join(", ")}`,
+          `Database dilewati (tidak aktif): ${res.skipped_databases.join(", ")}`,
         );
       }
     } catch (err) {
-      setRestoreError(err instanceof ApiError ? err.message : "Gagal memulihkan cadangan.");
+      setRestoreError(formatApiError(err, "Gagal memulihkan cadangan."));
     } finally {
       setRestoring(false);
     }
@@ -161,7 +162,7 @@ export function PanelBackupsPage() {
       toast.success(`Cadangan ${removedName} dihapus`);
       await loadBackups(true);
     } catch (err) {
-      setDeleteError(err instanceof ApiError ? err.message : "Gagal menghapus cadangan.");
+      setDeleteError(formatApiError(err, "Gagal menghapus cadangan."));
     } finally {
       setDeleting(false);
     }
@@ -184,15 +185,10 @@ export function PanelBackupsPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h2 className="text-[26px] sm:text-[28px] font-semibold leading-tight tracking-[-0.025em] text-text-primary">
-            Cadangan
-          </h2>
-          <p className="mt-1 text-[14px] text-text-secondary">
-            Buat, unduh, dan pulihkan cadangan file serta database akun Anda.
-          </p>
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs text-text-muted tabular-nums">
+          {loading ? "Memuat slot cadangan..." : `${backups.length} / ${maxSlots} slot cadangan`}
+        </p>
         <Button type="button" onClick={openCreateModal} disabled={loading || atLimit}>
           <Plus className="h-4 w-4" strokeWidth={1.5} />
           <span>Buat Cadangan</span>
@@ -231,8 +227,8 @@ export function PanelBackupsPage() {
         ) : null}
         <p className="mt-2 text-xs text-text-secondary">
           {atLimit
-            ? "Slot cadangan penuh. Hapus salah satu cadangan lama sebelum membuat yang baru."
-            : "Setiap akun dapat menyimpan hingga 3 arsip cadangan sekaligus."}
+            ? "Slot penuh. Hapus cadangan lama untuk membuat baru."
+            : "Maksimal 3 arsip cadangan per akun."}
         </p>
       </section>
 
@@ -260,7 +256,7 @@ export function PanelBackupsPage() {
                       icon="generic"
                       className="rounded-none border-0 bg-transparent py-12"
                       title="Belum ada cadangan"
-                      description="Buat cadangan pertama untuk menyimpan salinan file dan database Anda."
+                      description="Buat cadangan untuk menyimpan salinan file dan database."
                       action={
                         <Button
                           type="button"

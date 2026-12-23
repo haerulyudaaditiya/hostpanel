@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -923,7 +924,11 @@ func TestTurnstileBlocksAuthEndpoints(t *testing.T) {
 
 func TestAdmin2FALifecycleAndSecurity(t *testing.T) {
 	t.Parallel()
-	env := newTestEnv(t, false, WithRateLimits(50, 50, time.Minute))
+	var nowUnix atomic.Int64
+	nowUnix.Store(time.Date(2026, 12, 23, 10, 0, 15, 0, time.UTC).Unix())
+	clock := func() time.Time { return time.Unix(nowUnix.Load(), 0).UTC() }
+
+	env := newTestEnv(t, false, WithRateLimits(50, 50, time.Minute), WithAuthClock(clock))
 	planID := firstPlanID(t, env.store)
 
 	// 1. Non-admin user receives 403 on 2FA setup.
@@ -953,8 +958,7 @@ func TestAdmin2FALifecycleAndSecurity(t *testing.T) {
 		t.Fatalf("unexpected setup response: %+v", setupResp.Data)
 	}
 
-	// Use step now - 30s for enable so the current step remains fresh for the login test below.
-	enableCode, err := totp.GenerateCode(setupResp.Data.Secret, time.Now().UTC().Add(-30*time.Second))
+	enableCode, err := totp.GenerateCode(setupResp.Data.Secret, clock())
 	if err != nil {
 		t.Fatalf("GenerateCode(enable): %v", err)
 	}
@@ -1030,8 +1034,9 @@ func TestAdmin2FALifecycleAndSecurity(t *testing.T) {
 		t.Fatalf("challenge token on /api/auth/me = %d, want 401", meChallengeRec.Code)
 	}
 
-	// 4. Verify 2FA login with current TOTP code succeeds and sets session cookie.
-	loginCode, err := totp.GenerateCode(setupResp.Data.Secret, time.Now().UTC())
+	// 4. Verify 2FA login with next TOTP step succeeds and sets session cookie.
+	nowUnix.Add(30)
+	loginCode, err := totp.GenerateCode(setupResp.Data.Secret, clock())
 	if err != nil {
 		t.Fatalf("GenerateCode(login): %v", err)
 	}
@@ -1100,7 +1105,9 @@ func TestAdmin2FALifecycleAndSecurity(t *testing.T) {
 
 func TestAdmin2FAPerAccountRateLimitAcrossIPs(t *testing.T) {
 	t.Parallel()
-	env := newTestEnv(t, false, WithRateLimits(50, 50, time.Minute))
+	fixedNow := time.Date(2026, 12, 23, 10, 0, 15, 0, time.UTC)
+	clock := func() time.Time { return fixedNow }
+	env := newTestEnv(t, false, WithRateLimits(50, 50, time.Minute), WithAuthClock(clock))
 
 	adminCookie := loginCookie(t, env.server, "admin@example.my.id", "AdminPassword123!")
 	setupRec := doAPIRequest(t, env.server, http.MethodPost, "/api/auth/2fa/setup", map[string]string{}, adminCookie)
@@ -1115,7 +1122,7 @@ func TestAdmin2FAPerAccountRateLimitAcrossIPs(t *testing.T) {
 	if err := json.Unmarshal(setupRec.Body.Bytes(), &setupResp); err != nil {
 		t.Fatalf("unmarshal setupResp: %v", err)
 	}
-	enableCode, err := totp.GenerateCode(setupResp.Data.Secret, time.Now().UTC())
+	enableCode, err := totp.GenerateCode(setupResp.Data.Secret, clock())
 	if err != nil {
 		t.Fatalf("GenerateCode(enable): %v", err)
 	}

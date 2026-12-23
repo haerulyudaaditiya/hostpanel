@@ -23,7 +23,6 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import {
-  ApiError,
   api,
   formatIDRAmount,
   type AdminInvoice,
@@ -33,6 +32,7 @@ import {
   type QRISConfig,
 } from "@/lib/api";
 import { INVOICE_STATUS_META, INVOICE_TYPE_LABELS, formatDateID } from "@/lib/billing";
+import { formatApiError } from "@/lib/error-messages";
 import { formatTimestamp } from "@/lib/format";
 import { useSlashFocus } from "@/lib/use-slash-focus";
 import { cn } from "@/lib/utils";
@@ -116,7 +116,7 @@ export function AdminBillingPage() {
       const data = await api.adminListBillingInvoices();
       setInvoices(data);
     } catch (err) {
-      const message = err instanceof ApiError ? err.message : "Gagal memuat daftar tagihan.";
+      const message = formatApiError(err, "Gagal memuat daftar tagihan.");
       setInvoicesError(message);
       if (silent) {
         toast.error(message);
@@ -142,7 +142,7 @@ export function AdminBillingPage() {
       setAccounts(accountsRes.value);
     } else {
       const err = accountsRes.reason;
-      setAccountsError(err instanceof ApiError ? err.message : "Gagal memuat rekening pembayaran.");
+      setAccountsError(formatApiError(err, "Gagal memuat rekening pembayaran."));
     }
     setLoadingAccounts(false);
 
@@ -151,7 +151,7 @@ export function AdminBillingPage() {
       setSavedQris(qrisRes.value);
     } else {
       const err = qrisRes.reason;
-      setQrisError(err instanceof ApiError ? err.message : "Gagal memuat konfigurasi QRIS.");
+      setQrisError(formatApiError(err, "Gagal memuat konfigurasi QRIS."));
     }
     setLoadingQris(false);
   }, []);
@@ -210,9 +210,9 @@ export function AdminBillingPage() {
         const res = await api.adminApproveInvoice(actionTarget.invoice.id, adminNote);
         setActionTarget(null);
         toast.success(
-          res.invoice.type === "registration" && res.sftp_enabled
-            ? `Tagihan ${res.invoice.invoice_number} lunas dan akun aktif. Pengguna dapat membuat password SFTP sendiri dari menu Pengaturan.`
-            : `Tagihan ${res.invoice.invoice_number} dikonfirmasi lunas.`,
+          res.invoice.type === "registration"
+            ? `Tagihan ${res.invoice.invoice_number} lunas dan akun aktif`
+            : `Tagihan ${res.invoice.invoice_number} ditandai lunas`,
         );
         await loadInvoices(true);
       } else {
@@ -222,7 +222,7 @@ export function AdminBillingPage() {
         await loadInvoices(true);
       }
     } catch (err) {
-      const msg = err instanceof ApiError ? err.message : "Gagal memproses tagihan.";
+      const msg = formatApiError(err, "Gagal memproses tagihan.");
       setActionError(msg);
       toast.error(msg);
     } finally {
@@ -232,7 +232,7 @@ export function AdminBillingPage() {
 
   function handleAddAccountRow() {
     if (accounts.length >= 10) {
-      toast.error("Maksimal 10 rekening pembayaran.");
+      toast.error("Maksimal 10 rekening pembayaran");
       return;
     }
     setAccounts((prev) => [
@@ -263,9 +263,9 @@ export function AdminBillingPage() {
     try {
       const saved = await api.adminUpdatePaymentAccounts(accounts);
       setAccounts(saved);
-      toast.success("Daftar rekening pembayaran diperbarui");
+      toast.success("Rekening pembayaran diperbarui");
     } catch (err) {
-      const msg = err instanceof ApiError ? err.message : "Gagal menyimpan rekening pembayaran.";
+      const msg = formatApiError(err, "Gagal menyimpan rekening pembayaran.");
       setAccountsError(msg);
       toast.error(msg);
     } finally {
@@ -282,7 +282,7 @@ export function AdminBillingPage() {
       setSavedQris(saved);
       toast.success("Konfigurasi QRIS diperbarui");
     } catch (err) {
-      const msg = err instanceof ApiError ? err.message : "Gagal menyimpan konfigurasi QRIS.";
+      const msg = formatApiError(err, "Gagal menyimpan konfigurasi QRIS.");
       setQrisError(msg);
       toast.error(msg);
     } finally {
@@ -299,45 +299,35 @@ export function AdminBillingPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h2 className="text-[26px] sm:text-[28px] font-semibold leading-tight tracking-[-0.025em] text-text-primary">
-            Tagihan & Pembayaran
-          </h2>
-          <p className="mt-1 text-[14px] text-text-secondary">
-            Konfirmasi pembayaran manual klien, rekening tujuan transfer, dan QRIS.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <SegmentedControl
-            ariaLabel="Bagian tagihan"
-            size="sm"
-            value={tab}
-            onChange={setTab}
-            options={TAB_OPTIONS}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <SegmentedControl
+          ariaLabel="Bagian tagihan"
+          size="sm"
+          value={tab}
+          onChange={setTab}
+          options={TAB_OPTIONS}
+        />
+        <Button
+          type="button"
+          variant="secondary"
+          onClick={() => void (tab === "invoices" ? loadInvoices(true) : loadAccounts())}
+          disabled={
+            tab === "invoices"
+              ? loadingInvoices || refreshingInvoices
+              : loadingAccounts || loadingQris
+          }
+        >
+          <RefreshCw
+            className={cn(
+              "h-4 w-4",
+              ((tab === "invoices" && (loadingInvoices || refreshingInvoices)) ||
+                (tab === "accounts" && (loadingAccounts || loadingQris))) &&
+                "animate-spin motion-reduce:animate-none",
+            )}
+            strokeWidth={1.5}
           />
-          <Button
-            type="button"
-            variant="secondary"
-            onClick={() => void (tab === "invoices" ? loadInvoices(true) : loadAccounts())}
-            disabled={
-              tab === "invoices"
-                ? loadingInvoices || refreshingInvoices
-                : loadingAccounts || loadingQris
-            }
-          >
-            <RefreshCw
-              className={cn(
-                "h-4 w-4",
-                ((tab === "invoices" && (loadingInvoices || refreshingInvoices)) ||
-                  (tab === "accounts" && (loadingAccounts || loadingQris))) &&
-                  "animate-spin motion-reduce:animate-none",
-              )}
-              strokeWidth={1.5}
-            />
-            <span>Muat ulang</span>
-          </Button>
-        </div>
+          <span>Muat ulang</span>
+        </Button>
       </div>
 
       <section
@@ -473,7 +463,7 @@ export function AdminBillingPage() {
             <EmptyState
               icon="logs"
               title="Tidak ada tagihan yang cocok"
-              description="Ubah filter status atau kata kunci pencarian untuk melihat tagihan lainnya."
+              description="Ubah filter atau kata kunci pencarian."
               action={
                 statusFilter !== "all" || typeFilter !== "all" || trimmedSearch ? (
                   <Button
@@ -649,7 +639,7 @@ export function AdminBillingPage() {
               <EmptyState
                 icon="databases"
                 title="Belum ada rekening pembayaran"
-                description="Tambahkan rekening bank atau e-wallet agar klien mengetahui tujuan transfer."
+                description="Tambahkan rekening bank atau e-wallet untuk transfer klien."
               />
             ) : (
               <div className="space-y-3">

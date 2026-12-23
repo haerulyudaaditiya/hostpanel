@@ -31,6 +31,7 @@ import {
   type PanelErrorLogLevel,
   type PanelLogType,
 } from "@/lib/api";
+import { formatApiError } from "@/lib/error-messages";
 import { useSlashFocus } from "@/lib/use-slash-focus";
 import { cn } from "@/lib/utils";
 
@@ -215,7 +216,7 @@ export function PanelLogsPage() {
               : "Sesi login Anda berakhir. Mode Live dihentikan, silakan masuk kembali.",
           );
         }
-        setError(err instanceof ApiError ? err.message : "Gagal memuat catatan log.");
+        setError(formatApiError(err, "Gagal memuat catatan log."));
       } finally {
         inFlightRef.current = false;
         setLoading(false);
@@ -273,10 +274,10 @@ export function PanelLogsPage() {
     try {
       await api.panelClearErrorLog();
       setClearOpen(false);
-      toast.success("File error log dibersihkan");
+      toast.success("Error log dibersihkan");
       await loadLogs({ silent: true });
     } catch (err) {
-      setClearError(err instanceof ApiError ? err.message : "Gagal membersihkan error log.");
+      setClearError(formatApiError(err, "Gagal membersihkan error log."));
     } finally {
       setClearing(false);
     }
@@ -346,15 +347,14 @@ export function PanelLogsPage() {
   return (
     <div className="space-y-5">
       {/* Header */}
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h2 className="text-[26px] sm:text-[28px] font-semibold leading-tight tracking-[-0.025em] text-text-primary">
-            Log
-          </h2>
-          <p className="mt-1 text-[14px] text-text-secondary">
-            Pantau catatan error Apache/PHP dan access log HTTP secara langsung per subdomain.
-          </p>
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs text-text-muted tabular-nums">
+          {selectedSubdomain
+            ? `${selectedSubdomain} · ${logType === "error" ? "Error log" : "Access log"}`
+            : logType === "error"
+              ? "Error log Apache/PHP"
+              : "Access log HTTP"}
+        </p>
 
         <div className="flex flex-wrap items-center gap-2">
           <Button

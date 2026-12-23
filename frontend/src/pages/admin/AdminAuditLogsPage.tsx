@@ -19,12 +19,12 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import {
-  ApiError,
   api,
   type AuditLogCategory,
   type AuditLogPage,
   type AuditLogRange,
 } from "@/lib/api";
+import { formatApiError } from "@/lib/error-messages";
 import { formatTimestamp } from "@/lib/format";
 import { useSlashFocus } from "@/lib/use-slash-focus";
 import { cn } from "@/lib/utils";
@@ -190,7 +190,7 @@ export function AdminAuditLogsPage() {
         hasLoadedRef.current = true;
         setHasLoaded(true);
       } catch (err) {
-        const message = err instanceof ApiError ? err.message : "Gagal memuat Log Audit.";
+        const message = formatApiError(err, "Gagal memuat Log Audit.");
         setError(message);
         if (silent) {
           toast.error(message);
@@ -226,15 +226,10 @@ export function AdminAuditLogsPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h2 className="text-[26px] sm:text-[28px] font-semibold leading-tight tracking-[-0.025em] text-text-primary">
-            Log Audit
-          </h2>
-          <p className="mt-1 text-[14px] text-text-secondary">
-            Riwayat aktivitas admin, target perubahan, dan alamat IP (disimpan selama 90 hari).
-          </p>
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs text-text-muted tabular-nums">
+          {hasLoaded ? `${page.total} entri · retensi 90 hari` : "Retensi 90 hari"}
+        </p>
 
         <Button
           type="button"
@@ -369,8 +364,8 @@ export function AdminAuditLogsPage() {
           title={hasActiveFilter ? "Tidak ada entri yang cocok" : "Belum ada catatan audit"}
           description={
             hasActiveFilter
-              ? "Tidak ada catatan audit yang sesuai dengan kombinasi filter saat ini."
-              : "Aktivitas administratif seperti persetujuan akun, perubahan paket, dan reset password akan tampil di sini."
+              ? "Ubah filter untuk melihat catatan lain."
+              : "Aktivitas admin dan perubahan akun tercatat di sini."
           }
           action={
             hasActiveFilter ? (

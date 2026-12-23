@@ -44,7 +44,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { ApiError, api, type PanelDatabase, type PanelOverview } from "@/lib/api";
+import { api, type PanelDatabase, type PanelOverview } from "@/lib/api";
+import { formatApiError } from "@/lib/error-messages";
 import { useAuth } from "@/lib/auth";
 import { formatBytes, formatTimestamp } from "@/lib/format";
 import { useSlashFocus } from "@/lib/use-slash-focus";
@@ -106,7 +107,7 @@ export function PanelDatabasesPage() {
       setPmaUrl((dbRes.pma_url || ov.pma_url || "").trim());
       setDbHost(dbRes.db_host || "127.0.0.1");
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Gagal memuat daftar database.");
+      setError(formatApiError(err, "Gagal memuat daftar database."));
     } finally {
       setLoading(false);
     }
@@ -210,7 +211,7 @@ export function PanelDatabasesPage() {
     try {
       const result = await api.panelCreateDatabase(trimmedSuffix);
       closeCreateDrawer();
-      toast.success(`Database ${result.database.db_name} berhasil dibuat`);
+      toast.success(`Database ${result.database.db_name} dibuat`);
       await loadData(true);
       setCredentialModal({
         title: "Database Dibuat",
@@ -219,7 +220,7 @@ export function PanelDatabasesPage() {
         password: result.password,
       });
     } catch (err) {
-      setCreateError(err instanceof ApiError ? err.message : "Gagal membuat database.");
+      setCreateError(formatApiError(err, "Gagal membuat database."));
     } finally {
       setCreating(false);
     }
@@ -231,7 +232,7 @@ export function PanelDatabasesPage() {
     setError(null);
     try {
       const result = await api.panelResetDatabasePassword(db.id);
-      toast.success(`Password untuk ${db.db_name} berhasil direset`);
+      toast.success(`Password ${db.db_name} direset`);
       setCredentialModal({
         title: "Password Database Direset",
         description: "Password MariaDB baru telah dibuat. Perbarui konfigurasi aplikasi Anda.",
@@ -239,7 +240,7 @@ export function PanelDatabasesPage() {
         password: result.password,
       });
     } catch (err) {
-      const message = err instanceof ApiError ? err.message : "Gagal mereset password database.";
+      const message = formatApiError(err, "Gagal mereset password database.");
       setError(message);
       toast.error(message);
     } finally {
@@ -260,7 +261,7 @@ export function PanelDatabasesPage() {
       toast.success(`Database ${removed} dihapus`);
       await loadData(true);
     } catch (err) {
-      setDeleteError(err instanceof ApiError ? err.message : "Gagal menghapus database.");
+      setDeleteError(formatApiError(err, "Gagal menghapus database."));
     } finally {
       setDeleting(false);
     }
@@ -281,15 +282,10 @@ export function PanelDatabasesPage() {
   return (
     <div className="space-y-5">
       {/* Header */}
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h2 className="text-[26px] sm:text-[28px] font-semibold leading-tight tracking-[-0.025em] text-text-primary">
-            Database
-          </h2>
-          <p className="mt-1 text-[14px] text-text-secondary">
-            Kelola database MariaDB, kredensial akses PHP, dan tautan phpMyAdmin.
-          </p>
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs text-text-muted tabular-nums">
+          {loading ? "Memuat slot database..." : `${databases.length} / ${maxDatabases} slot database`}
+        </p>
         <div className="flex flex-wrap items-center gap-2">
           {pmaUrl ? (
             <a
@@ -486,8 +482,8 @@ export function PanelDatabasesPage() {
                         }
                         description={
                           databases.length === 0
-                            ? "Buat database MariaDB pertama Anda untuk mendapatkan kredensial terisolasi bagi aplikasi PHP."
-                            : "Coba ubah kata kunci pencarian untuk melihat database lain."
+                            ? "Buat database MariaDB untuk proyek PHP Anda."
+                            : "Ubah kata kunci pencarian."
                         }
                         action={
                           databases.length === 0 ? (

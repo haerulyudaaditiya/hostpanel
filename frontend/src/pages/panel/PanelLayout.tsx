@@ -18,9 +18,10 @@ import { toast } from "sonner";
 import { DashboardShell, type DashboardNavItem } from "@/components/shared/dashboard-shell";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { QuotaMeter } from "@/components/ui/quota-meter";
-import { ApiError, api, type PanelOverview } from "@/lib/api";
+import { api, type PanelOverview } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { getRemainingDays } from "@/lib/billing";
+import { formatApiError } from "@/lib/error-messages";
 import { cn } from "@/lib/utils";
 
 const PAGE_TITLES: Record<string, string> = {
@@ -129,7 +130,7 @@ export function PanelLayout() {
       toast.success("Kembali ke sesi Admin");
       navigate("/admin/users", { replace: true });
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Gagal kembali ke sesi Admin.");
+      toast.error(formatApiError(err, "Gagal kembali ke sesi Admin."));
     } finally {
       setStoppingImpersonation(false);
     }

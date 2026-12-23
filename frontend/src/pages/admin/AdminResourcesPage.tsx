@@ -18,7 +18,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { ApiError, api, type AdminResources, type User } from "@/lib/api";
+import { api, type AdminResources, type User } from "@/lib/api";
+import { formatApiError } from "@/lib/error-messages";
 import { formatBytes, formatTimestamp } from "@/lib/format";
 import { useSlashFocus } from "@/lib/use-slash-focus";
 import { cn } from "@/lib/utils";
@@ -104,7 +105,7 @@ export function AdminResourcesPage() {
       setSavedAnnouncement(status.announcement);
       setHasLoaded(true);
     } catch (err) {
-      const message = err instanceof ApiError ? err.message : "Gagal memuat data sumber daya.";
+      const message = formatApiError(err, "Gagal memuat data sumber daya.");
       setError(message);
       if (silent) {
         toast.error(message);
@@ -222,7 +223,7 @@ export function AdminResourcesPage() {
       setSavedAnnouncement(res.message);
       toast.success(res.message ? "Pengumuman global diperbarui" : "Pengumuman global dihapus");
     } catch (err) {
-      const message = err instanceof ApiError ? err.message : "Gagal memperbarui pengumuman.";
+      const message = formatApiError(err, "Gagal memperbarui pengumuman.");
       setBannerError(message);
       toast.error(message);
     } finally {
@@ -241,15 +242,12 @@ export function AdminResourcesPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h2 className="text-[26px] sm:text-[28px] font-semibold leading-tight tracking-[-0.025em] text-text-primary">
-            Sumber Daya & Pengumuman
-          </h2>
-          <p className="mt-1 text-[14px] text-text-secondary">
-            Pantau penggunaan kuota pengguna, daftar domain dan database, serta pengumuman server.
-          </p>
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs text-text-muted tabular-nums">
+          {loading && !hasLoaded
+            ? "Memuat sumber daya..."
+            : `${resources.domains.length} domain · ${resources.databases.length} database`}
+        </p>
         <Button
           type="button"
           variant="secondary"
@@ -366,8 +364,8 @@ export function AdminResourcesPage() {
             title={trimmedQuery ? "Tidak ada kuota yang cocok" : "Belum ada akun klien"}
             description={
               trimmedQuery
-                ? "Coba kata kunci username, email, atau nama paket lain."
-                : "Penggunaan kuota klien akan muncul di sini setelah ada akun yang terdaftar."
+                ? "Coba kata kunci lain."
+                : "Penggunaan kuota klien tampil di sini."
             }
             action={
               trimmedQuery ? (
@@ -447,8 +445,8 @@ export function AdminResourcesPage() {
             title={trimmedQuery ? "Tidak ada domain yang cocok" : "Belum ada domain klien"}
             description={
               trimmedQuery
-                ? "Tidak ada domain yang sesuai dengan kata kunci pencarian."
-                : "Semua domain yang dibuat pengguna akan tampil di sini."
+                ? "Coba kata kunci lain."
+                : "Domain klien tampil di sini."
             }
             action={
               trimmedQuery ? (
@@ -524,8 +522,8 @@ export function AdminResourcesPage() {
           title={trimmedQuery ? "Tidak ada database yang cocok" : "Belum ada database klien"}
           description={
             trimmedQuery
-              ? "Tidak ada database yang sesuai dengan kata kunci pencarian."
-              : "Seluruh database MariaDB milik klien akan tampil di sini."
+              ? "Coba kata kunci lain."
+              : "Database klien tampil di sini."
           }
           action={
             trimmedQuery ? (

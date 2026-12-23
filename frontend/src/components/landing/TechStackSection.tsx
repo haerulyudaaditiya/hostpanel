@@ -160,7 +160,7 @@ const TECH_STACK_ITEMS: readonly TechStackItem[] = [
     snippet: (domain) =>
       [
         "# Kelola file dari browser atau SFTP",
-        "# Upload, ekstrak ZIP, dan editor teks bawaan",
+        "# Unggah, ekstrak ZIP, dan editor teks bawaan",
         `sftp -P 2222 tokobatik@${domain}`,
       ].join("\n"),
     runtimeTitle: "Akses file aman di ruang privat",
@@ -276,15 +276,15 @@ export function TechStackSection({ baseDomain }: TechStackSectionProps) {
         <div className="grid grid-cols-1 items-center gap-12 lg:grid-cols-[minmax(0,0.86fr)_minmax(0,1.14fr)] lg:gap-16 xl:gap-20">
           <Reveal>
             <p className="text-xs font-medium text-brand-accent">
-              DUKUNGAN TEKNOLOGI
+              Dukungan Teknologi
             </p>
             <h2 className="mt-3 text-3xl font-semibold leading-[1.06] tracking-[-0.03em] [text-wrap:balance] sm:text-4xl lg:text-[2.75rem]">
-              <span className="block text-text-primary">Pakai stack favorit Anda.</span>
-              <span className="block text-text-muted">Jalan langsung tanpa repot.</span>
+              <span className="block text-text-primary">PHP 8.2-8.4, MariaDB, dan SFTP.</span>
+              <span className="block text-text-muted">Terpasang di kontainer terisolasi.</span>
             </h2>
             <p className="mt-4 max-w-md text-[15px] leading-relaxed text-text-secondary [text-wrap:pretty] sm:text-base">
-              Lingkungan hosting sudah dikonfigurasi untuk aplikasi web populer. Atur koneksi,
-              unggah proyek, dan langsung jalankan.
+              Jalankan Laravel, CodeIgniter 4, WordPress, atau Native PHP dengan pilihan versi PHP
+              per subdomain, MariaDB lokal, File Manager, dan SFTP.
             </p>
 
             <div
@@ -387,7 +387,7 @@ export function TechStackSection({ baseDomain }: TechStackSectionProps) {
                 <span className="text-text-muted">{activeItem.footerNote}</span>
                 <span className="inline-flex shrink-0 items-center gap-1.5 font-medium text-brand-accent">
                   <CheckCircle2 className="h-3.5 w-3.5 shrink-0" strokeWidth={1.5} aria-hidden="true" />
-                  <span>Siap pakai</span>
+                  <span>Didukung</span>
                 </span>
               </div>
             </div>

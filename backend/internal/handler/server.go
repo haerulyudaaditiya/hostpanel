@@ -40,6 +40,7 @@ type ServerConfig struct {
 	GoogleOAuth       oauth.GoogleProvider
 	WebUIFS           fs.FS
 	LifecycleMu       *sync.Mutex
+	AuthNow           func() time.Time
 }
 
 type ServerOption func(*ServerConfig)
@@ -88,6 +89,12 @@ func WithLifecycleMutex(mu *sync.Mutex) ServerOption {
 	}
 }
 
+func WithAuthClock(now func() time.Time) ServerOption {
+	return func(sc *ServerConfig) {
+		sc.AuthNow = now
+	}
+}
+
 func NewServer(cfg config.Config, st *store.Store, exec executor.Executor, opts ...ServerOption) *Server {
 	sc := ServerConfig{
 		LoginRateLimit:    10,
@@ -122,6 +129,7 @@ func NewServer(cfg config.Config, st *store.Store, exec executor.Executor, opts 
 		Mailer:    sc.Mailer,
 		Turnstile: sc.Turnstile,
 		Google:    sc.GoogleOAuth,
+		Now:       sc.AuthNow,
 	})
 	lifecycleMu := sc.LifecycleMu
 	if lifecycleMu == nil {

@@ -114,15 +114,6 @@ export function PanelSupportPage() {
 
   return (
     <div className="w-full space-y-5 pb-16">
-      <div>
-        <h2 className="text-[26px] sm:text-[28px] font-semibold leading-tight tracking-[-0.025em] text-text-primary">
-          Bantuan & Dukungan
-        </h2>
-        <p className="mt-1 text-[14px] text-text-secondary">
-          Panduan teknis, pintasan pengelolaan akun, dan jawaban kendala umum di HostPanel.
-        </p>
-      </div>
-
       {/* Banner */}
       <section className="surface-card relative overflow-hidden rounded-lg p-6 sm:p-8">
         <img

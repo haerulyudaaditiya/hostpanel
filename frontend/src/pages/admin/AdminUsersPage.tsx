@@ -49,6 +49,7 @@ import {
 } from "@/components/ui/table";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { ApiError, api, formatIDR, type Plan, type User, type UserStatus } from "@/lib/api";
+import { formatApiError } from "@/lib/error-messages";
 import { useAuth } from "@/lib/auth";
 import { formatDateID } from "@/lib/billing";
 import { formatTimestamp } from "@/lib/format";
@@ -147,7 +148,7 @@ export function AdminUsersPage() {
       const data = await api.adminListUsers();
       setUsers(data);
     } catch (err) {
-      const message = err instanceof ApiError ? err.message : "Gagal memuat daftar pengguna.";
+      const message = formatApiError(err, "Gagal memuat daftar pengguna.");
       setError(message);
       if (silent) {
         toast.error(message);
@@ -167,7 +168,7 @@ export function AdminUsersPage() {
       setPlans(activePlans);
       setSelectedPlanId((prev) => (prev > 0 ? prev : activePlans[0]?.id ?? 0));
     } catch (err) {
-      setPlansError(err instanceof ApiError ? err.message : "Gagal memuat daftar paket aktif.");
+      setPlansError(formatApiError(err, "Gagal memuat daftar paket aktif."));
     } finally {
       setPlansLoading(false);
     }
@@ -229,19 +230,13 @@ export function AdminUsersPage() {
     try {
       const res = await api.adminApproveUser(target.id);
       const handle = userDisplayHandle(res.user);
-      toast.success(
-        res.sftp_enabled
-          ? `Akun ${handle} aktif. Pengguna dapat membuat password SFTP sendiri dari menu Pengaturan.`
-          : `Akun ${handle} aktif dan siap digunakan.`,
-      );
+      toast.success(`Akun ${handle} diaktifkan`);
       await loadUsers(true);
     } catch (err) {
       const message =
-        err instanceof ApiError
-          ? err.code === "EMAIL_NOT_VERIFIED"
-            ? "Pengguna belum memverifikasi alamat emailnya."
-            : err.message
-          : "Gagal mengaktifkan akun.";
+        err instanceof ApiError && err.code === "EMAIL_NOT_VERIFIED"
+          ? "Pengguna belum memverifikasi alamat emailnya."
+          : formatApiError(err, "Gagal mengaktifkan akun.");
       setError(message);
       toast.error(message);
     } finally {
@@ -269,7 +264,7 @@ export function AdminUsersPage() {
       setSuspendTarget(null);
       await loadUsers(true);
     } catch (err) {
-      const message = err instanceof ApiError ? err.message : "Gagal memperbarui status pengguna.";
+      const message = formatApiError(err, "Gagal memperbarui status pengguna.");
       setSuspendError(message);
       toast.error(message);
     } finally {
@@ -287,7 +282,7 @@ export function AdminUsersPage() {
       toast.success(`Mode Bantuan Admin aktif untuk ${userDisplayHandle(target)}`);
       navigate("/panel", { replace: true });
     } catch (err) {
-      const message = err instanceof ApiError ? err.message : "Gagal memulai Bantuan Admin.";
+      const message = formatApiError(err, "Gagal memulai Bantuan Admin.");
       setError(message);
       toast.error(message);
     } finally {
@@ -306,7 +301,7 @@ export function AdminUsersPage() {
     try {
       const res = await api.adminResetUserPassword(target.id);
       setResetTarget(null);
-      toast.success(`Password panel ${res.username} berhasil direset`);
+      toast.success(`Password panel ${res.username} direset`);
       setOtpModal({
         title: "Reset Password Panel",
         description: `Password sementara telah dibuat untuk ${res.username}. Semua sesi masuk sebelumnya telah diakhiri.`,
@@ -315,7 +310,7 @@ export function AdminUsersPage() {
         password: res.temporary_password,
       });
     } catch (err) {
-      const message = err instanceof ApiError ? err.message : "Gagal mereset password.";
+      const message = formatApiError(err, "Gagal mereset password.");
       setResetError(message);
       toast.error(message);
     } finally {
@@ -348,7 +343,7 @@ export function AdminUsersPage() {
       toast.success(`Paket hosting ${userDisplayHandle(updated)} diperbarui`);
       await loadUsers(true);
     } catch (err) {
-      setPlanError(err instanceof ApiError ? err.message : "Gagal mengubah paket pengguna.");
+      setPlanError(formatApiError(err, "Gagal mengubah paket pengguna."));
     } finally {
       setSavingPlan(false);
     }
@@ -367,7 +362,7 @@ export function AdminUsersPage() {
       toast.success(`Akun ${deletedHandle} dihapus permanen`);
       await loadUsers(true);
     } catch (err) {
-      setDeleteError(err instanceof ApiError ? err.message : "Gagal menghapus pengguna.");
+      setDeleteError(formatApiError(err, "Gagal menghapus pengguna."));
     } finally {
       setDeleting(false);
     }
@@ -377,15 +372,12 @@ export function AdminUsersPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h2 className="text-[26px] sm:text-[28px] font-semibold leading-tight tracking-[-0.025em] text-text-primary">
-            Manajemen Pengguna
-          </h2>
-          <p className="mt-1 text-[14px] text-text-secondary">
-            Setujui pendaftaran baru, kelola paket hosting, tangguhkan akun, atau reset password panel.
-          </p>
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs text-text-muted tabular-nums">
+          {loading && users.length === 0
+            ? "Memuat pengguna..."
+            : `${counts.total} akun · ${counts.pending} menunggu`}
+        </p>
         <Button
           type="button"
           variant="secondary"
@@ -509,10 +501,10 @@ export function AdminUsersPage() {
           title={trimmedSearch || filter !== "all" ? "Tidak ada pengguna yang cocok" : "Belum ada akun pengguna"}
           description={
             trimmedSearch
-              ? "Coba kata kunci nama, username, email, atau paket lain."
+              ? "Coba kata kunci lain."
               : filter === "all"
-                ? "Akun klien yang mendaftar akan muncul di sini."
-                : "Tidak ada akun dengan status yang dipilih saat ini."
+                ? "Akun klien yang mendaftar tampil di sini."
+                : "Tidak ada akun dengan status ini."
           }
           action={
             trimmedSearch || filter !== "all" ? (

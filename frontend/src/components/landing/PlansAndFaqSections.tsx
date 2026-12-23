@@ -62,7 +62,7 @@ const FAQ_ITEMS: readonly FaqItem[] = [
     id: "plan-upgrade",
     question: "Bagaimana cara meningkatkan kapasitas paket?",
     answer:
-      "Hubungi admin melalui kontak bantuan yang tersedia untuk menyesuaikan paket akun. Penambahan kuota disk, domain, dan database langsung aktif tanpa menghapus data yang sudah ada.",
+      "Ajukan upgrade paket langsung dari menu Tagihan tanpa menghapus file atau database yang ada.",
   },
 ];
 
@@ -146,19 +146,19 @@ export function PlansSection({
   const includedFeatures = [
     {
       title: "HTTPS otomatis",
-      detail: "Setiap subdomain langsung aktif dengan koneksi terenkripsi.",
+      detail: `Subdomain di bawah *.${displayDomain} aktif dengan enkripsi HTTPS.`,
     },
     {
-      title: "Subdomain otomatis",
-      detail: `Langsung mendapat alamat di bawah *.${displayDomain}.`,
+      title: "PHP 8.2-8.4 per subdomain",
+      detail: "Ubah versi PHP dan subfolder Document Root langsung dari menu Domain.",
     },
     {
-      title: "Panel kontrol lengkap",
-      detail: "Atur domain, database, file, dan log error dari browser.",
+      title: "MariaDB & akses file SFTP",
+      detail: "Database privat per akun, File Manager browser, serta akses SFTP port 2222.",
     },
     {
-      title: "Aktivasi didampingi admin",
-      detail: "Peninjauan akun langsung agar hosting siap digunakan.",
+      title: "Kontainer terisolasi",
+      detail: "Ruang penyimpanan, proses PHP, dan log dipisahkan untuk setiap akun.",
     },
   ] as const;
 
@@ -184,15 +184,15 @@ export function PlansSection({
         <Reveal className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
           <div>
             <p className="text-xs font-medium text-[#74E3BE]">
-              PAKET HOSTING
+              Paket Hosting
             </p>
             <h2 className="mt-3 text-3xl font-semibold leading-[1.08] tracking-[-0.03em] [text-wrap:balance] sm:text-4xl lg:text-[2.75rem]">
-              <span className="text-[#EFF3F1]">Harga jelas.</span>{" "}
-              <span className="text-[#8B9892]">Kuota sesuai kebutuhan.</span>
+              <span className="text-[#EFF3F1]">Kuota dan tarif bulanan.</span>{" "}
+              <span className="text-[#8B9892]">Transparan per paket.</span>
             </h2>
             <p className="mt-4 max-w-2xl text-[15px] leading-relaxed text-[#9BA8A2] [text-wrap:pretty] sm:text-base">
-              Pilih kapasitas yang pas untuk proyek kuliah maupun operasional bisnis, tanpa biaya
-              tersembunyi.
+              Bandingkan batas disk, ukuran unggah, jumlah subdomain, dan database MariaDB di tiap
+              paket.
             </p>
           </div>
 
@@ -353,7 +353,7 @@ export function PlansSection({
                             </dd>
                           </div>
                           <div className="flex items-center justify-between gap-3 py-3">
-                            <dt className="text-[13.5px] text-[#9BA8A2]">Batas Upload</dt>
+                            <dt className="text-[13.5px] text-[#9BA8A2]">Batas Unggah</dt>
                             <dd className="font-mono text-[13.5px] font-medium text-[#EFF3F1] tabular-nums">
                               {plan.max_upload_mb} MB
                             </dd>
@@ -434,7 +434,7 @@ export function FaqAndCtaSection({
           <div className="grid grid-cols-1 items-start gap-12 lg:grid-cols-12 lg:gap-16">
             <Reveal className="lg:col-span-4">
               <p className="text-xs font-medium text-brand-accent">
-                PERTANYAAN UMUM
+                Pertanyaan Umum
               </p>
               <h2
                 id={`${faqBaseId}-heading`}
@@ -605,11 +605,12 @@ export function FaqAndCtaSection({
 
           <div className="relative z-10 w-full max-w-[36rem] p-8 sm:p-14 lg:p-16 xl:p-20">
             <h2 className="text-3xl font-semibold leading-[1.04] tracking-[-0.03em] sm:text-4xl lg:text-[3.25rem] xl:text-[3.75rem]">
-              <span className="block text-text-primary">Mulai kelola website</span>
-              <span className="block text-text-muted">Anda sekarang.</span>
+              <span className="block text-text-primary">Siapkan ruang hosting</span>
+              <span className="block text-text-muted">PHP dan MariaDB.</span>
             </h2>
             <p className="mt-6 max-w-md text-base leading-relaxed text-text-secondary sm:text-lg">
-              Buat akun, pilih paket yang sesuai, dan jalankan proyek Anda dari satu panel.
+              Daftar akun, pilih kuota paket, lalu kelola subdomain, file, dan database dari satu
+              panel.
             </p>
             <div className="mt-8 flex flex-wrap items-center gap-3.5 sm:mt-10">
               <Link
