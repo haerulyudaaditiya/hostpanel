@@ -275,7 +275,7 @@ export function TechStackSection({ baseDomain }: TechStackSectionProps) {
       <div className="mx-auto w-full max-w-[1380px] px-5 py-24 sm:px-8 lg:px-10 lg:py-32">
         <div className="grid grid-cols-1 items-center gap-12 lg:grid-cols-[minmax(0,0.86fr)_minmax(0,1.14fr)] lg:gap-16 xl:gap-20">
           <Reveal>
-            <p className="font-mono text-xs font-medium uppercase tracking-[0.14em] text-brand-accent">
+            <p className="text-xs font-medium text-brand-accent">
               DUKUNGAN TEKNOLOGI
             </p>
             <h2 className="mt-3 text-3xl font-semibold leading-[1.06] tracking-[-0.03em] [text-wrap:balance] sm:text-4xl lg:text-[2.75rem]">
@@ -345,7 +345,7 @@ export function TechStackSection({ baseDomain }: TechStackSectionProps) {
           </Reveal>
 
           <Reveal delay={0.1} className="min-w-0">
-            <div className="overflow-hidden rounded-[18px] border border-border-hairline bg-white shadow-[0_14px_40px_-16px_rgba(16,24,20,0.10),0_2px_6px_-2px_rgba(16,24,20,0.04)] dark:bg-[#131817] dark:shadow-[0_20px_50px_-18px_rgba(0,0,0,0.65)]">
+            <div className="overflow-hidden rounded-[18px] border border-border-hairline bg-surface shadow-[0_14px_40px_-16px_rgba(16,24,20,0.10),0_2px_6px_-2px_rgba(16,24,20,0.04)] dark:bg-[#131817] dark:shadow-[0_20px_50px_-18px_rgba(0,0,0,0.65)]">
               <div className="flex items-center justify-between gap-3 border-b border-border-hairline bg-surface-inset/50 px-4 py-3">
                 <span className="inline-flex min-w-0 items-center gap-2 font-mono text-[12px] text-text-secondary">
                   <Terminal className="h-3.5 w-3.5 shrink-0 text-brand-accent" strokeWidth={1.5} aria-hidden="true" />

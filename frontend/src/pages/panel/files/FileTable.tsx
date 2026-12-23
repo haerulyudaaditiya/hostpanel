@@ -239,8 +239,7 @@ export function FileTable({
                   <TableCell data-numeric className="whitespace-nowrap font-mono text-xs text-text-secondary">
                     {entry.type === "dir" ? "-" : formatBytes(entry.size)}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap font-mono text-xs text-text-secondary tabular-nums">
-                    {formatTimestamp(entry.mod_time)}
+                  <TableCell className="whitespace-nowrap text-xs text-text-secondary tabular-nums">{formatTimestamp(entry.mod_time)}
                   </TableCell>
                   <TableCell className="text-right">
                     <DropdownMenu modal={false}>

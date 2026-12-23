@@ -95,7 +95,7 @@ export function ArchitectureDiagramSection({ baseDomain }: ArchitectureDiagramSe
     >
       <div className="mx-auto w-full max-w-[1380px] px-5 py-20 sm:px-8 lg:px-10 lg:py-28">
         <Reveal className="mx-auto max-w-2xl text-center">
-          <p className="font-mono text-xs font-medium uppercase tracking-[0.14em] text-brand-accent">
+          <p className="text-xs font-medium text-brand-accent">
             ARSITEKTUR
           </p>
           <h2 className="mt-3 text-3xl font-semibold leading-[1.08] tracking-[-0.03em] [text-wrap:balance] sm:text-4xl lg:text-[2.75rem]">
@@ -110,7 +110,7 @@ export function ArchitectureDiagramSection({ baseDomain }: ArchitectureDiagramSe
 
         <Reveal
           delay={0.1}
-          className="landing-dot-grid mt-12 overflow-hidden rounded-[20px] border border-border-hairline bg-surface-inset/60"
+          className="mt-12 overflow-hidden rounded-[20px] border border-border-hairline bg-surface-inset/60"
         >
           <div className="p-6 sm:p-10 lg:p-12">
             <div className="relative hidden md:block">
@@ -172,7 +172,7 @@ export function ArchitectureDiagramSection({ baseDomain }: ArchitectureDiagramSe
 
               <div className="relative z-10 grid h-[416px] grid-cols-[23%_14%_24%_13%_26%] items-center gap-0">
                 <div>
-                  <div className="surface-card overflow-hidden rounded-[14px]">
+                  <div className="surface-card overflow-hidden rounded-lg">
                     <div className="flex items-center justify-between border-b border-border-hairline bg-surface-inset/80 px-3.5 py-2.5">
                       <span className="inline-flex items-center gap-1.5 text-[11.5px] font-medium text-text-secondary">
                         <Globe className="h-3.5 w-3.5 shrink-0 text-text-muted" strokeWidth={1.5} aria-hidden="true" />
@@ -206,7 +206,7 @@ export function ArchitectureDiagramSection({ baseDomain }: ArchitectureDiagramSe
                 <div>
                   <div className="landing-focal-card rounded-[16px] p-5">
                     <div className="flex items-center gap-3">
-                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] border border-border-hairline bg-surface-inset">
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-border-hairline bg-surface-inset">
                         <HostpanelLogo showWordmark={false} iconClassName="h-5 w-5" />
                       </div>
                       <div className="min-w-0">
@@ -261,7 +261,7 @@ export function ArchitectureDiagramSection({ baseDomain }: ArchitectureDiagramSe
                         onFocus={() => setActiveService(node.key)}
                         onMouseEnter={() => handleHover(node.key)}
                         className={cn(
-                          "surface-card flex flex-col justify-center rounded-[14px] px-4 py-3.5 text-left transition-[border-color,box-shadow,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas cursor-pointer",
+                          "surface-card flex flex-col justify-center rounded-lg px-4 py-3.5 text-left transition-[border-color,box-shadow,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas cursor-pointer",
                           isActive
                             ? "border-brand-accent/65 shadow-[0_8px_24px_-14px_rgba(29,111,90,0.28)] dark:shadow-[0_10px_28px_-14px_rgba(116,227,190,0.22)]"
                             : "[@media(hover:hover)]:hover:-translate-y-0.5 [@media(hover:hover)]:hover:border-border-strong",
@@ -305,7 +305,7 @@ export function ArchitectureDiagramSection({ baseDomain }: ArchitectureDiagramSe
             </div>
 
             <div className="space-y-3 md:hidden">
-              <div className="surface-card overflow-hidden rounded-[14px]">
+              <div className="surface-card overflow-hidden rounded-lg">
                 <div className="flex items-center justify-between border-b border-border-hairline bg-surface-inset/80 px-3.5 py-2">
                   <span className="inline-flex items-center gap-1.5 text-[11.5px] font-medium text-text-secondary">
                     <Globe className="h-3.5 w-3.5 shrink-0 text-text-muted" strokeWidth={1.5} aria-hidden="true" />
@@ -338,7 +338,7 @@ export function ArchitectureDiagramSection({ baseDomain }: ArchitectureDiagramSe
 
               <div className="landing-focal-card rounded-[16px] p-4">
                 <div className="flex items-center gap-3">
-                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-border-hairline bg-surface-inset">
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-border-hairline bg-surface-inset">
                     <HostpanelLogo showWordmark={false} iconClassName="h-5 w-5" />
                   </div>
                   <div className="min-w-0">
@@ -367,7 +367,7 @@ export function ArchitectureDiagramSection({ baseDomain }: ArchitectureDiagramSe
                       aria-pressed={isActive}
                       onClick={() => setActiveService(node.key)}
                       className={cn(
-                        "surface-card block w-full rounded-[14px] p-3.5 text-left transition-[border-color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas cursor-pointer",
+                        "surface-card block w-full rounded-lg p-3.5 text-left transition-[border-color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas cursor-pointer",
                         isActive && "border-brand-accent/65",
                       )}
                     >

@@ -145,7 +145,7 @@ export function LandingPage() {
                 to={primaryCtaTarget}
                 className={cn(
                   buttonVariants({ variant: "primary" }),
-                  "group h-11 sm:h-12 rounded-[10px] px-6 text-[15px]",
+                  "group h-11 sm:h-12 rounded-md px-6 text-[15px]",
                 )}
               >
                 <span>{primaryCtaLabel}</span>
@@ -159,7 +159,7 @@ export function LandingPage() {
                 to="/docs"
                 className={cn(
                   buttonVariants({ variant: "secondary" }),
-                  "h-11 sm:h-12 rounded-[10px] px-6 text-[15px]",
+                  "h-11 sm:h-12 rounded-md px-6 text-[15px]",
                 )}
               >
                 <span>Baca Dokumentasi</span>

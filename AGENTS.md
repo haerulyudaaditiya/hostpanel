@@ -1,6 +1,6 @@
-# AGENTS.md — Engineering, Security & Workflow Rules
+# AGENTS.md - Engineering, Security & Workflow Rules
 
-Repository: **hostpanel** — self-hosted shared hosting control panel.
+Repository: **hostpanel** - self-hosted shared hosting control panel.
 - **Host:** Go (`Echo v4` + `database/sql` SQLite + `go:embed`), single binary (`CGO_ENABLED=0`), managing an **LXD container (`hosting-server`)**.
 - **Container (`hosting-server`):** Ubuntu 24.04 LTS, Apache2 (`mpm_event`, `mod_rewrite`, `proxy_fcgi`), PHP-FPM (`8.2`, `8.3`, `8.4` in `ondemand` mode), MariaDB, phpMyAdmin, OpenSSH SFTP (`ChrootDirectory`).
 - **Frontend:** React + Vite + TypeScript (`strict: true`) + Tailwind CSS + `shadcn/ui` + `lucide-react` + `motion` (`motion/react` `LazyMotion`) + CodeMirror 6 (`@uiw/react-codemirror`).
@@ -59,7 +59,7 @@ Read `SPEC.md` and `TASKS.md` before coding. Treat `backend/db/schema.sql`, `doc
 ## 2. Anti-Over-Engineering & Code Hygiene
 
 1. **Flat Go Package Layout:** Keep packages flat under `backend/internal/`: `config`, `store`, `executor`, `service`, `handler`, `middleware`, `webui`, `mailer`, `oauth`, `turnstile`. Do not introduce GORM, repository abstractions over SQLite, DI containers, or multi-layer enterprise boilerplate.
-2. **Strict Scope Boundary:** Implement only what is specified in `SPEC.md` and `TASKS.md`. Do not add out-of-scope features (classic FTP port 21, custom external domains/DNS/ACME, billing/payment gateway, PHP 7, or an in-browser SSH daemon/XTerm.js server — Web Terminal is supported only via optional external `ttyd` URL in `WEB_TERMINAL_URL`).
+2. **Strict Scope Boundary:** Implement only what is specified in `SPEC.md` and `TASKS.md`. Do not add out-of-scope features (classic FTP port 21, custom external domains/DNS/ACME, billing/payment gateway, PHP 7, or an in-browser SSH daemon/XTerm.js server - Web Terminal is supported only via optional external `ttyd` URL in `WEB_TERMINAL_URL`).
 3. **Zero Slop Rules:**
    - Never swallow errors silently (`_ = ...`) without a clear reason.
    - Never use `any` or `@ts-ignore` in TypeScript.
@@ -101,9 +101,9 @@ Read `SPEC.md` and `TASKS.md` before coding. Treat `backend/db/schema.sql`, `doc
 
 ## 6. Frontend UI Guardrails
 
-1. **Zero-Badge Policy (`StatusIndicator` & Plain Typography):** Do NOT introduce `<Badge>` or bordered/filled pill tags anywhere in the UI. Use `<StatusIndicator>` (colored dot + plain text) for operational statuses, audit categories, and actor markers (e.g., `Admin HostPanel`), or plain semantic typography for metadata.
+1. **Zero-Badge Policy (`StatusIndicator` & Plain Typography):** Do NOT introduce `<Badge>` or bordered/filled pill tags anywhere in the UI. Use `<StatusIndicator>` (colored semantic text without status dot) for operational statuses, audit categories, and actor markers (e.g., `Admin HostPanel`), or plain semantic typography for metadata.
 2. **Plain Typographic Card & Section Headers:** Keep card `<h3>` titles and metric labels plain text without decorative icons. Keep icons only inside alert, announcement, or callout banners.
-3. **Unified Toolbar Controls & Live Toggle:** Standardize `<Input>`, `<Select>`, `<Button>`, and `<SegmentedControl>` in toolbars to `h-11 sm:h-9` (or `min-h-11 sm:min-h-9`). Render Live polling toggles as `variant="secondary"` with a status dot (`h-2 w-2 rounded-full`), concise label, and `aria-pressed`; show polling cadence as plain `font-mono text-xs text-text-muted` text in the header, never a `rounded-full` status pill.
+3. **Unified Toolbar Controls & Live Toggle:** Standardize `<Input>`, `<Select>`, `<Button>`, and `<SegmentedControl>` in toolbars to `h-11 sm:h-9` (or `min-h-11 sm:min-h-9`). Render Live polling toggles as `variant="secondary"` with calm semantic text color (no pulsing dot animation), concise label, and `aria-pressed`; show polling cadence as plain `text-xs text-text-muted tabular-nums` text in the header, never a `rounded-full` status pill.
 4. **No Repeated Icons on Row Text Buttons:** Avoid repeating identical icons inside consecutive text buttons in lists/tables (e.g., `Setujui`, `Ubah`, `Reload`, `Restart`, session sign-out buttons). Use clean text buttons or icon-only `DropdownMenu` / `CopyButton` controls.
 5. **Modal Wrapper & Destructive Confirmations:** Always wrap dialogs in `<Modal>` (never raw `<DialogContent>`). Require explicit confirmation modals (`<Modal>` or `<DestructiveConfirmModal>`) before destructive or security-sensitive actions (`Reset Password`, `Restart`, `Delete`, `Logout All`).
 6. **Semantic CSS Tokens & Radius Scale Only:** Use semantic tokens (`bg-surface`, `bg-surface-inset`, `bg-destructive/10`, `bg-status-pending/10`) and the radius scale (`rounded-sm`, `rounded-md`, `rounded-lg`, `rounded-xl`). Never hardcode `bg-white` or light-mode-only hex backgrounds.

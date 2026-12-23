@@ -124,7 +124,7 @@ export function PanelSupportPage() {
       </div>
 
       {/* Banner */}
-      <section className="surface-card relative overflow-hidden rounded-[14px] p-6 sm:p-8">
+      <section className="surface-card relative overflow-hidden rounded-lg p-6 sm:p-8">
         <img
           src="/assets/hero-support-light.webp"
           alt=""
@@ -173,7 +173,7 @@ export function PanelSupportPage() {
           const content = (
             <>
               <div>
-                <span className="inline-flex h-9 w-9 items-center justify-center rounded-[10px] bg-brand-accent/12 text-brand-accent">
+                <span className="inline-flex h-9 w-9 items-center justify-center rounded-md bg-brand-accent/12 text-brand-accent">
                   <Icon className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
                 </span>
                 <h3 className="mt-3.5 text-[15px] font-semibold text-text-primary">{card.title}</h3>
@@ -192,7 +192,7 @@ export function PanelSupportPage() {
             </>
           );
           const cls =
-            "surface-card group flex flex-col justify-between rounded-[14px] p-5 transition-colors hover:border-border-strong hover:bg-surface-hover focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent";
+            "surface-card group flex flex-col justify-between rounded-lg p-5 transition-colors hover:border-border-strong hover:bg-surface-hover focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent";
 
           return isDocs ? (
             <a
@@ -214,7 +214,7 @@ export function PanelSupportPage() {
 
       {/* Admin Contact (when configured) */}
       {supportWhatsAppUrl || supportEmail ? (
-        <section aria-labelledby="support-contact" className="surface-card rounded-[14px] p-5">
+        <section aria-labelledby="support-contact" className="surface-card rounded-lg p-5">
           <h3
             id="support-contact"
             className="text-[15.5px] font-semibold tracking-[-0.015em] text-text-primary"
@@ -285,7 +285,7 @@ export function PanelSupportPage() {
           </p>
         </div>
 
-        <div className="surface-card divide-y divide-border-hairline overflow-hidden rounded-[14px]">
+        <div className="surface-card divide-y divide-border-hairline overflow-hidden rounded-lg">
           {FAQ_ITEMS.map((item) => {
             const expanded = openId === item.id;
             const triggerId = `faq-trigger-${item.id}`;

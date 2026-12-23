@@ -1,4 +1,4 @@
-# DESIGN.md — UI Tokens & Anti-Slop Rules
+# DESIGN.md - UI Tokens & Anti-Slop Rules
 
 > **Sumber kebenaran aktif:** File ini adalah acuan utama untuk token warna, komponen, Auth, Panel, dan Landing Page. `docs/DESIGN-SPEC.md` disimpan sebagai arsip spesifikasi historis (14 Desember 2026).
 
@@ -16,17 +16,17 @@
   - `--text-primary`: `#101A17` light / `#EFF3F1` dark
   - `--text-secondary`: `#4B5853` light / `#9AA6A1` dark
   - `--text-muted`: `#5D6B65` light / `#7F8E88` dark
-  - Primary Action: Emerald (`#1D6F5A` light, hover `#165A48`, white text) / Soft Mint (`#74E3BE` dark, `#081410` text) — single emerald accent across Landing, Auth, and Panel.
+  - Primary Action: Emerald (`#1D6F5A` light, hover `#165A48`, white text) / Soft Mint (`#74E3BE` dark, `#081410` text) - single emerald accent across Landing, Auth, and Panel.
   - Brand Accent (focus rings & active markers): `--brand-accent` (`#1D6F5A` light / `#74E3BE` dark), sidebar `--sidebar` (`#ECEFEC` light / `#111413` dark)
-  - Status Colors (badges/dots only): `#1E8E6E`/`#74E3BE` (`active`), amber `#9A6214`/`#E8A33D` (`pending`/warning), red `#C62F36`/`#E55353` (`suspended`/destructive)
+  - Status Colors (colored text only, no status dot): `#1E8E6E`/`#74E3BE` (`active`), amber `#9A6214`/`#E8A33D` (`pending`/warning), red `#C62F36`/`#E55353` (`suspended`/destructive)
 - **Elevation Strategy:**
-  - Light mode: crisp 1px hairline borders paired with subtle layered shadows (`--shadow-surface`, `--shadow-raised`).
-  - Dark mode: hairline borders paired with a quiet top-edge inner highlight (`inset 0 1px 0 rgba(255, 255, 255, 0.05)`) rather than heavy drop shadows.
+  - Both light and dark modes use flat hairline `.surface-card` (`border: 1px solid var(--border-hairline); box-shadow: none;`).
+  - Reserve `--shadow-raised` strictly for `.surface-raised` overlays (popovers, dropdowns, modals).
 
 ## 2. Typography
-- **UI Font:** Self-hosted `Plus Jakarta Sans Variable` (`@fontsource-variable/plus-jakarta-sans`), `text-sm` baseline for tables and forms.
-- **Monospace Font:** Self-hosted `JetBrains Mono Variable` (`@fontsource-variable/jetbrains-mono`) for subdomains, DB identifiers, file paths, SFTP credentials, error logs, and text editor.
-- **Numbers:** Apply `tabular-nums` to CPU/RAM/Disk metrics, quota bars, byte sizes, and IDR prices.
+- **UI Font:** Self-hosted `Geist Variable` (`@fontsource-variable/geist`), `text-sm` baseline for tables and forms; use Geist Sans + `tabular-nums` for dates, timestamps, and quota/summary counters.
+- **Monospace Font:** Self-hosted `Geist Mono Variable` (`@fontsource-variable/geist-mono`) strictly for subdomains, DB identifiers, file paths, SFTP credentials, error logs, terminal, recovery codes, and text editor.
+- **Numbers:** Apply `tabular-nums` to CPU/RAM/Disk metrics, quota bars, byte sizes, dates, and IDR prices.
 
 ## 3. Motion Timing
 - **Easing:** `--ease-out: cubic-bezier(0.23, 1, 0.32, 1)` for entering/interactive controls; `--ease-in-out: cubic-bezier(0.77, 0, 0.175, 1)` for on-screen sliding indicators.
@@ -36,14 +36,14 @@
 ## 4. Prohibitions
 - No emojis in any UI element (use `lucide-react`, `strokeWidth={1.5}`, `16px`–`18px`).
 - No neon gradients, glowing orbs, or glassmorphism spread across dashboard cards/sidebars.
-- No hype filler copy ("Blazing Fast", "Next-Gen", "AI-Powered", `"Gratis"`), no em dashes (`—`) in UI prose, no `type="search"`, no `<canvas>`, no `transition-all`, and no `\bmotion\.` (use `m.*` under `<LazyMotion strict>`). Use direct pragmatic Indonesian/technical labels (`Buat Subdomain`, `Extract ZIP`, `Reset Password`).
+- No hype filler copy ("Blazing Fast", "Next-Gen", "AI-Powered", `"Gratis"`), no em dashes (`-`) in UI prose, no `type="search"`, no `<canvas>`, no `transition-all`, and no `\bmotion\.` (use `m.*` under `<LazyMotion strict>`). Use direct pragmatic Indonesian/technical labels (`Buat Subdomain`, `Extract ZIP`, `Reset Password`).
 - No Monaco Editor in v1; use CodeMirror 6 (`@uiw/react-codemirror` with lightweight web-hosting language extensions) for in-app file editing.
 
 ## 5. Page Shells & Interaction Patterns
-- **Dashboard (`/admin/*`, `/panel/*`):** `244px` fixed left sidebar, collapsible to `56px` icon rail on desktop (slide-over drawer on mobile with `>= 44px` tap targets), sticky top header (`56px`) with breadcrumb + `Cmd+K` trigger + notifications + theme toggle + account menu, full-width content, `32px` desktop padding. Badges use `rounded-[6px]`, controls `rounded-[10px]`, cards/tables `rounded-[14px]`.
+- **Dashboard (`/admin/*`, `/panel/*`):** `244px` fixed left sidebar, collapsible to `56px` icon rail on desktop (slide-over drawer on mobile with `>= 44px` tap targets), sticky top header (`56px`) with breadcrumb + `Cmd+K` trigger + notifications + theme toggle + account menu, full-width content, `32px` desktop padding. Controls use `rounded-md`, cards/tables `rounded-lg`, small interactive elements `rounded-sm`, large overlays `rounded-xl`.
 - **Workbench Signature Elements:**
-  - Domain rows include an inline **PHP-version segmented switcher** (`8.2 | 8.3 | 8.4`) alongside a live status dot.
-  - `/panel` overview leads with a compact monospace **quota strip** (`tabular-nums`) for Disk, Domains, and Databases.
+  - Domain rows include an inline **PHP-version segmented switcher** (`8.2 | 8.3 | 8.4`) alongside colored semantic status text (`StatusIndicator`, no dot).
+  - `/panel` overview leads with a compact **quota strip** (`tabular-nums`) for Disk, Domains, and Databases.
 - **One-Time Password Modal:** Used for Admin user approve SFTP password, Reset SFTP Password, and MariaDB DB create/reset password. Must render inside a monospace credential box with a Copy button, an explicit "shown once" warning, and manual dismiss acknowledgment (never toast-only).
 - **Destructive Confirmation Modal:** Deleting a user (`/admin/users`), deleting a domain with `delete_files=true` (`/panel/domains`), or dropping a MariaDB database (`/panel/databases`) requires typing the exact target identifier (`username`, `subdomain`, or `db_name`) before confirming.
 - **Conditional SFTP Card:** On `/panel/files`, hide the SFTP (FileZilla) info card and Reset SFTP Password button when `sftp_enabled=false` (Web File Manager is the primary upload path).

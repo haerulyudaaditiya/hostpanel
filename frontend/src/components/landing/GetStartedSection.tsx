@@ -152,7 +152,7 @@ export function GetStartedSection({
                         to={primaryCtaTarget}
                         className={cn(
                           buttonVariants({ variant: "primary" }),
-                          "group h-11 sm:h-10 sm:min-h-10 w-full rounded-[10px] text-[13px]",
+                          "group h-11 sm:h-10 sm:min-h-10 w-full rounded-md text-[13px]",
                         )}
                       >
                         <span>
@@ -169,7 +169,7 @@ export function GetStartedSection({
                         to="/docs"
                         className={cn(
                           buttonVariants({ variant: "secondary" }),
-                          "h-11 sm:h-10 sm:min-h-10 w-full rounded-[10px] text-[13px]",
+                          "h-11 sm:h-10 sm:min-h-10 w-full rounded-md text-[13px]",
                         )}
                       >
                         Baca Dokumentasi
@@ -188,7 +188,7 @@ export function GetStartedSection({
                           href={googleStartHref}
                           className={cn(
                             buttonVariants({ variant: "outline" }),
-                            "h-11 sm:h-10 sm:min-h-10 w-full rounded-[10px] text-[13px]",
+                            "h-11 sm:h-10 sm:min-h-10 w-full rounded-md text-[13px]",
                           )}
                         >
                           <GoogleIcon className="h-4 w-4 shrink-0" />
@@ -199,7 +199,7 @@ export function GetStartedSection({
                           to="/login"
                           className={cn(
                             buttonVariants({ variant: "outline" }),
-                            "h-11 sm:h-10 sm:min-h-10 w-full rounded-[10px] text-[13px]",
+                            "h-11 sm:h-10 sm:min-h-10 w-full rounded-md text-[13px]",
                           )}
                         >
                           <GoogleIcon className="h-4 w-4 shrink-0" />
@@ -211,7 +211,7 @@ export function GetStartedSection({
                         to={registerTarget}
                         className={cn(
                           buttonVariants({ variant: "primary" }),
-                          "h-11 sm:h-10 sm:min-h-10 w-full rounded-[10px] text-[13px]",
+                          "h-11 sm:h-10 sm:min-h-10 w-full rounded-md text-[13px]",
                         )}
                       >
                         <Mail className="h-4 w-4 shrink-0" strokeWidth={1.5} aria-hidden="true" />
@@ -327,14 +327,14 @@ export function GetStartedSection({
             <div className="mt-auto pt-6">
               <div className="landing-focal-card flex min-h-[212px] flex-col justify-between rounded-[16px] p-5">
                 <div className="flex items-center justify-between gap-2">
-                  <p className="font-mono text-[10.5px] uppercase tracking-[0.1em] text-brand-accent">
+                  <p className="text-xs font-medium text-brand-accent">
                     ALAMAT SUBDOMAIN
                   </p>
                   <span className="font-mono text-[10.5px] text-text-muted">Coba ketik nama</span>
                 </div>
 
                 <div className="space-y-2">
-                  <div className="flex min-h-11 items-center gap-2 rounded-[10px] border border-border-hairline bg-surface-inset px-3 py-1.5 transition-[border-color,box-shadow] duration-150 focus-within:border-brand-accent focus-within:ring-2 focus-within:ring-ring/25">
+                  <div className="flex min-h-11 items-center gap-2 rounded-md border border-border-hairline bg-surface-inset px-3 py-1.5 transition-[border-color,box-shadow] duration-150 focus-within:border-brand-accent focus-within:ring-2 focus-within:ring-ring/25">
                     <Globe
                       className="h-4 w-4 shrink-0 text-brand-accent"
                       strokeWidth={1.5}

@@ -101,8 +101,8 @@ export function ForgotPasswordPage() {
     >
       {sent ? (
         <div className="space-y-4">
-          <div className="surface-card flex items-start gap-3.5 rounded-[14px] p-5">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-surface-inset text-text-primary">
+          <div className="surface-card flex items-start gap-3.5 rounded-lg p-5">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-surface-inset text-text-primary">
               <Mail className="h-4 w-4" strokeWidth={1.5} />
             </div>
             <p className="text-sm leading-relaxed text-text-secondary">
@@ -114,7 +114,7 @@ export function ForgotPasswordPage() {
           <Button
             type="button"
             variant="secondary"
-            className="h-11 sm:h-10 w-full rounded-[10px]"
+            className="h-11 sm:h-10 w-full rounded-md"
             loading={submitting}
             disabled={cooldown > 0}
             onClick={() => void handleResend()}
@@ -144,7 +144,7 @@ export function ForgotPasswordPage() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 disabled={submitting}
-                className="h-11 sm:h-10 bg-white dark:bg-surface-inset"
+                className="h-11 sm:h-10 bg-surface dark:bg-surface-inset"
                 required
               />
             </div>
@@ -154,7 +154,7 @@ export function ForgotPasswordPage() {
               resetSignal={turnstileResetSignal}
             />
 
-            <Button type="submit" className="h-11 sm:h-10 w-full rounded-[10px]" loading={submitting}>
+            <Button type="submit" className="h-11 sm:h-10 w-full rounded-md" loading={submitting}>
               {submitting ? "Mengirim..." : "Kirim tautan reset"}
             </Button>
           </form>

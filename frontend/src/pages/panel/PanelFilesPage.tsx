@@ -789,7 +789,7 @@ export function PanelFilesPage() {
 
       {/* Thin Disk Quota Strip */}
       {overview ? (
-        <div className="surface-card flex flex-col gap-2 rounded-[14px] px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="surface-card flex flex-col gap-2 rounded-lg px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex min-w-0 flex-1 items-center gap-3">
             <span className="shrink-0 text-[13px] font-medium text-text-secondary">Kuota disk</span>
             <QuotaMeter
@@ -815,7 +815,7 @@ export function PanelFilesPage() {
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
-        className="surface-card relative flex min-h-[520px] overflow-hidden rounded-[14px]"
+        className="surface-card relative flex min-h-[520px] overflow-hidden rounded-lg"
       >
         {/* Left Desktop Directory Tree Rail */}
         <aside className="hidden w-[248px] shrink-0 flex-col border-r border-border-hairline bg-surface-inset/60 lg:flex">
@@ -917,7 +917,7 @@ export function PanelFilesPage() {
       {overview?.sftp_enabled ? (
         <section
           aria-label="Akses SFTP FileZilla"
-          className="surface-card rounded-[14px] p-4 sm:p-5"
+          className="surface-card rounded-lg p-4 sm:p-5"
         >
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>

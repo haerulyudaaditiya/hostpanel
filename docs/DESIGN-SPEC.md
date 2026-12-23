@@ -1,4 +1,4 @@
-# HostPanel Design Spec — UI/UX Polish
+# HostPanel Design Spec - UI/UX Polish
 
 > **Spesifikasi Historis (14 Desember 2026):** Dokumen ini disimpan sebagai arsip perencanaan awal. Sumber kebenaran aktif untuk token warna, komponen, Auth, Panel, dan Landing Page berada di `docs/DESIGN.md`.
 
@@ -25,7 +25,7 @@ satu aksi utama jelas di tiap tampilan.
 3. Border hairline mengalahkan shadow. Shadow hanya untuk popover, drawer, modal.
 4. Mono untuk data teknis: domain, nama database, path, kuota, harga, timestamp.
 5. Densitas tepat: rapat di tabel, file manager, dan log; longgar di auth dan landing.
-6. Status selalu dot plus teks, tidak pernah warna saja.
+6. Status selalu teks berwarna semantik yang jelas (`StatusIndicator`, tanpa dot berkedip).
 7. State lengkap: loading skeleton, empty state satu aksi, error dengan jalan keluar,
    kuota hampir habis, akun pending, domain suspended.
 8. Light dan dark sama serius, bukan hasil membalik warna.
@@ -69,17 +69,16 @@ Aksen: teal untuk panel dan status. Amber hanya untuk CTA utama landing.
 - `--accent-cta-landing`: #F5B83D, teks di atasnya #1A1206
 - `--warning`: #9A6214
 - `--destructive`: #C62F36, teks di atasnya #FFFFFF
-- `--shadow-surface`: `0 1px 2px rgba(16, 24, 20, 0.04), 0 6px 20px -6px rgba(16, 24, 20, 0.06)` (ambient elevation khusus Light Mode; tetap `none` di Dark Mode).
+- `--shadow-surface`: `none` (flat hairline border pada kartu di kedua mode; shadow hanya pada `.surface-raised`).
 
 Aturan: gradient hanya di hero overview dan landing. Artwork hanya di login dan
 hero. Amber di panel hanya berarti peringatan, bukan brand.
 
 ## 4. Typography, radius, spacing
 
-- Sans grotesque (Inter/Geist style) untuk UI. Judul halaman 28px semibold
+- Geist (`@fontsource-variable/geist`) untuk UI, angka kuota, harga, dan tanggal (`tabular-nums`). Judul halaman 28px semibold
   tracking rapat, judul kartu 15px, body 13-14px, caption 12px muted.
-- JetBrains Mono untuk identifier, angka kuota, harga, path, log, dan micro-label
-  uppercase dengan letter-spacing.
+- Geist Mono (`@fontsource-variable/geist-mono`) khusus untuk domain, nama database, path, log, terminal, kode pemulihan, dan editor.
 - Angka selalu tabular-nums.
 - Radius: kontrol 10px, kartu/tabel 14px, panel besar/modal 16px, badge/status 6px.
 - Padding kartu 20-24px. Padding konten panel 32px desktop, 16px mobile.

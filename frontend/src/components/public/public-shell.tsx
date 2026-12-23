@@ -229,7 +229,7 @@ export function PublicShell({
               to={ctaTarget}
               className={cn(
                 buttonVariants({ variant: 'primary', size: 'sm' }),
-                'hidden h-10 rounded-[10px] px-5 text-sm font-medium sm:inline-flex'
+                'hidden h-10 rounded-md px-5 text-sm font-medium sm:inline-flex'
               )}
             >
               {ctaLabel}
@@ -241,7 +241,7 @@ export function PublicShell({
               aria-label={
                 mobileMenuOpen ? 'Tutup menu navigasi' : 'Buka menu navigasi'
               }
-              className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-[10px] border border-border-strong bg-transparent text-text-secondary transition-[color,background-color,transform] duration-150 ease-[var(--ease-out)] [@media(hover:hover)]:hover:bg-surface-hover [@media(hover:hover)]:hover:text-text-primary active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas md:hidden cursor-pointer"
+              className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-md border border-border-strong bg-transparent text-text-secondary transition-[color,background-color,transform] duration-150 ease-[var(--ease-out)] [@media(hover:hover)]:hover:bg-surface-hover [@media(hover:hover)]:hover:text-text-primary active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas md:hidden cursor-pointer"
             >
               {mobileMenuOpen ? (
                 <X className="h-4 w-4" strokeWidth={1.5} />
@@ -266,7 +266,7 @@ export function PublicShell({
                     to={item.to}
                     onClick={(e) => handleSectionClick(e, item.id, item.to)}
                     className={cn(
-                      'flex min-h-11 items-center rounded-[10px] px-3 text-sm font-medium transition-colors duration-150 ease-[var(--ease-out)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas',
+                      'flex min-h-11 items-center rounded-md px-3 text-sm font-medium transition-colors duration-150 ease-[var(--ease-out)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas',
                       active
                         ? 'bg-surface-active text-text-primary'
                         : 'text-text-secondary [@media(hover:hover)]:hover:bg-surface-hover [@media(hover:hover)]:hover:text-text-primary'
@@ -280,7 +280,7 @@ export function PublicShell({
                 to="/docs"
                 onClick={() => setMobileMenuOpen(false)}
                 className={cn(
-                  'flex min-h-11 items-center rounded-[10px] px-3 text-sm font-medium transition-colors duration-150 ease-[var(--ease-out)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas',
+                  'flex min-h-11 items-center rounded-md px-3 text-sm font-medium transition-colors duration-150 ease-[var(--ease-out)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas',
                   isDocsActive
                     ? 'bg-surface-active text-text-primary'
                     : 'text-text-secondary [@media(hover:hover)]:hover:bg-surface-hover [@media(hover:hover)]:hover:text-text-primary'
@@ -296,7 +296,7 @@ export function PublicShell({
                   onClick={() => setMobileMenuOpen(false)}
                   className={cn(
                     buttonVariants({ variant: 'secondary' }),
-                    'h-11 w-full rounded-[10px]'
+                    'h-11 w-full rounded-md'
                   )}
                 >
                   Masuk
@@ -307,7 +307,7 @@ export function PublicShell({
                 onClick={() => setMobileMenuOpen(false)}
                 className={cn(
                   buttonVariants({ variant: 'primary' }),
-                  'h-11 w-full rounded-[10px]'
+                  'h-11 w-full rounded-md'
                 )}
               >
                 {ctaLabel}
@@ -355,7 +355,7 @@ export function PublicShell({
 
           <div className="grid grid-cols-2 gap-8 sm:grid-cols-3 md:col-span-7">
             <div>
-              <p className="mb-3 font-mono text-[10.5px] uppercase tracking-[0.12em] text-text-muted">
+              <p className="mb-3 text-xs font-medium text-text-muted">
                 PLATFORM
               </p>
               <ul className="space-y-2 text-[13px] text-text-secondary">
@@ -375,7 +375,7 @@ export function PublicShell({
             </div>
 
             <div>
-              <p className="mb-3 font-mono text-[10.5px] uppercase tracking-[0.12em] text-text-muted">
+              <p className="mb-3 text-xs font-medium text-text-muted">
                 DOKUMENTASI
               </p>
               <ul className="space-y-2 text-[13px] text-text-secondary">
@@ -415,7 +415,7 @@ export function PublicShell({
             </div>
 
             <div>
-              <p className="mb-3 font-mono text-[10.5px] uppercase tracking-[0.12em] text-text-muted">
+              <p className="mb-3 text-xs font-medium text-text-muted">
                 LEGAL
               </p>
               <ul className="space-y-2 text-[13px] text-text-secondary">

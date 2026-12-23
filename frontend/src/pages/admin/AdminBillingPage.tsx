@@ -342,11 +342,11 @@ export function AdminBillingPage() {
 
       <section
         aria-label="Ringkasan tagihan"
-        className="surface-card grid grid-cols-2 overflow-hidden rounded-[14px] lg:grid-cols-4 lg:divide-x lg:divide-border-hairline"
+        className="surface-card grid grid-cols-2 overflow-hidden rounded-lg lg:grid-cols-4 lg:divide-x lg:divide-border-hairline"
       >
         <div className="border-b border-r border-border-hairline px-5 py-4 lg:border-b-0 lg:border-r-0">
           <p className="text-[12.5px] font-medium text-text-muted">Total Tagihan</p>
-          <p className="mt-1.5 font-mono text-[24px] font-semibold tracking-tight text-text-primary tabular-nums">
+          <p className="mt-1.5 text-[24px] font-semibold tracking-tight text-text-primary tabular-nums">
             {loadingInvoices && invoices.length === 0 ? "-" : counts.total}
           </p>
         </div>
@@ -354,7 +354,7 @@ export function AdminBillingPage() {
           <p className="text-[12.5px] font-medium text-text-muted">Belum Dibayar</p>
           <p
             className={cn(
-              "mt-1.5 font-mono text-[24px] font-semibold tracking-tight tabular-nums",
+              "mt-1.5 text-[24px] font-semibold tracking-tight tabular-nums",
               counts.unpaid > 0 ? "text-status-pending" : "text-text-primary",
             )}
           >
@@ -363,13 +363,13 @@ export function AdminBillingPage() {
         </div>
         <div className="border-r border-border-hairline px-5 py-4 lg:border-r-0">
           <p className="text-[12.5px] font-medium text-text-muted">Lunas</p>
-          <p className="mt-1.5 font-mono text-[24px] font-semibold tracking-tight text-text-primary tabular-nums">
+          <p className="mt-1.5 text-[24px] font-semibold tracking-tight text-text-primary tabular-nums">
             {loadingInvoices && invoices.length === 0 ? "-" : counts.paid}
           </p>
         </div>
         <div className="px-5 py-4">
           <p className="text-[12.5px] font-medium text-text-muted">Dibatalkan</p>
-          <p className="mt-1.5 font-mono text-[24px] font-semibold tracking-tight text-text-primary tabular-nums">
+          <p className="mt-1.5 text-[24px] font-semibold tracking-tight text-text-primary tabular-nums">
             {loadingInvoices && invoices.length === 0 ? "-" : counts.cancelled}
           </p>
         </div>
@@ -456,7 +456,7 @@ export function AdminBillingPage() {
           {invoicesError ? (
             <div
               role="alert"
-              className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-destructive/35 bg-destructive/10 px-4 py-3 text-sm text-text-primary"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/35 bg-destructive/10 px-4 py-3 text-sm text-text-primary"
             >
               <span>{invoicesError}</span>
               <Button type="button" variant="secondary" size="sm" onClick={() => void loadInvoices(true)}>
@@ -466,7 +466,7 @@ export function AdminBillingPage() {
           ) : null}
 
           {loadingInvoices && invoices.length === 0 ? (
-            <div className="surface-card overflow-hidden rounded-[14px]" aria-busy="true">
+            <div className="surface-card overflow-hidden rounded-lg" aria-busy="true">
               <SkeletonTableRows rows={5} cols={6} />
             </div>
           ) : filteredInvoices.length === 0 ? (
@@ -499,7 +499,7 @@ export function AdminBillingPage() {
           ) : (
             <div
               className={cn(
-                "surface-card overflow-hidden rounded-[14px] transition-opacity duration-150",
+                "surface-card overflow-hidden rounded-lg transition-opacity duration-150",
                 refreshingInvoices && "opacity-70",
               )}
             >
@@ -571,13 +571,11 @@ export function AdminBillingPage() {
                         <TableCell className="align-top whitespace-nowrap">
                           <StatusIndicator tone={statusMeta.tone} label={statusMeta.label} />
                           {inv.paid_at ? (
-                            <p className="mt-1 font-mono text-[11px] text-text-muted tabular-nums">
-                              {formatDateID(inv.paid_at)}
+                            <p className="mt-1 text-[11px] text-text-muted tabular-nums">{formatDateID(inv.paid_at)}
                             </p>
                           ) : null}
                         </TableCell>
-                        <TableCell className="align-top font-mono text-xs text-text-muted tabular-nums whitespace-nowrap">
-                          {formatTimestamp(inv.created_at)}
+                        <TableCell className="align-top text-xs text-text-muted tabular-nums whitespace-nowrap">{formatTimestamp(inv.created_at)}
                         </TableCell>
                         <TableCell className="align-top text-right whitespace-nowrap">
                           {isUnpaid ? (
@@ -616,7 +614,7 @@ export function AdminBillingPage() {
         </div>
       ) : (
         <div className="space-y-5">
-          <section className="surface-card space-y-4 rounded-[14px] p-5">
+          <section className="surface-card space-y-4 rounded-lg p-5">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border-hairline pb-4">
               <div>
                 <h3 className="text-base font-semibold text-text-primary">Rekening Tujuan Transfer</h3>
@@ -737,7 +735,7 @@ export function AdminBillingPage() {
             </div>
           </section>
 
-          <section className="surface-card space-y-4 rounded-[14px] p-5">
+          <section className="surface-card space-y-4 rounded-lg p-5">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border-hairline pb-4">
               <div>
                 <h3 className="text-base font-semibold text-text-primary">Pembayaran QRIS</h3>

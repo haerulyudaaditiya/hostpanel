@@ -313,7 +313,7 @@ export function PanelDatabasesPage() {
       {atQuota ? (
         <div
           role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-status-suspended/30 bg-status-suspended/10 px-4 py-3 text-sm text-text-primary"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-status-suspended/30 bg-status-suspended/10 px-4 py-3 text-sm text-text-primary"
         >
           <span className="tabular-nums">
             Kuota database penuh ({databases.length}/{maxDatabases}). Hapus database yang tidak
@@ -329,7 +329,7 @@ export function PanelDatabasesPage() {
       ) : nearQuota ? (
         <div
           role="status"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-status-pending/30 bg-status-pending/10 px-4 py-3 text-sm text-text-primary"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-status-pending/30 bg-status-pending/10 px-4 py-3 text-sm text-text-primary"
         >
           <span className="tabular-nums">
             Kuota database hampir penuh ({databases.length}/{maxDatabases}). Tersisa{" "}
@@ -348,7 +348,7 @@ export function PanelDatabasesPage() {
       {error ? (
         <div
           role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-destructive/35 bg-destructive/10 px-4 py-3 text-sm text-text-primary"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/35 bg-destructive/10 px-4 py-3 text-sm text-text-primary"
         >
           <span>{error}</span>
           <Button type="button" variant="secondary" size="sm" onClick={() => void loadData(true)}>
@@ -360,11 +360,11 @@ export function PanelDatabasesPage() {
       {/* Summary Strip */}
       <section
         aria-label="Ringkasan database"
-        className="surface-card grid grid-cols-1 divide-y divide-border-hairline rounded-[14px] sm:grid-cols-3 sm:divide-x sm:divide-y-0"
+        className="surface-card grid grid-cols-1 divide-y divide-border-hairline rounded-lg sm:grid-cols-3 sm:divide-x sm:divide-y-0"
       >
         <div className="px-5 py-4">
           <p className="text-[12.5px] font-medium text-text-muted">Kuota database</p>
-          <p className="mt-1.5 font-mono text-[24px] font-semibold tracking-tight text-text-primary tabular-nums">
+          <p className="mt-1.5 text-[24px] font-semibold tracking-tight text-text-primary tabular-nums">
             <span>{overview ? databases.length : "-"}</span>
             {overview ? (
               <span className="ml-1 text-sm font-normal text-text-muted">/ {maxDatabases}</span>
@@ -389,7 +389,7 @@ export function PanelDatabasesPage() {
         <div className="px-5 py-4">
           <p className="text-[12.5px] font-medium text-text-muted">Host koneksi</p>
           <div className="mt-1.5 flex items-center gap-1.5">
-            <span className="font-mono text-[24px] font-semibold tracking-tight text-text-primary tabular-nums">
+            <span className="text-[24px] font-semibold tracking-tight text-text-primary tabular-nums">
               {displayHost}
             </span>
             <CopyButton
@@ -407,7 +407,7 @@ export function PanelDatabasesPage() {
 
         <div className="px-5 py-4">
           <p className="text-[12.5px] font-medium text-text-muted">Awalan Nama Database</p>
-          <p className="mt-1.5 truncate font-mono text-[24px] font-semibold tracking-tight text-text-primary">
+          <p className="mt-1.5 truncate text-[24px] font-semibold tracking-tight text-text-primary">
             {username ? `${username}_` : "-"}
           </p>
           <p className="mt-1 text-[12.5px] text-text-secondary tabular-nums">
@@ -452,7 +452,7 @@ export function PanelDatabasesPage() {
       </div>
 
       {/* Hairline Table Frame */}
-      <div className="surface-card overflow-hidden rounded-[14px]">
+      <div className="surface-card overflow-hidden rounded-lg">
         {loading ? (
           <div aria-busy="true">
             <SkeletonTableRows rows={3} cols={6} />
@@ -554,8 +554,7 @@ export function PanelDatabasesPage() {
                         <TableCell data-numeric className="whitespace-nowrap font-mono text-xs text-text-secondary tabular-nums">
                           {db.size_bytes !== null ? formatBytes(db.size_bytes) : "-"}
                         </TableCell>
-                        <TableCell className="whitespace-nowrap font-mono text-xs text-text-secondary tabular-nums">
-                          {formatTimestamp(db.created_at)}
+                        <TableCell className="whitespace-nowrap text-xs text-text-secondary tabular-nums">{formatTimestamp(db.created_at)}
                         </TableCell>
                         <TableCell className="text-right">
                           <DropdownMenu modal={false}>
@@ -662,7 +661,7 @@ export function PanelDatabasesPage() {
               <div>
                 <Label htmlFor={suffixInputId}>Nama Database</Label>
                 <div className="mt-1.5 flex items-stretch">
-                  <span className="inline-flex shrink-0 items-center rounded-l-[10px] border border-r-0 border-input bg-surface-inset px-3 font-mono text-xs text-text-secondary">
+                  <span className="inline-flex shrink-0 items-center rounded-l-md border border-r-0 border-input bg-surface-inset px-3 font-mono text-xs text-text-secondary">
                     {username}_
                   </span>
                   <Input
@@ -699,7 +698,7 @@ export function PanelDatabasesPage() {
               </div>
 
               {overview ? (
-                <div className="rounded-[10px] border border-border-hairline bg-surface-inset px-3.5 py-3">
+                <div className="rounded-md border border-border-hairline bg-surface-inset px-3.5 py-3">
                   <div className="flex items-center justify-between gap-3">
                     <span className="text-xs font-medium text-text-secondary">Kuota database</span>
                     <span className="font-mono text-xs tabular-nums text-text-primary">

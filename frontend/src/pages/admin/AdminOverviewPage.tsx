@@ -53,14 +53,14 @@ function TelemetryCard({ label, primaryValue, percent, detail }: TelemetryCardPr
   const tone = quotaTone(clamped);
 
   return (
-    <div className="surface-card rounded-[14px] p-5">
+    <div className="surface-card rounded-lg p-5">
       <div className="flex items-baseline justify-between gap-2">
         <p className="text-[12.5px] font-medium text-text-secondary">{label}</p>
         <span className={cn("font-mono text-xs font-medium tabular-nums", tone.text)}>
           {clamped.toFixed(1)}%
         </span>
       </div>
-      <p className="mt-2 font-mono text-[24px] font-semibold leading-tight tracking-tight text-text-primary tabular-nums">
+      <p className="mt-2 text-[24px] font-semibold leading-tight tracking-tight text-text-primary tabular-nums">
         {primaryValue}
       </p>
       <div className="mt-3">
@@ -75,10 +75,10 @@ function OverviewSkeleton() {
   return (
     <div className="space-y-5" aria-busy="true">
       <div className="grid gap-4 lg:grid-cols-12">
-        <SkeletonCard className="min-h-[248px] rounded-[14px] lg:col-span-8" />
-        <SkeletonCard className="min-h-[248px] rounded-[14px] lg:col-span-4" />
+        <SkeletonCard className="min-h-[248px] rounded-lg lg:col-span-8" />
+        <SkeletonCard className="min-h-[248px] rounded-lg lg:col-span-4" />
       </div>
-      <div className="surface-card grid grid-cols-2 overflow-hidden rounded-[14px] lg:grid-cols-4 lg:divide-x lg:divide-border-hairline">
+      <div className="surface-card grid grid-cols-2 overflow-hidden rounded-lg lg:grid-cols-4 lg:divide-x lg:divide-border-hairline">
         <div className="space-y-2 border-b border-r border-border-hairline px-5 py-4 lg:border-b-0 lg:border-r-0">
           <Skeleton className="h-3 w-24" />
           <Skeleton className="h-7 w-16" />
@@ -101,9 +101,9 @@ function OverviewSkeleton() {
         </div>
       </div>
       <div className="grid gap-4 md:grid-cols-3">
-        <SkeletonCard className="h-32 rounded-[14px]" />
-        <SkeletonCard className="h-32 rounded-[14px]" />
-        <SkeletonCard className="h-32 rounded-[14px]" />
+        <SkeletonCard className="h-32 rounded-lg" />
+        <SkeletonCard className="h-32 rounded-lg" />
+        <SkeletonCard className="h-32 rounded-lg" />
       </div>
     </div>
   );
@@ -200,7 +200,7 @@ export function AdminOverviewPage() {
       {loadError ? (
         <div
           role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-destructive/35 bg-destructive/10 px-4 py-3 text-sm text-text-primary"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/35 bg-destructive/10 px-4 py-3 text-sm text-text-primary"
         >
           <span>{loadError}</span>
           <Button type="button" variant="secondary" size="sm" onClick={() => void loadData(true)}>
@@ -243,7 +243,7 @@ export function AdminOverviewPage() {
               <div
                 role="alert"
                 className={cn(
-                  "flex flex-wrap items-center justify-between gap-3 rounded-[14px] border px-4 py-3 text-sm text-text-primary",
+                  "flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3 text-sm text-text-primary",
                   isCritical
                     ? "border-destructive/35 bg-destructive/10"
                     : "border-status-pending/40 bg-status-pending/10",
@@ -268,7 +268,7 @@ export function AdminOverviewPage() {
           })()}
 
           <div className="grid items-stretch gap-4 lg:grid-cols-12">
-            <section className="hero-centerpiece-card relative flex h-full min-h-[248px] flex-col justify-between overflow-hidden rounded-[14px] p-6 lg:col-span-8">
+            <section className="hero-centerpiece-card relative flex h-full min-h-[248px] flex-col justify-between overflow-hidden rounded-lg p-6 lg:col-span-8">
               <img
                 src="/assets/hero-overview-light.webp"
                 alt=""
@@ -287,21 +287,17 @@ export function AdminOverviewPage() {
               />
               <div className="relative z-10 flex h-full sm:max-w-[78%] lg:max-w-[66%] flex-1 flex-col justify-between gap-6">
                 <div>
-                  <p className="inline-flex items-center gap-2 font-mono text-xs text-text-muted tabular-nums">
-                    <span
-                      aria-hidden="true"
-                      className={cn(
-                        "h-2 w-2 shrink-0 rounded-full",
-                        !allServicesHealthy
-                          ? "bg-status-suspended"
-                          : pendingCount > 0
-                            ? "bg-status-pending"
-                            : "bg-status-active",
-                      )}
-                    />
-                    <span>
-                      Status infrastruktur · {healthyCount}/{monitoredServices.length} layanan aktif
-                    </span>
+                  <p
+                    className={cn(
+                      "text-xs font-medium tabular-nums",
+                      !allServicesHealthy
+                        ? "text-status-suspended"
+                        : pendingCount > 0
+                          ? "text-status-pending"
+                          : "text-status-active",
+                    )}
+                  >
+                    Status infrastruktur · {healthyCount}/{monitoredServices.length} layanan aktif
                   </p>
                   <h3 className="mt-3 text-[28px] sm:text-[32px] font-semibold leading-[1.1] tracking-[-0.03em] text-text-primary tabular-nums">
                     {heroTitle}
@@ -336,7 +332,7 @@ export function AdminOverviewPage() {
               </div>
             </section>
 
-            <section className="surface-card flex h-full flex-col justify-between rounded-[14px] p-5 lg:col-span-4">
+            <section className="surface-card flex h-full flex-col justify-between rounded-lg p-5 lg:col-span-4">
               <div className="flex items-baseline justify-between gap-2">
                 <h3 className="text-[15.5px] font-semibold tracking-[-0.015em] text-text-primary">
                   Layanan Infrastruktur
@@ -358,11 +354,11 @@ export function AdminOverviewPage() {
 
           <section
             aria-label="Ringkasan platform"
-            className="surface-card grid grid-cols-2 overflow-hidden rounded-[14px] lg:grid-cols-4 lg:divide-x lg:divide-border-hairline"
+            className="surface-card grid grid-cols-2 overflow-hidden rounded-lg lg:grid-cols-4 lg:divide-x lg:divide-border-hairline"
           >
             <div className="border-b border-r border-border-hairline px-5 py-4 lg:border-b-0 lg:border-r-0">
               <p className="text-[12.5px] font-medium text-text-muted">Total Pengguna</p>
-              <p className="mt-1.5 font-mono text-[24px] font-semibold tracking-tight text-text-primary tabular-nums">
+              <p className="mt-1.5 text-[24px] font-semibold tracking-tight text-text-primary tabular-nums">
                 {overview.counts.users_total}
               </p>
               <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[12.5px] tabular-nums">
@@ -399,7 +395,7 @@ export function AdminOverviewPage() {
               className="border-b border-border-hairline px-5 py-4 transition-colors duration-150 [@media(hover:hover)]:hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-brand-accent lg:border-b-0"
             >
               <p className="text-[12.5px] font-medium text-text-muted">Domain Klien</p>
-              <p className="mt-1.5 font-mono text-[24px] font-semibold tracking-tight text-text-primary tabular-nums">
+              <p className="mt-1.5 text-[24px] font-semibold tracking-tight text-text-primary tabular-nums">
                 {overview.counts.domains_total}
               </p>
               <p className="mt-1 text-[12.5px] text-text-secondary">Apache VirtualHost</p>
@@ -410,7 +406,7 @@ export function AdminOverviewPage() {
               className="border-r border-border-hairline px-5 py-4 transition-colors duration-150 [@media(hover:hover)]:hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-brand-accent lg:border-r-0"
             >
               <p className="text-[12.5px] font-medium text-text-muted">Database MariaDB</p>
-              <p className="mt-1.5 font-mono text-[24px] font-semibold tracking-tight text-text-primary tabular-nums">
+              <p className="mt-1.5 text-[24px] font-semibold tracking-tight text-text-primary tabular-nums">
                 {overview.counts.databases_total}
               </p>
               <p className="mt-1 text-[12.5px] text-text-secondary">Database klien aktif</p>
@@ -421,7 +417,7 @@ export function AdminOverviewPage() {
               className="px-5 py-4 transition-colors duration-150 [@media(hover:hover)]:hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-brand-accent"
             >
               <p className="text-[12.5px] font-medium text-text-muted">Paket Hosting</p>
-              <p className="mt-1.5 font-mono text-[24px] font-semibold tracking-tight text-text-primary tabular-nums">
+              <p className="mt-1.5 text-[24px] font-semibold tracking-tight text-text-primary tabular-nums">
                 {overview.counts.plans_total}
               </p>
               <p className="mt-1 text-[12.5px] text-text-secondary">Kelola paket & kuota</p>
@@ -466,7 +462,7 @@ export function AdminOverviewPage() {
           {announcement ? (
             <section
               aria-label="Pengumuman aktif"
-              className="surface-card flex flex-wrap items-start justify-between gap-4 rounded-[14px] p-5"
+              className="surface-card flex flex-wrap items-start justify-between gap-4 rounded-lg p-5"
             >
               <div className="flex min-w-0 flex-1 items-start gap-3">
                 <Megaphone

@@ -133,7 +133,7 @@ export function PendingPage() {
       artworkTitle={["Tagihan registrasi siap.", "Konfirmasi untuk aktivasi."]}
     >
       <div className="space-y-4">
-        <div className="surface-card space-y-3 rounded-[14px] p-5">
+        <div className="surface-card space-y-3 rounded-lg p-5">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-medium text-text-secondary">Status Akun</span>
             <UserStatusBadge status={user.status} />
@@ -166,7 +166,7 @@ export function PendingPage() {
         {!user.email_verified ? (
           <div
             role="status"
-            className="space-y-3 rounded-[10px] border border-status-pending/35 bg-status-pending/10 p-4 text-xs leading-relaxed text-text-primary"
+            className="space-y-3 rounded-md border border-status-pending/35 bg-status-pending/10 p-4 text-xs leading-relaxed text-text-primary"
           >
             <div className="flex items-start gap-2.5">
               <AlertCircle
@@ -182,7 +182,7 @@ export function PendingPage() {
               to="/verify-email"
               className={cn(
                 buttonVariants({ variant: "secondary", size: "sm" }),
-                "h-11 sm:h-9 w-full rounded-[10px] sm:w-auto",
+                "h-11 sm:h-9 w-full rounded-md sm:w-auto",
               )}
             >
               Verifikasi / Kirim Ulang Email
@@ -191,7 +191,7 @@ export function PendingPage() {
         ) : null}
 
         {billingLoading ? (
-          <div className="surface-card space-y-3 rounded-[14px] p-5" aria-busy="true">
+          <div className="surface-card space-y-3 rounded-lg p-5" aria-busy="true">
             <Skeleton className="h-4 w-36" />
             <Skeleton className="h-16 w-full rounded-md" />
             <Skeleton className="h-10 w-full rounded-md" />
@@ -199,7 +199,7 @@ export function PendingPage() {
         ) : billingError ? (
           <div
             role="alert"
-            className="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-destructive/35 bg-destructive/10 px-4 py-3 text-xs text-text-primary"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-destructive/35 bg-destructive/10 px-4 py-3 text-xs text-text-primary"
           >
             <span>{billingError}</span>
             <Button type="button" variant="secondary" size="sm" onClick={() => void loadBilling()}>
@@ -207,7 +207,7 @@ export function PendingPage() {
             </Button>
           </div>
         ) : activeUnpaid ? (
-          <div className="surface-card space-y-4 rounded-[14px] p-5">
+          <div className="surface-card space-y-4 rounded-lg p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <p className="text-xs font-medium text-text-muted">Tagihan Registrasi</p>
@@ -329,7 +329,7 @@ export function PendingPage() {
             </div>
           </div>
         ) : (
-          <div className="surface-card space-y-3 rounded-[14px] p-5">
+          <div className="surface-card space-y-3 rounded-lg p-5">
             <p className="text-xs font-medium text-text-secondary">
               Pilih Durasi untuk Membuat Tagihan Registrasi
             </p>
@@ -381,7 +381,7 @@ export function PendingPage() {
         <div className="flex flex-col gap-2 sm:flex-row">
           <Button
             type="button"
-            className="h-11 sm:h-10 flex-1 rounded-[10px]"
+            className="h-11 sm:h-10 flex-1 rounded-md"
             onClick={() => void handleCheckStatus()}
             disabled={checking}
           >
@@ -394,7 +394,7 @@ export function PendingPage() {
           <Button
             type="button"
             variant="secondary"
-            className="h-11 sm:h-10 rounded-[10px] sm:w-auto"
+            className="h-11 sm:h-10 rounded-md sm:w-auto"
             onClick={() => void handleLogout()}
           >
             <LogOut className="h-4 w-4" strokeWidth={1.5} />

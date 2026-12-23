@@ -52,7 +52,7 @@ export function AuthShell({
         <div className="relative z-10 p-7">
           <Link
             to="/"
-            className="inline-flex items-center gap-2.5 rounded-[10px] border border-[rgba(16,26,23,0.10)] bg-white/92 px-3.5 py-2 shadow-[0_2px_10px_rgba(16,24,20,0.06)] backdrop-blur-md transition-[opacity,transform] duration-150 ease-[var(--ease-out)] [@media(hover:hover)]:hover:opacity-90 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas dark:border-white/10 dark:bg-[#141A18]/85 dark:shadow-none"
+            className="inline-flex items-center gap-2.5 rounded-md border border-[rgba(16,26,23,0.10)] bg-surface/92 px-3.5 py-2 shadow-[0_2px_10px_rgba(16,24,20,0.06)] backdrop-blur-md transition-[opacity,transform] duration-150 ease-[var(--ease-out)] [@media(hover:hover)]:hover:opacity-90 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas dark:border-white/10 dark:bg-[#141A18]/85 dark:shadow-none"
           >
             <HostpanelLogo size="sm" />
           </Link>
@@ -139,7 +139,7 @@ export function AuthAlert({
             }
             transition={reduceMotion ? { duration: 0 } : { duration: 0.26, ease: EASE_OUT }}
             className={cn(
-              "mb-4 flex items-start gap-2.5 rounded-[10px] border px-3.5 py-3 text-sm text-text-primary",
+              "mb-4 flex items-start gap-2.5 rounded-md border px-3.5 py-3 text-sm text-text-primary",
               isError
                 ? "border-destructive/35 bg-destructive/10"
                 : "border-status-active/35 bg-status-active/10",

@@ -61,7 +61,7 @@ export function GoogleAuthButton({
       disabled={disabled}
       aria-disabled={isInactive || undefined}
       className={cn(
-        "inline-flex h-11 sm:h-10 w-full items-center justify-center gap-2.5 rounded-[10px] border border-border-strong bg-transparent px-4 text-sm font-medium text-text-primary transition-[background-color,border-color,opacity,transform] duration-150 ease-[var(--ease-out)] [@media(hover:hover)]:hover:bg-surface-hover active:scale-[0.98] disabled:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas disabled:pointer-events-none disabled:opacity-50 cursor-pointer",
+        "inline-flex h-11 sm:h-10 w-full items-center justify-center gap-2.5 rounded-md border border-border-strong bg-transparent px-4 text-sm font-medium text-text-primary transition-[background-color,border-color,opacity,transform] duration-150 ease-[var(--ease-out)] [@media(hover:hover)]:hover:bg-surface-hover active:scale-[0.98] disabled:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas disabled:pointer-events-none disabled:opacity-50 cursor-pointer",
         isInactive && "opacity-70 [@media(hover:hover)]:hover:opacity-90",
         className,
       )}

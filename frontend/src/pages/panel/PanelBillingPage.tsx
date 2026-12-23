@@ -224,7 +224,7 @@ export function PanelBillingPage() {
       {isBillingSuspended ? (
         <div
           role="alert"
-          className="flex items-start gap-3 rounded-[14px] border border-status-suspended/35 bg-status-suspended/10 px-4 py-3.5 text-sm text-text-primary"
+          className="flex items-start gap-3 rounded-lg border border-status-suspended/35 bg-status-suspended/10 px-4 py-3.5 text-sm text-text-primary"
         >
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-status-suspended" strokeWidth={1.5} />
           <div className="space-y-1">
@@ -239,7 +239,7 @@ export function PanelBillingPage() {
 
       <section
         aria-label="Ringkasan langganan"
-        className="surface-card grid grid-cols-2 overflow-hidden rounded-[14px] lg:grid-cols-4 lg:divide-x lg:divide-border-hairline"
+        className="surface-card grid grid-cols-2 overflow-hidden rounded-lg lg:grid-cols-4 lg:divide-x lg:divide-border-hairline"
       >
         <div className="border-b border-r border-border-hairline px-5 py-4 lg:border-b-0 lg:border-r-0">
           <p className="text-[12.5px] font-medium text-text-muted">Paket Saat Ini</p>
@@ -256,7 +256,7 @@ export function PanelBillingPage() {
           <p className="text-[12.5px] font-medium text-text-muted">Status Layanan</p>
           <div className="mt-2">
             {loading && !data ? (
-              <span className="font-mono text-[18px] font-semibold text-text-primary">-</span>
+              <span className="text-[18px] font-semibold text-text-primary">-</span>
             ) : isBillingSuspended ? (
               <StatusIndicator tone="danger" label="Ditangguhkan (Tagihan)" />
             ) : (subscription?.status ?? user?.status) === "active" ? (
@@ -268,7 +268,7 @@ export function PanelBillingPage() {
         </div>
         <div className="border-r border-border-hairline px-5 py-4 lg:border-r-0">
           <p className="text-[12.5px] font-medium text-text-muted">Masa Aktif Hingga</p>
-          <p className="mt-1.5 font-mono text-[18px] font-semibold tracking-tight text-text-primary tabular-nums">
+          <p className="mt-1.5 text-[18px] font-semibold tracking-tight text-text-primary tabular-nums">
             {loading && !data ? "-" : formatDateID(subscription?.expires_at ?? user?.expires_at)}
           </p>
           {remainingDays !== null ? (
@@ -281,7 +281,7 @@ export function PanelBillingPage() {
           <p className="text-[12.5px] font-medium text-text-muted">Tagihan Belum Dibayar</p>
           <p
             className={cn(
-              "mt-1.5 font-mono text-[22px] font-semibold tracking-tight tabular-nums",
+              "mt-1.5 text-[22px] font-semibold tracking-tight tabular-nums",
               activeUnpaid ? "text-status-pending" : "text-text-primary",
             )}
           >
@@ -293,7 +293,7 @@ export function PanelBillingPage() {
       {error ? (
         <div
           role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-destructive/35 bg-destructive/10 px-4 py-3 text-sm text-text-primary"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/35 bg-destructive/10 px-4 py-3 text-sm text-text-primary"
         >
           <span>{error}</span>
           <Button type="button" variant="secondary" size="sm" onClick={() => void loadBilling(true)}>
@@ -303,12 +303,12 @@ export function PanelBillingPage() {
       ) : null}
 
       {loading && !data ? (
-        <div className="surface-card space-y-4 rounded-[14px] p-5" aria-busy="true">
+        <div className="surface-card space-y-4 rounded-lg p-5" aria-busy="true">
           <Skeleton className="h-5 w-44" />
           <Skeleton className="h-24 w-full rounded-md" />
         </div>
       ) : activeUnpaid ? (
-        <section className="surface-card space-y-4 rounded-[14px] p-5">
+        <section className="surface-card space-y-4 rounded-lg p-5">
           <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border-hairline pb-4">
             <div>
               <h3 className="text-base font-semibold text-text-primary">Tagihan Aktif Menunggu Pembayaran</h3>
@@ -444,7 +444,7 @@ export function PanelBillingPage() {
           ) : null}
         </section>
       ) : subscription?.plan ? (
-        <section className="surface-card space-y-4 rounded-[14px] p-5">
+        <section className="surface-card space-y-4 rounded-lg p-5">
           <div>
             <h3 className="text-base font-semibold text-text-primary">Perpanjang Masa Aktif</h3>
             <p className="mt-1 text-xs text-text-secondary">
@@ -502,7 +502,7 @@ export function PanelBillingPage() {
       ) : null}
 
       {isActiveAccount && !activeUnpaid && upgradePlans.length > 0 ? (
-        <section className="surface-card space-y-4 rounded-[14px] p-5">
+        <section className="surface-card space-y-4 rounded-lg p-5">
           <div>
             <h3 className="text-base font-semibold text-text-primary">Upgrade Paket</h3>
             <p className="mt-1 text-xs text-text-secondary">
@@ -586,8 +586,7 @@ export function PanelBillingPage() {
               </div>
               <div>
                 <p className="text-text-muted">Estimasi Aktif Hingga</p>
-                <p className="mt-0.5 font-mono text-sm font-semibold text-text-primary tabular-nums">
-                  {formatDateID(upgradePreview.estimated_expires_at)}
+                <p className="mt-0.5 text-sm font-semibold text-text-primary tabular-nums">{formatDateID(upgradePreview.estimated_expires_at)}
                 </p>
               </div>
             </div>
@@ -613,7 +612,7 @@ export function PanelBillingPage() {
         <h3 className="text-base font-semibold text-text-primary">Riwayat Tagihan</h3>
 
         {loading && !data ? (
-          <div className="surface-card overflow-hidden rounded-[14px]" aria-busy="true">
+          <div className="surface-card overflow-hidden rounded-lg" aria-busy="true">
             <SkeletonTableRows rows={4} cols={5} />
           </div>
         ) : invoices.length === 0 ? (
@@ -623,7 +622,7 @@ export function PanelBillingPage() {
             description="Tagihan registrasi atau perpanjangan Anda akan tampil di sini."
           />
         ) : (
-          <div className="surface-card overflow-hidden rounded-[14px]">
+          <div className="surface-card overflow-hidden rounded-lg">
             <Table>
               <TableHeader>
                 <TableRow className="hover:bg-transparent">
@@ -662,8 +661,7 @@ export function PanelBillingPage() {
                       <TableCell className="whitespace-nowrap">
                         <StatusIndicator tone={statusMeta.tone} label={statusMeta.label} />
                       </TableCell>
-                      <TableCell className="font-mono text-xs text-text-muted tabular-nums whitespace-nowrap">
-                        {formatTimestamp(inv.created_at)}
+                      <TableCell className="text-xs text-text-muted tabular-nums whitespace-nowrap">{formatTimestamp(inv.created_at)}
                       </TableCell>
                     </TableRow>
                   );

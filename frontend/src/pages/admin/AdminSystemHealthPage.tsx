@@ -268,17 +268,16 @@ export function AdminSystemHealthPage() {
             aria-pressed={liveEnabled}
           >
             <span
-              aria-hidden="true"
               className={cn(
-                "h-2 w-2 shrink-0 rounded-full",
                 !liveEnabled
-                  ? "bg-text-muted"
+                  ? "text-text-secondary"
                   : liveActive
-                    ? "bg-status-active animate-pulse motion-reduce:animate-none"
-                    : "bg-status-pending",
+                    ? "text-status-active"
+                    : "text-status-pending",
               )}
-            />
-            <span>{liveEnabled ? "Live · 5d" : "Live"}</span>
+            >
+              {liveEnabled ? "Live · 5d" : "Live"}
+            </span>
           </Button>
 
           {liveEnabled ? (
@@ -324,7 +323,7 @@ export function AdminSystemHealthPage() {
       {liveNotice ? (
         <div
           role="status"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-status-pending/40 bg-status-pending/10 px-4 py-3 text-sm text-text-primary"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-status-pending/40 bg-status-pending/10 px-4 py-3 text-sm text-text-primary"
         >
           <span>{liveNotice}</span>
           <Button type="button" variant="ghost" size="sm" onClick={() => setLiveNotice(null)}>
@@ -337,7 +336,7 @@ export function AdminSystemHealthPage() {
       {error ? (
         <div
           role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-destructive/35 bg-destructive/10 px-4 py-3 text-sm text-text-primary"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/35 bg-destructive/10 px-4 py-3 text-sm text-text-primary"
         >
           <span>{error}</span>
           <Button type="button" variant="secondary" size="sm" onClick={() => void loadHealth({ silent: false })}>
@@ -351,7 +350,7 @@ export function AdminSystemHealthPage() {
         <div
           role="alert"
           className={cn(
-            "rounded-[14px] border px-4 py-3 text-sm",
+            "rounded-lg border px-4 py-3 text-sm",
             alerts.some((a) => a.severity === "critical")
               ? "border-destructive/35 bg-destructive/10 text-text-primary"
               : "border-status-pending/40 bg-status-pending/10 text-text-primary",
@@ -374,18 +373,18 @@ export function AdminSystemHealthPage() {
 
       {loading && !health ? (
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3" aria-busy="true">
-          <SkeletonCard className="h-36 rounded-[14px]" />
-          <SkeletonCard className="h-36 rounded-[14px]" />
-          <SkeletonCard className="h-36 rounded-[14px]" />
-          <SkeletonCard className="h-36 rounded-[14px]" />
-          <SkeletonCard className="h-36 rounded-[14px] lg:col-span-2" />
+          <SkeletonCard className="h-36 rounded-lg" />
+          <SkeletonCard className="h-36 rounded-lg" />
+          <SkeletonCard className="h-36 rounded-lg" />
+          <SkeletonCard className="h-36 rounded-lg" />
+          <SkeletonCard className="h-36 rounded-lg lg:col-span-2" />
         </div>
       ) : health ? (
         <>
           {/* Resource Cards */}
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
             {/* CPU Card */}
-            <div className="surface-card rounded-[14px] p-5">
+            <div className="surface-card rounded-lg p-5">
               <div className="flex items-baseline justify-between gap-2">
                 <p className="text-[12.5px] font-medium text-text-secondary">CPU Host</p>
                 <span
@@ -397,7 +396,7 @@ export function AdminSystemHealthPage() {
                   {clampPercent(health.host.cpu_percent).toFixed(1)}%
                 </span>
               </div>
-              <p className="mt-2 font-mono text-[24px] font-semibold leading-tight tracking-tight text-text-primary tabular-nums">
+              <p className="mt-2 text-[24px] font-semibold leading-tight tracking-tight text-text-primary tabular-nums">
                 {clampPercent(health.host.cpu_percent).toFixed(1)}%
               </p>
               <div className="mt-3">
@@ -410,7 +409,7 @@ export function AdminSystemHealthPage() {
             </div>
 
             {/* RAM Card */}
-            <div className="surface-card rounded-[14px] p-5">
+            <div className="surface-card rounded-lg p-5">
               <div className="flex items-baseline justify-between gap-2">
                 <p className="text-[12.5px] font-medium text-text-secondary">RAM Host</p>
                 <span
@@ -422,7 +421,7 @@ export function AdminSystemHealthPage() {
                   {clampPercent(health.host.ram.percent).toFixed(1)}%
                 </span>
               </div>
-              <p className="mt-2 font-mono text-[24px] font-semibold leading-tight tracking-tight text-text-primary tabular-nums">
+              <p className="mt-2 text-[24px] font-semibold leading-tight tracking-tight text-text-primary tabular-nums">
                 {formatBytes(health.host.ram.used_bytes)}
               </p>
               <div className="mt-3">
@@ -438,14 +437,14 @@ export function AdminSystemHealthPage() {
             {health.host.disks.map((d) => {
               const pct = clampPercent(d.percent);
               return (
-                <div key={d.mount} className="surface-card rounded-[14px] p-5">
+                <div key={d.mount} className="surface-card rounded-lg p-5">
                   <div className="flex items-baseline justify-between gap-2">
                     <p className="text-[12.5px] font-medium text-text-secondary">{d.label}</p>
                     <span className={cn("font-mono text-xs font-medium tabular-nums", quotaTone(pct).text)}>
                       {pct.toFixed(1)}%
                     </span>
                   </div>
-                  <p className="mt-2 font-mono text-[24px] font-semibold leading-tight tracking-tight text-text-primary tabular-nums">
+                  <p className="mt-2 text-[24px] font-semibold leading-tight tracking-tight text-text-primary tabular-nums">
                     {formatBytes(d.used_bytes)}
                   </p>
                   <div className="mt-3">
@@ -459,7 +458,7 @@ export function AdminSystemHealthPage() {
             })}
 
             {/* Container LXD Disk */}
-            <div className="surface-card rounded-[14px] p-5">
+            <div className="surface-card rounded-lg p-5">
               <div className="flex items-baseline justify-between gap-2">
                 <p className="text-[12.5px] font-medium text-text-secondary">
                   Disk Kontainer LXD
@@ -479,7 +478,7 @@ export function AdminSystemHealthPage() {
               </div>
               {health.container.disk.available ? (
                 <>
-                  <p className="mt-2 font-mono text-[24px] font-semibold leading-tight tracking-tight text-text-primary tabular-nums">
+                  <p className="mt-2 text-[24px] font-semibold leading-tight tracking-tight text-text-primary tabular-nums">
                     {formatBytes(health.container.disk.used_bytes)}
                   </p>
                   <div className="mt-3">
@@ -505,7 +504,7 @@ export function AdminSystemHealthPage() {
             {/* HostPanel Runtime Card */}
             <div
               className={cn(
-                "surface-card flex flex-col justify-between rounded-[14px] p-5",
+                "surface-card flex flex-col justify-between rounded-lg p-5",
                 runtimeSpanTwoCols && "md:col-span-2 lg:col-span-2",
               )}
             >
@@ -555,7 +554,7 @@ export function AdminSystemHealthPage() {
           </div>
 
           {/* Core Services Panel */}
-          <section className="surface-card overflow-hidden rounded-[14px]">
+          <section className="surface-card overflow-hidden rounded-lg">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-hairline px-5 py-3.5">
               <div>
                 <h3 className="text-[15.5px] font-semibold tracking-[-0.015em] text-text-primary">

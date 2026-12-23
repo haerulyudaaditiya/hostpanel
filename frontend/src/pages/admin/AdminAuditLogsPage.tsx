@@ -343,7 +343,7 @@ export function AdminAuditLogsPage() {
       {error ? (
         <div
           role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-destructive/35 bg-destructive/10 px-4 py-3 text-sm text-text-primary"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/35 bg-destructive/10 px-4 py-3 text-sm text-text-primary"
         >
           <span>{error}</span>
           <Button
@@ -360,7 +360,7 @@ export function AdminAuditLogsPage() {
       ) : null}
 
       {loading && !hasLoaded ? (
-        <div className="surface-card overflow-hidden rounded-[14px]" aria-busy="true">
+        <div className="surface-card overflow-hidden rounded-lg" aria-busy="true">
           <SkeletonTableRows rows={6} cols={6} />
         </div>
       ) : page.items.length === 0 ? (
@@ -385,7 +385,7 @@ export function AdminAuditLogsPage() {
           role="region"
           aria-label="Tabel Log Audit"
           className={cn(
-            "surface-card overflow-hidden rounded-[14px] transition-opacity duration-150",
+            "surface-card overflow-hidden rounded-lg transition-opacity duration-150",
             refreshing && "opacity-65",
           )}
         >
@@ -407,8 +407,7 @@ export function AdminAuditLogsPage() {
                   : `${entry.target_type}:${entry.target_id}`;
                 return (
                   <TableRow key={entry.id}>
-                    <TableCell className="font-mono text-xs text-text-muted tabular-nums whitespace-nowrap">
-                      {formatTimestamp(entry.created_at)}
+                    <TableCell className="text-xs text-text-muted tabular-nums whitespace-nowrap">{formatTimestamp(entry.created_at)}
                     </TableCell>
                     <TableCell className="font-mono text-xs text-text-primary whitespace-nowrap">
                       {entry.actor_username ?? "Sistem"}
@@ -521,8 +520,7 @@ export function AdminAuditLogsPage() {
             <dl className="grid gap-2.5 text-xs sm:grid-cols-2">
               <div>
                 <dt className="text-text-muted">Waktu</dt>
-                <dd className="mt-0.5 font-mono text-text-primary tabular-nums">
-                  {formatTimestamp(detailEntry.created_at)}
+                <dd className="mt-0.5 text-text-primary tabular-nums">{formatTimestamp(detailEntry.created_at)}
                 </dd>
               </div>
               <div>

@@ -183,7 +183,7 @@ export function PlansSection({
       <div className="mx-auto w-full max-w-[1380px] px-5 py-20 sm:px-8 lg:px-10 lg:py-28">
         <Reveal className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
           <div>
-            <p className="font-mono text-xs font-medium uppercase tracking-[0.14em] text-[#74E3BE]">
+            <p className="text-xs font-medium text-[#74E3BE]">
               PAKET HOSTING
             </p>
             <h2 className="mt-3 text-3xl font-semibold leading-[1.08] tracking-[-0.03em] [text-wrap:balance] sm:text-4xl lg:text-[2.75rem]">
@@ -207,7 +207,7 @@ export function PlansSection({
 
         <div className="mt-12 grid grid-cols-1 items-start gap-8 lg:grid-cols-12 xl:gap-10">
           <Reveal delay={0.06} className="lg:col-span-4">
-            <p className="font-mono text-[11.5px] uppercase tracking-[0.12em] text-[#9BA8A2]">
+            <p className="text-xs font-medium text-[#9BA8A2]">
               Sudah termasuk di semua paket
             </p>
 
@@ -238,16 +238,16 @@ export function PlansSection({
                     key={idx}
                     className="rounded-[18px] border border-white/[0.09] bg-[#131917] p-7"
                   >
-                    <div className="skeleton-shimmer h-6 w-40 rounded-md bg-white/[0.06]" />
-                    <div className="skeleton-shimmer mt-4 h-9 w-36 rounded-md bg-white/[0.06]" />
-                    <div className="skeleton-shimmer mt-6 h-1.5 w-full rounded-full bg-white/[0.06]" />
+                    <div className="skeleton-shimmer h-6 w-40 rounded-md bg-[rgba(255,255,255,0.06)]" />
+                    <div className="skeleton-shimmer mt-4 h-9 w-36 rounded-md bg-[rgba(255,255,255,0.06)]" />
+                    <div className="skeleton-shimmer mt-6 h-1.5 w-full rounded-full bg-[rgba(255,255,255,0.06)]" />
                     <div className="mt-6 space-y-3 border-y border-white/[0.08] py-4">
-                      <div className="skeleton-shimmer h-4 w-full rounded bg-white/[0.06]" />
-                      <div className="skeleton-shimmer h-4 w-full rounded bg-white/[0.06]" />
-                      <div className="skeleton-shimmer h-4 w-full rounded bg-white/[0.06]" />
-                      <div className="skeleton-shimmer h-4 w-full rounded bg-white/[0.06]" />
+                      <div className="skeleton-shimmer h-4 w-full rounded bg-[rgba(255,255,255,0.06)]" />
+                      <div className="skeleton-shimmer h-4 w-full rounded bg-[rgba(255,255,255,0.06)]" />
+                      <div className="skeleton-shimmer h-4 w-full rounded bg-[rgba(255,255,255,0.06)]" />
+                      <div className="skeleton-shimmer h-4 w-full rounded bg-[rgba(255,255,255,0.06)]" />
                     </div>
-                    <div className="skeleton-shimmer mt-6 h-11 w-full rounded-[10px] bg-white/[0.06]" />
+                    <div className="skeleton-shimmer mt-6 h-11 w-full rounded-md bg-[rgba(255,255,255,0.06)]" />
                   </div>
                 ))}
               </div>
@@ -269,7 +269,7 @@ export function PlansSection({
                 <button
                   type="button"
                   onClick={onRetryPlans}
-                  className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-[10px] border border-white/[0.16] bg-[#1B2320] px-4 text-sm font-medium text-[#EFF3F1] transition-[background-color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.98] [@media(hover:hover)]:hover:bg-[#232D29] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#74E3BE] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0D1110] cursor-pointer"
+                  className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-md border border-white/[0.16] bg-[#1B2320] px-4 text-sm font-medium text-[#EFF3F1] transition-[background-color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.98] [@media(hover:hover)]:hover:bg-[#232D29] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#74E3BE] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0D1110] cursor-pointer"
                 >
                   <RefreshCw className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
                   <span>Muat ulang</span>
@@ -333,7 +333,7 @@ export function PlansSection({
                           </div>
                           <div
                             aria-hidden="true"
-                            className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-white/10"
+                            className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[rgba(255,255,255,0.10)]"
                           >
                             <div
                               className={cn(
@@ -377,7 +377,7 @@ export function PlansSection({
                         <Link
                           to={isAuthenticated ? primaryCtaTarget : `/register?plan=${plan.id}`}
                           className={cn(
-                            "group inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-[10px] px-4 text-sm font-medium transition-[background-color,border-color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#74E3BE] focus-visible:ring-offset-2 focus-visible:ring-offset-[#131917]",
+                            "group inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-md px-4 text-sm font-medium transition-[background-color,border-color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#74E3BE] focus-visible:ring-offset-2 focus-visible:ring-offset-[#131917]",
                             isHighlighted
                               ? "bg-[#74E3BE] text-[#0B1411] [@media(hover:hover)]:hover:bg-[#8CEAC9]"
                               : "border border-white/[0.16] bg-[#1B2320] text-[#EFF3F1] [@media(hover:hover)]:hover:bg-[#232D29]",
@@ -433,7 +433,7 @@ export function FaqAndCtaSection({
         <div className="mx-auto w-full max-w-[1380px] px-5 py-24 sm:px-8 sm:py-28 lg:px-10 lg:py-36">
           <div className="grid grid-cols-1 items-start gap-12 lg:grid-cols-12 lg:gap-16">
             <Reveal className="lg:col-span-4">
-              <p className="font-mono text-xs uppercase tracking-[0.14em] text-brand-accent">
+              <p className="text-xs font-medium text-brand-accent">
                 PERTANYAAN UMUM
               </p>
               <h2
@@ -522,7 +522,7 @@ export function FaqAndCtaSection({
                     className={cn(
                       "transition-colors duration-200 ease-[var(--ease-out)]",
                       isOpen
-                        ? "rounded-2xl bg-[#E9EFEC]/80 px-5 py-6 sm:px-7 dark:bg-white/[0.045]"
+                        ? "rounded-2xl bg-[#E9EFEC]/80 px-5 py-6 sm:px-7 dark:bg-[rgba(255,255,255,0.045)]"
                         : cn(
                             "rounded-xl px-2 py-4 sm:px-3 [@media(hover:hover)]:hover:bg-surface-hover/55",
                             showDivider && "border-b border-border/60",
@@ -587,7 +587,7 @@ export function FaqAndCtaSection({
 
       <section className="mx-auto flex w-full max-w-[1380px] items-center px-5 py-20 sm:px-8 sm:py-24 lg:min-h-[calc(100dvh-5.5rem)] lg:px-10 lg:py-28">
         <Reveal y={16} duration={0.55} className="w-full">
-          <div className="relative flex min-h-[440px] w-full items-start overflow-hidden rounded-[24px] border-[1.5px] border-brand-accent/45 bg-white shadow-[0_24px_60px_-20px_rgba(16,59,46,0.16)] sm:min-h-[460px] sm:rounded-[28px] md:items-center lg:min-h-[445px] xl:min-h-[560px] dark:border-brand-accent/35 dark:bg-[#111514] dark:shadow-[0_28px_70px_-20px_rgba(0,0,0,0.7)]">
+          <div className="relative flex min-h-[440px] w-full items-start overflow-hidden rounded-[24px] border border-border-strong bg-surface shadow-[0_1px_3px_rgba(16,24,20,0.06)] sm:min-h-[460px] sm:rounded-[28px] md:items-center lg:min-h-[445px] xl:min-h-[560px] dark:border-border-strong dark:bg-[#111514] dark:shadow-none">
           <img
             src="/assets/landing-cta-light.webp"
             alt=""
@@ -616,7 +616,7 @@ export function FaqAndCtaSection({
                 to={primaryCtaTarget}
                 className={cn(
                   buttonVariants({ variant: "primary" }),
-                  "group h-12 rounded-[10px] px-6 text-sm font-medium sm:text-[0.95rem]",
+                  "group h-12 rounded-md px-6 text-sm font-medium sm:text-[0.95rem]",
                 )}
               >
                 <span>{primaryCtaLabel}</span>
@@ -630,7 +630,7 @@ export function FaqAndCtaSection({
                 to="/docs"
                 className={cn(
                   buttonVariants({ variant: "secondary" }),
-                  "h-12 rounded-[10px] px-6 text-sm font-medium sm:text-[0.95rem]",
+                  "h-12 rounded-md px-6 text-sm font-medium sm:text-[0.95rem]",
                 )}
               >
                 <span>Baca Dokumentasi</span>

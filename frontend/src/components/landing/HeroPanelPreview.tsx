@@ -187,7 +187,7 @@ export function HeroPanelPreview({ baseDomain }: HeroPanelPreviewProps) {
         className="pointer-events-none select-none absolute inset-0 hidden h-full w-full object-cover object-center dark:block"
       />
 
-      <div className="relative z-10 flex w-full flex-1 flex-col justify-between overflow-hidden rounded-[14px] border border-black/10 bg-white text-[#101A17] shadow-[0_18px_40px_-12px_rgba(14,17,16,0.22)] dark:border-white/10 dark:bg-[#111614] dark:text-[#EFF3F1] dark:shadow-[0_20px_44px_-12px_rgba(0,0,0,0.65)]">
+      <div className="relative z-10 flex w-full flex-1 flex-col justify-between overflow-hidden rounded-lg border border-black/10 bg-surface text-[#101A17] shadow-[0_18px_40px_-12px_rgba(14,17,16,0.22)] dark:border-white/10 dark:bg-[#111614] dark:text-[#EFF3F1] dark:shadow-[0_20px_44px_-12px_rgba(0,0,0,0.65)]">
         <div className="flex flex-1 flex-col">
           <div
             role="tablist"
@@ -291,7 +291,7 @@ export function HeroPanelPreview({ baseDomain }: HeroPanelPreviewProps) {
                                 className={cn(
                                   "min-h-9 min-w-[38px] rounded-[6px] px-2 font-mono text-[11px] tabular-nums transition-[color,background-color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas sm:min-h-7 cursor-pointer",
                                   selected
-                                    ? "bg-white font-semibold text-brand-accent shadow-[0_1px_2px_rgba(16,24,20,0.08)] dark:bg-[#1D2421] dark:shadow-none"
+                                    ? "bg-surface font-semibold text-brand-accent shadow-[0_1px_2px_rgba(16,24,20,0.08)] dark:bg-[#1D2421] dark:shadow-none"
                                     : "text-[#55645E] [@media(hover:hover)]:hover:text-[#101A17] dark:text-[#8EA099] dark:[@media(hover:hover)]:hover:text-[#EFF3F1]",
                                 )}
                               >
@@ -353,7 +353,7 @@ export function HeroPanelPreview({ baseDomain }: HeroPanelPreviewProps) {
                     </div>
                   </div>
 
-                  <div className="flex items-center justify-between gap-2 rounded-[10px] border border-border-hairline bg-[#F4F6F4] px-3.5 py-2.5 text-[11.5px] text-[#4B5853] dark:bg-[#0B100E] dark:text-[#9AA6A1]">
+                  <div className="flex items-center justify-between gap-2 rounded-md border border-border-hairline bg-[#F4F6F4] px-3.5 py-2.5 text-[11.5px] text-[#4B5853] dark:bg-[#0B100E] dark:text-[#9AA6A1]">
                     <span>Password ditampilkan satu kali agar kredensial tetap aman</span>
                     <Lock className="h-3.5 w-3.5 shrink-0" strokeWidth={1.5} aria-hidden="true" />
                   </div>
@@ -382,7 +382,7 @@ export function HeroPanelPreview({ baseDomain }: HeroPanelPreviewProps) {
                             "flex w-full items-center justify-between gap-3 px-3.5 py-3 text-left text-[12.5px] transition-colors duration-150 ease-[var(--ease-out)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas sm:py-3.5 cursor-pointer",
                             isSelected
                               ? "bg-brand-accent-soft"
-                              : "[@media(hover:hover)]:hover:bg-[#F4F6F4] dark:[@media(hover:hover)]:hover:bg-white/[0.03]",
+                              : "[@media(hover:hover)]:hover:bg-[#F4F6F4] dark:[@media(hover:hover)]:hover:bg-[rgba(255,255,255,0.03)]",
                           )}
                         >
                           <div className="flex min-w-0 items-center gap-2">
@@ -462,7 +462,7 @@ export function HeroPanelPreview({ baseDomain }: HeroPanelPreviewProps) {
                         "inline-flex min-h-8 items-center rounded-[6px] px-2 font-mono text-[11px] transition-[color,background-color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas sm:min-h-7 cursor-pointer",
                         selected
                           ? "bg-brand-accent-soft font-medium text-brand-accent"
-                          : "text-[#55645E] [@media(hover:hover)]:hover:bg-black/[0.04] [@media(hover:hover)]:hover:text-[#101A17] dark:text-[#8EA099] dark:[@media(hover:hover)]:hover:bg-white/[0.05] dark:[@media(hover:hover)]:hover:text-[#EFF3F1]",
+                          : "text-[#55645E] [@media(hover:hover)]:hover:bg-black/[0.04] [@media(hover:hover)]:hover:text-[#101A17] dark:text-[#8EA099] dark:[@media(hover:hover)]:hover:bg-[rgba(255,255,255,0.05)] dark:[@media(hover:hover)]:hover:text-[#EFF3F1]",
                       )}
                     >
                       {row.subdomain}
@@ -482,7 +482,7 @@ export function HeroPanelPreview({ baseDomain }: HeroPanelPreviewProps) {
                           "inline-flex min-h-8 items-center rounded-[6px] px-2 font-mono text-[11px] transition-[color,background-color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas sm:min-h-7 cursor-pointer",
                           selected
                             ? "bg-brand-accent-soft font-medium text-brand-accent"
-                            : "text-[#55645E] [@media(hover:hover)]:hover:bg-black/[0.04] [@media(hover:hover)]:hover:text-[#101A17] dark:text-[#8EA099] dark:[@media(hover:hover)]:hover:bg-white/[0.05] dark:[@media(hover:hover)]:hover:text-[#EFF3F1]",
+                            : "text-[#55645E] [@media(hover:hover)]:hover:bg-black/[0.04] [@media(hover:hover)]:hover:text-[#101A17] dark:text-[#8EA099] dark:[@media(hover:hover)]:hover:bg-[rgba(255,255,255,0.05)] dark:[@media(hover:hover)]:hover:text-[#EFF3F1]",
                         )}
                       >
                         {db.name}
@@ -501,7 +501,7 @@ export function HeroPanelPreview({ baseDomain }: HeroPanelPreviewProps) {
                           "inline-flex min-h-8 items-center rounded-[6px] px-2 font-mono text-[11px] transition-[color,background-color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas sm:min-h-7 cursor-pointer",
                           selected
                             ? "bg-brand-accent-soft font-medium text-brand-accent"
-                            : "text-[#55645E] [@media(hover:hover)]:hover:bg-black/[0.04] [@media(hover:hover)]:hover:text-[#101A17] dark:text-[#8EA099] dark:[@media(hover:hover)]:hover:bg-white/[0.05] dark:[@media(hover:hover)]:hover:text-[#EFF3F1]",
+                            : "text-[#55645E] [@media(hover:hover)]:hover:bg-black/[0.04] [@media(hover:hover)]:hover:text-[#101A17] dark:text-[#8EA099] dark:[@media(hover:hover)]:hover:bg-[rgba(255,255,255,0.05)] dark:[@media(hover:hover)]:hover:text-[#EFF3F1]",
                         )}
                       >
                         {fileName}

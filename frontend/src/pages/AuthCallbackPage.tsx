@@ -77,13 +77,13 @@ export function AuthCallbackPage() {
           <AuthAlert tone="error" message={errorMessage} />
           <Link
             to="/login"
-            className={cn(buttonVariants({ variant: "primary" }), "h-11 sm:h-10 w-full rounded-[10px]")}
+            className={cn(buttonVariants({ variant: "primary" }), "h-11 sm:h-10 w-full rounded-md")}
           >
             Kembali ke halaman masuk
           </Link>
         </div>
       ) : (
-        <div className="surface-card flex items-center gap-3 rounded-[14px] p-5 text-sm text-text-secondary">
+        <div className="surface-card flex items-center gap-3 rounded-lg p-5 text-sm text-text-secondary">
           <Loader2
             className="h-4 w-4 shrink-0 animate-spin motion-reduce:animate-none text-text-muted"
             strokeWidth={1.5}
