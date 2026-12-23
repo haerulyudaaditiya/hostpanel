@@ -88,8 +88,8 @@ func TestMigrateAndIdempotency(t *testing.T) {
 	if err := st.DB().QueryRowContext(ctx, `PRAGMA user_version;`).Scan(&uv); err != nil {
 		t.Fatalf("read user_version: %v", err)
 	}
-	if uv != 7 {
-		t.Fatalf("user_version = %d, want 7", uv)
+	if uv != 8 {
+		t.Fatalf("user_version = %d, want 8", uv)
 	}
 }
 
@@ -482,8 +482,8 @@ func TestMigrateV2ToV3AuditLogsAndIndexes(t *testing.T) {
 	if err := st.DB().QueryRowContext(ctx, `PRAGMA user_version`).Scan(&version); err != nil {
 		t.Fatalf("read user_version: %v", err)
 	}
-	if version != 7 {
-		t.Fatalf("user_version = %d, want 7", version)
+	if version != 8 {
+		t.Fatalf("user_version = %d, want 8", version)
 	}
 
 	var targetUserID sql.NullInt64
@@ -658,8 +658,8 @@ func TestMigrateV3ToV4PreservesDataAndIdempotency(t *testing.T) {
 	if err := st.DB().QueryRowContext(ctx, `PRAGMA user_version`).Scan(&version); err != nil {
 		t.Fatalf("read user_version: %v", err)
 	}
-	if version != 7 {
-		t.Fatalf("user_version = %d, want 7", version)
+	if version != 8 {
+		t.Fatalf("user_version = %d, want 8", version)
 	}
 
 	u, err := st.GetUserByEmail(ctx, "alice@example.test")
@@ -810,8 +810,8 @@ func TestMigrateV4ToV5PreservesDataAndConstraints(t *testing.T) {
 	if err := st.DB().QueryRowContext(ctx, `PRAGMA user_version`).Scan(&uv); err != nil {
 		t.Fatalf("read user_version: %v", err)
 	}
-	if uv != 7 {
-		t.Fatalf("user_version = %d, want 7", uv)
+	if uv != 8 {
+		t.Fatalf("user_version = %d, want 8", uv)
 	}
 
 	u, err := st.GetUserByEmail(ctx, "alice@example.test")
@@ -926,8 +926,8 @@ func TestMigrateV5ToV6AndClientBackupsCRUD(t *testing.T) {
 	if err := st.DB().QueryRowContext(ctx, `PRAGMA user_version`).Scan(&uv); err != nil {
 		t.Fatalf("read user_version: %v", err)
 	}
-	if uv != 7 {
-		t.Fatalf("user_version = %d, want 7", uv)
+	if uv != 8 {
+		t.Fatalf("user_version = %d, want 8", uv)
 	}
 
 	if _, err := st.DB().ExecContext(ctx,
@@ -1071,8 +1071,8 @@ func TestMigrateV6ToV7AndTOTPLifecycle(t *testing.T) {
 	if err := st.DB().QueryRowContext(ctx, `PRAGMA user_version`).Scan(&uv); err != nil {
 		t.Fatalf("read user_version: %v", err)
 	}
-	if uv != 7 {
-		t.Fatalf("user_version = %d, want 7", uv)
+	if uv != 8 {
+		t.Fatalf("user_version = %d, want 8", uv)
 	}
 
 	admin, err := st.GetUserByEmail(ctx, "admin@example.test")
@@ -1114,5 +1114,115 @@ func TestMigrateV6ToV7AndTOTPLifecycle(t *testing.T) {
 	}
 	if disabled.TOTPEnabled || disabled.TOTPSecretEnc != "" || disabled.TOTPLastStep != 0 || disabled.TOTPRecoveryHashes != "[]" {
 		t.Fatalf("unexpected disabled user: %+v", disabled)
+	}
+}
+
+func TestMigrateV7ToV8AndGitHubConnection(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	st := openTestStore(t)
+
+	v7Stmts := []string{
+		`CREATE TABLE plans (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			name TEXT NOT NULL UNIQUE,
+			price_idr INTEGER NOT NULL DEFAULT 20000,
+			max_domains INTEGER NOT NULL DEFAULT 2,
+			max_databases INTEGER NOT NULL DEFAULT 2,
+			disk_quota_mb INTEGER NOT NULL DEFAULT 150,
+			max_upload_mb INTEGER NOT NULL DEFAULT 30,
+			is_active INTEGER NOT NULL DEFAULT 1,
+			created_at TEXT NOT NULL DEFAULT (datetime('now')),
+			updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+		)`,
+		`CREATE TABLE users (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			name TEXT NOT NULL,
+			username TEXT UNIQUE,
+			email TEXT NOT NULL UNIQUE,
+			password_hash TEXT,
+			google_sub TEXT UNIQUE,
+			email_verified_at TEXT,
+			role TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('admin', 'user')),
+			status TEXT NOT NULL DEFAULT 'onboarding' CHECK (status IN ('onboarding', 'pending', 'active', 'suspended')),
+			plan_id INTEGER REFERENCES plans(id) ON DELETE RESTRICT,
+			token_version INTEGER NOT NULL DEFAULT 1,
+			expires_at TEXT,
+			expiry_reminded_at TEXT,
+			suspend_reason TEXT CHECK (suspend_reason IN ('billing', 'admin')),
+			php_display_errors INTEGER NOT NULL DEFAULT 0 CHECK (php_display_errors IN (0, 1)),
+			php_memory_limit_mb INTEGER NOT NULL DEFAULT 128 CHECK (php_memory_limit_mb IN (64, 128, 256)),
+			php_max_execution_time INTEGER NOT NULL DEFAULT 30 CHECK (php_max_execution_time IN (30, 60, 120)),
+			totp_secret_enc TEXT NOT NULL DEFAULT '',
+			totp_enabled INTEGER NOT NULL DEFAULT 0 CHECK (totp_enabled IN (0, 1)),
+			totp_recovery_hashes TEXT NOT NULL DEFAULT '[]',
+			totp_last_step INTEGER NOT NULL DEFAULT 0,
+			created_at TEXT NOT NULL DEFAULT (datetime('now')),
+			updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+		)`,
+		`INSERT INTO users (name, username, email, role, status) VALUES
+			('User One', 'userone', 'one@example.test', 'user', 'active'),
+			('User Two', 'usertwo', 'two@example.test', 'user', 'active'),
+			('User Three', 'userthree', 'three@example.test', 'user', 'active')`,
+		`PRAGMA user_version = 7`,
+	}
+	for _, stmt := range v7Stmts {
+		if _, err := st.DB().ExecContext(ctx, stmt); err != nil {
+			t.Fatalf("seed v7 stmt error = %v", err)
+		}
+	}
+
+	if err := st.Migrate(ctx); err != nil {
+		t.Fatalf("Migrate() v7->v8 error = %v", err)
+	}
+	if err := st.Migrate(ctx); err != nil {
+		t.Fatalf("second Migrate() error = %v", err)
+	}
+
+	var uv int
+	if err := st.DB().QueryRowContext(ctx, `PRAGMA user_version`).Scan(&uv); err != nil {
+		t.Fatalf("read user_version: %v", err)
+	}
+	if uv != 8 {
+		t.Fatalf("user_version = %d, want 8", uv)
+	}
+
+	u1, err := st.GetUserByEmail(ctx, "one@example.test")
+	if err != nil {
+		t.Fatalf("GetUserByEmail(one): %v", err)
+	}
+	u2, err := st.GetUserByEmail(ctx, "two@example.test")
+	if err != nil {
+		t.Fatalf("GetUserByEmail(two): %v", err)
+	}
+
+	// Empty string github_id values are permitted on multiple rows by partial unique index.
+	if _, err := st.DB().ExecContext(ctx, `UPDATE users SET github_id = '' WHERE email IN ('two@example.test', 'three@example.test')`); err != nil {
+		t.Fatalf("partial unique index rejected empty github_id values: %v", err)
+	}
+
+	updated, err := st.UpdateUserGitHubConnection(ctx, u1.ID, "123456", "octouser", "v1:enc", "read:user user:email repo")
+	if err != nil {
+		t.Fatalf("UpdateUserGitHubConnection: %v", err)
+	}
+	if !updated.GitHubConnected || updated.GitHubID != "123456" || updated.GitHubUsername != "octouser" || updated.GitHubTokenEnc != "v1:enc" || updated.GitHubConnectedAt == nil {
+		t.Fatalf("unexpected updated github user: %+v", updated)
+	}
+
+	found, err := st.GetUserByGitHubID(ctx, "123456")
+	if err != nil || found.ID != u1.ID {
+		t.Fatalf("GetUserByGitHubID = (%+v, %v), want id=%d", found, err, u1.ID)
+	}
+
+	if _, err := st.UpdateUserGitHubConnection(ctx, u2.ID, "123456", "other", "v1:enc2", "repo"); err != ErrGitHubIDTaken {
+		t.Fatalf("duplicate github_id err = %v, want ErrGitHubIDTaken", err)
+	}
+
+	cleared, err := st.ClearUserGitHubConnection(ctx, u1.ID)
+	if err != nil {
+		t.Fatalf("ClearUserGitHubConnection: %v", err)
+	}
+	if cleared.GitHubConnected || cleared.GitHubID != "" || cleared.GitHubUsername != "" || cleared.GitHubTokenEnc != "" || cleared.GitHubScope != "" || cleared.GitHubConnectedAt != nil {
+		t.Fatalf("unexpected cleared github user: %+v", cleared)
 	}
 }

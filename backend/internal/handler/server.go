@@ -38,6 +38,7 @@ type ServerConfig struct {
 	Mailer            mailer.Mailer
 	Turnstile         turnstile.Verifier
 	GoogleOAuth       oauth.GoogleProvider
+	GitHubOAuth       oauth.GitHubProvider
 	WebUIFS           fs.FS
 	LifecycleMu       *sync.Mutex
 	AuthNow           func() time.Time
@@ -74,6 +75,12 @@ func WithTurnstile(v turnstile.Verifier) ServerOption {
 func WithGoogleOAuth(g oauth.GoogleProvider) ServerOption {
 	return func(sc *ServerConfig) {
 		sc.GoogleOAuth = g
+	}
+}
+
+func WithGitHubOAuth(g oauth.GitHubProvider) ServerOption {
+	return func(sc *ServerConfig) {
+		sc.GitHubOAuth = g
 	}
 }
 
@@ -123,12 +130,16 @@ func NewServer(cfg config.Config, st *store.Store, exec executor.Executor, opts 
 	if sc.GoogleOAuth == nil {
 		sc.GoogleOAuth = oauth.NewGoogleClient(cfg)
 	}
+	if sc.GitHubOAuth == nil {
+		sc.GitHubOAuth = oauth.NewGitHubClient(cfg)
+	}
 
 	authSvc := service.NewAuthService(st, cfg.JWTSecret, service.AuthDeps{
 		AppOrigin: cfg.AppOrigin,
 		Mailer:    sc.Mailer,
 		Turnstile: sc.Turnstile,
 		Google:    sc.GoogleOAuth,
+		GitHub:    sc.GitHubOAuth,
 		Now:       sc.AuthNow,
 	})
 	lifecycleMu := sc.LifecycleMu
@@ -177,6 +188,8 @@ func NewServer(cfg config.Config, st *store.Store, exec executor.Executor, opts 
 	api.POST("/auth/reset-password", authHandler.ResetPassword, resetLimiter.Middleware())
 	api.GET("/auth/google/start", authHandler.GoogleStart, oauthLimiter.Middleware())
 	api.GET("/auth/google/callback", authHandler.GoogleCallback, oauthLimiter.Middleware())
+	api.GET("/auth/github", authHandler.GitHubStart, oauthLimiter.Middleware())
+	api.GET("/auth/github/callback", authHandler.GitHubCallback, oauthLimiter.Middleware())
 
 	authGroup := api.Group("/auth", requireAuth)
 	authGroup.POST("/logout", authHandler.Logout)
@@ -226,6 +239,8 @@ func NewServer(cfg config.Config, st *store.Store, exec executor.Executor, opts 
 	panelGroup.POST("/files/compress", panelHandler.CompressFiles)
 	panelGroup.GET("/files/download", panelHandler.DownloadFile)
 	panelGroup.POST("/sftp/reset-password", panelHandler.ResetSFTPPassword, middleware.BlockDuringImpersonation(), panelSFTPLimiter.UserMiddleware())
+	panelGroup.GET("/github/connect", authHandler.GitHubConnect, middleware.BlockDuringImpersonation(), oauthLimiter.UserMiddleware())
+	panelGroup.POST("/github/disconnect", authHandler.GitHubDisconnect, middleware.BlockDuringImpersonation(), oauthLimiter.UserMiddleware())
 	panelGroup.GET("/logs", panelHandler.GetErrorLog, panelLogsLimiter.UserMiddleware())
 	panelGroup.GET("/logs/error", panelHandler.GetErrorLog, panelLogsLimiter.UserMiddleware())
 	panelGroup.DELETE("/logs", panelHandler.ClearErrorLog)

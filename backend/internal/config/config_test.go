@@ -50,14 +50,52 @@ func TestLoadDevDefaults(t *testing.T) {
 	if cfg.HostingDataDir() != filepath.Clean("./data/mock-hosting") {
 		t.Errorf("HostingDataDir() = %q, want %q", cfg.HostingDataDir(), filepath.Clean("./data/mock-hosting"))
 	}
-	if cfg.GoogleOAuthEnabled() || cfg.TurnstileEnabled() || cfg.ResendEnabled() {
+	if cfg.GoogleOAuthEnabled() || cfg.GitHubOAuthEnabled() || cfg.TurnstileEnabled() || cfg.ResendEnabled() {
 		t.Errorf("expected optional auth integrations disabled by default")
 	}
 	if cfg.GoogleRedirectURL != "http://localhost:5173/api/auth/google/callback" {
 		t.Errorf("GoogleRedirectURL = %q, want http://localhost:5173/api/auth/google/callback", cfg.GoogleRedirectURL)
 	}
+	if cfg.GitHubRedirectURL != "http://localhost:5173/api/auth/github/callback" {
+		t.Errorf("GitHubRedirectURL = %q, want http://localhost:5173/api/auth/github/callback", cfg.GitHubRedirectURL)
+	}
 	if cfg.MailFrom != "HostPanel <no-reply@hostpanel.local>" {
 		t.Errorf("MailFrom = %q, want HostPanel <no-reply@hostpanel.local>", cfg.MailFrom)
+	}
+}
+
+func TestGitHubOAuthConfigValidation(t *testing.T) {
+	full := writeTempEnv(t, `
+GITHUB_CLIENT_ID=gh-id
+GITHUB_CLIENT_SECRET=gh-secret
+GITHUB_REDIRECT_URL=https://panel.example.test/api/auth/github/callback
+`)
+	cfg, err := Load(full)
+	if err != nil {
+		t.Fatalf("Load() valid github oauth error = %v", err)
+	}
+	if !cfg.GitHubOAuthEnabled() {
+		t.Fatal("expected GitHubOAuthEnabled() = true when all 3 values are set")
+	}
+
+	missingRedirect := cfg
+	missingRedirect.GitHubRedirectURL = "   "
+	if missingRedirect.GitHubOAuthEnabled() {
+		t.Fatal("expected GitHubOAuthEnabled() = false when redirect URL is blank")
+	}
+
+	partial := writeTempEnv(t, `GITHUB_CLIENT_ID=gh-id`)
+	if _, err := Load(partial); err == nil {
+		t.Fatal("expected error when only GITHUB_CLIENT_ID is set")
+	}
+
+	badRedirect := writeTempEnv(t, `
+GITHUB_CLIENT_ID=gh-id
+GITHUB_CLIENT_SECRET=gh-secret
+GITHUB_REDIRECT_URL=ftp://panel.example.test/callback
+`)
+	if _, err := Load(badRedirect); err == nil {
+		t.Fatal("expected error for invalid GITHUB_REDIRECT_URL")
 	}
 }
 

@@ -94,9 +94,9 @@ func VerifyCode(secret, code string, at time.Time) (int64, bool, error) {
 	return matchedStep, matched, nil
 }
 
-func EncryptSecret(secret string, keyMaterial []byte) (string, error) {
-	if _, err := decodeSecret(secret); err != nil {
-		return "", err
+func EncryptString(plaintext string, keyMaterial []byte) (string, error) {
+	if plaintext == "" {
+		return "", ErrInvalidSecret
 	}
 	aead, err := newAESGCM(keyMaterial)
 	if err != nil {
@@ -106,11 +106,11 @@ func EncryptSecret(secret string, keyMaterial []byte) (string, error) {
 	if _, err := rand.Read(nonce); err != nil {
 		return "", fmt.Errorf("generate gcm nonce: %w", err)
 	}
-	sealed := aead.Seal(nonce, nonce, []byte(strings.ToUpper(strings.TrimSpace(secret))), nil)
+	sealed := aead.Seal(nonce, nonce, []byte(plaintext), nil)
 	return encPrefix + base64.StdEncoding.EncodeToString(sealed), nil
 }
 
-func DecryptSecret(encoded string, keyMaterial []byte) (string, error) {
+func DecryptString(encoded string, keyMaterial []byte) (string, error) {
 	if !strings.HasPrefix(encoded, encPrefix) {
 		return "", ErrInvalidCiphertext
 	}
@@ -132,7 +132,21 @@ func DecryptSecret(encoded string, keyMaterial []byte) (string, error) {
 	if err != nil {
 		return "", ErrInvalidCiphertext
 	}
-	secret := string(plain)
+	return string(plain), nil
+}
+
+func EncryptSecret(secret string, keyMaterial []byte) (string, error) {
+	if _, err := decodeSecret(secret); err != nil {
+		return "", err
+	}
+	return EncryptString(strings.ToUpper(strings.TrimSpace(secret)), keyMaterial)
+}
+
+func DecryptSecret(encoded string, keyMaterial []byte) (string, error) {
+	secret, err := DecryptString(encoded, keyMaterial)
+	if err != nil {
+		return "", err
+	}
 	if _, err := decodeSecret(secret); err != nil {
 		return "", ErrInvalidCiphertext
 	}

@@ -3,6 +3,7 @@ import { api, type PublicStatus } from "@/lib/api";
 
 export interface AuthPublicConfig {
   googleOAuthEnabled: boolean;
+  githubOAuthEnabled: boolean;
   turnstileSiteKey: string;
   loading: boolean;
 }
@@ -31,6 +32,7 @@ function fetchPublicStatusCached(): Promise<PublicStatus> {
 export function useAuthPublicConfig(): AuthPublicConfig {
   const [config, setConfig] = useState<AuthPublicConfig>(() => ({
     googleOAuthEnabled: cachedStatus?.google_oauth_enabled ?? false,
+    githubOAuthEnabled: cachedStatus?.github_oauth_enabled ?? false,
     turnstileSiteKey: cachedStatus?.turnstile_site_key ?? "",
     loading: cachedStatus === null,
   }));
@@ -47,6 +49,7 @@ export function useAuthPublicConfig(): AuthPublicConfig {
         }
         setConfig({
           googleOAuthEnabled: Boolean(status.google_oauth_enabled),
+          githubOAuthEnabled: Boolean(status.github_oauth_enabled),
           turnstileSiteKey: status.turnstile_site_key?.trim() ?? "",
           loading: false,
         });
@@ -57,6 +60,7 @@ export function useAuthPublicConfig(): AuthPublicConfig {
         }
         setConfig({
           googleOAuthEnabled: false,
+          githubOAuthEnabled: false,
           turnstileSiteKey: "",
           loading: false,
         });

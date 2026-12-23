@@ -4,38 +4,14 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { AuthAlert, AuthShell } from "@/components/auth/auth-shell";
 import { buttonVariants } from "@/components/ui/button";
 import { getDefaultRouteForUser, useAuth } from "@/lib/auth";
+import { formatOAuthError } from "@/lib/error-messages";
 import { cn } from "@/lib/utils";
-
-function resolveCallbackError(raw: string | null): string | null {
-  if (!raw) {
-    return null;
-  }
-  switch (raw) {
-    case "admin_oauth_forbidden":
-      return "Akun admin tidak dapat masuk dengan Google. Gunakan email dan password.";
-    case "account_suspended":
-      return "Akun Anda sedang ditangguhkan. Hubungi admin untuk mengaktifkannya kembali.";
-    case "disabled":
-    case "oauth_disabled":
-      return "Masuk dengan Google saat ini belum tersedia.";
-    case "email_not_verified":
-      return "Email pada akun Google Anda belum terverifikasi.";
-    case "oauth_conflict":
-      return "Email ini sudah terhubung dengan akun Google lain.";
-    case "cancelled":
-    case "access_denied":
-      return "Proses masuk dengan Google dibatalkan.";
-    case "oauth_failed":
-    default:
-      return "Autentikasi Google gagal. Silakan coba masuk kembali.";
-  }
-}
 
 export function AuthCallbackPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { refresh } = useAuth();
-  const errorMessage = resolveCallbackError(searchParams.get("error"));
+  const errorMessage = formatOAuthError(searchParams.get("error"));
   const planParam = searchParams.get("plan");
 
   useEffect(() => {
@@ -65,10 +41,10 @@ export function AuthCallbackPage() {
 
   return (
     <AuthShell
-      title={errorMessage ? "Gagal masuk dengan Google" : "Memverifikasi sesi..."}
+      title={errorMessage ? "Gagal masuk" : "Memverifikasi sesi..."}
       description={
         errorMessage
-          ? "Gagal menyelesaikan proses masuk dengan Google."
+          ? "Gagal menyelesaikan proses autentikasi."
           : "Mohon tunggu sebentar, Anda sedang diarahkan ke panel."
       }
     >

@@ -102,6 +102,41 @@ func TestEncryptDecryptSecretRoundTrip(t *testing.T) {
 	}
 }
 
+func TestEncryptDecryptStringRoundTrip(t *testing.T) {
+	t.Parallel()
+
+	rawToken := "gho_aBcDeFg1234567890_XyZ"
+	key := []byte("hostpanel-github-oauth-v1:super-secret-jwt-key-32chars")
+
+	if _, err := EncryptString("", key); !errors.Is(err, ErrInvalidSecret) {
+		t.Fatalf("empty EncryptString err = %v, want ErrInvalidSecret", err)
+	}
+
+	enc, err := EncryptString(rawToken, key)
+	if err != nil {
+		t.Fatalf("EncryptString() error = %v", err)
+	}
+	if !strings.HasPrefix(enc, "v1:") || strings.Contains(enc, rawToken) {
+		t.Fatalf("unexpected encrypted string format: %q", enc)
+	}
+
+	dec, err := DecryptString(enc, key)
+	if err != nil {
+		t.Fatalf("DecryptString() error = %v", err)
+	}
+	if dec != rawToken {
+		t.Fatalf("decrypted = %q, want %q", dec, rawToken)
+	}
+
+	if _, err := DecryptString(enc, []byte("wrong-key-material-for-testing-32chars")); !errors.Is(err, ErrInvalidCiphertext) {
+		t.Fatalf("wrong key err = %v, want ErrInvalidCiphertext", err)
+	}
+	tampered := enc[:len(enc)-2] + "AA"
+	if _, err := DecryptString(tampered, key); !errors.Is(err, ErrInvalidCiphertext) {
+		t.Fatalf("tampered ciphertext err = %v, want ErrInvalidCiphertext", err)
+	}
+}
+
 func TestRecoveryCodesSingleUse(t *testing.T) {
 	t.Parallel()
 

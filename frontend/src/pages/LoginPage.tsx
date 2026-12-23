@@ -2,6 +2,7 @@ import { Eye, EyeOff } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { AuthAlert, AuthShell } from "@/components/auth/auth-shell";
+import { GitHubAuthButton } from "@/components/auth/github-auth-button";
 import { AuthDivider, GoogleAuthButton } from "@/components/auth/google-auth-button";
 import { TurnstileWidget } from "@/components/auth/turnstile-widget";
 import { Button } from "@/components/ui/button";
@@ -10,7 +11,7 @@ import { Label } from "@/components/ui/label";
 import { useAuthPublicConfig } from "@/hooks/use-auth-public-config";
 import { api } from "@/lib/api";
 import { getDefaultRouteForUser, useAuth } from "@/lib/auth";
-import { formatApiError } from "@/lib/error-messages";
+import { formatApiError, formatOAuthError } from "@/lib/error-messages";
 import { cn } from "@/lib/utils";
 
 interface LoginLocationState {
@@ -30,33 +31,6 @@ function resolvePostLoginRoute(defaultRoute: string, from?: string): string {
   return defaultRoute;
 }
 
-function resolveOAuthErrorMessage(code: string | null): string | null {
-  if (!code) {
-    return null;
-  }
-  switch (code) {
-    case "disabled":
-    case "oauth_disabled":
-      return "Masuk dengan Google saat ini belum tersedia.";
-    case "admin_oauth_forbidden":
-      return "Akun admin tidak dapat masuk dengan Google. Gunakan email dan password.";
-    case "account_suspended":
-      return "Akun Anda sedang ditangguhkan. Hubungi admin untuk mengaktifkannya kembali.";
-    case "email_not_verified":
-      return "Email pada akun Google Anda belum terverifikasi.";
-    case "oauth_conflict":
-      return "Email ini sudah terhubung dengan akun Google lain.";
-    case "cancelled":
-    case "access_denied":
-      return "Proses masuk dengan Google dibatalkan.";
-    case "session":
-      return "Sesi Google tidak dapat diverifikasi. Silakan coba masuk kembali.";
-    case "oauth_failed":
-    default:
-      return "Gagal masuk dengan Google. Silakan coba lagi atau gunakan email dan password.";
-  }
-}
-
 export function LoginPage() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -69,7 +43,7 @@ export function LoginPage() {
   const resetSuccess = searchParams.get("reset") === "1";
   const verifiedSuccess = searchParams.get("verified") === "1";
   const sessionExpired = searchParams.get("expired") === "1";
-  const oauthError = resolveOAuthErrorMessage(searchParams.get("oauth_error"));
+  const oauthError = formatOAuthError(searchParams.get("oauth_error"));
   const locationState = (location.state as LoginLocationState | null) ?? null;
 
   const [email, setEmail] = useState("");
@@ -237,7 +211,10 @@ export function LoginPage() {
     >
       <AuthAlert tone={alertTone} message={alertMessage} shakeKey={errorShakeKey} />
 
-      <GoogleAuthButton disabled={submitting} />
+      <div className="space-y-2.5">
+        <GoogleAuthButton disabled={submitting} />
+        <GitHubAuthButton disabled={submitting} />
+      </div>
 
       <AuthDivider />
 

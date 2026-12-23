@@ -47,8 +47,13 @@ const (
 	autoUsernameMin      = 10000
 	autoUsernameRange    = 90000 // [10000, 99999]
 	autoUsernameAttempts = 10
-	jwtIssuer            = "hostpanel"
-	oauthJWTIssuer       = "hostpanel-oauth"
+	OAuthProviderGoogle = "google"
+	OAuthProviderGitHub = "github"
+	OAuthModeLogin      = "login"
+	OAuthModeLink       = "link"
+
+	jwtIssuer      = "hostpanel"
+	oauthJWTIssuer = "hostpanel-oauth"
 )
 
 // #nosec G101 -- dummy bcrypt hash used only for constant-time missing-user/no-password login checks
@@ -76,9 +81,12 @@ type ImpersonatorInfo struct {
 }
 
 type OAuthStateClaims struct {
-	State    string `json:"state"`
-	Verifier string `json:"verifier"`
-	Plan     string `json:"plan,omitempty"`
+	Provider   string `json:"provider"`
+	Mode       string `json:"mode"`
+	LinkUserID int64  `json:"link_uid,omitempty"`
+	State      string `json:"state"`
+	Verifier   string `json:"verifier,omitempty"`
+	Plan       string `json:"plan,omitempty"`
 	jwt.RegisteredClaims
 }
 
@@ -156,6 +164,7 @@ type AuthDeps struct {
 	Mailer    mailer.Mailer
 	Turnstile turnstile.Verifier
 	Google    oauth.GoogleProvider
+	GitHub    oauth.GitHubProvider
 	Now       func() time.Time
 }
 
@@ -171,6 +180,7 @@ type AuthService struct {
 	mailer           mailer.Mailer
 	turnstile        turnstile.Verifier
 	google           oauth.GoogleProvider
+	github           oauth.GitHubProvider
 	now              func() time.Time
 	generateUsername func() (string, error)
 	totpFailMu       sync.Mutex
@@ -199,6 +209,7 @@ func NewAuthService(st *store.Store, jwtSecret string, deps ...AuthDeps) *AuthSe
 		mailer:           d.Mailer,
 		turnstile:        d.Turnstile,
 		google:           d.Google,
+		github:           d.GitHub,
 		now:              nowFn,
 		generateUsername: generateAutoUsername,
 		totpFailures:     make(map[int64]totpFailureWindow),
@@ -211,6 +222,18 @@ func (s *AuthService) GoogleOAuthEnabled() bool {
 
 func (s *AuthService) GoogleAuthURL(state, codeChallenge string) string {
 	return s.google.AuthURL(state, codeChallenge)
+}
+
+func (s *AuthService) GitHubOAuthEnabled() bool {
+	return s.github != nil && s.github.Enabled()
+}
+
+func (s *AuthService) GitHubAuthURL(state string) string {
+	return s.github.AuthURL(state)
+}
+
+func (s *AuthService) githubTokenKey() []byte {
+	return []byte("hostpanel-github-oauth-v1:" + string(s.jwtSecret))
 }
 
 func (s *AuthService) SignToken(user store.User) (string, error) {
@@ -314,16 +337,31 @@ func (s *AuthService) ParseToken(tokenStr string) (SessionClaims, error) {
 }
 
 func (s *AuthService) SignOAuthState(state, verifier, plan string) (string, error) {
-	now := s.now().UTC()
-	claims := OAuthStateClaims{
+	return s.signOAuthStateClaims(OAuthStateClaims{
+		Provider: OAuthProviderGoogle,
+		Mode:     OAuthModeLogin,
 		State:    state,
 		Verifier: verifier,
 		Plan:     plan,
-		RegisteredClaims: jwt.RegisteredClaims{
-			Issuer:    oauthJWTIssuer,
-			IssuedAt:  jwt.NewNumericDate(now),
-			ExpiresAt: jwt.NewNumericDate(now.Add(OAuthStateTTL)),
-		},
+	})
+}
+
+func (s *AuthService) SignGitHubOAuthState(state, mode, plan string, linkUserID int64) (string, error) {
+	return s.signOAuthStateClaims(OAuthStateClaims{
+		Provider:   OAuthProviderGitHub,
+		Mode:       mode,
+		LinkUserID: linkUserID,
+		State:      state,
+		Plan:       plan,
+	})
+}
+
+func (s *AuthService) signOAuthStateClaims(claims OAuthStateClaims) (string, error) {
+	now := s.now().UTC()
+	claims.RegisteredClaims = jwt.RegisteredClaims{
+		Issuer:    oauthJWTIssuer,
+		IssuedAt:  jwt.NewNumericDate(now),
+		ExpiresAt: jwt.NewNumericDate(now.Add(OAuthStateTTL)),
 	}
 	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
 	signed, err := token.SignedString(s.jwtSecret)
@@ -345,7 +383,28 @@ func (s *AuthService) ParseOAuthState(tokenStr string) (OAuthStateClaims, error)
 		jwt.WithIssuer(oauthJWTIssuer),
 		jwt.WithTimeFunc(s.now),
 	)
-	if err != nil || !token.Valid || claims.State == "" || claims.Verifier == "" {
+	if err != nil || !token.Valid || claims.State == "" {
+		return OAuthStateClaims{}, newAuthError(http.StatusBadRequest, "OAUTH_FAILED", "Invalid or expired OAuth state")
+	}
+	switch claims.Provider {
+	case OAuthProviderGoogle:
+		if claims.Mode != OAuthModeLogin || claims.Verifier == "" || claims.LinkUserID != 0 {
+			return OAuthStateClaims{}, newAuthError(http.StatusBadRequest, "OAUTH_FAILED", "Invalid or expired OAuth state")
+		}
+	case OAuthProviderGitHub:
+		switch claims.Mode {
+		case OAuthModeLogin:
+			if claims.LinkUserID != 0 {
+				return OAuthStateClaims{}, newAuthError(http.StatusBadRequest, "OAUTH_FAILED", "Invalid or expired OAuth state")
+			}
+		case OAuthModeLink:
+			if claims.LinkUserID <= 0 {
+				return OAuthStateClaims{}, newAuthError(http.StatusBadRequest, "OAUTH_FAILED", "Invalid or expired OAuth state")
+			}
+		default:
+			return OAuthStateClaims{}, newAuthError(http.StatusBadRequest, "OAUTH_FAILED", "Invalid or expired OAuth state")
+		}
+	default:
 		return OAuthStateClaims{}, newAuthError(http.StatusBadRequest, "OAUTH_FAILED", "Invalid or expired OAuth state")
 	}
 	return claims, nil
@@ -1171,6 +1230,191 @@ func (s *AuthService) HandleGoogleCallback(ctx context.Context, code, codeVerifi
 		return store.User{}, "", "oauth_failed", auditErr
 	}
 	return user, token, "", nil
+}
+
+func (s *AuthService) HandleGitHubLoginCallback(ctx context.Context, code, ip string) (store.User, string, bool, string, error) {
+	if !s.GitHubOAuthEnabled() {
+		return store.User{}, "", false, "disabled", errors.New("github oauth is disabled")
+	}
+
+	ghUser, err := s.github.ExchangeAndFetchUser(ctx, code)
+	if err != nil {
+		return store.User{}, "", false, "oauth_failed", err
+	}
+	tokenEnc, err := totp.EncryptString(ghUser.AccessToken, s.githubTokenKey())
+	if err != nil {
+		return store.User{}, "", false, "oauth_failed", err
+	}
+
+	isNew := false
+	user, err := s.store.GetUserByGitHubID(ctx, ghUser.ID)
+	switch {
+	case err == nil:
+		if user.Role == store.UserRoleAdmin {
+			return store.User{}, "", false, "admin_sso_blocked", errors.New("admin github sso blocked")
+		}
+		if user.Status == store.UserStatusSuspended && !user.IsBillingSuspended() {
+			return store.User{}, "", false, "account_suspended", errors.New("account is suspended")
+		}
+		user, err = s.store.UpdateUserGitHubConnection(ctx, user.ID, ghUser.ID, ghUser.Username, tokenEnc, ghUser.Scope)
+		if err != nil {
+			if errors.Is(err, store.ErrGitHubIDTaken) {
+				return store.User{}, "", false, "github_already_linked", err
+			}
+			return store.User{}, "", false, "oauth_failed", err
+		}
+	case errors.Is(err, store.ErrNotFound):
+		if !ghUser.EmailVerified || strings.TrimSpace(ghUser.Email) == "" {
+			return store.User{}, "", false, "email_not_verified", errors.New("github email is not verified")
+		}
+		email := normalizeEmail(ghUser.Email)
+		existing, emailErr := s.store.GetUserByEmail(ctx, email)
+		switch {
+		case emailErr == nil:
+			if existing.Role == store.UserRoleAdmin {
+				return store.User{}, "", false, "admin_sso_blocked", errors.New("admin github sso blocked")
+			}
+			if existing.Status == store.UserStatusSuspended && !existing.IsBillingSuspended() {
+				return store.User{}, "", false, "account_suspended", errors.New("account is suspended")
+			}
+			if existing.GitHubConnected && existing.GitHubID != ghUser.ID {
+				return store.User{}, "", false, "github_already_linked", errors.New("email linked to another github account")
+			}
+			auditDetails := "username=" + ghUser.Username
+			if !existing.EmailVerified {
+				if existing.Status != store.UserStatusOnboarding {
+					return store.User{}, "", false, "oauth_conflict", errors.New("unverified account already completed onboarding")
+				}
+				user, err = s.store.LinkGitHubAccountUnverified(ctx, existing.ID, ghUser.ID, ghUser.Username, tokenEnc, ghUser.Scope)
+				if err != nil {
+					if errors.Is(err, store.ErrInvalidState) {
+						return store.User{}, "", false, "oauth_conflict", err
+					}
+					if errors.Is(err, store.ErrGitHubIDTaken) {
+						return store.User{}, "", false, "github_already_linked", err
+					}
+					return store.User{}, "", false, "oauth_failed", err
+				}
+				auditDetails += " reset_unverified=true"
+			} else {
+				user, err = s.store.UpdateUserGitHubConnection(ctx, existing.ID, ghUser.ID, ghUser.Username, tokenEnc, ghUser.Scope)
+				if err != nil {
+					if errors.Is(err, store.ErrGitHubIDTaken) {
+						return store.User{}, "", false, "github_already_linked", err
+					}
+					return store.User{}, "", false, "oauth_failed", err
+				}
+			}
+			if auditErr := s.recordAuthAudit(ctx, user.ID, "auth.github_connected", auditDetails, ip); auditErr != nil {
+				return store.User{}, "", false, "oauth_failed", auditErr
+			}
+		case errors.Is(emailErr, store.ErrNotFound):
+			name := strings.TrimSpace(ghUser.Name)
+			if name == "" {
+				name = strings.TrimSpace(ghUser.Username)
+			}
+			if name == "" {
+				name, _, _ = strings.Cut(email, "@")
+			}
+			if len(name) > 100 {
+				name = name[:100]
+			}
+			user, err = s.store.CreateGitHubUser(ctx, name, email, ghUser.ID, ghUser.Username, tokenEnc, ghUser.Scope)
+			if err != nil {
+				if errors.Is(err, store.ErrGitHubIDTaken) {
+					return store.User{}, "", false, "github_already_linked", err
+				}
+				return store.User{}, "", false, "oauth_failed", err
+			}
+			isNew = true
+			if auditErr := s.recordAuthAudit(ctx, user.ID, "auth.register", "method=github", ip); auditErr != nil {
+				return store.User{}, "", false, "oauth_failed", auditErr
+			}
+		default:
+			return store.User{}, "", false, "oauth_failed", emailErr
+		}
+	default:
+		return store.User{}, "", false, "oauth_failed", err
+	}
+
+	if user.Role == store.UserRoleAdmin {
+		return store.User{}, "", false, "admin_sso_blocked", errors.New("admin github sso blocked")
+	}
+	if user.Status == store.UserStatusSuspended && !user.IsBillingSuspended() {
+		return store.User{}, "", false, "account_suspended", errors.New("account is suspended")
+	}
+
+	token, err := s.SignToken(user)
+	if err != nil {
+		return store.User{}, "", false, "oauth_failed", err
+	}
+	if auditErr := s.recordAuthAudit(ctx, user.ID, "auth.login", "method=github", ip); auditErr != nil {
+		return store.User{}, "", false, "oauth_failed", auditErr
+	}
+	return user, token, isNew, "", nil
+}
+
+func (s *AuthService) HandleGitHubLinkCallback(ctx context.Context, user store.User, code, ip string) (store.User, string, error) {
+	if !s.GitHubOAuthEnabled() {
+		return store.User{}, "disabled", errors.New("github oauth is disabled")
+	}
+
+	ghUser, err := s.github.ExchangeAndFetchUser(ctx, code)
+	if err != nil {
+		return store.User{}, "oauth_failed", err
+	}
+
+	existing, err := s.store.GetUserByGitHubID(ctx, ghUser.ID)
+	if err == nil && existing.ID != user.ID {
+		return store.User{}, "github_already_linked", errors.New("github account already linked to another user")
+	}
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		return store.User{}, "oauth_failed", err
+	}
+
+	tokenEnc, err := totp.EncryptString(ghUser.AccessToken, s.githubTokenKey())
+	if err != nil {
+		return store.User{}, "oauth_failed", err
+	}
+
+	updated, err := s.store.UpdateUserGitHubConnection(ctx, user.ID, ghUser.ID, ghUser.Username, tokenEnc, ghUser.Scope)
+	if err != nil {
+		if errors.Is(err, store.ErrGitHubIDTaken) {
+			return store.User{}, "github_already_linked", err
+		}
+		return store.User{}, "oauth_failed", err
+	}
+
+	if auditErr := s.recordAuthAudit(ctx, user.ID, "auth.github_connected", "username="+ghUser.Username, ip); auditErr != nil {
+		return store.User{}, "oauth_failed", auditErr
+	}
+	return updated, "", nil
+}
+
+func (s *AuthService) DisconnectGitHub(ctx context.Context, user store.User, ip string) (store.User, error) {
+	if !user.GitHubConnected {
+		return store.User{}, newAuthError(http.StatusConflict, "INVALID_STATE", "GitHub account is not connected")
+	}
+	if !user.HasPassword && !user.GoogleLinked {
+		return store.User{}, newAuthError(
+			http.StatusBadRequest,
+			"LAST_AUTH_METHOD",
+			"Atur password terlebih dahulu sebelum memutuskan koneksi GitHub.",
+		)
+	}
+
+	updated, err := s.store.ClearUserGitHubConnection(ctx, user.ID)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return store.User{}, newAuthError(http.StatusUnauthorized, "UNAUTHORIZED", "Account not found")
+		}
+		return store.User{}, err
+	}
+
+	if err := s.recordAuthAudit(ctx, user.ID, "auth.github_disconnected", "", ip); err != nil {
+		return store.User{}, err
+	}
+	return updated, nil
 }
 
 func (s *AuthService) issueAndSendVerifyEmail(ctx context.Context, user store.User) error {

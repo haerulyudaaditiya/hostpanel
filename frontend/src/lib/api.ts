@@ -25,6 +25,8 @@ export interface User {
   email: string;
   has_password: boolean;
   google_linked: boolean;
+  github_connected: boolean;
+  github_username: string;
   email_verified: boolean;
   email_verified_at: string | null;
   role: UserRole;
@@ -106,6 +108,7 @@ export interface PublicStatus {
   base_domain: string;
   announcement: string;
   google_oauth_enabled: boolean;
+  github_oauth_enabled: boolean;
   turnstile_site_key: string;
   support_whatsapp_url: string;
   support_email: string;
@@ -1260,6 +1263,14 @@ export const api = {
       method: "POST",
       body: JSON.stringify({}),
     }),
+
+  panelDisconnectGitHub: async (): Promise<User> => {
+    const data = await request<{ user: User; status: string }>("/api/panel/github/disconnect", {
+      method: "POST",
+      body: JSON.stringify({}),
+    });
+    return normalizeUser(data.user);
+  },
 
   panelGetLogs: (query: PanelLogQuery = {}): Promise<ErrorLogResponse> => {
     const params = new URLSearchParams();

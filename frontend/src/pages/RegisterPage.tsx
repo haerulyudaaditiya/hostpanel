@@ -2,6 +2,7 @@ import { Eye, EyeOff } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { AuthAlert, AuthShell } from "@/components/auth/auth-shell";
+import { GitHubAuthButton } from "@/components/auth/github-auth-button";
 import { AuthDivider, GoogleAuthButton } from "@/components/auth/google-auth-button";
 import { PasswordStrength } from "@/components/auth/password-strength";
 import { TurnstileWidget } from "@/components/auth/turnstile-widget";
@@ -104,7 +105,10 @@ export function RegisterPage() {
     >
       <AuthAlert tone="error" message={errorMessage} shakeKey={errorShakeKey} />
 
-      <GoogleAuthButton planId={requestedPlanId} disabled={submitting} />
+      <div className="space-y-2.5">
+        <GoogleAuthButton planId={requestedPlanId} disabled={submitting} />
+        <GitHubAuthButton planId={requestedPlanId} disabled={submitting} />
+      </div>
 
       <AuthDivider />
 
