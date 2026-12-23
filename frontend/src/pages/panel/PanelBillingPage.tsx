@@ -17,7 +17,6 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import {
-  ApiError,
   api,
   formatIDR,
   formatIDRAmount,
@@ -27,6 +26,7 @@ import {
   type UpgradePreviewResponse,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { formatApiError } from "@/lib/error-messages";
 import {
   BILLING_CYCLES,
   INVOICE_STATUS_META,
@@ -67,7 +67,7 @@ export function PanelBillingPage() {
       const res = await api.panelBilling();
       setData(res);
     } catch (err) {
-      const message = err instanceof ApiError ? err.message : "Gagal memuat data tagihan.";
+      const message = formatApiError(err, "Gagal memuat data tagihan.");
       setError(message);
       if (silent) {
         toast.error(message);
@@ -123,7 +123,7 @@ export function PanelBillingPage() {
       .catch((err) => {
         if (!cancelled) {
           setUpgradePreview(null);
-          setPreviewError(err instanceof ApiError ? err.message : "Gagal menghitung simulasi upgrade.");
+          setPreviewError(formatApiError(err, "Gagal menghitung simulasi upgrade."));
         }
       })
       .finally(() => {
@@ -155,10 +155,10 @@ export function PanelBillingPage() {
     setCreating(true);
     try {
       const created = await api.panelCreateInvoice(months);
-      toast.success(`Tagihan ${created.invoice_number} berhasil dibuat`);
+      toast.success(`Tagihan ${created.invoice_number} dibuat`);
       await loadBilling(true);
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Gagal membuat tagihan perpanjangan.");
+      toast.error(formatApiError(err, "Gagal membuat tagihan perpanjangan."));
     } finally {
       setCreating(false);
     }
@@ -172,10 +172,10 @@ export function PanelBillingPage() {
         plan_id: selectedUpgradePlanId,
         months: upgradeMonths,
       });
-      toast.success(`Tagihan upgrade ${created.invoice_number} berhasil dibuat`);
+      toast.success(`Tagihan upgrade ${created.invoice_number} dibuat`);
       await loadBilling(true);
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Gagal membuat tagihan upgrade.");
+      toast.error(formatApiError(err, "Gagal membuat tagihan upgrade."));
     } finally {
       setCreatingUpgrade(false);
     }
@@ -190,7 +190,7 @@ export function PanelBillingPage() {
       setCancelTarget(null);
       await loadBilling(true);
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Gagal membatalkan tagihan.");
+      toast.error(formatApiError(err, "Gagal membatalkan tagihan."));
     } finally {
       setCancelling(false);
     }
@@ -198,15 +198,10 @@ export function PanelBillingPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h2 className="text-[26px] sm:text-[28px] font-semibold leading-tight tracking-[-0.025em] text-text-primary">
-            Tagihan & Langganan
-          </h2>
-          <p className="mt-1 text-[14px] text-text-secondary">
-            Pantau masa aktif paket, buat tagihan perpanjangan, dan konfirmasi pembayaran melalui WhatsApp.
-          </p>
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs text-text-muted tabular-nums">
+          {loading && !data ? "Memuat tagihan..." : `${invoices.length} tagihan tercatat`}
+        </p>
         <Button
           type="button"
           variant="secondary"
@@ -619,7 +614,7 @@ export function PanelBillingPage() {
           <EmptyState
             icon="logs"
             title="Belum ada riwayat tagihan"
-            description="Tagihan registrasi atau perpanjangan Anda akan tampil di sini."
+            description="Riwayat tagihan akan tampil di sini."
           />
         ) : (
           <div className="surface-card overflow-hidden rounded-lg">

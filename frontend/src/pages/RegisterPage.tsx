@@ -9,8 +9,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuthPublicConfig } from "@/hooks/use-auth-public-config";
-import { ApiError, api } from "@/lib/api";
+import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { formatApiError } from "@/lib/error-messages";
 import { cn } from "@/lib/utils";
 
 export function RegisterPage() {
@@ -89,11 +90,7 @@ export function RegisterPage() {
       navigate(nextPath, { replace: true });
     } catch (err) {
       setTurnstileResetSignal((prev) => prev + 1);
-      if (err instanceof ApiError) {
-        triggerError(err.message);
-      } else {
-        triggerError("Gagal membuat akun. Silakan coba lagi.");
-      }
+      triggerError(formatApiError(err, "Gagal membuat akun. Coba lagi."));
     } finally {
       setSubmitting(false);
     }

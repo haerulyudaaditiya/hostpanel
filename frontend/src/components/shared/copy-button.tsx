@@ -18,7 +18,7 @@ interface CopyButtonProps {
 export function CopyButton({
   value,
   label = "Salin",
-  copiedMessage = "Berhasil disalin",
+  copiedMessage = "Disalin",
   variant = "secondary",
   size = "sm",
   className,

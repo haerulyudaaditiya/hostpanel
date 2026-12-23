@@ -46,7 +46,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { ApiError, api, type PHPOptions, type PanelDomain, type PanelOverview } from "@/lib/api";
+import { api, type PHPOptions, type PanelDomain, type PanelOverview } from "@/lib/api";
+import { formatApiError } from "@/lib/error-messages";
 import { formatTimestamp } from "@/lib/format";
 import { useSlashFocus } from "@/lib/use-slash-focus";
 
@@ -184,7 +185,7 @@ export function PanelDomainsPage() {
       );
       setPhpError(null);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Gagal memuat daftar domain.");
+      setError(formatApiError(err, "Gagal memuat daftar domain."));
     } finally {
       setLoading(false);
       setPhpLoading(false);
@@ -203,7 +204,7 @@ export function PanelDomainsPage() {
         const res = await api.panelGetPHPExtensions(version);
         setExtCache((prev) => ({ ...prev, [res.version]: res.extensions }));
       } catch (err) {
-        setExtError(err instanceof ApiError ? err.message : "Gagal memuat daftar ekstensi PHP.");
+        setExtError(formatApiError(err, "Gagal memuat daftar ekstensi PHP."));
       } finally {
         setExtLoading(false);
       }
@@ -322,7 +323,7 @@ export function PanelDomainsPage() {
       toast.success(`${created.full_domain} dibuat dengan PHP ${created.php_version}`);
       await loadData(true);
     } catch (err) {
-      setCreateError(err instanceof ApiError ? err.message : "Gagal membuat subdomain.");
+      setCreateError(formatApiError(err, "Gagal membuat subdomain."));
     } finally {
       setCreating(false);
     }
@@ -343,14 +344,14 @@ export function PanelDomainsPage() {
     try {
       const updated = await api.panelSwitchDomainPHP(domain.id, nextVersion);
       setDomains((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
-      toast.success(`${updated.full_domain} sekarang PHP ${updated.php_version}`);
+      toast.success(`${updated.full_domain} diubah ke PHP ${updated.php_version}`);
     } catch (err) {
       setDomains((prev) =>
         prev.map((item) =>
           item.id === domain.id ? { ...item, php_version: previousVersion } : item,
         ),
       );
-      const message = err instanceof ApiError ? err.message : "Gagal mengganti versi PHP.";
+      const message = formatApiError(err, "Gagal mengganti versi PHP.");
       setError(message);
       toast.error(message);
     } finally {
@@ -389,7 +390,7 @@ export function PanelDomainsPage() {
       setSettingsTarget(null);
       toast.success(`Pengaturan ${updated.full_domain} disimpan`);
     } catch (err) {
-      setSettingsError(err instanceof ApiError ? err.message : "Gagal menyimpan pengaturan domain.");
+      setSettingsError(formatApiError(err, "Gagal menyimpan pengaturan domain."));
     } finally {
       setSavingSettings(false);
     }
@@ -410,9 +411,9 @@ export function PanelDomainsPage() {
       setPhpDisplayErrors(updated.display_errors);
       setPhpMemoryLimitMB(String(updated.memory_limit_mb));
       setPhpMaxExecTime(String(updated.max_execution_time));
-      toast.success("Pengaturan PHP akun disimpan");
+      toast.success("Pengaturan PHP disimpan");
     } catch (err) {
-      const message = err instanceof ApiError ? err.message : "Gagal menyimpan pengaturan PHP.";
+      const message = formatApiError(err, "Gagal menyimpan pengaturan PHP.");
       setPhpError(message);
       toast.error(message);
     } finally {
@@ -449,7 +450,7 @@ export function PanelDomainsPage() {
       );
       await loadData(true);
     } catch (err) {
-      setDeleteError(err instanceof ApiError ? err.message : "Gagal menghapus domain.");
+      setDeleteError(formatApiError(err, "Gagal menghapus domain."));
     } finally {
       setDeleting(false);
     }
@@ -484,15 +485,10 @@ export function PanelDomainsPage() {
   return (
     <div className="space-y-5">
       {/* Header */}
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h2 className="text-[26px] sm:text-[28px] font-semibold leading-tight tracking-[-0.025em] text-text-primary">
-            Domain
-          </h2>
-          <p className="mt-1 text-[14px] text-text-secondary">
-            Kelola subdomain, versi PHP, dan status folder situs Anda.
-          </p>
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs text-text-muted tabular-nums">
+          {loading ? "Memuat slot domain..." : `${domains.length} / ${maxDomains} slot domain`}
+        </p>
         <Button type="button" onClick={openCreate} disabled={loading || atQuota}>
           <Plus className="h-4 w-4" strokeWidth={1.5} />
           <span>Buat Subdomain</span>
@@ -679,8 +675,8 @@ export function PanelDomainsPage() {
                         }
                         description={
                           domains.length === 0
-                            ? "Buat subdomain pertama untuk menyiapkan alamat situs dan folder public_html."
-                            : "Coba ubah kata kunci pencarian atau filter status yang aktif."
+                            ? "Buat subdomain untuk menyiapkan alamat situs dan folder public_html."
+                            : "Ubah pencarian atau filter status."
                         }
                         action={
                           domains.length === 0 ? (

@@ -7,6 +7,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError, api, formatIDR, formatIDRAmount, type BillingCycleMonths, type Plan } from "@/lib/api";
 import { getDefaultRouteForUser, useAuth } from "@/lib/auth";
 import { BILLING_CYCLES } from "@/lib/billing";
+import { formatApiError } from "@/lib/error-messages";
 import { cn } from "@/lib/utils";
 
 export function OnboardingPage() {
@@ -43,7 +44,7 @@ export function OnboardingPage() {
         setSelectedPlanId(null);
       }
     } catch (err) {
-      setPlansError(err instanceof ApiError ? err.message : "Gagal memuat daftar paket hosting.");
+      setPlansError(formatApiError(err, "Gagal memuat daftar paket hosting."));
     } finally {
       setPlansLoading(false);
     }
@@ -79,21 +80,15 @@ export function OnboardingPage() {
         });
       }
     } catch (err) {
-      if (err instanceof ApiError) {
-        if (err.code === "INVALID_PLAN") {
-          triggerError("Paket yang dipilih tidak valid atau sudah tidak aktif.");
-        } else if (err.code === "INVALID_STATE") {
-          const latest = await refresh();
-          if (latest) {
-            navigate(getDefaultRouteForUser(latest), { replace: true });
-            return;
-          }
-          triggerError("Penyiapan akun ini sudah selesai.");
-        } else {
-          triggerError(err.message);
+      if (err instanceof ApiError && err.code === "INVALID_STATE") {
+        const latest = await refresh();
+        if (latest) {
+          navigate(getDefaultRouteForUser(latest), { replace: true });
+          return;
         }
+        triggerError("Penyiapan akun ini sudah selesai.");
       } else {
-        triggerError("Gagal menyelesaikan penyiapan akun. Silakan coba lagi.");
+        triggerError(formatApiError(err, "Gagal menyelesaikan penyiapan akun. Coba lagi."));
       }
     } finally {
       setSubmitting(false);

@@ -10,7 +10,6 @@ import { UserStatusBadge } from "@/components/shared/status-indicator";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
-  ApiError,
   api,
   formatIDR,
   formatIDRAmount,
@@ -19,6 +18,7 @@ import {
 } from "@/lib/api";
 import { getDefaultRouteForUser, useAuth } from "@/lib/auth";
 import { BILLING_CYCLES, buildWhatsAppConfirmUrl } from "@/lib/billing";
+import { formatApiError } from "@/lib/error-messages";
 import { cn } from "@/lib/utils";
 
 export function PendingPage() {
@@ -41,7 +41,7 @@ export function PendingPage() {
       const data = await api.panelBilling();
       setBilling(data);
     } catch (err) {
-      setBillingError(err instanceof ApiError ? err.message : "Gagal memuat rincian tagihan.");
+      setBillingError(formatApiError(err, "Gagal memuat rincian tagihan."));
     } finally {
       setBillingLoading(false);
     }
@@ -84,9 +84,8 @@ export function PendingPage() {
         return;
       }
       await loadBilling();
-      const message = "Akun Anda masih menunggu konfirmasi pembayaran dan persetujuan admin.";
-      setStatusNote(message);
-      toast.info(message);
+      setStatusNote("Akun Anda masih menunggu konfirmasi pembayaran dan persetujuan admin.");
+      toast.info("Akun masih menunggu konfirmasi pembayaran");
     } finally {
       setChecking(false);
     }
@@ -96,10 +95,10 @@ export function PendingPage() {
     setCreatingInvoice(true);
     try {
       await api.panelCreateInvoice(selectedMonths);
-      toast.success("Tagihan registrasi berhasil dibuat");
+      toast.success("Tagihan registrasi dibuat");
       await loadBilling();
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Gagal membuat tagihan.");
+      toast.error(formatApiError(err, "Gagal membuat tagihan."));
     } finally {
       setCreatingInvoice(false);
     }
@@ -111,10 +110,10 @@ export function PendingPage() {
     try {
       await api.panelCancelInvoice(activeUnpaid.id);
       setCancelModalOpen(false);
-      toast.success("Tagihan dibatalkan. Silakan pilih durasi baru.");
+      toast.success("Tagihan dibatalkan");
       await loadBilling();
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Gagal membatalkan tagihan.");
+      toast.error(formatApiError(err, "Gagal membatalkan tagihan."));
     } finally {
       setCancellingInvoice(false);
     }

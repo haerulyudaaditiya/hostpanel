@@ -22,7 +22,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { ApiError, api, formatIDR, type PanelDomain, type PanelOverview } from "@/lib/api";
+import { api, formatIDR, type PanelDomain, type PanelOverview } from "@/lib/api";
+import { formatApiError } from "@/lib/error-messages";
 import { useAuth } from "@/lib/auth";
 import { formatBytes } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -137,7 +138,7 @@ export function PanelOverviewPage() {
       setDomains(domList);
       setApiOnline(health !== null && health.status === "ok");
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Gagal memuat ringkasan akun.");
+      setError(formatApiError(err, "Gagal memuat ringkasan akun."));
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -184,23 +185,20 @@ export function PanelOverviewPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h2 className="text-[26px] sm:text-[28px] font-semibold leading-tight tracking-[-0.025em] text-text-primary">
-            Ringkasan Akun
-          </h2>
-          <p className="mt-1 text-[14px] text-text-secondary">
-            Kelola subdomain, kuota disk, database, dan status layanan hosting Anda.
-          </p>
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs text-text-muted tabular-nums">
+          {overview ? `${overview.plan.name}${overview.sftp_username ? ` · ${overview.sftp_username}` : ""}` : "\u00A0"}
+        </p>
         <Button
           type="button"
-          variant="secondary"
+          variant="ghost"
+          size="sm"
+          className="text-text-secondary"
           onClick={() => void loadData(true)}
           disabled={loading || refreshing}
         >
           <RefreshCw
-            className={cn("h-4 w-4", (loading || refreshing) && "animate-spin motion-reduce:animate-none")}
+            className={cn("h-3.5 w-3.5", (loading || refreshing) && "animate-spin motion-reduce:animate-none")}
             strokeWidth={1.5}
           />
           <span>{refreshing ? "Memuat..." : "Muat ulang"}</span>
@@ -504,7 +502,7 @@ export function PanelOverviewPage() {
                   <EmptyState
                     icon="domains"
                     title="Belum ada subdomain"
-                    description="Buat subdomain pertama Anda untuk mulai menjalankan aplikasi PHP."
+                    description="Buat subdomain untuk mulai menjalankan aplikasi PHP."
                     action={
                       <Link
                         to="/panel/domains?create=1"

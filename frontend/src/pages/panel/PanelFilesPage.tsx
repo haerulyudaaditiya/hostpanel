@@ -31,6 +31,7 @@ import {
   type FileEntry,
   type PanelOverview,
 } from "@/lib/api";
+import { formatApiError } from "@/lib/error-messages";
 import { formatBytes } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { BulkActionBar } from "./files/BulkActionBar";
@@ -166,7 +167,7 @@ export function PanelFilesPage() {
       const err = listResult.reason;
       setEntries([]);
       setSelectedPaths([]);
-      setError(err instanceof ApiError ? err.message : "Gagal memuat direktori.");
+      setError(formatApiError(err, "Gagal memuat direktori."));
     }
     setLoading(false);
     setRefreshing(false);
@@ -353,7 +354,7 @@ export function PanelFilesPage() {
           );
           break;
         }
-        const message = err instanceof ApiError ? err.message : "Gagal mengunggah file.";
+        const message = formatApiError(err, "Gagal mengunggah file.");
         setUploadItems((prev) =>
           prev.map((item) => (item.id === itemId ? { ...item, status: "error", error: message } : item)),
         );
@@ -427,7 +428,7 @@ export function PanelFilesPage() {
       setTreeRefreshToken((prev) => prev + 1);
       await loadDirectory(currentPath, true);
     } catch (err) {
-      setMkdirError(err instanceof ApiError ? err.message : "Gagal membuat folder.");
+      setMkdirError(formatApiError(err, "Gagal membuat folder."));
     } finally {
       setMkdirSaving(false);
     }
@@ -466,7 +467,7 @@ export function PanelFilesPage() {
       };
       void openTextEditor(createdEntry);
     } catch (err) {
-      setNewFileError(err instanceof ApiError ? err.message : "Gagal membuat file.");
+      setNewFileError(formatApiError(err, "Gagal membuat file."));
     } finally {
       setNewFileSaving(false);
     }
@@ -501,7 +502,7 @@ export function PanelFilesPage() {
       setTreeRefreshToken((prev) => prev + 1);
       await loadDirectory(currentPath, true);
     } catch (err) {
-      setRenameError(err instanceof ApiError ? err.message : "Gagal mengubah nama.");
+      setRenameError(formatApiError(err, "Gagal mengubah nama."));
     } finally {
       setRenameSaving(false);
     }
@@ -524,7 +525,7 @@ export function PanelFilesPage() {
       setTreeRefreshToken((prev) => prev + 1);
       await loadDirectory(currentPath, true);
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Gagal menduplikat item.");
+      toast.error(formatApiError(err, "Gagal menduplikat item."));
     } finally {
       duplicatingRef.current = false;
     }
@@ -549,7 +550,7 @@ export function PanelFilesPage() {
       setTreeRefreshToken((prev) => prev + 1);
       await loadDirectory(currentPath, true);
     } catch (err) {
-      setCopyError(err instanceof ApiError ? err.message : "Gagal menyalin item.");
+      setCopyError(formatApiError(err, "Gagal menyalin item."));
     } finally {
       setCopySaving(false);
     }
@@ -586,7 +587,7 @@ export function PanelFilesPage() {
       setTreeRefreshToken((prev) => prev + 1);
       await loadDirectory(currentPath, true);
     } catch (err) {
-      setCompressError(err instanceof ApiError ? err.message : "Gagal mengompres item.");
+      setCompressError(formatApiError(err, "Gagal mengompres item."));
     } finally {
       setCompressSaving(false);
     }
@@ -604,7 +605,7 @@ export function PanelFilesPage() {
       setTreeRefreshToken((prev) => prev + 1);
       await loadDirectory(currentPath, true);
     } catch (err) {
-      setMoveError(err instanceof ApiError ? err.message : "Gagal memindahkan item.");
+      setMoveError(formatApiError(err, "Gagal memindahkan item."));
     } finally {
       setMoveSaving(false);
     }
@@ -631,7 +632,7 @@ export function PanelFilesPage() {
       setTreeRefreshToken((prev) => prev + 1);
       await loadDirectory(currentPath, true);
     } catch (err) {
-      setExtractError(err instanceof ApiError ? err.message : "Gagal mengekstrak arsip ZIP.");
+      setExtractError(formatApiError(err, "Gagal mengekstrak arsip ZIP."));
     } finally {
       setExtracting(false);
     }
@@ -665,9 +666,7 @@ export function PanelFilesPage() {
         })
         .catch((err) => {
           if (seq !== editorSeqRef.current) return;
-          setEditorLoadError(
-            err instanceof ApiError ? err.message : "Tidak dapat membaca isi file.",
-          );
+          setEditorLoadError(formatApiError(err, "Tidak dapat membaca isi file."));
         })
         .finally(() => {
           if (seq !== editorSeqRef.current) return;
@@ -695,7 +694,7 @@ export function PanelFilesPage() {
       toast.success(`${editorTarget.name} disimpan`);
       await loadDirectory(currentPath, true);
     } catch (err) {
-      setEditorSaveError(err instanceof ApiError ? err.message : "Gagal menyimpan file.");
+      setEditorSaveError(formatApiError(err, "Gagal menyimpan file."));
     } finally {
       savingRef.current = false;
       setEditorSaving(false);
@@ -722,7 +721,7 @@ export function PanelFilesPage() {
       setTreeRefreshToken((prev) => prev + 1);
       await loadDirectory(currentPath, true);
     } catch (err) {
-      setDeleteError(err instanceof ApiError ? err.message : "Gagal menghapus item.");
+      setDeleteError(formatApiError(err, "Gagal menghapus item."));
     } finally {
       setDeleting(false);
     }
@@ -739,7 +738,7 @@ export function PanelFilesPage() {
       setTreeRefreshToken((prev) => prev + 1);
       await loadDirectory(currentPath, true);
     } catch (err) {
-      setDeleteError(err instanceof ApiError ? err.message : "Gagal menghapus item terpilih.");
+      setDeleteError(formatApiError(err, "Gagal menghapus item terpilih."));
     } finally {
       setDeleting(false);
     }
@@ -748,22 +747,16 @@ export function PanelFilesPage() {
   return (
     <div className={cn("space-y-5", selectedPaths.length > 0 && !editorTarget && "pb-32 sm:pb-24")}>
       {/* Header */}
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h2 className="text-[26px] sm:text-[28px] font-semibold leading-tight tracking-[-0.025em] text-text-primary">
-            File Manager
-          </h2>
-          <p className="mt-1 text-[14px] text-text-secondary">
-            Kelola file website, unggah arsip ZIP, dan sunting kode langsung di browser.
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        {overview ? (
+          <p className="text-xs text-text-muted tabular-nums">
+            {overview.disk_used_mb.toFixed(1)} / {overview.plan.disk_quota_mb} MB · batas unggah{" "}
+            {effectiveUploadMB} MB
           </p>
-        </div>
+        ) : (
+          <span />
+        )}
         <div className="flex flex-wrap items-center gap-2.5">
-          {overview ? (
-            <span className="font-mono text-xs text-text-muted tabular-nums">
-              {overview.disk_used_mb.toFixed(1)} / {overview.plan.disk_quota_mb} MB · maks{" "}
-              {effectiveUploadMB} MB
-            </span>
-          ) : null}
           <Button
             type="button"
             variant={editorTarget ? "secondary" : "primary"}

@@ -18,6 +18,7 @@ import {
   type SystemHealthResponse,
   type SystemServiceInfo,
 } from "@/lib/api";
+import { formatApiError } from "@/lib/error-messages";
 import { formatBytes } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -116,7 +117,7 @@ export function AdminSystemHealthPage() {
             : "Sesi Anda telah berakhir. Pembaruan otomatis dihentikan, silakan masuk kembali.",
         );
       }
-      setError(err instanceof ApiError ? err.message : "Gagal memuat data kesehatan sistem.");
+      setError(formatApiError(err, "Gagal memuat data kesehatan sistem."));
     } finally {
       inFlightRef.current = false;
       setLoading(false);
@@ -165,10 +166,12 @@ export function AdminSystemHealthPage() {
         [serviceName]: Date.now() + res.cooldown_seconds * 1000,
       }));
       setNowMs(Date.now());
-      toast.success(res.message);
+      const svcLabel =
+        health?.container.services.find((s) => s.name === serviceName)?.label ?? serviceName;
+      toast.success(`${svcLabel} di-${action === "reload" ? "reload" : "restart"}`);
       await loadHealth({ silent: true });
     } catch (err) {
-      const msg = err instanceof ApiError ? err.message : "Gagal menjalankan kontrol layanan.";
+      const msg = formatApiError(err, "Gagal menjalankan kontrol layanan.");
       setControlError(msg);
       toast.error(msg);
     } finally {
@@ -240,15 +243,12 @@ export function AdminSystemHealthPage() {
   return (
     <div className="space-y-5">
       {/* Header */}
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h2 className="text-[26px] sm:text-[28px] font-semibold leading-tight tracking-[-0.025em] text-text-primary">
-            Status Sistem
-          </h2>
-          <p className="mt-1 text-[14px] text-text-secondary">
-            Pantau sumber daya server, status HostPanel, disk kontainer LXD, dan kontrol layanan inti.
-          </p>
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs text-text-muted tabular-nums">
+          {health
+            ? `Kontainer ${health.container.name} · ${health.container.services.length} layanan`
+            : "Pemantauan host & kontainer"}
+        </p>
 
         <div className="flex flex-wrap items-center gap-2">
           <Button

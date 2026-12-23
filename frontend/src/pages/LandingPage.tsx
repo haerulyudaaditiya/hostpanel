@@ -9,8 +9,9 @@ import { FaqAndCtaSection, PlansSection } from "@/components/landing/PlansAndFaq
 import { TechStackSection } from "@/components/landing/TechStackSection";
 import { PublicShell } from "@/components/public/public-shell";
 import { buttonVariants } from "@/components/ui/button";
-import { ApiError, api, type Plan, type PublicStatus } from "@/lib/api";
+import { api, type Plan, type PublicStatus } from "@/lib/api";
 import { getDefaultRouteForUser, useAuth } from "@/lib/auth";
+import { formatApiError } from "@/lib/error-messages";
 import { cn } from "@/lib/utils";
 
 const HERO_EASE = [0.22, 1, 0.36, 1] as const;
@@ -32,9 +33,7 @@ export function LandingPage() {
       setPlans(data);
     } catch (err) {
       setPlansError(
-        err instanceof ApiError
-          ? err.message
-          : "Gagal terhubung ke server untuk memuat daftar paket.",
+        formatApiError(err, "Gagal terhubung ke server untuk memuat daftar paket."),
       );
     } finally {
       setPlansLoading(false);
@@ -56,9 +55,7 @@ export function LandingPage() {
       } else {
         const err = plansRes.reason;
         setPlansError(
-          err instanceof ApiError
-            ? err.message
-            : "Gagal terhubung ke server untuk memuat daftar paket.",
+          formatApiError(err, "Gagal terhubung ke server untuk memuat daftar paket."),
         );
       }
       setPlansLoading(false);
@@ -129,15 +126,15 @@ export function LandingPage() {
             className="min-w-0"
           >
             <h1 className="text-[2.75rem] font-semibold leading-[1.03] tracking-[-0.035em] [text-wrap:balance] sm:text-[3.5rem] lg:text-[4.125rem] xl:text-[4.375rem]">
-              <span className="block text-text-primary">Hosting web siap pakai.</span>
+              <span className="block text-text-primary">Shared hosting PHP 8.2-8.4.</span>
               <span className="block text-text-muted">
-                Unggah proyek, atur domain, langsung online.
+                MariaDB, SFTP, dan kontainer terisolasi.
               </span>
             </h1>
 
             <p className="mt-6 max-w-[34rem] text-base leading-relaxed text-text-secondary [text-wrap:pretty] sm:text-lg">
-              Satu panel ringkas untuk mengelola domain, database, dan file website langsung dari
-              browser. Cocok untuk tugas kuliah, portofolio, hingga website UMKM.
+              Kelola subdomain HTTPS, versi PHP per situs, database MariaDB, cadangan, dan file
+              proyek dari satu panel web untuk aplikasi kampus, portofolio, maupun UMKM.
             </p>
 
             <div className="mt-8 flex flex-wrap items-center gap-3">

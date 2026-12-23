@@ -7,6 +7,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ApiError, api } from "@/lib/api";
+import { formatApiError } from "@/lib/error-messages";
 import { cn } from "@/lib/utils";
 
 export function ResetPasswordPage() {
@@ -48,20 +49,10 @@ export function ResetPasswordPage() {
       await api.resetPassword({ token, new_password: password });
       navigate("/login?reset=1", { replace: true });
     } catch (err) {
-      if (err instanceof ApiError) {
-        if (err.code === "INVALID_TOKEN" || err.code === "TOKEN_EXPIRED") {
-          setTokenInvalid(true);
-          triggerError(
-            err.code === "TOKEN_EXPIRED"
-              ? "Tautan reset password sudah kedaluwarsa."
-              : "Tautan reset password tidak valid atau sudah digunakan.",
-          );
-        } else {
-          triggerError(err.message);
-        }
-      } else {
-        triggerError("Gagal menyimpan password baru. Silakan coba lagi.");
+      if (err instanceof ApiError && (err.code === "INVALID_TOKEN" || err.code === "TOKEN_EXPIRED")) {
+        setTokenInvalid(true);
       }
+      triggerError(formatApiError(err, "Gagal menyimpan password baru. Coba lagi."));
     } finally {
       setSubmitting(false);
     }

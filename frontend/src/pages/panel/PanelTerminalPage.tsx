@@ -5,7 +5,8 @@ import { CopyButton } from "@/components/shared/copy-button";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ApiError, api, type PanelOverview } from "@/lib/api";
+import { api, type PanelOverview } from "@/lib/api";
+import { formatApiError } from "@/lib/error-messages";
 import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 
@@ -43,7 +44,7 @@ export function PanelTerminalPage() {
       const data = await api.panelOverview();
       setOverview(data);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Gagal memuat konfigurasi Web Terminal.");
+      setError(formatApiError(err, "Gagal memuat konfigurasi Web Terminal."));
     } finally {
       setLoading(false);
     }
@@ -63,18 +64,11 @@ export function PanelTerminalPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h2 className="text-[26px] sm:text-[28px] font-semibold leading-tight tracking-[-0.025em] text-text-primary">
-            Web Terminal
-          </h2>
-          <p className="mt-1 text-[14px] text-text-secondary">
-            Akses terminal langsung dari browser menggunakan akun SFTP Anda.
-            Anda.
+      {!loading && !error && webTerminalUrl ? (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-xs text-text-muted">
+            Username: <span className="font-mono text-text-primary">{username || "-"}</span>
           </p>
-        </div>
-
-        {!loading && !error && webTerminalUrl ? (
           <div className="flex flex-wrap items-center gap-2">
             <Button type="button" variant="secondary" onClick={handleReloadSession}>
               <RefreshCw className="h-4 w-4" strokeWidth={1.5} />
@@ -90,8 +84,8 @@ export function PanelTerminalPage() {
               <ExternalLink className="h-4 w-4" strokeWidth={1.5} />
             </a>
           </div>
-        ) : null}
-      </div>
+        </div>
+      ) : null}
 
       {loading ? (
         <div className="space-y-4" aria-busy="true">
@@ -188,7 +182,7 @@ export function PanelTerminalPage() {
         <EmptyState
           icon="logs"
           title="Web Terminal Belum Diaktifkan"
-          description="Web Terminal belum diaktifkan oleh admin. Anda tetap bisa mengelola file lewat File Manager atau SFTP."
+          description="Web Terminal belum aktif di server ini. Gunakan File Manager atau SFTP."
           className="surface-card rounded-lg border-solid border-border-hairline py-14"
           action={
             <div className="flex flex-wrap items-center justify-center gap-2.5">

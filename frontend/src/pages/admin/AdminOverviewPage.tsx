@@ -10,7 +10,8 @@ import { ServiceStatusIndicator } from "@/components/shared/status-indicator";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { QuotaMeter, quotaTone } from "@/components/ui/quota-meter";
 import { Skeleton, SkeletonCard } from "@/components/ui/skeleton";
-import { ApiError, api, type AdminOverview, type SystemHealthResponse } from "@/lib/api";
+import { api, type AdminOverview, type SystemHealthResponse } from "@/lib/api";
+import { formatApiError } from "@/lib/error-messages";
 import { formatBytes } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -134,7 +135,7 @@ export function AdminOverviewPage() {
       setAnnouncement(status.announcement.trim());
       setSystemHealth(health);
     } catch (err) {
-      setLoadError(err instanceof ApiError ? err.message : "Gagal memuat ringkasan infrastruktur.");
+      setLoadError(formatApiError(err, "Gagal memuat ringkasan infrastruktur."));
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -174,15 +175,12 @@ export function AdminOverviewPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h2 className="text-[26px] sm:text-[28px] font-semibold leading-tight tracking-[-0.025em] text-text-primary">
-            Ringkasan Infrastruktur
-          </h2>
-          <p className="mt-1 text-[14px] text-text-secondary">
-            Pantau status layanan kontainer, penggunaan server, dan aktivitas platform.
-          </p>
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs text-text-muted tabular-nums">
+          {overview
+            ? `${overview.counts.users_total} pengguna · ${overview.counts.domains_total} domain`
+            : "\u00A0"}
+        </p>
         <Button
           type="button"
           variant="secondary"

@@ -15,7 +15,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { SkeletonCard } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
-import { ApiError, api, formatIDR, type Plan, type PlanInput } from "@/lib/api";
+import { api, formatIDR, type Plan, type PlanInput } from "@/lib/api";
+import { formatApiError } from "@/lib/error-messages";
 import { cn } from "@/lib/utils";
 
 const DEFAULT_PLAN_FORM: PlanInput = {
@@ -60,7 +61,7 @@ export function AdminPlansPage() {
       const data = await api.adminListPlans();
       setPlans(data);
     } catch (err) {
-      const message = err instanceof ApiError ? err.message : "Gagal memuat daftar paket hosting.";
+      const message = formatApiError(err, "Gagal memuat daftar paket hosting.");
       setError(message);
       if (silent) {
         toast.error(message);
@@ -149,12 +150,12 @@ export function AdminPlansPage() {
         toast.success(`Paket "${updated.name}" diperbarui`);
       } else {
         const created = await api.adminCreatePlan(payload);
-        toast.success(`Paket "${created.name}" berhasil dibuat`);
+        toast.success(`Paket "${created.name}" dibuat`);
       }
       setDrawerOpen(false);
       await loadPlans(true);
     } catch (err) {
-      setFormError(err instanceof ApiError ? err.message : "Gagal menyimpan paket hosting.");
+      setFormError(formatApiError(err, "Gagal menyimpan paket hosting."));
     } finally {
       setSaving(false);
     }
@@ -162,15 +163,12 @@ export function AdminPlansPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h2 className="text-[26px] sm:text-[28px] font-semibold leading-tight tracking-[-0.025em] text-text-primary">
-            Paket Hosting
-          </h2>
-          <p className="mt-1 text-[14px] text-text-secondary">
-            Atur kuota sumber daya, harga bulanan dalam IDR, dan ketersediaan paket saat pendaftaran.
-          </p>
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs text-text-muted tabular-nums">
+          {loading && plans.length === 0
+            ? "Memuat paket..."
+            : `${activeCount} paket aktif dari ${plans.length} paket`}
+        </p>
         <div className="flex flex-wrap items-center gap-2">
           <Button
             type="button"
@@ -237,7 +235,7 @@ export function AdminPlansPage() {
         <EmptyState
           icon="generic"
           title="Belum ada paket hosting"
-          description="Buat minimal satu paket aktif agar pengguna baru dapat memilih kuota saat mendaftar."
+          description="Buat satu paket aktif agar pendaftar dapat memilih kuota."
           action={
             <Button type="button" size="sm" onClick={openCreateDrawer}>
               <Plus className="h-3.5 w-3.5" strokeWidth={1.5} />

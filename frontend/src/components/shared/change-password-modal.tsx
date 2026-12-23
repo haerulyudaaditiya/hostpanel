@@ -5,8 +5,9 @@ import { Modal } from "@/components/shared/modal";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { ApiError, api } from "@/lib/api";
+import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { formatApiError } from "@/lib/error-messages";
 
 interface ChangePasswordModalProps {
   open: boolean;
@@ -65,16 +66,12 @@ export function ChangePasswordModal({ open, onClose }: ChangePasswordModalProps)
       );
       await refresh();
       setSaved(true);
-      toast.success(hasPassword ? "Password berhasil diperbarui" : "Password berhasil diatur");
+      toast.success(hasPassword ? "Password diperbarui" : "Password diatur");
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
     } catch (err) {
-      if (err instanceof ApiError) {
-        setError(err.message);
-      } else {
-        setError("Gagal memperbarui password.");
-      }
+      setError(formatApiError(err, "Gagal memperbarui password."));
     } finally {
       setSubmitting(false);
     }

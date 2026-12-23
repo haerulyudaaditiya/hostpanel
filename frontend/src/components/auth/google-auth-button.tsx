@@ -47,7 +47,7 @@ export function GoogleAuthButton({
       return;
     }
     if (!isEnabled) {
-      toast.info("Masuk dengan Google belum diaktifkan di server ini.");
+      toast.info("Masuk dengan Google belum aktif di server ini");
       return;
     }
     const params = planId && planId > 0 ? `?plan=${encodeURIComponent(String(planId))}` : "";
