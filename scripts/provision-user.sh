@@ -216,6 +216,7 @@ if [[ $# -eq 5 && "$1" == "--git-deploy" ]]; then
     [[ -d "$home_dir" && ! -L "$home_dir" ]] || { echo "invalid home directory" >&2; exit 1; }
     [[ -d "$site_dir" && ! -L "$site_dir" ]] || { echo "invalid site directory" >&2; exit 1; }
     [[ ! -L "$target_dir" ]] || { echo "target directory cannot be a symlink" >&2; exit 1; }
+    [[ ! -L "${target_dir}/.git" ]] || { echo ".git cannot be a symlink" >&2; exit 1; }
     mkdir -p "$tmp_root" "$target_dir"
     chown -h "${user}:${user}" "$tmp_root"
     chmod 0700 "$tmp_root"
@@ -277,7 +278,8 @@ ASKPASS
       find "$clone_dir/repo" -mindepth 1 -maxdepth 1 -exec mv -- {} "$target_dir"/ \;
 
       if [[ -n "$env_backup" && -f "$env_backup" ]]; then
-        cp -p "$env_backup" "${target_dir}/.env"
+        rm -f "${target_dir}/.env"
+        cp -P -p "$env_backup" "${target_dir}/.env"
         chown -h "${user}:hostpanel" "${target_dir}/.env"
         chmod 0640 "${target_dir}/.env"
       fi
@@ -294,8 +296,8 @@ ASKPASS
 
     chown -Rh "${user}:hostpanel" "$target_dir"
     chmod 2770 "$target_dir"
-    setfacl -R -m "u:${user}:rwx,g:hostpanel:rwx,o::---" "$target_dir" 2>/dev/null || true
-    setfacl -d -m "u:${user}:rwx,g:hostpanel:rwx,o::---" "$target_dir" 2>/dev/null || true
+    setfacl -R -P -m "u:${user}:rwx,g:hostpanel:rwx,o::---" "$target_dir" 2>/dev/null || true
+    setfacl -P -d -m "u:${user}:rwx,g:hostpanel:rwx,o::---" "$target_dir" 2>/dev/null || true
 
     sha="$(run_git -C "$target_dir" rev-parse --short HEAD)"
     msg="$(run_git -C "$target_dir" log -1 --pretty=%s)"
