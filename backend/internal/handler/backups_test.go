@@ -246,3 +246,80 @@ func writeTestZip(t *testing.T, destPath string, entries []testZipEntry) {
 		t.Fatalf("write test zip file %s: %v", destPath, err)
 	}
 }
+
+func TestClientBackupsRestoreQuotaBypass(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	spy := newSpyExecutor(t)
+	env := newTestEnvWithExecutor(t, false, spy, WithRateLimits(50, 50, time.Minute))
+
+	smallPlan, err := env.store.CreatePlan(ctx, store.PlanWrite{
+		Name:         "Tiny Quota Plan",
+		PriceIDR:     10000,
+		MaxDomains:   1,
+		MaxDatabases: 1,
+		DiskQuotaMB:  10,
+		MaxUploadMB:  5,
+		IsActive:     true,
+	})
+	if err != nil {
+		t.Fatalf("create small plan: %v", err)
+	}
+
+	alice, aliceCookie := createActivePanelUser(t, env, "aliceq1", "aliceq1@example.test", smallPlan.ID)
+	pubDir := filepath.Join(env.cfg.DataDir, alice.Username, "site1", "public_html")
+	if err := os.MkdirAll(pubDir, 0o750); err != nil {
+		t.Fatalf("mkdir pubDir: %v", err)
+	}
+	payload := bytes.Repeat([]byte("A"), 6*1024*1024)
+	aPath := filepath.Join(pubDir, "a.bin")
+	if err := os.WriteFile(aPath, payload, 0o600); err != nil {
+		t.Fatalf("write a.bin: %v", err)
+	}
+
+	rec := doAPIRequest(t, env.server, http.MethodPost, "/api/panel/backups", map[string]string{
+		"scope": "files",
+		"note":  "quota test",
+	}, aliceCookie)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create backup = %d (%s)", rec.Code, rec.Body.String())
+	}
+	var createResp struct {
+		Data struct {
+			Backup store.ClientBackup `json:"backup"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &createResp); err != nil {
+		t.Fatalf("unmarshal backup: %v", err)
+	}
+	backupIDStr := strconv.FormatInt(createResp.Data.Backup.ID, 10)
+
+	// Rename a.bin -> b.bin so restoring a.bin would total 12 MB on a 10 MB plan.
+	bPath := filepath.Join(pubDir, "b.bin")
+	if err := os.Rename(aPath, bPath); err != nil {
+		t.Fatalf("rename a.bin to b.bin: %v", err)
+	}
+	blocked := doAPIRequest(t, env.server, http.MethodPost, "/api/panel/backups/"+backupIDStr+"/restore", map[string]bool{
+		"restore_files": true,
+	}, aliceCookie)
+	if blocked.Code != http.StatusForbidden || decodeErrorCode(t, blocked) != "QUOTA_EXCEEDED" {
+		t.Fatalf("rename+restore bypass = %d (%s), want 403 QUOTA_EXCEEDED", blocked.Code, blocked.Body.String())
+	}
+	if _, err := os.Stat(aPath); !os.IsNotExist(err) {
+		t.Fatalf("a.bin should not be created when restore exceeds quota")
+	}
+
+	// Overwriting the existing 6 MB a.bin in place fits within the 10 MB quota.
+	if err := os.Remove(bPath); err != nil {
+		t.Fatalf("remove b.bin: %v", err)
+	}
+	if err := os.WriteFile(aPath, payload, 0o600); err != nil {
+		t.Fatalf("rewrite a.bin: %v", err)
+	}
+	okRec := doAPIRequest(t, env.server, http.MethodPost, "/api/panel/backups/"+backupIDStr+"/restore", map[string]bool{
+		"restore_files": true,
+	}, aliceCookie)
+	if okRec.Code != http.StatusOK {
+		t.Fatalf("in-quota overwrite restore = %d (%s), want 200", okRec.Code, okRec.Body.String())
+	}
+}

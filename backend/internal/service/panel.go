@@ -143,6 +143,7 @@ type PanelService struct {
 
 	backupOpMu        sync.Mutex
 	activeBackupUsers map[int64]bool
+	maxDBDumpBytes    int64
 }
 
 func NewPanelService(st *store.Store, exec executor.Executor, cfg config.Config) *PanelService {

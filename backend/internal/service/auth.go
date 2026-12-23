@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"hostpanel/internal/executor"
@@ -37,6 +38,8 @@ const (
 	verifyEmailTTL      = 24 * time.Hour
 	resetPasswordTTL    = 30 * time.Minute
 	emailResendCooldown = 60 * time.Second
+	max2FAFailures      = 5
+	window2FAFailure    = 5 * time.Minute
 
 	bcryptCost           = 12
 	minPasswordLength    = 8
@@ -155,6 +158,11 @@ type AuthDeps struct {
 	Google    oauth.GoogleProvider
 }
 
+type totpFailureWindow struct {
+	count   int
+	resetAt time.Time
+}
+
 type AuthService struct {
 	store            *store.Store
 	jwtSecret        []byte
@@ -164,6 +172,8 @@ type AuthService struct {
 	google           oauth.GoogleProvider
 	now              func() time.Time
 	generateUsername func() (string, error)
+	totpFailMu       sync.Mutex
+	totpFailures     map[int64]totpFailureWindow
 }
 
 func NewAuthService(st *store.Store, jwtSecret string, deps ...AuthDeps) *AuthService {
@@ -186,6 +196,7 @@ func NewAuthService(st *store.Store, jwtSecret string, deps ...AuthDeps) *AuthSe
 		google:           d.Google,
 		now:              time.Now,
 		generateUsername: generateAutoUsername,
+		totpFailures:     make(map[int64]totpFailureWindow),
 	}
 }
 
@@ -774,6 +785,50 @@ func (s *AuthService) Login(ctx context.Context, input LoginInput, ip string) (L
 	}, nil
 }
 
+func (s *AuthService) is2FARateLimited(userID int64) bool {
+	now := s.now().UTC()
+	s.totpFailMu.Lock()
+	defer s.totpFailMu.Unlock()
+	entry, ok := s.totpFailures[userID]
+	if !ok {
+		return false
+	}
+	if !now.Before(entry.resetAt) {
+		delete(s.totpFailures, userID)
+		return false
+	}
+	return entry.count >= max2FAFailures
+}
+
+func (s *AuthService) record2FAFailure(userID int64) {
+	now := s.now().UTC()
+	s.totpFailMu.Lock()
+	defer s.totpFailMu.Unlock()
+	if len(s.totpFailures) > 1024 {
+		for k, v := range s.totpFailures {
+			if !now.Before(v.resetAt) {
+				delete(s.totpFailures, k)
+			}
+		}
+	}
+	entry, ok := s.totpFailures[userID]
+	if !ok || !now.Before(entry.resetAt) {
+		s.totpFailures[userID] = totpFailureWindow{
+			count:   1,
+			resetAt: now.Add(window2FAFailure),
+		}
+		return
+	}
+	entry.count++
+	s.totpFailures[userID] = entry
+}
+
+func (s *AuthService) clear2FAFailures(userID int64) {
+	s.totpFailMu.Lock()
+	defer s.totpFailMu.Unlock()
+	delete(s.totpFailures, userID)
+}
+
 func (s *AuthService) VerifyLogin2FA(ctx context.Context, input Verify2FALoginInput, ip string) (store.User, string, error) {
 	claims, err := s.Parse2FAChallenge(strings.TrimSpace(input.ChallengeToken))
 	if err != nil {
@@ -792,15 +847,20 @@ func (s *AuthService) VerifyLogin2FA(ctx context.Context, input Verify2FALoginIn
 	if user.Status == store.UserStatusSuspended && !user.IsBillingSuspended() {
 		return store.User{}, "", newAuthError(http.StatusForbidden, "ACCOUNT_SUSPENDED", "Account is suspended. Contact an administrator.")
 	}
+	if s.is2FARateLimited(user.ID) {
+		return store.User{}, "", newAuthError(http.StatusTooManyRequests, "RATE_LIMITED", "Too many failed 2FA attempts. Please try again later.")
+	}
 
 	method, ok, err := s.verifyAndConsume2FACode(ctx, user, input.Code)
 	if err != nil {
 		return store.User{}, "", err
 	}
 	if !ok {
+		s.record2FAFailure(user.ID)
 		s.recordFailedLoginAudit(ctx, &user.ID, "invalid_2fa", ip)
 		return store.User{}, "", newAuthError(http.StatusUnauthorized, "INVALID_2FA_CODE", "Invalid or already used verification code")
 	}
+	s.clear2FAFailures(user.ID)
 
 	token, err := s.SignToken(user)
 	if err != nil {

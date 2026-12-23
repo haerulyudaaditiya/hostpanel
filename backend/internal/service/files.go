@@ -435,6 +435,9 @@ func (s *PanelService) GetFileContent(_ context.Context, user store.User, rawPat
 	if info.IsDir() {
 		return FileContentResponse{}, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "Cannot edit a directory")
 	}
+	if !info.Mode().IsRegular() {
+		return FileContentResponse{}, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "Only regular files can be opened")
+	}
 	if info.Size() > MaxEditableFileBytes {
 		return FileContentResponse{}, newAppError(http.StatusRequestEntityTooLarge, "FILE_TOO_LARGE", "File exceeds 1 MB editable limit")
 	}
@@ -1142,6 +1145,9 @@ func (s *PanelService) ExtractArchive(ctx context.Context, user store.User, inpu
 	if zipInfo.IsDir() {
 		return ExtractResult{}, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "zip_path must point to a file")
 	}
+	if !zipInfo.Mode().IsRegular() {
+		return ExtractResult{}, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "zip_path must point to a regular file")
+	}
 
 	destInfo, err := root.Lstat(rootRel(destRes.relSlash))
 	if err != nil {
@@ -1451,6 +1457,10 @@ func (s *PanelService) OpenDownloadFile(_ context.Context, user store.User, rawP
 			zipEntries: entries,
 		}, nil
 	}
+	if !info.Mode().IsRegular() {
+		closeRoot(root)
+		return nil, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "Only regular files can be downloaded")
+	}
 
 	f, err := root.Open(res.relSlash)
 	if err != nil {
@@ -1576,6 +1586,9 @@ func writeRootZipEntries(root *os.Root, entries []rootZipEntry, dst io.Writer) (
 		}
 		if info.Mode()&os.ModeSymlink != 0 {
 			return filesArchived, newAppError(http.StatusForbidden, "SYMLINK_FORBIDDEN", "Symlinks are not allowed")
+		}
+		if !entry.isDir && !info.Mode().IsRegular() {
+			return filesArchived, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "Only regular files can be archived")
 		}
 		hdr, err := zip.FileInfoHeader(info)
 		if err != nil {
@@ -1809,6 +1822,9 @@ func copyFileInRoot(root *os.Root, srcRel, dstRel string, remainingQuota int64, 
 	}
 	if srcInfo.Mode()&os.ModeSymlink != 0 {
 		return 0, newAppError(http.StatusForbidden, "SYMLINK_FORBIDDEN", "Symlinks are not allowed")
+	}
+	if !srcInfo.Mode().IsRegular() {
+		return 0, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "Only regular files can be copied")
 	}
 
 	src, err := root.Open(srcRel)

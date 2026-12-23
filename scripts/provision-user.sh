@@ -110,9 +110,9 @@ if [[ $# -eq 2 && "$1" == "--dump-db" ]]; then
   lxc_run bash -euo pipefail -c '
     db="$1"
     if command -v mariadb-dump >/dev/null 2>&1; then
-      exec mariadb-dump --single-transaction --quick --hex-blob --no-tablespaces -- "$db"
+      exec mariadb-dump --single-transaction --quick --hex-blob --no-tablespaces --skip-comments -- "$db"
     fi
-    exec mysqldump --single-transaction --quick --hex-blob --no-tablespaces -- "$db"
+    exec mysqldump --single-transaction --quick --hex-blob --no-tablespaces --skip-comments -- "$db"
   ' _ "$DB_NAME"
   exit 0
 fi
@@ -130,10 +130,21 @@ if [[ $# -eq 2 && "$1" == "--restore-db" ]]; then
   [[ "$exists" == "1" ]] || err "database not found: $DB_NAME"
   lxc_pipe bash -euo pipefail -c '
     db="$1"
-    if command -v mariadb >/dev/null 2>&1; then
-      exec mariadb -- "$db"
-    fi
-    exec mysql -- "$db"
+    cli="mariadb"
+    command -v mariadb >/dev/null 2>&1 || cli="mysql"
+    rst_user="hp_rst_$(od -An -tx1 -N8 /dev/urandom | tr -d " \n")"
+    rst_pass="$(od -An -tx1 -N16 /dev/urandom | tr -d " \n")"
+    escaped_db="${db//_/\\_}"
+    tmp_cnf="$(mktemp /tmp/hp-restore.XXXXXX)"
+    chmod 600 "$tmp_cnf"
+    cleanup() {
+      rm -f "$tmp_cnf"
+      "$cli" -e "DROP USER IF EXISTS '\''${rst_user}'\''@'\''localhost'\''; FLUSH PRIVILEGES;" </dev/null >/dev/null 2>&1 || true
+    }
+    trap cleanup EXIT
+    printf "[client]\nuser=%s\npassword=%s\nhost=localhost\n" "$rst_user" "$rst_pass" > "$tmp_cnf"
+    "$cli" -e "CREATE USER '\''${rst_user}'\''@'\''localhost'\'' IDENTIFIED BY '\''${rst_pass}'\''; GRANT ALL PRIVILEGES ON \`${escaped_db}\`.* TO '\''${rst_user}'\''@'\''localhost'\''; FLUSH PRIVILEGES;" </dev/null
+    "$cli" --defaults-extra-file="$tmp_cnf" --sandbox --one-database -- "$db"
   ' _ "$DB_NAME"
   exit 0
 fi
