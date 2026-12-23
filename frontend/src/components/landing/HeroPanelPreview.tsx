@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { m, useReducedMotion } from "motion/react";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { SpotlightFrame } from "@/components/landing/AmbientBackdrop";
 import { cn } from "@/lib/utils";
 
 type PreviewTab = "domains" | "databases" | "files" | "backups";
@@ -73,10 +74,11 @@ interface PreviewFileRow {
   name: string;
   size: string;
   typeLabel: string;
+  isArchive?: boolean;
   snippet: string;
 }
 
-const PREVIEW_FILES: readonly PreviewFileRow[] = [
+const INITIAL_FILES: readonly PreviewFileRow[] = [
   {
     name: "public_html/index.php",
     size: "1,8 KB",
@@ -111,6 +113,19 @@ const PREVIEW_FILES: readonly PreviewFileRow[] = [
     ].join("\n"),
   },
 ];
+
+const SIMULATED_ZIP_FILE: PreviewFileRow = {
+  name: "proyek-backup.zip",
+  size: "1,4 MB",
+  typeLabel: "Arsip ZIP",
+  isArchive: true,
+  snippet: [
+    "# Arsip simulasi siap diunduh",
+    "public_html/index.php   (1,8 KB)",
+    "public_html/.htaccess   (512 B)",
+    "config/database.php     (1,2 KB)",
+  ].join("\n"),
+};
 
 interface BackupSnapshot {
   id: string;
@@ -166,23 +181,35 @@ export function HeroPanelPreview({ baseDomain }: HeroPanelPreviewProps) {
   const [copiedDbId, setCopiedDbId] = useState<string | null>(null);
   const copyTimerRef = useRef<number | null>(null);
 
-  const [activeFileName, setActiveFileName] = useState<string>(PREVIEW_FILES[0].name);
-  const [zipCreated, setZipCreated] = useState<boolean>(false);
+  const [files, setFiles] = useState<PreviewFileRow[]>([...INITIAL_FILES]);
+  const [activeFileName, setActiveFileName] = useState<string>(INITIAL_FILES[0].name);
 
   const [backups, setBackups] = useState<BackupSnapshot[]>([...INITIAL_BACKUPS]);
+  const [backupProgress, setBackupProgress] = useState<number | null>(null);
   const [lastBackupAction, setLastBackupAction] = useState<string | null>(null);
+  const backupTimersRef = useRef<number[]>([]);
 
   const baseId = useId();
   const tabRefs = useRef<Partial<Record<PreviewTab, HTMLButtonElement | null>>>({});
   const reduceMotion = useReducedMotion();
+
+  function clearBackupTimers() {
+    for (const id of backupTimersRef.current) {
+      window.clearTimeout(id);
+    }
+    backupTimersRef.current = [];
+  }
 
   useEffect(() => {
     return () => {
       if (copyTimerRef.current !== null) {
         window.clearTimeout(copyTimerRef.current);
       }
+      clearBackupTimers();
     };
   }, []);
+
+  const hasZipFile = files.some((item) => item.name === SIMULATED_ZIP_FILE.name);
 
   function handlePhpSwitch(rowId: string, ver: PhpVersion) {
     setActiveRowId(rowId);
@@ -220,21 +247,53 @@ export function HeroPanelPreview({ baseDomain }: HeroPanelPreviewProps) {
     }
   }
 
+  function handleToggleZip() {
+    if (hasZipFile) {
+      setFiles([...INITIAL_FILES]);
+      if (activeFileName === SIMULATED_ZIP_FILE.name) {
+        setActiveFileName(INITIAL_FILES[0].name);
+      }
+      return;
+    }
+    setFiles([...INITIAL_FILES, SIMULATED_ZIP_FILE]);
+    setActiveFileName(SIMULATED_ZIP_FILE.name);
+  }
+
   function handleCreateBackup() {
+    if (backupProgress !== null) return;
+
     if (backups.length >= 3) {
       setBackups([...INITIAL_BACKUPS]);
       setLastBackupAction("Slot simulasi ke-3 dihapus");
       return;
     }
-    const created: BackupSnapshot = {
-      id: "bk-full-3",
-      filename: "backup-full-2026-12-23.zip",
-      scope: "Penuh",
-      size: "25,2 MB",
-      createdAt: "Baru saja",
+
+    const commitSnapshot = () => {
+      const created: BackupSnapshot = {
+        id: "bk-full-3",
+        filename: "backup-full-2026-12-23.zip",
+        scope: "Penuh",
+        size: "25,2 MB",
+        createdAt: "Baru saja",
+      };
+      setBackups((prev) => [created, ...prev]);
+      setBackupProgress(null);
+      setLastBackupAction(`${created.filename} dibuat (simulasi)`);
     };
-    setBackups((prev) => [created, ...prev]);
-    setLastBackupAction(`${created.filename} dibuat (simulasi)`);
+
+    if (reduceMotion) {
+      commitSnapshot();
+      return;
+    }
+
+    clearBackupTimers();
+    setBackupProgress(28);
+    setLastBackupAction("Mengemas file & database...");
+    backupTimersRef.current.push(
+      window.setTimeout(() => setBackupProgress(68), 320),
+      window.setTimeout(() => setBackupProgress(100), 680),
+      window.setTimeout(commitSnapshot, 940),
+    );
   }
 
   function handleDownloadBackup(snapshot: BackupSnapshot) {
@@ -270,24 +329,30 @@ export function HeroPanelPreview({ baseDomain }: HeroPanelPreviewProps) {
   const totalDbMB = PREVIEW_DATABASES.reduce((sum, item) => sum + item.sizeMB, 0);
 
   const selectedFile =
-    PREVIEW_FILES.find((file) => file.name === activeFileName) ?? PREVIEW_FILES[0];
+    files.find((file) => file.name === activeFileName) ?? files[0] ?? INITIAL_FILES[0];
 
   const footerStatusText =
-    activeTab === "domains" && activeMaintenance ? "Pemeliharaan" : "Aktif";
+    activeTab === "domains"
+      ? activeMaintenance
+        ? "503 Pemeliharaan"
+        : "200 OK"
+      : activeTab === "backups" && backupProgress !== null
+        ? `Memproses ${backupProgress}%`
+        : "Aktif";
   const footerStatusTone =
-    activeTab === "domains" && activeMaintenance ? "text-status-pending" : "text-status-active";
+    activeTab === "domains" && activeMaintenance
+      ? "text-status-pending"
+      : activeTab === "backups" && backupProgress !== null
+        ? "text-status-pending"
+        : "text-status-active";
 
   const statusMeta =
     activeTab === "domains"
-      ? activeMaintenance
-        ? `HTTP 503 · PHP ${activePhp}`
-        : `HTTPS otomatis · PHP ${activePhp}`
+      ? `HTTPS otomatis · PHP ${activePhp}`
       : activeTab === "databases"
         ? `127.0.0.1:3306 · ${activeDb.sizeLabel} · ${activeDb.tablesCount}`
         : activeTab === "files"
-          ? zipCreated
-            ? "tokobatik-archive.zip siap (1,4 MB)"
-            : `${selectedFile.size} · ${selectedFile.typeLabel}`
+          ? `${selectedFile.size} · ${selectedFile.typeLabel}`
           : `${backups.length} / 3 slot terpakai`;
 
   const liveOutputPrimary =
@@ -296,13 +361,11 @@ export function HeroPanelPreview({ baseDomain }: HeroPanelPreviewProps) {
       : activeTab === "databases"
         ? `mysql://${activeDb.name}@127.0.0.1:3306`
         : activeTab === "files"
-          ? zipCreated
-            ? `/${activeRow.subdomain}/tokobatik-archive.zip`
-            : `/${activeRow.subdomain}/${selectedFile.name}`
+          ? `/${activeRow.subdomain}/${selectedFile.name}`
           : lastBackupAction ?? `/${activeRow.subdomain}/${backups[0]?.filename ?? ""}`;
 
   return (
-    <div className="relative flex min-h-[470px] flex-col overflow-hidden rounded-[20px] border border-border-hairline bg-[#E6EFEA] p-4 sm:min-h-[500px] sm:p-6 lg:min-h-[520px] lg:p-7 xl:p-8 dark:bg-[#0E1412]">
+    <SpotlightFrame className="relative flex min-h-[480px] flex-col overflow-hidden rounded-[20px] border border-border-hairline bg-[#E6EFEA] p-4 sm:min-h-[510px] sm:p-6 lg:min-h-[530px] lg:p-7 xl:p-8 dark:bg-[#0B1411]">
       <img
         src="/assets/landing-hero-light.webp"
         alt=""
@@ -319,10 +382,10 @@ export function HeroPanelPreview({ baseDomain }: HeroPanelPreviewProps) {
         decoding="sync"
         loading="eager"
         fetchPriority="high"
-        className="pointer-events-none select-none absolute inset-0 hidden h-full w-full object-cover object-center dark:block"
+        className="pointer-events-none select-none absolute inset-0 hidden h-full w-full object-cover object-center opacity-75 dark:block"
       />
 
-      <div className="relative z-10 flex w-full flex-1 flex-col justify-between overflow-hidden rounded-lg border border-black/12 bg-surface text-text-primary shadow-[0_20px_50px_-24px_rgba(16,26,23,0.22)] dark:border-white/12 dark:bg-[#111614] dark:shadow-[0_24px_60px_-28px_rgba(0,0,0,0.75)]">
+      <div className="relative z-10 flex w-full flex-1 flex-col justify-between overflow-hidden rounded-lg border border-black/12 bg-surface text-text-primary shadow-[0_20px_50px_-24px_rgba(16,26,23,0.22)] dark:border-border-strong dark:bg-[#0E1815] dark:shadow-[0_24px_60px_-28px_rgba(0,0,0,0.82)]">
         <div className="flex flex-1 flex-col">
           <div
             role="tablist"
@@ -390,87 +453,103 @@ export function HeroPanelPreview({ baseDomain }: HeroPanelPreviewProps) {
               transition={reduceMotion ? { duration: 0 } : { duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
             >
               {activeTab === "domains" ? (
-                <div className="divide-y divide-border-hairline rounded-md border border-border-hairline">
-                  {PREVIEW_DOMAINS.map((row) => {
-                    const currentPhp = phpMap[row.id] ?? row.defaultPhp;
-                    const isMaint = Boolean(maintenanceMap[row.id]);
-                    const isSelectedRow = activeRow.id === row.id;
-                    return (
-                      <div
-                        key={row.id}
-                        className={cn(
-                          "flex flex-col gap-2.5 px-3.5 py-3 transition-colors duration-150 sm:flex-row sm:items-center sm:justify-between",
-                          isSelectedRow && "bg-brand-accent-soft",
-                        )}
-                      >
-                        <button
-                          type="button"
-                          onClick={() => setActiveRowId(row.id)}
-                          className="min-w-0 flex-1 rounded-sm text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas cursor-pointer"
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between gap-2 rounded-md border border-border-hairline bg-surface-inset px-3 py-2 font-mono text-[11.5px]">
+                    <span className="truncate text-text-secondary">
+                      https://{activeRow.subdomain}.{previewDomain}
+                    </span>
+                    <span
+                      className={cn(
+                        "shrink-0 font-medium tabular-nums",
+                        activeMaintenance ? "text-status-pending" : "text-status-active",
+                      )}
+                    >
+                      {activeMaintenance ? "503 Pemeliharaan" : "200 OK"}
+                    </span>
+                  </div>
+
+                  <div className="divide-y divide-border-hairline rounded-md border border-border-hairline">
+                    {PREVIEW_DOMAINS.map((row) => {
+                      const currentPhp = phpMap[row.id] ?? row.defaultPhp;
+                      const isMaint = Boolean(maintenanceMap[row.id]);
+                      const isSelectedRow = activeRow.id === row.id;
+                      return (
+                        <div
+                          key={row.id}
+                          className={cn(
+                            "flex flex-col gap-2.5 px-3.5 py-2.5 transition-colors duration-150 sm:flex-row sm:items-center sm:justify-between",
+                            isSelectedRow && "bg-brand-accent-soft",
+                          )}
                         >
-                          <p className="truncate font-mono text-[12.5px] font-medium text-text-primary sm:text-[13px]">
-                            {row.subdomain}.{previewDomain}
-                          </p>
-                          <p className="mt-0.5 text-[11.5px] text-text-muted tabular-nums">
-                            <span
-                              className={cn(
-                                "font-medium",
-                                isMaint ? "text-status-pending" : "text-status-active",
-                              )}
-                            >
-                              {isMaint ? "Pemeliharaan" : "Aktif"}
-                            </span>
-                            <span>
-                              {" "}
-                              · {row.note} · PHP {currentPhp}
-                            </span>
-                          </p>
-                        </button>
-
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <div
-                            role="group"
-                            aria-label={`Versi PHP untuk ${row.subdomain}.${previewDomain}`}
-                            className="inline-flex items-center gap-0.5 rounded-sm border border-border-hairline bg-surface-inset p-0.5"
-                          >
-                            {PHP_OPTIONS.map((ver) => {
-                              const selected = currentPhp === ver;
-                              return (
-                                <button
-                                  key={ver}
-                                  type="button"
-                                  aria-pressed={selected}
-                                  onClick={() => handlePhpSwitch(row.id, ver)}
-                                  className={cn(
-                                    "min-h-8 min-w-[34px] rounded-[4px] px-1.5 font-mono text-[11px] tabular-nums transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-7 cursor-pointer",
-                                    selected
-                                      ? "border border-border-hairline bg-surface font-semibold text-brand-accent"
-                                      : "border border-transparent text-text-muted [@media(hover:hover)]:hover:text-text-primary",
-                                  )}
-                                >
-                                  {ver}
-                                </button>
-                              );
-                            })}
-                          </div>
-
                           <button
                             type="button"
-                            aria-pressed={isMaint}
-                            onClick={() => handleMaintenanceToggle(row.id)}
-                            className={cn(
-                              "inline-flex min-h-8 items-center rounded-sm border px-2.5 text-[11px] font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-7 cursor-pointer",
-                              isMaint
-                                ? "border-status-pending/40 bg-status-pending/10 text-status-pending"
-                                : "border-border-hairline bg-surface-inset text-text-secondary [@media(hover:hover)]:hover:text-text-primary",
-                            )}
+                            onClick={() => setActiveRowId(row.id)}
+                            className="min-w-0 flex-1 rounded-sm text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas cursor-pointer"
                           >
-                            {isMaint ? "Aktifkan" : "Pemeliharaan"}
+                            <p className="truncate font-mono text-[12.5px] font-medium text-text-primary sm:text-[13px]">
+                              {row.subdomain}.{previewDomain}
+                            </p>
+                            <p className="mt-0.5 text-[11.5px] text-text-muted tabular-nums">
+                              <span
+                                className={cn(
+                                  "font-medium",
+                                  isMaint ? "text-status-pending" : "text-status-active",
+                                )}
+                              >
+                                {isMaint ? "503 Pemeliharaan" : "200 OK"}
+                              </span>
+                              <span>
+                                {" "}
+                                · {row.note} · PHP {currentPhp}
+                              </span>
+                            </p>
                           </button>
+
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <div
+                              role="group"
+                              aria-label={`Versi PHP untuk ${row.subdomain}.${previewDomain}`}
+                              className="inline-flex items-center gap-0.5 rounded-sm border border-border-hairline bg-surface-inset p-0.5"
+                            >
+                              {PHP_OPTIONS.map((ver) => {
+                                const selected = currentPhp === ver;
+                                return (
+                                  <button
+                                    key={ver}
+                                    type="button"
+                                    aria-pressed={selected}
+                                    onClick={() => handlePhpSwitch(row.id, ver)}
+                                    className={cn(
+                                      "min-h-8 min-w-[34px] rounded-[4px] px-1.5 font-mono text-[11px] tabular-nums transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-7 cursor-pointer",
+                                      selected
+                                        ? "border border-border-hairline bg-surface font-semibold text-brand-accent"
+                                        : "border border-transparent text-text-muted [@media(hover:hover)]:hover:text-text-primary",
+                                    )}
+                                  >
+                                    {ver}
+                                  </button>
+                                );
+                              })}
+                            </div>
+
+                            <button
+                              type="button"
+                              aria-pressed={isMaint}
+                              onClick={() => handleMaintenanceToggle(row.id)}
+                              className={cn(
+                                "inline-flex min-h-8 items-center rounded-sm border px-2.5 text-[11px] font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-7 cursor-pointer",
+                                isMaint
+                                  ? "border-status-pending/40 bg-status-pending/10 text-status-pending"
+                                  : "border-border-hairline bg-surface-inset text-text-secondary [@media(hover:hover)]:hover:text-text-primary",
+                              )}
+                            >
+                              {isMaint ? "Aktifkan" : "Pemeliharaan"}
+                            </button>
+                          </div>
                         </div>
-                      </div>
-                    );
-                  })}
+                      );
+                    })}
+                  </div>
                 </div>
               ) : null}
 
@@ -545,47 +624,55 @@ export function HeroPanelPreview({ baseDomain }: HeroPanelPreviewProps) {
                     </span>
                     <button
                       type="button"
-                      onClick={() => setZipCreated((prev) => !prev)}
+                      onClick={handleToggleZip}
                       className={cn(
                         "inline-flex min-h-9 items-center gap-1.5 rounded-sm border px-2.5 text-[11.5px] font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-8 cursor-pointer",
-                        zipCreated
+                        hasZipFile
                           ? "border-brand-accent/40 bg-brand-accent-soft text-brand-accent"
                           : "border-border-hairline bg-surface-inset text-text-primary [@media(hover:hover)]:hover:bg-surface-hover",
                       )}
                     >
                       <FolderArchive className="h-3.5 w-3.5 shrink-0" strokeWidth={1.5} aria-hidden="true" />
-                      <span>{zipCreated ? "ZIP Dibuat" : "Kompres ZIP"}</span>
+                      <span>{hasZipFile ? "Hapus ZIP" : "Kompres ZIP"}</span>
                     </button>
                   </div>
 
                   <div className="divide-y divide-border-hairline rounded-md border border-border-hairline">
-                    {PREVIEW_FILES.map((item) => {
+                    {files.map((item) => {
                       const isSelected = item.name === activeFileName;
                       return (
                         <button
                           key={item.name}
                           type="button"
                           aria-pressed={isSelected}
-                          onClick={() => {
-                            setActiveFileName(item.name);
-                            setZipCreated(false);
-                          }}
+                          onClick={() => setActiveFileName(item.name)}
                           className={cn(
-                            "flex w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left text-[12.5px] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
+                            "flex w-full items-center justify-between gap-3 px-3.5 py-2 text-left text-[12.5px] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
                             isSelected
                               ? "bg-brand-accent-soft"
                               : "[@media(hover:hover)]:hover:bg-surface-hover/60",
                           )}
                         >
                           <span className="flex min-w-0 items-center gap-2">
-                            <FileCode2
-                              className={cn(
-                                "h-3.5 w-3.5 shrink-0",
-                                isSelected ? "text-brand-accent" : "text-text-muted",
-                              )}
-                              strokeWidth={1.5}
-                              aria-hidden="true"
-                            />
+                            {item.isArchive ? (
+                              <FolderArchive
+                                className={cn(
+                                  "h-3.5 w-3.5 shrink-0",
+                                  isSelected ? "text-brand-accent" : "text-status-active",
+                                )}
+                                strokeWidth={1.5}
+                                aria-hidden="true"
+                              />
+                            ) : (
+                              <FileCode2
+                                className={cn(
+                                  "h-3.5 w-3.5 shrink-0",
+                                  isSelected ? "text-brand-accent" : "text-text-muted",
+                                )}
+                                strokeWidth={1.5}
+                                aria-hidden="true"
+                              />
+                            )}
                             <span className="truncate font-mono text-text-primary">{item.name}</span>
                           </span>
                           <span className="shrink-0 font-mono text-[11px] text-text-muted tabular-nums">
@@ -597,7 +684,7 @@ export function HeroPanelPreview({ baseDomain }: HeroPanelPreviewProps) {
                   </div>
 
                   <div className="overflow-x-auto rounded-md border border-border-hairline bg-surface-inset p-3">
-                    <pre className="font-mono text-[11px] leading-[1.65] text-text-secondary">
+                    <pre className="font-mono text-[11px] leading-[1.6] text-text-secondary">
                       <code>{selectedFile.snippet}</code>
                     </pre>
                   </div>
@@ -608,12 +695,14 @@ export function HeroPanelPreview({ baseDomain }: HeroPanelPreviewProps) {
                 <div className="space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="text-[12px] text-text-secondary tabular-nums">
-                      Slot arsip: <span className="font-semibold text-text-primary">{backups.length} / 3</span>
+                      Slot arsip:{" "}
+                      <span className="font-semibold text-text-primary">{backups.length} / 3</span>
                     </p>
                     <button
                       type="button"
+                      disabled={backupProgress !== null}
                       onClick={handleCreateBackup}
-                      className="inline-flex min-h-9 items-center gap-1.5 rounded-sm border border-border-hairline bg-surface-inset px-2.5 text-[11.5px] font-medium text-text-primary transition-colors duration-150 [@media(hover:hover)]:hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-8 cursor-pointer"
+                      className="inline-flex min-h-9 items-center gap-1.5 rounded-sm border border-border-hairline bg-surface-inset px-2.5 text-[11.5px] font-medium text-text-primary transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-60 [@media(hover:hover)]:hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-8 cursor-pointer"
                     >
                       {backups.length >= 3 ? (
                         <>
@@ -623,11 +712,28 @@ export function HeroPanelPreview({ baseDomain }: HeroPanelPreviewProps) {
                       ) : (
                         <>
                           <Plus className="h-3.5 w-3.5 text-brand-accent" strokeWidth={1.5} aria-hidden="true" />
-                          <span>Buat Cadangan</span>
+                          <span>{backupProgress !== null ? "Memproses..." : "Buat Cadangan"}</span>
                         </>
                       )}
                     </button>
                   </div>
+
+                  {backupProgress !== null ? (
+                    <div className="space-y-1.5 rounded-md border border-border-hairline bg-surface-inset p-3">
+                      <div className="flex items-center justify-between gap-2 text-[11.5px]">
+                        <span className="text-text-secondary">Mengemas file & database...</span>
+                        <span className="font-mono font-medium text-brand-accent tabular-nums">
+                          {backupProgress}%
+                        </span>
+                      </div>
+                      <div className="h-1.5 w-full overflow-hidden rounded-sm bg-surface-active">
+                        <div
+                          className="h-full rounded-sm bg-brand-accent transition-[width] duration-200 ease-[var(--ease-out)]"
+                          style={{ width: `${backupProgress}%` }}
+                        />
+                      </div>
+                    </div>
+                  ) : null}
 
                   <div className="divide-y divide-border-hairline rounded-md border border-border-hairline">
                     {backups.map((snap) => (
@@ -682,6 +788,6 @@ export function HeroPanelPreview({ baseDomain }: HeroPanelPreviewProps) {
           </p>
         </div>
       </div>
-    </div>
+    </SpotlightFrame>
   );
 }

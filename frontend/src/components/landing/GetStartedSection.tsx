@@ -177,13 +177,18 @@ export function GetStartedSection({
                       isSelected ? "text-text-primary" : "text-text-secondary",
                     )}
                   >
-                    <span
-                      aria-hidden="true"
-                      className={cn(
-                        "absolute inset-y-4 left-0 w-[2px] transition-colors duration-150",
-                        isSelected ? "bg-brand-accent" : "bg-transparent",
-                      )}
-                    />
+                    {isSelected ? (
+                      <m.span
+                        layoutId="journey-step-rail"
+                        transition={
+                          reduceMotion
+                            ? { duration: 0 }
+                            : { type: "spring", stiffness: 500, damping: 38 }
+                        }
+                        aria-hidden="true"
+                        className="absolute inset-y-4 left-0 w-[2px] bg-brand-accent"
+                      />
+                    ) : null}
                     <span
                       className={cn(
                         "pl-4 text-3xl font-semibold leading-none tracking-[-0.03em] tabular-nums transition-colors duration-150 sm:text-4xl",

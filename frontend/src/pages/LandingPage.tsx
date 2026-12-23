@@ -2,6 +2,7 @@ import { ArrowRight, Megaphone } from "lucide-react";
 import { m, useReducedMotion } from "motion/react";
 import { useCallback, useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
+import { AmbientBackdrop } from "@/components/landing/AmbientBackdrop";
 import { ArchitectureDiagramSection } from "@/components/landing/ArchitectureDiagramSection";
 import { GetStartedSection } from "@/components/landing/GetStartedSection";
 import { HeroPanelPreview } from "@/components/landing/HeroPanelPreview";
@@ -117,8 +118,10 @@ export function LandingPage() {
 
   return (
     <PublicShell topBanner={announcementBanner}>
-      <section className="mx-auto w-full max-w-[1380px] px-5 py-12 sm:px-8 sm:py-16 lg:flex lg:min-h-[calc(100dvh-5rem)] lg:items-center lg:px-10 lg:py-20">
-        <div className="grid w-full grid-cols-1 items-center gap-10 lg:grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)] xl:gap-14">
+      <section className="relative overflow-hidden">
+        <AmbientBackdrop variant="hero" />
+        <div className="relative z-10 mx-auto w-full max-w-[1380px] px-5 py-12 sm:px-8 sm:py-16 lg:flex lg:min-h-[calc(100dvh-5rem)] lg:items-center lg:px-10 lg:py-20">
+          <div className="grid w-full grid-cols-1 items-center gap-10 lg:grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)] xl:gap-14">
           <m.div
             initial={reduceMotion ? false : { opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
@@ -192,6 +195,7 @@ export function LandingPage() {
           >
             <HeroPanelPreview baseDomain={baseDomain} />
           </m.div>
+          </div>
         </div>
       </section>
 

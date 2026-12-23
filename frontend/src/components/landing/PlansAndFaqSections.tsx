@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router-dom";
+import { AmbientBackdrop } from "@/components/landing/AmbientBackdrop";
 import { Reveal } from "@/components/landing/Reveal";
 import { buttonVariants } from "@/components/ui/button";
 import { SegmentedControl, type SegmentedOption } from "@/components/ui/segmented-control";
@@ -149,7 +150,7 @@ export function PlansSection({
       ref={sectionRef}
       id="paket"
       data-domain={baseDomain ? displayDomain : undefined}
-      className="scroll-mt-24 bg-[#0D1110] text-[#EFF3F1] dark:border-y dark:border-white/[0.08] dark:bg-[#111615]"
+      className="scroll-mt-24 bg-[#08100D] text-[#EFF3F1] dark:border-y dark:border-[#74E3BE]/12 dark:bg-[#0A1310]"
     >
       <div className="mx-auto w-full max-w-[1380px] px-5 py-20 sm:px-8 lg:px-10 lg:py-28">
         <Reveal className="flex flex-col gap-8 lg:flex-row lg:items-end lg:justify-between">
@@ -171,7 +172,7 @@ export function PlansSection({
               value={billingPeriod}
               onChange={setBillingPeriod}
               ariaLabel="Pilih estimasi periode tagihan"
-              className="border-white/[0.12] bg-[#161C1A]"
+              className="border-[#74E3BE]/14 bg-[#0F1A16]"
             />
           </div>
         </Reveal>
@@ -258,10 +259,10 @@ export function PlansSection({
                   <div
                     key={plan.id}
                     className={cn(
-                      "flex flex-col rounded-lg border bg-[#131917] p-7 transition-[border-color,transform] duration-200 ease-[var(--ease-out)] [@media(hover:hover)]:hover:-translate-y-0.5",
+                      "flex flex-col rounded-lg border bg-[#0F1A16] p-7 transition-[border-color,transform] duration-200 ease-[var(--ease-out)] [@media(hover:hover)]:hover:-translate-y-0.5",
                       isHighlighted
-                        ? "border-[#74E3BE]/60 border-t-2 border-t-[#74E3BE] bg-[#151D1A] [@media(hover:hover)]:hover:border-[#74E3BE]"
-                        : "border-white/[0.1] [@media(hover:hover)]:hover:border-white/[0.22]",
+                        ? "border-[#74E3BE]/60 border-t-2 border-t-[#74E3BE] bg-[#12211C] [@media(hover:hover)]:hover:border-[#74E3BE]"
+                        : "border-[#74E3BE]/14 [@media(hover:hover)]:hover:border-[#74E3BE]/30",
                     )}
                   >
                     <div>
@@ -561,7 +562,8 @@ export function FaqAndCtaSection({
 
       <section className="mx-auto flex w-full max-w-[1380px] items-center px-5 py-20 sm:px-8 sm:py-24 lg:px-10 lg:py-28">
         <Reveal y={16} duration={0.55} className="w-full">
-          <div className="relative flex min-h-[420px] w-full items-start overflow-hidden rounded-[20px] border border-border-strong bg-surface shadow-[0_12px_40px_-24px_rgba(16,24,20,0.18)] sm:min-h-[440px] md:items-center lg:min-h-[440px] xl:min-h-[500px] dark:border-border-strong dark:bg-[#111514] dark:shadow-none">
+          <div className="relative flex min-h-[420px] w-full items-start overflow-hidden rounded-[20px] border border-border-strong bg-surface shadow-[0_12px_40px_-24px_rgba(16,24,20,0.18)] sm:min-h-[440px] md:items-center lg:min-h-[440px] xl:min-h-[500px] dark:border-border-strong dark:bg-[#0D1714] dark:shadow-none">
+            <AmbientBackdrop variant="cta" />
             <img
               src="/assets/landing-cta-light.webp"
               alt=""

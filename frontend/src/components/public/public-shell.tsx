@@ -320,7 +320,7 @@ export function PublicShell({
 
       <div className={cn('flex-1', mainClassName)}>{children}</div>
 
-      <footer className="relative flex min-h-[72vh] w-full flex-col justify-between overflow-hidden border-t border-border-hairline bg-[#F2F4F2] sm:min-h-[80vh] dark:bg-[#0E1110]">
+      <footer className="relative flex min-h-[72vh] w-full flex-col justify-between overflow-hidden border-t border-border-hairline bg-[#F2F4F2] sm:min-h-[80vh] dark:bg-[#070D0B]">
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-x-0 bottom-0 z-0 h-[76%] w-full select-none"
@@ -449,7 +449,7 @@ export function PublicShell({
           </p>
         </div>
 
-        <div className="relative z-20 w-full bg-gradient-to-t from-[#F2F4F2]/95 via-[#F2F4F2]/80 to-transparent dark:from-[#0E1110]/95 dark:via-[#0E1110]/82 dark:to-transparent">
+        <div className="relative z-20 w-full bg-gradient-to-t from-[#F2F4F2]/95 via-[#F2F4F2]/80 to-transparent dark:from-[#070D0B]/95 dark:via-[#070D0B]/82 dark:to-transparent">
           <div className="mx-auto flex w-full max-w-[1380px] flex-col items-center justify-between gap-3 px-5 py-5 text-[13px] text-[#2A3833] sm:flex-row sm:px-8 sm:py-6 lg:px-10 dark:text-[#C5D1CC]">
             <span>© 2026 HostPanel</span>
             <div className="flex flex-wrap items-center justify-center gap-5">
