@@ -11,8 +11,9 @@ const FOOTER_CLOUD_MASK =
   'linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.20) 22%, rgba(0,0,0,0.72) 52%, black 82%)';
 
 const LANDING_SECTIONS = [
-  { id: 'stack', label: 'Teknologi', to: '/#stack' },
+  { id: 'cara-kerja', label: 'Cara Kerja', to: '/#cara-kerja' },
   { id: 'arsitektur', label: 'Arsitektur', to: '/#arsitektur' },
+  { id: 'stack', label: 'Teknologi', to: '/#stack' },
   { id: 'paket', label: 'Paket', to: '/#paket' },
   { id: 'faq', label: 'FAQ', to: '/#faq' },
 ] as const;
@@ -356,7 +357,7 @@ export function PublicShell({
           <div className="grid grid-cols-2 gap-8 sm:grid-cols-3 md:col-span-7">
             <div>
               <p className="mb-3 text-xs font-medium text-text-muted">
-                PLATFORM
+                Platform
               </p>
               <ul className="space-y-2 text-[13px] text-text-secondary">
                 {LANDING_SECTIONS.map((item) => (
@@ -376,7 +377,7 @@ export function PublicShell({
 
             <div>
               <p className="mb-3 text-xs font-medium text-text-muted">
-                DOKUMENTASI
+                Dokumentasi
               </p>
               <ul className="space-y-2 text-[13px] text-text-secondary">
                 <li>
@@ -416,7 +417,7 @@ export function PublicShell({
 
             <div>
               <p className="mb-3 text-xs font-medium text-text-muted">
-                LEGAL
+                Legal
               </p>
               <ul className="space-y-2 text-[13px] text-text-secondary">
                 <li>

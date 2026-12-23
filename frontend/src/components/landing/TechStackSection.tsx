@@ -1,26 +1,20 @@
 import {
   ArrowRight,
-  CheckCircle2,
+  Box,
   Code2,
   Database,
-  FileCode2,
   FolderOpen,
-  Globe,
-  Layers,
+  Server,
+  Shield,
   Terminal,
   type LucideIcon,
 } from "lucide-react";
+import { m, useReducedMotion } from "motion/react";
 import { useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Reveal } from "@/components/landing/Reveal";
 import { cn } from "@/lib/utils";
 
-type TechStackId =
-  | "laravel"
-  | "codeigniter"
-  | "wordpress"
-  | "native-php"
-  | "mariadb"
-  | "files-sftp";
+type TechStackId = "php" | "mariadb" | "apache" | "lxd" | "sftp" | "cloudflare";
 
 interface RuntimeMetaLine {
   label: string;
@@ -41,134 +35,129 @@ interface TechStackItem {
 
 const TECH_STACK_ITEMS: readonly TechStackItem[] = [
   {
-    id: "laravel",
-    name: "Laravel",
-    tag: "PHP 8.2 - 8.4",
-    icon: Layers,
-    windowTitle: "~/tokobatik · .env",
-    snippet: (domain) =>
-      [
-        "# .env produksi di HostPanel",
-        `APP_URL=https://tokobatik.${domain}`,
-        "DB_CONNECTION=mysql",
-        "DB_HOST=127.0.0.1",
-        "DB_PORT=3306",
-        "DB_DATABASE=tokobatik_db",
-        "DB_USERNAME=tokobatik_db",
-      ].join("\n"),
-    runtimeTitle: "Konfigurasi aktif di HostPanel",
-    runtimeLines: [
-      { label: "root", value: "public/ · PHP 8.2 / 8.3 / 8.4" },
-      { label: "database", value: "127.0.0.1:3306 · MariaDB lokal" },
-    ],
-    footerNote: "Arahkan subdomain ke folder public/ dari menu Domain",
-  },
-  {
-    id: "codeigniter",
-    name: "CodeIgniter 4",
-    tag: "PHP 8.2 - 8.4",
+    id: "php",
+    name: "PHP 8.2 - 8.4",
+    tag: "Runtime",
     icon: Code2,
-    windowTitle: "~/kantin-kampus · App.php",
-    snippet: (domain) =>
-      [
-        "// app/Config/App.php",
-        `public string $baseURL = 'https://kantin-kampus.${domain}/';`,
-        "",
-        "// app/Config/Database.php",
-        "'hostname' => '127.0.0.1',",
-        "'port'     => 3306,",
-        "'DBDriver' => 'MySQLi',",
-      ].join("\n"),
-    runtimeTitle: "Routing bersih aktif otomatis",
-    runtimeLines: [
-      { label: "root", value: "public/ · Rewrite URL aktif" },
-      { label: "runtime", value: "PHP 8.2 / 8.3 / 8.4 per subdomain" },
-    ],
-    footerNote: "Ubah versi PHP per subdomain tanpa mengganggu proyek lain",
-  },
-  {
-    id: "wordpress",
-    name: "WordPress",
-    tag: "CMS",
-    icon: Globe,
-    windowTitle: "~/tokobatik · wp-config.php",
+    windowTitle: "php8.3-fpm · pool.conf",
     snippet: () =>
       [
-        "// Ekstrak ZIP langsung lewat File Manager",
-        "define( 'DB_NAME', 'tokobatik_wp' );",
-        "define( 'DB_USER', 'tokobatik_wp' );",
-        "define( 'DB_PASSWORD', '<YOUR_DB_PASSWORD>' );",
-        "define( 'DB_HOST', '127.0.0.1' );",
+        "; PHP-FPM ondemand per subdomain",
+        "pm = ondemand",
+        "php_admin_value[memory_limit] = 128M",
+        "php_admin_value[max_execution_time] = 30",
+        "php_admin_flag[display_errors] = off",
       ].join("\n"),
-    runtimeTitle: "Paket CMS dapat dipasang dari browser",
+    runtimeTitle: "Fleksibel per proyek",
     runtimeLines: [
-      { label: "arsip", value: "Unggah & ekstrak ZIP di File Manager" },
-      { label: "database", value: "Kelola tabel & impor SQL via phpMyAdmin" },
+      { label: "framework", value: "Laravel, CodeIgniter 4, WordPress, Native PHP" },
+      { label: "kontrol", value: "Pilih versi PHP & lihat ekstensi aktif di panel" },
     ],
-    footerNote: "Mendukung tema, plugin, dan impor database SQL",
-  },
-  {
-    id: "native-php",
-    name: "Native PHP",
-    tag: "CUSTOM",
-    icon: FileCode2,
-    windowTitle: "~/kantin-kampus · database.php",
-    snippet: () =>
-      [
-        "// config/database.php",
-        "$pdo = new PDO(",
-        "  'mysql:host=127.0.0.1;port=3306;dbname=kantin_db;charset=utf8mb4',",
-        "  'kantin_db',",
-        "  '<YOUR_DB_PASSWORD>'",
-        ");",
-      ].join("\n"),
-    runtimeTitle: "Struktur ringan untuk tugas & proyek custom",
-    runtimeLines: [
-      { label: "root", value: "public_html/ · Terisolasi per akun" },
-      { label: "debug", value: "Pantau log error PHP langsung dari panel" },
-    ],
-    footerNote: "Cocok untuk proyek kuliah, portofolio, dan aplikasi ringan",
+    footerNote: "Ganti versi PHP per subdomain tanpa memengaruhi situs lain",
   },
   {
     id: "mariadb",
-    name: "MariaDB & phpMyAdmin",
-    tag: "DATABASE",
+    name: "MariaDB",
+    tag: "Database",
     icon: Database,
-    windowTitle: "~/mariadb · 127.0.0.1:3306",
-    snippet: (domain) =>
+    windowTitle: "mariadb · 127.0.0.1:3306",
+    snippet: () =>
       [
-        "# Kredensial privat per database",
-        "Host      : 127.0.0.1",
-        "Port      : 3306",
-        "Database  : tokobatik_db",
-        "Username  : tokobatik_db",
-        `phpMyAdmin: https://pma.${domain}`,
+        "# Koneksi lokal privat per database",
+        "DB_CONNECTION=mysql",
+        "DB_HOST=127.0.0.1",
+        "DB_PORT=3306",
+        "DB_DATABASE=hp12345_app",
+        "DB_USERNAME=hp12345_app",
       ].join("\n"),
-    runtimeTitle: "Database terisolasi per akun",
+    runtimeTitle: "Isolasi hak akses database",
     runtimeLines: [
-      { label: "akses", value: "Kredensial terpisah untuk tiap database" },
-      { label: "keamanan", value: "Password tampil satu kali saat dibuat" },
+      { label: "kapasitas", value: "Pemantauan ukuran database real-time" },
+      { label: "kelola", value: "phpMyAdmin, reset password, dan cadangan SQL" },
     ],
-    footerNote: "Kelola tabel, kueri, dan ekspor SQL lewat phpMyAdmin",
+    footerNote: "Kredensial dibuat terpisah dan tampil satu kali saat pembuatan",
   },
   {
-    id: "files-sftp",
-    name: "File Manager & SFTP",
-    tag: "KELOLA FILE",
-    icon: FolderOpen,
-    windowTitle: "~/tokobatik · sftp",
+    id: "apache",
+    name: "Apache2",
+    tag: "Web Server",
+    icon: Server,
+    windowTitle: "apache2 · mpm_event",
     snippet: (domain) =>
       [
-        "# Kelola file dari browser atau SFTP",
-        "# Unggah, ekstrak ZIP, dan editor teks bawaan",
-        `sftp -P 2222 tokobatik@${domain}`,
+        `# Routing subdomain *.${domain}`,
+        "DocumentRoot /home/hosting/hp12345/tokobatik/public_html/public",
+        "Options SymLinksIfOwnerMatch",
+        "AllowOverride All",
+        "# Maintenance mode: HTTP 503 + Retry-After: 300",
       ].join("\n"),
-    runtimeTitle: "Akses file aman di ruang privat",
+    runtimeTitle: "Konfigurasi web server rapi",
     runtimeLines: [
-      { label: "browser", value: "Ekstrak ZIP & editor kode hingga 1 MB" },
-      { label: "unggah", value: "Mengikuti kuota paket hingga 95 MB" },
+      { label: "routing", value: "mod_rewrite aktif & subfolder Document Root" },
+      { label: "log", value: "Stream error log dan access log per subdomain" },
     ],
-    footerNote: "Akses SFTP port 2222 tersedia bila diaktifkan admin",
+    footerNote: "Aktifkan mode pemeliharaan sementara langsung dari menu Domain",
+  },
+  {
+    id: "lxd",
+    name: "LXD Container",
+    tag: "Isolasi",
+    icon: Box,
+    windowTitle: "lxd · hosting-server (Ubuntu 24.04)",
+    snippet: () =>
+      [
+        "# Pemisahan layanan dari panel utama",
+        "host      : binary Go + SQLite (WAL)",
+        "container : Apache2 + PHP-FPM + MariaDB + SFTP",
+        "root      : /home/hosting/hp12345/",
+        "quota     : batas disk & proses per akun",
+      ].join("\n"),
+    runtimeTitle: "Lingkungan terpisah dari host",
+    runtimeLines: [
+      { label: "sistem", value: "Ubuntu 24.04 LTS di dalam kontainer khusus" },
+      { label: "keamanan", value: "Isolasi izin direktori antar pengguna" },
+    ],
+    footerNote: "Mencegah gangguan atau akses silang antar akun di server yang sama",
+  },
+  {
+    id: "sftp",
+    name: "SFTP & File Manager",
+    tag: "Akses File",
+    icon: FolderOpen,
+    windowTitle: "sftp · port 2222",
+    snippet: (domain) =>
+      [
+        "# Akses lewat klien SFTP atau browser",
+        `sftp -P 2222 hp12345@${domain}`,
+        "sftp> ls public_html/",
+        "# File Manager: editor teks, ekstrak & kompres ZIP",
+      ].join("\n"),
+    runtimeTitle: "Dua jalur pengelolaan file",
+    runtimeLines: [
+      { label: "browser", value: "Unggah, unduh folder ZIP, dan editor kode" },
+      { label: "sftp", value: "Password SFTP dikelola mandiri di Pengaturan" },
+    ],
+    footerNote: "Direktori SFTP terkunci langsung ke ruang file milik akun",
+  },
+  {
+    id: "cloudflare",
+    name: "Cloudflare Tunnel",
+    tag: "Jaringan",
+    icon: Shield,
+    windowTitle: "cloudflared · ingress",
+    snippet: (domain) =>
+      [
+        "# Tunnel terenkripsi keluar tanpa port publik",
+        `hostname : *.${domain}`,
+        "protocol : HTTPS otomatis",
+        "proteksi : Turnstile + batas permintaan",
+      ].join("\n"),
+    runtimeTitle: "Origin terlindungi dari pemindaian langsung",
+    runtimeLines: [
+      { label: "tls", value: "Sertifikat HTTPS aktif otomatis pada tiap subdomain" },
+      { label: "cache", value: "Aset statis disajikan cepat melalui jaringan tepi" },
+    ],
+    footerNote: "Akses web dan panel dilindungi header keamanan ketat",
   },
 ];
 
@@ -181,39 +170,15 @@ function renderSnippetLine(line: string): ReactNode {
     return " ";
   }
   const trimmed = line.trim();
-  if (trimmed.startsWith("#") || trimmed.startsWith("//")) {
+  if (trimmed.startsWith("#") || trimmed.startsWith(";")) {
     return <span className="text-[#55645E] dark:text-[#788A83]">{line}</span>;
   }
-  if (trimmed.startsWith("define(")) {
-    const firstQuote = line.indexOf("'");
-    const secondQuote = firstQuote >= 0 ? line.indexOf("'", firstQuote + 1) : -1;
-    if (firstQuote >= 0 && secondQuote > firstQuote) {
-      return (
-        <>
-          <span className="text-[#1D6F5A] dark:text-[#74E3BE]">{line.slice(0, firstQuote)}</span>
-          <span className="text-[#2E6B3E] dark:text-[#A8DFC6]">
-            {line.slice(firstQuote, secondQuote + 1)}
-          </span>
-          <span className="text-[#101A17] dark:text-[#EFF3F1]">{line.slice(secondQuote + 1)}</span>
-        </>
-      );
-    }
-  }
-  if (trimmed.startsWith("sftp ")) {
+  if (trimmed.startsWith("sftp ") || trimmed.startsWith("sftp>")) {
+    const splitIdx = trimmed.startsWith("sftp>") ? 5 : 4;
     return (
       <>
-        <span className="text-[#1D6F5A] dark:text-[#74E3BE]">sftp</span>
-        <span className="text-[#2E6B3E] dark:text-[#A8DFC6]">{line.slice(4)}</span>
-      </>
-    );
-  }
-  const arrowIdx = line.indexOf("=>");
-  if (arrowIdx > 0) {
-    return (
-      <>
-        <span className="text-[#1D6F5A] dark:text-[#74E3BE]">{line.slice(0, arrowIdx)}</span>
-        <span className="text-[#55645E] dark:text-[#788A83]">=&gt;</span>
-        <span className="text-[#2E6B3E] dark:text-[#A8DFC6]">{line.slice(arrowIdx + 2)}</span>
+        <span className="text-[#1D6F5A] dark:text-[#74E3BE]">{line.slice(0, splitIdx)}</span>
+        <span className="text-[#2E6B3E] dark:text-[#A8DFC6]">{line.slice(splitIdx)}</span>
       </>
     );
   }
@@ -228,7 +193,7 @@ function renderSnippetLine(line: string): ReactNode {
     );
   }
   const colonIdx = line.indexOf(":");
-  if (colonIdx > 0 && !line.includes("https://") && !line.includes("mysql:")) {
+  if (colonIdx > 0 && !line.includes("https://")) {
     return (
       <>
         <span className="text-[#1D6F5A] dark:text-[#74E3BE]">{line.slice(0, colonIdx + 1)}</span>
@@ -241,8 +206,9 @@ function renderSnippetLine(line: string): ReactNode {
 
 export function TechStackSection({ baseDomain }: TechStackSectionProps) {
   const displayDomain = !baseDomain || baseDomain === "example.my.id" ? "hostp.my.id" : baseDomain;
-  const [activeId, setActiveId] = useState<TechStackId>("laravel");
+  const [activeId, setActiveId] = useState<TechStackId>("php");
   const itemRefs = useRef<Partial<Record<TechStackId, HTMLButtonElement | null>>>({});
+  const reduceMotion = useReducedMotion();
 
   const activeItem =
     TECH_STACK_ITEMS.find((item) => item.id === activeId) ?? TECH_STACK_ITEMS[0];
@@ -268,28 +234,22 @@ export function TechStackSection({ baseDomain }: TechStackSectionProps) {
   }
 
   return (
-    <section
-      id="stack"
-      className="scroll-mt-24 border-t border-border-hairline"
-    >
+    <section id="stack" className="scroll-mt-24 border-t border-border-hairline">
       <div className="mx-auto w-full max-w-[1380px] px-5 py-24 sm:px-8 lg:px-10 lg:py-32">
         <div className="grid grid-cols-1 items-center gap-12 lg:grid-cols-[minmax(0,0.86fr)_minmax(0,1.14fr)] lg:gap-16 xl:gap-20">
           <Reveal>
-            <p className="text-xs font-medium text-brand-accent">
-              Dukungan Teknologi
-            </p>
-            <h2 className="mt-3 text-3xl font-semibold leading-[1.06] tracking-[-0.03em] [text-wrap:balance] sm:text-4xl lg:text-[2.75rem]">
-              <span className="block text-text-primary">PHP 8.2-8.4, MariaDB, dan SFTP.</span>
-              <span className="block text-text-muted">Terpasang di kontainer terisolasi.</span>
+            <h2 className="text-3xl font-semibold leading-[1.06] tracking-[-0.03em] [text-wrap:balance] sm:text-4xl lg:text-[2.75rem]">
+              <span className="block text-text-primary">Stack produksi yang teruji.</span>
+              <span className="block text-text-muted">Dikelola dalam satu antarmuka.</span>
             </h2>
             <p className="mt-4 max-w-md text-[15px] leading-relaxed text-text-secondary [text-wrap:pretty] sm:text-base">
-              Jalankan Laravel, CodeIgniter 4, WordPress, atau Native PHP dengan pilihan versi PHP
-              per subdomain, MariaDB lokal, File Manager, dan SFTP.
+              Enam komponen inti yang bekerja bersama untuk menjalankan aplikasi PHP modern secara
+              stabil dan terisolasi.
             </p>
 
             <div
               role="group"
-              aria-label="Pilih teknologi yang didukung"
+              aria-label="Pilih komponen teknologi"
               className="mt-9 space-y-1.5"
             >
               {TECH_STACK_ITEMS.map((item, idx) => {
@@ -307,13 +267,26 @@ export function TechStackSection({ baseDomain }: TechStackSectionProps) {
                     onClick={() => setActiveId(item.id)}
                     onKeyDown={(e) => handleItemKeyDown(e, idx)}
                     className={cn(
-                      "group flex min-h-12 w-full items-center justify-between gap-3 rounded-[12px] px-3 py-2.5 text-left transition-[background-color,color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas cursor-pointer",
+                      "group relative flex min-h-12 w-full items-center justify-between gap-3 rounded-lg px-3 py-2.5 text-left transition-colors duration-150 ease-[var(--ease-out)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas cursor-pointer",
                       isSelected
-                        ? "bg-[#E5EDE8] text-text-primary dark:bg-[#1B2220]"
+                        ? "text-text-primary"
                         : "text-text-secondary [@media(hover:hover)]:hover:bg-surface-hover/65 [@media(hover:hover)]:hover:text-text-primary",
                     )}
                   >
-                    <span className="flex min-w-0 items-center gap-3">
+                    {isSelected ? (
+                      <m.span
+                        layoutId="tech-stack-active-bg"
+                        transition={
+                          reduceMotion
+                            ? { duration: 0 }
+                            : { type: "spring", stiffness: 500, damping: 38 }
+                        }
+                        aria-hidden="true"
+                        className="absolute inset-0 rounded-lg bg-[#E5EDE8] dark:bg-[#1B2220]"
+                      />
+                    ) : null}
+
+                    <span className="relative z-10 flex min-w-0 items-center gap-3">
                       <Icon
                         className={cn(
                           "h-4 w-4 shrink-0 transition-colors duration-150",
@@ -329,12 +302,12 @@ export function TechStackSection({ baseDomain }: TechStackSectionProps) {
 
                     {isSelected ? (
                       <ArrowRight
-                        className="h-4 w-4 shrink-0 text-text-primary transition-transform duration-150 ease-[var(--ease-out)] [@media(hover:hover)]:group-hover:translate-x-0.5"
+                        className="relative z-10 h-4 w-4 shrink-0 text-text-primary transition-transform duration-150 ease-[var(--ease-out)] [@media(hover:hover)]:group-hover:translate-x-0.5"
                         strokeWidth={1.5}
                         aria-hidden="true"
                       />
                     ) : (
-                      <span className="shrink-0 font-mono text-[11px] uppercase tracking-[0.06em] text-text-muted tabular-nums">
+                      <span className="relative z-10 shrink-0 font-mono text-[11px] text-text-muted tabular-nums">
                         {item.tag}
                       </span>
                     )}
@@ -344,21 +317,30 @@ export function TechStackSection({ baseDomain }: TechStackSectionProps) {
             </div>
           </Reveal>
 
-          <Reveal delay={0.1} className="min-w-0">
-            <div className="overflow-hidden rounded-[18px] border border-border-hairline bg-surface shadow-[0_14px_40px_-16px_rgba(16,24,20,0.10),0_2px_6px_-2px_rgba(16,24,20,0.04)] dark:bg-[#131817] dark:shadow-[0_20px_50px_-18px_rgba(0,0,0,0.65)]">
+          <Reveal delay={0.08} className="min-w-0">
+            <div className="overflow-hidden rounded-lg border border-border-hairline bg-surface dark:bg-[#131817]">
               <div className="flex items-center justify-between gap-3 border-b border-border-hairline bg-surface-inset/50 px-4 py-3">
                 <span className="inline-flex min-w-0 items-center gap-2 font-mono text-[12px] text-text-secondary">
-                  <Terminal className="h-3.5 w-3.5 shrink-0 text-brand-accent" strokeWidth={1.5} aria-hidden="true" />
+                  <Terminal
+                    className="h-3.5 w-3.5 shrink-0 text-brand-accent"
+                    strokeWidth={1.5}
+                    aria-hidden="true"
+                  />
                   <span className="truncate">{activeItem.windowTitle}</span>
                 </span>
-                <span className="shrink-0 font-mono text-[10.5px] uppercase tracking-[0.08em] text-text-muted">
+                <span className="shrink-0 font-mono text-[11px] text-text-muted">
                   {activeItem.tag}
                 </span>
               </div>
 
-              <div
+              <m.div
                 key={activeItem.id}
-                className="panel-tab-enter min-h-[300px] overflow-x-auto p-5 font-mono text-[12.5px] leading-[1.8] sm:min-h-[320px] sm:p-7 sm:text-[13px]"
+                initial={reduceMotion ? false : { opacity: 0, y: 4 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={
+                  reduceMotion ? { duration: 0 } : { duration: 0.16, ease: [0.22, 1, 0.36, 1] }
+                }
+                className="min-h-[300px] overflow-x-auto p-5 font-mono text-[12.5px] leading-[1.8] sm:min-h-[320px] sm:p-7 sm:text-[13px]"
               >
                 <pre className="tabular-nums">
                   <code className="block space-y-0.5">
@@ -371,24 +353,19 @@ export function TechStackSection({ baseDomain }: TechStackSectionProps) {
                 </pre>
 
                 <div className="mt-6 space-y-1.5 border-t border-border-hairline/70 pt-5">
-                  <p className="font-medium text-[#1D6F5A] dark:text-[#74E3BE]">
-                    * {activeItem.runtimeTitle}
-                  </p>
+                  <p className="font-medium text-brand-accent">{activeItem.runtimeTitle}</p>
                   {activeItem.runtimeLines.map((meta) => (
                     <p key={meta.label} className="flex flex-wrap gap-x-4 text-[12px]">
-                      <span className="w-20 shrink-0 text-text-muted">{meta.label}</span>
+                      <span className="w-24 shrink-0 text-text-muted">{meta.label}</span>
                       <span className="text-text-primary tabular-nums">{meta.value}</span>
                     </p>
                   ))}
                 </div>
-              </div>
+              </m.div>
 
               <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border-hairline bg-surface-inset/50 px-5 py-3 font-mono text-[12px]">
                 <span className="text-text-muted">{activeItem.footerNote}</span>
-                <span className="inline-flex shrink-0 items-center gap-1.5 font-medium text-brand-accent">
-                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0" strokeWidth={1.5} aria-hidden="true" />
-                  <span>Didukung</span>
-                </span>
+                <span className="shrink-0 font-medium text-status-active">Tersedia</span>
               </div>
             </div>
           </Reveal>
