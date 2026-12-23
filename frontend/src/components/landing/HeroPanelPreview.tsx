@@ -1,9 +1,22 @@
-import { Database, FileCode2, FolderOpen, Globe, Lock } from "lucide-react";
+import {
+  Archive,
+  Check,
+  Copy,
+  Database,
+  Download,
+  FileCode2,
+  FolderArchive,
+  FolderOpen,
+  Globe,
+  Lock,
+  Plus,
+  RotateCcw,
+} from "lucide-react";
 import { m, useReducedMotion } from "motion/react";
-import { useId, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { cn } from "@/lib/utils";
 
-type PreviewTab = "domains" | "databases" | "files";
+type PreviewTab = "domains" | "databases" | "files" | "backups";
 type PhpVersion = "8.2" | "8.3" | "8.4";
 
 interface PreviewDomainRow {
@@ -17,6 +30,7 @@ const PREVIEW_TABS: readonly { id: PreviewTab; label: string }[] = [
   { id: "domains", label: "Domain" },
   { id: "databases", label: "Database" },
   { id: "files", label: "File Manager" },
+  { id: "backups", label: "Cadangan" },
 ];
 
 const PREVIEW_DOMAINS: readonly PreviewDomainRow[] = [
@@ -28,25 +42,28 @@ const PREVIEW_DOMAINS: readonly PreviewDomainRow[] = [
 const PHP_OPTIONS: readonly PhpVersion[] = ["8.2", "8.3", "8.4"];
 
 interface PreviewDatabaseRow {
-  id: "tokobatik_db" | "kantin_db";
+  id: string;
   name: string;
-  secondaryName: string;
+  sizeLabel: string;
+  sizeMB: number;
   tablesCount: string;
   note: string;
 }
 
 const PREVIEW_DATABASES: readonly PreviewDatabaseRow[] = [
   {
-    id: "tokobatik_db",
-    name: "tokobatik_db",
-    secondaryName: "kantin_db",
+    id: "hp12345_toko",
+    name: "hp12345_toko",
+    sizeLabel: "18,4 MB",
+    sizeMB: 18.4,
     tablesCount: "12 tabel",
     note: "Toko Online",
   },
   {
-    id: "kantin_db",
-    name: "kantin_db",
-    secondaryName: "tokobatik_db",
+    id: "hp12345_kantin",
+    name: "hp12345_kantin",
+    sizeLabel: "6,2 MB",
+    sizeMB: 6.2,
     tablesCount: "8 tabel",
     note: "Pemesanan Kantin",
   },
@@ -54,44 +71,75 @@ const PREVIEW_DATABASES: readonly PreviewDatabaseRow[] = [
 
 interface PreviewFileRow {
   name: string;
-  kind: "dir" | "file";
   size: string;
   typeLabel: string;
-  summary: string;
+  snippet: string;
 }
 
 const PREVIEW_FILES: readonly PreviewFileRow[] = [
   {
-    name: "kantin-kampus/app/",
-    kind: "dir",
-    size: "6 file",
-    typeLabel: "Folder",
-    summary: "Direktori aplikasi proyek",
+    name: "public_html/index.php",
+    size: "1,8 KB",
+    typeLabel: "PHP",
+    snippet: [
+      "<?php",
+      "require_once __DIR__ . '/../config/database.php';",
+      "$produk = $pdo->query('SELECT nama, harga FROM produk LIMIT 12');",
+      "header('Content-Type: text/html; charset=utf-8');",
+    ].join("\n"),
   },
   {
-    name: "public/index.php",
-    kind: "file",
-    size: "1.8 KB",
-    typeLabel: "Kode Web",
-    summary: "Siap disunting di browser",
-  },
-  {
-    name: "public/.htaccess",
-    kind: "file",
+    name: "public_html/.htaccess",
     size: "512 B",
     typeLabel: "Konfigurasi",
-    summary: "Aturan rewrite URL aktif",
+    snippet: [
+      "RewriteEngine On",
+      "RewriteCond %{REQUEST_FILENAME} !-f",
+      "RewriteCond %{REQUEST_FILENAME} !-d",
+      "RewriteRule ^ index.php [L,QSA]",
+    ].join("\n"),
   },
   {
     name: "config/database.php",
-    kind: "file",
-    size: "1.2 KB",
+    size: "1,2 KB",
     typeLabel: "Konfigurasi",
-    summary: "Koneksi MariaDB lokal",
+    snippet: [
+      "<?php",
+      "$dsn = 'mysql:host=127.0.0.1;port=3306;dbname=hp12345_toko';",
+      "$pdo = new PDO($dsn, 'hp12345_toko', getenv('DB_PASSWORD'));",
+      "$pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);",
+    ].join("\n"),
   },
 ];
 
-const FILE_TRY_CHOICES = ["public/index.php", "public/.htaccess", "config/database.php"] as const;
+interface BackupSnapshot {
+  id: string;
+  filename: string;
+  scope: string;
+  size: string;
+  createdAt: string;
+}
+
+const INITIAL_BACKUPS: readonly BackupSnapshot[] = [
+  {
+    id: "bk-full-1",
+    filename: "backup-full-2026-12-22.zip",
+    scope: "Penuh",
+    size: "24,8 MB",
+    createdAt: "22 Des 2026",
+  },
+  {
+    id: "bk-db-2",
+    filename: "backup-db-2026-12-20.zip",
+    scope: "Database",
+    size: "4,1 MB",
+    createdAt: "20 Des 2026",
+  },
+];
+
+function formatTotalMB(mb: number): string {
+  return `${mb.toFixed(1).replace(".", ",")} MB`;
+}
 
 interface HeroPanelPreviewProps {
   baseDomain: string;
@@ -103,21 +151,94 @@ export function HeroPanelPreview({ baseDomain }: HeroPanelPreviewProps) {
 
   const [activeTab, setActiveTab] = useState<PreviewTab>("domains");
   const [activeRowId, setActiveRowId] = useState<string>("tokobatik");
-  const [activeDbId, setActiveDbId] = useState<PreviewDatabaseRow["id"]>("tokobatik_db");
-  const [activeFileName, setActiveFileName] = useState<string>("public/index.php");
   const [phpMap, setPhpMap] = useState<Record<string, PhpVersion>>({
     tokobatik: "8.3",
     "kantin-kampus": "8.4",
     "portofolio-rani": "8.2",
   });
+  const [maintenanceMap, setMaintenanceMap] = useState<Record<string, boolean>>({
+    tokobatik: false,
+    "kantin-kampus": false,
+    "portofolio-rani": false,
+  });
+
+  const [activeDbId, setActiveDbId] = useState<string>(PREVIEW_DATABASES[0].id);
+  const [copiedDbId, setCopiedDbId] = useState<string | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
+
+  const [activeFileName, setActiveFileName] = useState<string>(PREVIEW_FILES[0].name);
+  const [zipCreated, setZipCreated] = useState<boolean>(false);
+
+  const [backups, setBackups] = useState<BackupSnapshot[]>([...INITIAL_BACKUPS]);
+  const [lastBackupAction, setLastBackupAction] = useState<string | null>(null);
 
   const baseId = useId();
   const tabRefs = useRef<Partial<Record<PreviewTab, HTMLButtonElement | null>>>({});
   const reduceMotion = useReducedMotion();
 
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
+
   function handlePhpSwitch(rowId: string, ver: PhpVersion) {
     setActiveRowId(rowId);
     setPhpMap((prev) => ({ ...prev, [rowId]: ver }));
+  }
+
+  function handleMaintenanceToggle(rowId: string) {
+    setActiveRowId(rowId);
+    setMaintenanceMap((prev) => ({ ...prev, [rowId]: !prev[rowId] }));
+  }
+
+  function handleCopyDbCredentials(db: PreviewDatabaseRow) {
+    setActiveDbId(db.id);
+    const snippet = [
+      "DB_HOST=127.0.0.1",
+      "DB_PORT=3306",
+      `DB_DATABASE=${db.name}`,
+      `DB_USERNAME=${db.name}`,
+    ].join("\n");
+
+    const markCopied = () => {
+      setCopiedDbId(db.id);
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+      copyTimerRef.current = window.setTimeout(() => {
+        setCopiedDbId(null);
+      }, 1800);
+    };
+
+    if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(snippet).then(markCopied).catch(markCopied);
+    } else {
+      markCopied();
+    }
+  }
+
+  function handleCreateBackup() {
+    if (backups.length >= 3) {
+      setBackups([...INITIAL_BACKUPS]);
+      setLastBackupAction("Slot simulasi ke-3 dihapus");
+      return;
+    }
+    const created: BackupSnapshot = {
+      id: "bk-full-3",
+      filename: "backup-full-2026-12-23.zip",
+      scope: "Penuh",
+      size: "25,2 MB",
+      createdAt: "Baru saja",
+    };
+    setBackups((prev) => [created, ...prev]);
+    setLastBackupAction(`${created.filename} dibuat (simulasi)`);
+  }
+
+  function handleDownloadBackup(snapshot: BackupSnapshot) {
+    setLastBackupAction(`${snapshot.filename} siap diunduh (simulasi)`);
   }
 
   function handleTabKeyDown(event: KeyboardEvent<HTMLButtonElement>, currentIndex: number) {
@@ -142,34 +263,46 @@ export function HeroPanelPreview({ baseDomain }: HeroPanelPreviewProps) {
   const activeRow =
     PREVIEW_DOMAINS.find((row) => row.id === activeRowId) ?? PREVIEW_DOMAINS[0];
   const activePhp = phpMap[activeRow.id] ?? activeRow.defaultPhp;
+  const activeMaintenance = Boolean(maintenanceMap[activeRow.id]);
+
   const activeDb =
     PREVIEW_DATABASES.find((db) => db.id === activeDbId) ?? PREVIEW_DATABASES[0];
+  const totalDbMB = PREVIEW_DATABASES.reduce((sum, item) => sum + item.sizeMB, 0);
+
   const selectedFile =
-    PREVIEW_FILES.find((file) => file.name === activeFileName) ?? PREVIEW_FILES[1];
+    PREVIEW_FILES.find((file) => file.name === activeFileName) ?? PREVIEW_FILES[0];
+
+  const footerStatusText =
+    activeTab === "domains" && activeMaintenance ? "Pemeliharaan" : "Aktif";
+  const footerStatusTone =
+    activeTab === "domains" && activeMaintenance ? "text-status-pending" : "text-status-active";
 
   const statusMeta =
     activeTab === "domains"
-      ? `HTTPS otomatis · PHP ${activePhp}`
+      ? activeMaintenance
+        ? `HTTP 503 · PHP ${activePhp}`
+        : `HTTPS otomatis · PHP ${activePhp}`
       : activeTab === "databases"
-        ? `127.0.0.1:3306 · ${activeDb.tablesCount}`
-        : `${selectedFile.size} · ${selectedFile.typeLabel}`;
+        ? `127.0.0.1:3306 · ${activeDb.sizeLabel} · ${activeDb.tablesCount}`
+        : activeTab === "files"
+          ? zipCreated
+            ? "tokobatik-archive.zip siap (1,4 MB)"
+            : `${selectedFile.size} · ${selectedFile.typeLabel}`
+          : `${backups.length} / 3 slot terpakai`;
 
   const liveOutputPrimary =
     activeTab === "domains"
       ? `https://${activeRow.subdomain}.${previewDomain}`
       : activeTab === "databases"
         ? `mysql://${activeDb.name}@127.0.0.1:3306`
-        : `/${activeRow.subdomain}/${selectedFile.name}`;
-
-  const liveOutputNote =
-    activeTab === "domains"
-      ? activeRow.note
-      : activeTab === "databases"
-        ? activeDb.note
-        : selectedFile.summary;
+        : activeTab === "files"
+          ? zipCreated
+            ? `/${activeRow.subdomain}/tokobatik-archive.zip`
+            : `/${activeRow.subdomain}/${selectedFile.name}`
+          : lastBackupAction ?? `/${activeRow.subdomain}/${backups[0]?.filename ?? ""}`;
 
   return (
-    <div className="relative flex min-h-[440px] flex-col overflow-hidden rounded-[20px] border border-border/60 bg-[#E6EFEA] p-4 sm:min-h-[480px] sm:p-6 lg:min-h-[500px] lg:p-7 xl:min-h-[520px] xl:p-8 dark:bg-[#0E1412]">
+    <div className="relative flex min-h-[470px] flex-col overflow-hidden rounded-[20px] border border-border-hairline bg-[#E6EFEA] p-4 sm:min-h-[500px] sm:p-6 lg:min-h-[520px] lg:p-7 xl:p-8 dark:bg-[#0E1412]">
       <img
         src="/assets/landing-hero-light.webp"
         alt=""
@@ -189,12 +322,12 @@ export function HeroPanelPreview({ baseDomain }: HeroPanelPreviewProps) {
         className="pointer-events-none select-none absolute inset-0 hidden h-full w-full object-cover object-center dark:block"
       />
 
-      <div className="relative z-10 flex w-full flex-1 flex-col justify-between overflow-hidden rounded-lg border border-black/10 bg-surface text-[#101A17] shadow-[0_12px_32px_-16px_rgba(14,17,16,0.16)] dark:border-white/10 dark:bg-[#111614] dark:text-[#EFF3F1] dark:shadow-none">
+      <div className="relative z-10 flex w-full flex-1 flex-col justify-between overflow-hidden rounded-lg border border-black/12 bg-surface text-text-primary shadow-[0_20px_50px_-24px_rgba(16,26,23,0.22)] dark:border-white/12 dark:bg-[#111614] dark:shadow-[0_24px_60px_-28px_rgba(0,0,0,0.75)]">
         <div className="flex flex-1 flex-col">
           <div
             role="tablist"
             aria-label="Pratinjau modul HostPanel"
-            className="flex items-center gap-1 overflow-x-auto border-b border-border-hairline px-3 sm:px-5"
+            className="flex items-center gap-1 overflow-x-auto border-b border-border-hairline px-2 sm:px-4"
           >
             {PREVIEW_TABS.map((tab, idx) => {
               const selected = activeTab === tab.id;
@@ -212,26 +345,20 @@ export function HeroPanelPreview({ baseDomain }: HeroPanelPreviewProps) {
                   onClick={() => setActiveTab(tab.id)}
                   onKeyDown={(e) => handleTabKeyDown(e, idx)}
                   className={cn(
-                    "relative inline-flex min-h-11 shrink-0 items-center gap-1.5 px-4 text-[13px] font-medium transition-colors duration-150 ease-[var(--ease-out)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas sm:min-h-12 sm:px-5 cursor-pointer",
+                    "relative inline-flex min-h-11 shrink-0 items-center gap-1.5 px-3 text-[12.5px] font-medium transition-colors duration-150 ease-[var(--ease-out)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas sm:min-h-12 sm:px-3.5 sm:text-[13px] cursor-pointer",
                     selected
-                      ? "text-[#101A17] dark:text-[#EFF3F1]"
-                      : "text-[#55645E] [@media(hover:hover)]:hover:text-[#101A17] dark:text-[#8EA099] dark:[@media(hover:hover)]:hover:text-[#EFF3F1]",
+                      ? "text-text-primary"
+                      : "text-text-muted [@media(hover:hover)]:hover:text-text-primary",
                   )}
                 >
                   {tab.id === "domains" ? (
                     <Globe className="h-3.5 w-3.5 shrink-0" strokeWidth={1.5} aria-hidden="true" />
                   ) : tab.id === "databases" ? (
-                    <Database
-                      className="h-3.5 w-3.5 shrink-0"
-                      strokeWidth={1.5}
-                      aria-hidden="true"
-                    />
+                    <Database className="h-3.5 w-3.5 shrink-0" strokeWidth={1.5} aria-hidden="true" />
+                  ) : tab.id === "files" ? (
+                    <FolderOpen className="h-3.5 w-3.5 shrink-0" strokeWidth={1.5} aria-hidden="true" />
                   ) : (
-                    <FolderOpen
-                      className="h-3.5 w-3.5 shrink-0"
-                      strokeWidth={1.5}
-                      aria-hidden="true"
-                    />
+                    <Archive className="h-3.5 w-3.5 shrink-0" strokeWidth={1.5} aria-hidden="true" />
                   )}
                   <span>{tab.label}</span>
                   {selected ? (
@@ -243,7 +370,7 @@ export function HeroPanelPreview({ baseDomain }: HeroPanelPreviewProps) {
                           : { type: "spring", stiffness: 520, damping: 38 }
                       }
                       aria-hidden="true"
-                      className="absolute inset-x-3 bottom-0 h-[2px] bg-brand-accent"
+                      className="absolute inset-x-2.5 bottom-0 h-[2px] bg-brand-accent"
                     />
                   ) : null}
                 </button>
@@ -254,7 +381,7 @@ export function HeroPanelPreview({ baseDomain }: HeroPanelPreviewProps) {
           <div
             role="tabpanel"
             aria-labelledby={`${baseId}-tab-${activeTab}`}
-            className="flex-1 p-4 sm:p-6"
+            className="flex-1 p-4 sm:p-5"
           >
             <m.div
               key={activeTab}
@@ -263,28 +390,36 @@ export function HeroPanelPreview({ baseDomain }: HeroPanelPreviewProps) {
               transition={reduceMotion ? { duration: 0 } : { duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
             >
               {activeTab === "domains" ? (
-                <div className="divide-y divide-border-hairline rounded-[12px] border border-border-hairline">
+                <div className="divide-y divide-border-hairline rounded-md border border-border-hairline">
                   {PREVIEW_DOMAINS.map((row) => {
                     const currentPhp = phpMap[row.id] ?? row.defaultPhp;
+                    const isMaint = Boolean(maintenanceMap[row.id]);
                     const isSelectedRow = activeRow.id === row.id;
                     return (
                       <div
                         key={row.id}
                         className={cn(
-                          "flex flex-wrap items-center justify-between gap-2.5 px-3.5 py-3 transition-colors duration-150 ease-[var(--ease-out)] sm:py-3.5",
+                          "flex flex-col gap-2.5 px-3.5 py-3 transition-colors duration-150 sm:flex-row sm:items-center sm:justify-between",
                           isSelectedRow && "bg-brand-accent-soft",
                         )}
                       >
                         <button
                           type="button"
                           onClick={() => setActiveRowId(row.id)}
-                          className="min-w-0 flex-1 rounded-[6px] text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas cursor-pointer"
+                          className="min-w-0 flex-1 rounded-sm text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas cursor-pointer"
                         >
-                          <p className="truncate font-mono text-[13px] font-medium text-[#101A17] dark:text-[#EFF3F1]">
+                          <p className="truncate font-mono text-[12.5px] font-medium text-text-primary sm:text-[13px]">
                             {row.subdomain}.{previewDomain}
                           </p>
-                          <p className="mt-0.5 font-mono text-[11px] text-[#55645E] dark:text-[#8EA099] tabular-nums">
-                            <span className="font-medium text-status-active">Aktif</span>
+                          <p className="mt-0.5 text-[11.5px] text-text-muted tabular-nums">
+                            <span
+                              className={cn(
+                                "font-medium",
+                                isMaint ? "text-status-pending" : "text-status-active",
+                              )}
+                            >
+                              {isMaint ? "Pemeliharaan" : "Aktif"}
+                            </span>
                             <span>
                               {" "}
                               · {row.note} · PHP {currentPhp}
@@ -292,30 +427,46 @@ export function HeroPanelPreview({ baseDomain }: HeroPanelPreviewProps) {
                           </p>
                         </button>
 
-                        <div
-                          role="group"
-                          aria-label={`Versi PHP untuk ${row.subdomain}.${previewDomain}`}
-                          className="inline-flex items-center gap-0.5 rounded-[8px] border border-border-hairline bg-[#F4F6F4] p-0.5 dark:bg-[#0B100E]"
-                        >
-                          {PHP_OPTIONS.map((ver) => {
-                            const selected = currentPhp === ver;
-                            return (
-                              <button
-                                key={ver}
-                                type="button"
-                                aria-pressed={selected}
-                                onClick={() => handlePhpSwitch(row.id, ver)}
-                                className={cn(
-                                  "min-h-9 min-w-[38px] rounded-[6px] px-2 font-mono text-[11px] tabular-nums transition-[color,background-color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas sm:min-h-7 cursor-pointer",
-                                  selected
-                                    ? "border border-border-hairline bg-surface font-semibold text-brand-accent dark:bg-[#1D2421]"
-                                    : "border border-transparent text-[#55645E] [@media(hover:hover)]:hover:text-[#101A17] dark:text-[#8EA099] dark:[@media(hover:hover)]:hover:text-[#EFF3F1]",
-                                )}
-                              >
-                                {ver}
-                              </button>
-                            );
-                          })}
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <div
+                            role="group"
+                            aria-label={`Versi PHP untuk ${row.subdomain}.${previewDomain}`}
+                            className="inline-flex items-center gap-0.5 rounded-sm border border-border-hairline bg-surface-inset p-0.5"
+                          >
+                            {PHP_OPTIONS.map((ver) => {
+                              const selected = currentPhp === ver;
+                              return (
+                                <button
+                                  key={ver}
+                                  type="button"
+                                  aria-pressed={selected}
+                                  onClick={() => handlePhpSwitch(row.id, ver)}
+                                  className={cn(
+                                    "min-h-8 min-w-[34px] rounded-[4px] px-1.5 font-mono text-[11px] tabular-nums transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-7 cursor-pointer",
+                                    selected
+                                      ? "border border-border-hairline bg-surface font-semibold text-brand-accent"
+                                      : "border border-transparent text-text-muted [@media(hover:hover)]:hover:text-text-primary",
+                                  )}
+                                >
+                                  {ver}
+                                </button>
+                              );
+                            })}
+                          </div>
+
+                          <button
+                            type="button"
+                            aria-pressed={isMaint}
+                            onClick={() => handleMaintenanceToggle(row.id)}
+                            className={cn(
+                              "inline-flex min-h-8 items-center rounded-sm border px-2.5 text-[11px] font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-7 cursor-pointer",
+                              isMaint
+                                ? "border-status-pending/40 bg-status-pending/10 text-status-pending"
+                                : "border-border-hairline bg-surface-inset text-text-secondary [@media(hover:hover)]:hover:text-text-primary",
+                            )}
+                          >
+                            {isMaint ? "Aktifkan" : "Pemeliharaan"}
+                          </button>
                         </div>
                       </div>
                     );
@@ -324,75 +475,90 @@ export function HeroPanelPreview({ baseDomain }: HeroPanelPreviewProps) {
               ) : null}
 
               {activeTab === "databases" ? (
-                <div className="space-y-3.5">
-                  <div className="divide-y divide-border-hairline rounded-[12px] border border-border-hairline">
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between gap-2 text-[12px]">
+                    <span className="text-text-muted">Total ukuran real-time</span>
+                    <span className="font-mono font-semibold text-text-primary tabular-nums">
+                      {formatTotalMB(totalDbMB)}
+                    </span>
+                  </div>
+
+                  <div className="divide-y divide-border-hairline rounded-md border border-border-hairline">
                     {PREVIEW_DATABASES.map((db) => {
                       const isSelected = db.id === activeDb.id;
+                      const isCopied = copiedDbId === db.id;
                       return (
-                        <button
+                        <div
                           key={db.id}
-                          type="button"
-                          aria-pressed={isSelected}
-                          onClick={() => setActiveDbId(db.id)}
                           className={cn(
-                            "flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors duration-150 ease-[var(--ease-out)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas cursor-pointer",
-                            isSelected
-                              ? "bg-brand-accent-soft"
-                              : "[@media(hover:hover)]:hover:bg-[#F4F6F4] dark:[@media(hover:hover)]:hover:bg-[rgba(255,255,255,0.03)]",
+                            "flex flex-col gap-2.5 px-3.5 py-3 transition-colors duration-150 sm:flex-row sm:items-center sm:justify-between",
+                            isSelected && "bg-brand-accent-soft",
                           )}
                         >
-                          <div className="min-w-0">
-                            <p className="truncate font-mono text-[13px] font-semibold text-[#101A17] dark:text-[#EFF3F1]">
+                          <button
+                            type="button"
+                            aria-pressed={isSelected}
+                            onClick={() => setActiveDbId(db.id)}
+                            className="min-w-0 flex-1 rounded-sm text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+                          >
+                            <p className="truncate font-mono text-[13px] font-semibold text-text-primary">
                               {db.name}
                             </p>
-                            <p className="mt-0.5 font-mono text-[11px] text-[#55645E] dark:text-[#8EA099] tabular-nums">
-                              127.0.0.1:3306 · {db.tablesCount} · {db.note}
+                            <p className="mt-0.5 text-[11.5px] text-text-muted tabular-nums">
+                              <span className="font-medium text-status-active">Aktif</span>
+                              <span>
+                                {" "}
+                                · {db.sizeLabel} · {db.tablesCount} · {db.note}
+                              </span>
                             </p>
-                          </div>
-                          <span className="shrink-0 font-mono text-[11px] font-medium text-status-active">
-                            Aktif
-                          </span>
-                        </button>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => handleCopyDbCredentials(db)}
+                            className="inline-flex min-h-9 shrink-0 items-center justify-center gap-1.5 rounded-sm border border-border-hairline bg-surface-inset px-2.5 text-[11.5px] font-medium text-text-primary transition-colors duration-150 [@media(hover:hover)]:hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-8 cursor-pointer"
+                          >
+                            {isCopied ? (
+                              <Check className="h-3.5 w-3.5 text-status-active" strokeWidth={1.75} aria-hidden="true" />
+                            ) : (
+                              <Copy className="h-3.5 w-3.5 text-text-muted" strokeWidth={1.5} aria-hidden="true" />
+                            )}
+                            <span>{isCopied ? "Disalin" : "Salin Kredensial"}</span>
+                          </button>
+                        </div>
                       );
                     })}
                   </div>
 
-                  <div className="grid grid-cols-1 gap-3 rounded-[12px] border border-border-hairline p-4 sm:grid-cols-3 sm:gap-2">
-                    <div>
-                      <p className="text-[11px] font-medium text-text-muted">Akses Web</p>
-                      <p className="mt-0.5 font-mono text-[12.5px] font-semibold text-brand-accent">
-                        phpMyAdmin
-                      </p>
-                    </div>
-                    <div>
-                      <p className="text-[11px] font-medium text-text-muted">Database Lain</p>
-                      <p className="mt-0.5 font-mono text-[12.5px] font-semibold">
-                        {activeDb.secondaryName}
-                      </p>
-                    </div>
-                    <div>
-                      <p className="text-[11px] font-medium text-text-muted">Isolasi</p>
-                      <p className="mt-0.5 font-mono text-[12.5px] font-semibold">Terpisah</p>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center justify-between gap-2 rounded-md border border-border-hairline bg-[#F4F6F4] px-3.5 py-2.5 text-[11.5px] text-[#4B5853] dark:bg-[#0B100E] dark:text-[#9AA6A1]">
-                    <span>Password ditampilkan satu kali agar kredensial tetap aman</span>
-                    <Lock className="h-3.5 w-3.5 shrink-0" strokeWidth={1.5} aria-hidden="true" />
+                  <div className="flex items-center justify-between gap-2 rounded-md border border-border-hairline bg-surface-inset px-3.5 py-2.5 text-[11.5px] text-text-secondary">
+                    <span>Password hanya tampil satu kali saat pembuatan database</span>
+                    <Lock className="h-3.5 w-3.5 shrink-0 text-text-muted" strokeWidth={1.5} aria-hidden="true" />
                   </div>
                 </div>
               ) : null}
 
               {activeTab === "files" ? (
                 <div className="space-y-3">
-                  <div className="flex items-center justify-between gap-2 px-0.5 font-mono text-[11.5px] text-[#55645E] dark:text-[#8EA099]">
-                    <span className="truncate text-[#101A17] dark:text-[#EFF3F1]">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="truncate font-mono text-[11.5px] text-text-secondary">
                       {activeRow.subdomain}.{previewDomain} / {selectedFile.name}
                     </span>
-                    <span className="shrink-0 text-brand-accent">{selectedFile.typeLabel}</span>
+                    <button
+                      type="button"
+                      onClick={() => setZipCreated((prev) => !prev)}
+                      className={cn(
+                        "inline-flex min-h-9 items-center gap-1.5 rounded-sm border px-2.5 text-[11.5px] font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-8 cursor-pointer",
+                        zipCreated
+                          ? "border-brand-accent/40 bg-brand-accent-soft text-brand-accent"
+                          : "border-border-hairline bg-surface-inset text-text-primary [@media(hover:hover)]:hover:bg-surface-hover",
+                      )}
+                    >
+                      <FolderArchive className="h-3.5 w-3.5 shrink-0" strokeWidth={1.5} aria-hidden="true" />
+                      <span>{zipCreated ? "ZIP Dibuat" : "Kompres ZIP"}</span>
+                    </button>
                   </div>
 
-                  <div className="divide-y divide-border-hairline rounded-[12px] border border-border-hairline">
+                  <div className="divide-y divide-border-hairline rounded-md border border-border-hairline">
                     {PREVIEW_FILES.map((item) => {
                       const isSelected = item.name === activeFileName;
                       return (
@@ -400,44 +566,98 @@ export function HeroPanelPreview({ baseDomain }: HeroPanelPreviewProps) {
                           key={item.name}
                           type="button"
                           aria-pressed={isSelected}
-                          onClick={() => setActiveFileName(item.name)}
+                          onClick={() => {
+                            setActiveFileName(item.name);
+                            setZipCreated(false);
+                          }}
                           className={cn(
-                            "flex w-full items-center justify-between gap-3 px-3.5 py-3 text-left text-[12.5px] transition-colors duration-150 ease-[var(--ease-out)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas sm:py-3.5 cursor-pointer",
+                            "flex w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left text-[12.5px] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
                             isSelected
                               ? "bg-brand-accent-soft"
-                              : "[@media(hover:hover)]:hover:bg-[#F4F6F4] dark:[@media(hover:hover)]:hover:bg-[rgba(255,255,255,0.03)]",
+                              : "[@media(hover:hover)]:hover:bg-surface-hover/60",
                           )}
                         >
-                          <div className="flex min-w-0 items-center gap-2">
-                            {item.kind === "dir" ? (
-                              <FolderOpen
-                                className="h-3.5 w-3.5 shrink-0 text-brand-accent"
-                                strokeWidth={1.5}
-                                aria-hidden="true"
-                              />
-                            ) : (
-                              <FileCode2
-                                className={cn(
-                                  "h-3.5 w-3.5 shrink-0",
-                                  isSelected
-                                    ? "text-brand-accent"
-                                    : "text-[#55645E] dark:text-[#8EA099]",
-                                )}
-                                strokeWidth={1.5}
-                                aria-hidden="true"
-                              />
-                            )}
-                            <span className="truncate font-mono text-[#101A17] dark:text-[#EFF3F1]">
-                              {item.name}
-                            </span>
-                          </div>
-                          <div className="flex shrink-0 items-center gap-3 font-mono text-[11px] tabular-nums text-[#55645E] dark:text-[#8EA099]">
-                            <span>{item.size}</span>
-                            <span>{item.typeLabel}</span>
-                          </div>
+                          <span className="flex min-w-0 items-center gap-2">
+                            <FileCode2
+                              className={cn(
+                                "h-3.5 w-3.5 shrink-0",
+                                isSelected ? "text-brand-accent" : "text-text-muted",
+                              )}
+                              strokeWidth={1.5}
+                              aria-hidden="true"
+                            />
+                            <span className="truncate font-mono text-text-primary">{item.name}</span>
+                          </span>
+                          <span className="shrink-0 font-mono text-[11px] text-text-muted tabular-nums">
+                            {item.size}
+                          </span>
                         </button>
                       );
                     })}
+                  </div>
+
+                  <div className="overflow-x-auto rounded-md border border-border-hairline bg-surface-inset p-3">
+                    <pre className="font-mono text-[11px] leading-[1.65] text-text-secondary">
+                      <code>{selectedFile.snippet}</code>
+                    </pre>
+                  </div>
+                </div>
+              ) : null}
+
+              {activeTab === "backups" ? (
+                <div className="space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-[12px] text-text-secondary tabular-nums">
+                      Slot arsip: <span className="font-semibold text-text-primary">{backups.length} / 3</span>
+                    </p>
+                    <button
+                      type="button"
+                      onClick={handleCreateBackup}
+                      className="inline-flex min-h-9 items-center gap-1.5 rounded-sm border border-border-hairline bg-surface-inset px-2.5 text-[11.5px] font-medium text-text-primary transition-colors duration-150 [@media(hover:hover)]:hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-8 cursor-pointer"
+                    >
+                      {backups.length >= 3 ? (
+                        <>
+                          <RotateCcw className="h-3.5 w-3.5 text-text-muted" strokeWidth={1.5} aria-hidden="true" />
+                          <span>Reset Simulasi</span>
+                        </>
+                      ) : (
+                        <>
+                          <Plus className="h-3.5 w-3.5 text-brand-accent" strokeWidth={1.5} aria-hidden="true" />
+                          <span>Buat Cadangan</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+
+                  <div className="divide-y divide-border-hairline rounded-md border border-border-hairline">
+                    {backups.map((snap) => (
+                      <div
+                        key={snap.id}
+                        className="flex flex-col gap-2 px-3.5 py-2.5 sm:flex-row sm:items-center sm:justify-between"
+                      >
+                        <div className="min-w-0">
+                          <p className="truncate font-mono text-[12px] font-medium text-text-primary">
+                            {snap.filename}
+                          </p>
+                          <p className="mt-0.5 text-[11.5px] text-text-muted tabular-nums">
+                            <span className="font-medium text-status-active">{snap.scope}</span>
+                            <span>
+                              {" "}
+                              · {snap.size} · {snap.createdAt}
+                            </span>
+                          </p>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => handleDownloadBackup(snap)}
+                          className="inline-flex min-h-9 shrink-0 items-center justify-center gap-1.5 rounded-sm border border-border-hairline bg-surface-inset px-2.5 text-[11.5px] font-medium text-text-secondary transition-colors duration-150 [@media(hover:hover)]:hover:bg-surface-hover [@media(hover:hover)]:hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-8 cursor-pointer"
+                        >
+                          <Download className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+                          <span>Unduh</span>
+                        </button>
+                      </div>
+                    ))}
                   </div>
                 </div>
               ) : null}
@@ -445,87 +665,21 @@ export function HeroPanelPreview({ baseDomain }: HeroPanelPreviewProps) {
           </div>
         </div>
 
-        <div className="border-t border-border-hairline bg-[#F7FAF8] px-4 py-4 dark:bg-[#0D1210] sm:px-6 sm:py-5">
-          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 font-mono text-[11.5px] tabular-nums sm:text-[12px]">
-            <span className="font-medium text-status-active">Aktif</span>
-            <span className="text-[#55645E] dark:text-[#8EA099]" aria-hidden="true">
+        <div className="border-t border-border-hairline bg-surface-inset px-4 py-3.5 sm:px-5 sm:py-4">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11.5px] tabular-nums">
+            <span className={cn("font-medium", footerStatusTone)}>{footerStatusText}</span>
+            <span className="text-text-muted" aria-hidden="true">
               ·
             </span>
-            <span className="text-[#4B5853] dark:text-[#9AA6A1]">{statusMeta}</span>
+            <span className="text-text-secondary">{statusMeta}</span>
           </div>
 
           <p
             key={liveOutputPrimary}
-            className="panel-tab-enter mt-2 truncate font-mono text-[13px] text-[#101A17] dark:text-[#EFF3F1] sm:text-[13.5px]"
+            className="panel-tab-enter mt-1.5 truncate font-mono text-[12.5px] text-text-primary"
           >
-            <span>{liveOutputPrimary}</span>
-            <span className="text-[#55645E] dark:text-[#8EA099]"> · {liveOutputNote}</span>
+            {liveOutputPrimary}
           </p>
-
-          <div className="mt-3.5 flex flex-wrap items-center gap-1.5">
-            <span className="mr-1 font-mono text-[11.5px] text-[#55645E] dark:text-[#8EA099]">
-              Pratinjau:
-            </span>
-            {activeTab === "domains"
-              ? PREVIEW_DOMAINS.map((row) => {
-                  const selected = row.id === activeRow.id;
-                  return (
-                    <button
-                      key={row.id}
-                      type="button"
-                      aria-pressed={selected}
-                      onClick={() => setActiveRowId(row.id)}
-                      className={cn(
-                        "inline-flex min-h-8 items-center rounded-[6px] px-2 font-mono text-[11px] transition-[color,background-color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas sm:min-h-7 cursor-pointer",
-                        selected
-                          ? "bg-brand-accent-soft font-medium text-brand-accent"
-                          : "text-[#55645E] [@media(hover:hover)]:hover:bg-black/[0.04] [@media(hover:hover)]:hover:text-[#101A17] dark:text-[#8EA099] dark:[@media(hover:hover)]:hover:bg-[rgba(255,255,255,0.05)] dark:[@media(hover:hover)]:hover:text-[#EFF3F1]",
-                      )}
-                    >
-                      {row.subdomain}
-                    </button>
-                  );
-                })
-              : activeTab === "databases"
-                ? PREVIEW_DATABASES.map((db) => {
-                    const selected = db.id === activeDb.id;
-                    return (
-                      <button
-                        key={db.id}
-                        type="button"
-                        aria-pressed={selected}
-                        onClick={() => setActiveDbId(db.id)}
-                        className={cn(
-                          "inline-flex min-h-8 items-center rounded-[6px] px-2 font-mono text-[11px] transition-[color,background-color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas sm:min-h-7 cursor-pointer",
-                          selected
-                            ? "bg-brand-accent-soft font-medium text-brand-accent"
-                            : "text-[#55645E] [@media(hover:hover)]:hover:bg-black/[0.04] [@media(hover:hover)]:hover:text-[#101A17] dark:text-[#8EA099] dark:[@media(hover:hover)]:hover:bg-[rgba(255,255,255,0.05)] dark:[@media(hover:hover)]:hover:text-[#EFF3F1]",
-                        )}
-                      >
-                        {db.name}
-                      </button>
-                    );
-                  })
-                : FILE_TRY_CHOICES.map((fileName) => {
-                    const selected = fileName === activeFileName;
-                    return (
-                      <button
-                        key={fileName}
-                        type="button"
-                        aria-pressed={selected}
-                        onClick={() => setActiveFileName(fileName)}
-                        className={cn(
-                          "inline-flex min-h-8 items-center rounded-[6px] px-2 font-mono text-[11px] transition-[color,background-color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas sm:min-h-7 cursor-pointer",
-                          selected
-                            ? "bg-brand-accent-soft font-medium text-brand-accent"
-                            : "text-[#55645E] [@media(hover:hover)]:hover:bg-black/[0.04] [@media(hover:hover)]:hover:text-[#101A17] dark:text-[#8EA099] dark:[@media(hover:hover)]:hover:bg-[rgba(255,255,255,0.05)] dark:[@media(hover:hover)]:hover:text-[#EFF3F1]",
-                        )}
-                      >
-                        {fileName}
-                      </button>
-                    );
-                  })}
-          </div>
         </div>
       </div>
     </div>

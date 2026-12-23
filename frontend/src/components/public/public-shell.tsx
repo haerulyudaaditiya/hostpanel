@@ -11,10 +11,10 @@ const FOOTER_CLOUD_MASK =
   'linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.20) 22%, rgba(0,0,0,0.72) 52%, black 82%)';
 
 const LANDING_SECTIONS = [
+  { id: 'paket', label: 'Paket', to: '/#paket' },
   { id: 'cara-kerja', label: 'Cara Kerja', to: '/#cara-kerja' },
   { id: 'arsitektur', label: 'Arsitektur', to: '/#arsitektur' },
   { id: 'stack', label: 'Teknologi', to: '/#stack' },
-  { id: 'paket', label: 'Paket', to: '/#paket' },
   { id: 'faq', label: 'FAQ', to: '/#faq' },
 ] as const;
 
