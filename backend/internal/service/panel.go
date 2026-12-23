@@ -941,19 +941,27 @@ func formatClientActivityDescription(action, details string) string {
 	meta := parseAuditDetails(details)
 	switch action {
 	case "auth.register":
-		if meta["method"] == "google" {
+		switch meta["method"] {
+		case "google":
 			return "Akun didaftarkan melalui Google"
+		case "github":
+			return "Akun didaftarkan melalui GitHub"
+		default:
+			return "Akun didaftarkan"
 		}
-		return "Akun didaftarkan"
 	case "auth.onboarding_completed":
 		return "Penyiapan akun selesai"
 	case "auth.email_verified":
 		return "Email berhasil diverifikasi"
 	case "auth.login":
-		if meta["method"] == "google" {
+		switch meta["method"] {
+		case "google":
 			return "Berhasil masuk melalui Google"
+		case "github":
+			return "Berhasil masuk melalui GitHub"
+		default:
+			return "Berhasil masuk ke panel"
 		}
-		return "Berhasil masuk ke panel"
 	case "auth.login_failed":
 		return "Percobaan masuk gagal"
 	case "auth.password_change":
@@ -962,6 +970,10 @@ func formatClientActivityDescription(action, details string) string {
 		return "Password panel direset melalui tautan pemulihan"
 	case "auth.google_linked":
 		return "Akun Google ditautkan"
+	case "auth.github_connected":
+		return "Akun GitHub dihubungkan"
+	case "auth.github_disconnected":
+		return "Koneksi akun GitHub diputuskan"
 	case "auth.logout_all":
 		return "Keluar dari semua perangkat"
 	case "sftp.reset_password":

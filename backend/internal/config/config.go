@@ -57,6 +57,9 @@ type Config struct {
 	GoogleClientID       string
 	GoogleClientSecret   string
 	GoogleRedirectURL    string
+	GitHubClientID       string
+	GitHubClientSecret   string
+	GitHubRedirectURL    string
 	TurnstileSiteKey     string
 	TurnstileSecretKey   string
 	ResendAPIKey         string
@@ -190,8 +193,10 @@ func Load(paths ...string) (Config, error) {
 
 	appOrigin := strOr("APP_ORIGIN", defaultOrigin)
 	defaultGoogleRedirect := ""
+	defaultGitHubRedirect := ""
 	if appOrigin != "" {
 		defaultGoogleRedirect = appOrigin + "/api/auth/google/callback"
+		defaultGitHubRedirect = appOrigin + "/api/auth/github/callback"
 	}
 
 	cfg := Config{
@@ -217,6 +222,9 @@ func Load(paths ...string) (Config, error) {
 		GoogleClientID:       strOr("GOOGLE_CLIENT_ID", ""),
 		GoogleClientSecret:   strOr("GOOGLE_CLIENT_SECRET", ""),
 		GoogleRedirectURL:    strOr("GOOGLE_REDIRECT_URL", defaultGoogleRedirect),
+		GitHubClientID:       strOr("GITHUB_CLIENT_ID", ""),
+		GitHubClientSecret:   strOr("GITHUB_CLIENT_SECRET", ""),
+		GitHubRedirectURL:    strOr("GITHUB_REDIRECT_URL", defaultGitHubRedirect),
 		TurnstileSiteKey:     strOr("TURNSTILE_SITE_KEY", ""),
 		TurnstileSecretKey:   strOr("TURNSTILE_SECRET_KEY", ""),
 		ResendAPIKey:         strOr("RESEND_API_KEY", ""),
@@ -331,6 +339,12 @@ func (c Config) GoogleOAuthEnabled() bool {
 	return strings.TrimSpace(c.GoogleClientID) != "" && strings.TrimSpace(c.GoogleClientSecret) != ""
 }
 
+func (c Config) GitHubOAuthEnabled() bool {
+	return strings.TrimSpace(c.GitHubClientID) != "" &&
+		strings.TrimSpace(c.GitHubClientSecret) != "" &&
+		strings.TrimSpace(c.GitHubRedirectURL) != ""
+}
+
 func (c Config) TurnstileEnabled() bool {
 	return strings.TrimSpace(c.TurnstileSiteKey) != "" && strings.TrimSpace(c.TurnstileSecretKey) != ""
 }
@@ -438,6 +452,17 @@ func (c Config) Validate() error {
 	}
 	if c.GoogleOAuthEnabled() {
 		if err := validateHTTPURL("GOOGLE_REDIRECT_URL", c.GoogleRedirectURL); err != nil {
+			return err
+		}
+	}
+
+	hasGitHubID := strings.TrimSpace(c.GitHubClientID) != ""
+	hasGitHubSecret := strings.TrimSpace(c.GitHubClientSecret) != ""
+	if hasGitHubID != hasGitHubSecret {
+		return errors.New("GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET must both be set when enabling GitHub OAuth")
+	}
+	if hasGitHubID && hasGitHubSecret {
+		if err := validateHTTPURL("GITHUB_REDIRECT_URL", c.GitHubRedirectURL); err != nil {
 			return err
 		}
 	}

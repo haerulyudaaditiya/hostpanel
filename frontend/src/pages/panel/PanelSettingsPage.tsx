@@ -1,7 +1,8 @@
 import { ChevronLeft, ChevronRight, KeyRound, Mail, MessageCircle, RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useId, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
+import { GitHubIcon } from "@/components/auth/github-auth-button";
 import { ChangePasswordModal } from "@/components/shared/change-password-modal";
 import { CopyButton } from "@/components/shared/copy-button";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -22,7 +23,7 @@ import {
   type SFTPResetResult,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { formatApiError } from "@/lib/error-messages";
+import { formatApiError, formatOAuthError } from "@/lib/error-messages";
 import { formatRelativeTime, formatTimestamp } from "@/lib/format";
 import { useTheme, type Theme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
@@ -45,17 +46,21 @@ const THEME_OPTIONS: { value: Theme; label: string }[] = [
 ];
 
 export function PanelSettingsPage() {
-  const { user, impersonatedBy, setUser, logout } = useAuth();
+  const { user, impersonatedBy, setUser, refresh, logout } = useAuth();
   const { theme, setTheme } = useTheme();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
 
   const [overview, setOverview] = useState<PanelOverview | null>(null);
+  const [githubOAuthEnabled, setGithubOAuthEnabled] = useState(false);
   const [supportWhatsAppUrl, setSupportWhatsAppUrl] = useState("");
   const [supportEmail, setSupportEmail] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const [passwordModalOpen, setPasswordModalOpen] = useState(false);
+  const [githubDisconnectOpen, setGithubDisconnectOpen] = useState(false);
+  const [disconnectingGithub, setDisconnectingGithub] = useState(false);
   const [sftpConfirmOpen, setSftpConfirmOpen] = useState(false);
   const [resettingSftp, setResettingSftp] = useState(false);
   const [sftpResult, setSftpResult] = useState<SFTPResetResult | null>(null);
@@ -107,6 +112,7 @@ export function PanelSettingsPage() {
       ]);
       setOverview(data);
       if (status) {
+        setGithubOAuthEnabled(Boolean(status.github_oauth_enabled));
         setSupportWhatsAppUrl(status.support_whatsapp_url.trim());
         setSupportEmail(status.support_email.trim());
       }
@@ -120,6 +126,41 @@ export function PanelSettingsPage() {
   useEffect(() => {
     void loadOverview();
   }, [loadOverview]);
+
+  useEffect(() => {
+    const githubStatus = searchParams.get("github");
+    const githubError = searchParams.get("github_error");
+    if (!githubStatus && !githubError) {
+      return;
+    }
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.delete("github");
+    nextParams.delete("github_error");
+    setSearchParams(nextParams, { replace: true });
+
+    if (githubStatus === "connected") {
+      void refresh();
+      toast.success("Akun GitHub berhasil dihubungkan");
+      return;
+    }
+    if (githubError) {
+      toast.error(formatOAuthError(githubError) ?? "Gagal menghubungkan akun GitHub.");
+    }
+  }, [searchParams, setSearchParams, refresh]);
+
+  async function handleDisconnectGithub() {
+    setDisconnectingGithub(true);
+    try {
+      const updated = await api.panelDisconnectGitHub();
+      setUser(updated);
+      setGithubDisconnectOpen(false);
+      toast.success("Koneksi akun GitHub diputuskan");
+    } catch (err) {
+      toast.error(formatApiError(err, "Gagal memutuskan koneksi GitHub."));
+    } finally {
+      setDisconnectingGithub(false);
+    }
+  }
 
   async function handleResetSftp() {
     setResettingSftp(true);
@@ -239,12 +280,17 @@ export function PanelSettingsPage() {
             </div>
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-xs text-text-secondary sm:justify-end">
               {user?.google_linked ? (
-                <span className="inline-flex items-center gap-1.5 text-text-primary">
-                  <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-brand-accent" />
-                  <span>Google Terhubung</span>
+                <span className="text-text-primary">Google Terhubung</span>
+              ) : null}
+              {user?.google_linked && (user?.github_connected || user?.has_password) ? (
+                <span aria-hidden="true" className="text-text-muted">
+                  ·
                 </span>
               ) : null}
-              {user?.google_linked && user?.has_password ? (
+              {user?.github_connected ? (
+                <span className="text-text-primary">GitHub Terhubung</span>
+              ) : null}
+              {user?.github_connected && user?.has_password ? (
                 <span aria-hidden="true" className="text-text-muted">
                   ·
                 </span>
@@ -252,7 +298,7 @@ export function PanelSettingsPage() {
               {user?.has_password ? (
                 <span className="text-text-secondary">Password Lokal</span>
               ) : null}
-              {!user?.google_linked && !user?.has_password ? (
+              {!user?.google_linked && !user?.github_connected && !user?.has_password ? (
                 <span className="text-text-muted">-</span>
               ) : null}
             </div>
@@ -397,6 +443,68 @@ export function PanelSettingsPage() {
           </div>
         </div>
       </section>
+
+      {/* Section: Akun GitHub */}
+      {githubOAuthEnabled || user?.github_connected ? (
+        <section aria-labelledby="settings-github" className="surface-card rounded-lg p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3
+              id="settings-github"
+              className="text-[15.5px] font-semibold tracking-[-0.015em] text-text-primary"
+            >
+              Akun GitHub
+            </h3>
+            <StatusIndicator
+              tone={user?.github_connected ? "active" : "neutral"}
+              label={user?.github_connected ? "Terhubung" : "Belum terhubung"}
+            />
+          </div>
+
+          <div className="mt-3 flex flex-col gap-3 pt-1 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0">
+              <p className="text-sm font-medium text-text-primary">
+                {user?.github_connected ? (
+                  <span className="font-mono">@{user.github_username}</span>
+                ) : (
+                  "Hubungkan akun GitHub"
+                )}
+              </p>
+              <p className="text-[13px] text-text-muted">
+                {impersonatedBy
+                  ? "Dinonaktifkan selama mode bantuan admin."
+                  : user?.github_connected
+                    ? "Digunakan untuk masuk ke panel dan integrasi repositori GitHub."
+                    : "Hubungkan GitHub untuk masuk lebih cepat dan menyiapkan integrasi repositori."}
+              </p>
+            </div>
+
+            {user?.github_connected ? (
+              <Button
+                type="button"
+                variant="destructive-outline"
+                size="sm"
+                disabled={impersonatedBy !== null || disconnectingGithub}
+                onClick={() => setGithubDisconnectOpen(true)}
+                className="h-11 shrink-0 sm:h-9"
+              >
+                <span>Putuskan Koneksi</span>
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={impersonatedBy !== null}
+                onClick={() => window.location.assign("/api/panel/github/connect")}
+                className="h-11 shrink-0 sm:h-9"
+              >
+                <GitHubIcon className="h-3.5 w-3.5 shrink-0" />
+                <span>Hubungkan GitHub</span>
+              </Button>
+            )}
+          </div>
+        </section>
+      ) : null}
 
       {/* Section: Preferensi */}
       <section aria-labelledby="settings-preferences" className="surface-card rounded-lg p-5">
@@ -715,6 +823,37 @@ export function PanelSettingsPage() {
       </section>
 
       <ChangePasswordModal open={passwordModalOpen} onClose={() => setPasswordModalOpen(false)} />
+
+      <Modal
+        open={githubDisconnectOpen}
+        onClose={() => {
+          if (!disconnectingGithub) {
+            setGithubDisconnectOpen(false);
+          }
+        }}
+        title="Putuskan Koneksi GitHub?"
+        description="Akses masuk menggunakan GitHub dan token koneksi yang tersimpan akan dihapus dari akun Anda."
+        dismissible={!disconnectingGithub}
+      >
+        <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={disconnectingGithub}
+            onClick={() => setGithubDisconnectOpen(false)}
+          >
+            Batal
+          </Button>
+          <Button
+            type="button"
+            variant="destructive"
+            loading={disconnectingGithub}
+            onClick={() => void handleDisconnectGithub()}
+          >
+            {disconnectingGithub ? "Memproses..." : "Putuskan Koneksi"}
+          </Button>
+        </div>
+      </Modal>
 
       <Modal
         open={logoutAllOpen}

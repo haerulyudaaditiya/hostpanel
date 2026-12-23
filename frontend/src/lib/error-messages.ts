@@ -29,7 +29,10 @@ const ERROR_CODE_MESSAGES: Record<string, string> = {
   INVALID_TOKEN: "Tautan tidak valid atau sudah digunakan.",
   TOKEN_EXPIRED: "Tautan sudah kedaluwarsa. Minta tautan baru.",
   TURNSTILE_FAILED: "Verifikasi keamanan gagal. Muat ulang halaman lalu coba lagi.",
-  OAUTH_FAILED: "Gagal memverifikasi akun Google. Coba lagi.",
+  OAUTH_FAILED: "Gagal memverifikasi akun. Silakan coba lagi.",
+  ADMIN_SSO_BLOCKED: "Akun admin tidak dapat masuk dengan SSO. Gunakan email dan password.",
+  GITHUB_ALREADY_LINKED: "Akun GitHub ini sudah terhubung dengan akun HostPanel lain.",
+  LAST_AUTH_METHOD: "Atur password terlebih dahulu sebelum memutuskan koneksi GitHub.",
   UNAUTHORIZED: "Sesi berakhir. Silakan masuk kembali.",
   FORBIDDEN: "Anda tidak memiliki izin untuk tindakan ini.",
   CSRF_FAILED: "Permintaan ditolak demi keamanan. Muat ulang halaman lalu coba lagi.",
@@ -73,4 +76,41 @@ export function formatApiError(
     return mapped;
   }
   return messageByStatus(err.status) ?? fallback;
+}
+
+export function formatOAuthError(code: string | null): string | null {
+  if (!code) {
+    return null;
+  }
+  switch (code) {
+    case "disabled":
+    case "oauth_disabled":
+      return "Layanan masuk pihak ketiga saat ini belum tersedia.";
+    case "admin_sso_blocked":
+      return "Akun admin tidak dapat masuk dengan GitHub. Gunakan email dan password.";
+    case "admin_oauth_forbidden":
+      return "Akun admin tidak dapat masuk dengan Google. Gunakan email dan password.";
+    case "github_already_linked":
+      return "Akun GitHub ini sudah terhubung dengan akun HostPanel lain.";
+    case "LAST_AUTH_METHOD":
+      return "Atur password terlebih dahulu sebelum memutuskan koneksi GitHub.";
+    case "account_suspended":
+      return "Akun Anda sedang ditangguhkan. Hubungi admin untuk mengaktifkannya kembali.";
+    case "email_not_verified":
+      return "Email pada akun Anda belum terverifikasi.";
+    case "oauth_conflict":
+      return "Email ini sudah terhubung dengan akun lain.";
+    case "cancelled":
+    case "access_denied":
+      return "Proses autentikasi dibatalkan.";
+    case "impersonation_blocked":
+      return "Tindakan ini tidak diizinkan selama mode bantuan admin.";
+    case "session":
+    case "session_mismatch":
+    case "unauthorized":
+      return "Sesi Anda tidak dapat diverifikasi. Silakan masuk kembali.";
+    case "oauth_failed":
+    default:
+      return "Gagal memverifikasi akun. Silakan coba lagi atau gunakan email dan password.";
+  }
 }

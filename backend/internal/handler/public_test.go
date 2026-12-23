@@ -118,8 +118,8 @@ func TestPublicStatusEndpoint(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &envelope); err != nil {
 		t.Fatalf("unmarshal public status: %v", err)
 	}
-	if len(envelope.Data) != 7 {
-		t.Fatalf("expected exactly 7 keys in /api/public/status, got %d: %+v", len(envelope.Data), envelope.Data)
+	if len(envelope.Data) != 8 {
+		t.Fatalf("expected exactly 8 keys in /api/public/status, got %d: %+v", len(envelope.Data), envelope.Data)
 	}
 	if envelope.Data["brand_name"] != env.cfg.AppBrandName {
 		t.Fatalf("brand_name = %v, want %q", envelope.Data["brand_name"], env.cfg.AppBrandName)
@@ -132,6 +132,9 @@ func TestPublicStatusEndpoint(t *testing.T) {
 	}
 	if envelope.Data["google_oauth_enabled"] != false {
 		t.Fatalf("google_oauth_enabled = %v, want false", envelope.Data["google_oauth_enabled"])
+	}
+	if envelope.Data["github_oauth_enabled"] != false {
+		t.Fatalf("github_oauth_enabled = %v, want false", envelope.Data["github_oauth_enabled"])
 	}
 	if envelope.Data["turnstile_site_key"] != "" {
 		t.Fatalf("turnstile_site_key = %v, want empty string", envelope.Data["turnstile_site_key"])

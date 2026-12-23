@@ -1182,3 +1182,290 @@ func TestAdmin2FAPerAccountRateLimitAcrossIPs(t *testing.T) {
 		t.Fatalf("attempt 6 = %d (%s), want 429 RATE_LIMITED", sixth.Code, sixth.Body.String())
 	}
 }
+
+func TestGitHubOAuthLoginLinkAndDisconnect(t *testing.T) {
+	t.Parallel()
+
+	var (
+		mu              sync.Mutex
+		currentToken    = "gho_initial_token_abc123"
+		currentScope    = "read:user user:email repo"
+		currentUserJSON = `{"id":1001,"login":"octonew","name":"Octo New"}`
+		currentEmails   = `[{"email":"octonew@example.test","primary":true,"verified":true}]`
+	)
+
+	tokenSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		mu.Lock()
+		tok, sc := currentToken, currentScope
+		mu.Unlock()
+		if _, err := w.Write([]byte(`{"access_token":"` + tok + `","scope":"` + sc + `","token_type":"bearer"}`)); err != nil {
+			t.Errorf("write github token response: %v", err)
+		}
+	}))
+	defer tokenSrv.Close()
+
+	userSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		mu.Lock()
+		body := currentUserJSON
+		mu.Unlock()
+		if _, err := w.Write([]byte(body)); err != nil {
+			t.Errorf("write github user response: %v", err)
+		}
+	}))
+	defer userSrv.Close()
+
+	emailsSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		mu.Lock()
+		body := currentEmails
+		mu.Unlock()
+		if _, err := w.Write([]byte(body)); err != nil {
+			t.Errorf("write github emails response: %v", err)
+		}
+	}))
+	defer emailsSrv.Close()
+
+	ghCfg := config.Config{
+		AppOrigin:          testOrigin,
+		GitHubClientID:     "gh-id",
+		GitHubClientSecret: "gh-secret",
+		GitHubRedirectURL:  testOrigin + "/api/auth/github/callback",
+	}
+	ghClient := oauth.NewGitHubClientWithEndpoints(ghCfg, oauth.GitHubEndpoints{
+		AuthURL:   "https://github.example.test/login/oauth/authorize",
+		TokenURL:  tokenSrv.URL,
+		UserURL:   userSrv.URL,
+		EmailsURL: emailsSrv.URL,
+	})
+	googleClient := oauth.NewGoogleClientWithEndpoints(config.Config{
+		AppOrigin:          testOrigin,
+		GoogleClientID:     "g-id",
+		GoogleClientSecret: "g-secret",
+		GoogleRedirectURL:  testOrigin + "/api/auth/google/callback",
+	}, oauth.Endpoints{
+		AuthURL:     "https://accounts.example.test/auth",
+		TokenURL:    tokenSrv.URL,
+		UserInfoURL: userSrv.URL,
+	})
+
+	env := newTestEnv(t, false, WithRateLimits(100, 100, time.Minute), WithGitHubOAuth(ghClient), WithGoogleOAuth(googleClient))
+	ctx := context.Background()
+
+	startAndCallback := func(startPath string, cookies ...*http.Cookie) (*httptest.ResponseRecorder, *http.Cookie) {
+		t.Helper()
+		startRec := doAPIRequest(t, env.server, http.MethodGet, startPath, nil, cookies...)
+		if startRec.Code != http.StatusFound {
+			t.Fatalf("%s = %d (%s), want 302", startPath, startRec.Code, startRec.Body.String())
+		}
+		oauthCk := findCookie(startRec, "hp_oauth")
+		if oauthCk == nil {
+			t.Fatalf("missing hp_oauth cookie on %s", startPath)
+		}
+		loc, err := url.Parse(startRec.Header().Get("Location"))
+		if err != nil {
+			t.Fatalf("parse redirect Location: %v", err)
+		}
+		state := loc.Query().Get("state")
+		cbRec := doAPIRequest(t, env.server, http.MethodGet, "/api/auth/github/callback?code=gh-code&state="+state, nil, append([]*http.Cookie{oauthCk}, cookies...)...)
+		return cbRec, oauthCk
+	}
+
+	// 1. New GitHub user -> onboarding + encrypted token stored.
+	cbNew, _ := startAndCallback("/api/auth/github")
+	if cbNew.Code != http.StatusFound || cbNew.Header().Get("Location") != testOrigin+"/onboarding" {
+		t.Fatalf("new github user redirect = %d loc=%q, want /onboarding", cbNew.Code, cbNew.Header().Get("Location"))
+	}
+	ghSession := findCookie(cbNew, "hp_session")
+	if ghSession == nil {
+		t.Fatal("missing hp_session cookie for new GitHub user")
+	}
+
+	newUser, err := env.store.GetUserByEmail(ctx, "octonew@example.test")
+	if err != nil {
+		t.Fatalf("GetUserByEmail(octonew): %v", err)
+	}
+	if !newUser.GitHubConnected || newUser.GitHubID != "1001" || newUser.GitHubUsername != "octonew" || newUser.HasPassword {
+		t.Fatalf("unexpected new github user: %+v", newUser)
+	}
+	if newUser.GitHubTokenEnc == "" || strings.Contains(newUser.GitHubTokenEnc, currentToken) {
+		t.Fatalf("expected encrypted github token, got %q", newUser.GitHubTokenEnc)
+	}
+	decTok, err := totp.DecryptString(newUser.GitHubTokenEnc, []byte("hostpanel-github-oauth-v1:"+env.cfg.JWTSecret))
+	if err != nil || decTok != currentToken {
+		t.Fatalf("decrypt stored token = (%q, %v), want %q", decTok, err, currentToken)
+	}
+
+	// 2. /api/auth/me must expose github_connected/github_username and never leak encrypted or raw token.
+	meRec := doAPIRequest(t, env.server, http.MethodGet, "/api/auth/me", nil, ghSession)
+	if meRec.Code != http.StatusOK {
+		t.Fatalf("/api/auth/me = %d (%s)", meRec.Code, meRec.Body.String())
+	}
+	meBody := meRec.Body.String()
+	if !strings.Contains(meBody, `"github_connected":true`) || !strings.Contains(meBody, `"github_username":"octonew"`) {
+		t.Fatalf("unexpected /api/auth/me body: %s", meBody)
+	}
+	if strings.Contains(meBody, "github_token_enc") || strings.Contains(meBody, currentToken) || strings.Contains(meBody, "v1:") {
+		t.Fatalf("/api/auth/me leaked token material: %s", meBody)
+	}
+
+	// 3. Disconnect lockout guard blocks GitHub-only user with no password and no Google link.
+	planID := firstPlanID(t, env.store)
+	if onb := doAPIRequest(t, env.server, http.MethodPost, "/api/auth/onboarding", map[string]any{"plan_id": planID}, ghSession); onb.Code != http.StatusOK {
+		t.Fatalf("onboarding github user = %d (%s)", onb.Code, onb.Body.String())
+	}
+	adminCk := loginCookie(t, env.server, "admin@example.my.id", "AdminPassword123!")
+	if _, err := env.store.ActivatePendingUser(ctx, newUser.ID); err != nil {
+		t.Fatalf("activate github user: %v", err)
+	}
+	lockoutRec := doAPIRequest(t, env.server, http.MethodPost, "/api/panel/github/disconnect", map[string]any{}, ghSession)
+	if lockoutRec.Code != http.StatusBadRequest || decodeErrorCode(t, lockoutRec) != "LAST_AUTH_METHOD" {
+		t.Fatalf("lockout disconnect = %d (%s), want 400 LAST_AUTH_METHOD", lockoutRec.Code, lockoutRec.Body.String())
+	}
+
+	// 4. Setting a password allows disconnecting GitHub and clears stored token.
+	setPW := doAPIRequest(t, env.server, http.MethodPost, "/api/auth/change-password", map[string]string{"new_password": "LocalPassword123!"}, ghSession)
+	if setPW.Code != http.StatusOK {
+		t.Fatalf("change-password = %d (%s)", setPW.Code, setPW.Body.String())
+	}
+	ghSession2 := findCookie(setPW, "hp_session")
+	discRec := doAPIRequest(t, env.server, http.MethodPost, "/api/panel/github/disconnect", map[string]any{}, ghSession2)
+	if discRec.Code != http.StatusOK {
+		t.Fatalf("disconnect = %d (%s), want 200", discRec.Code, discRec.Body.String())
+	}
+	afterDisc, err := env.store.GetUserByID(ctx, newUser.ID)
+	if err != nil {
+		t.Fatalf("GetUserByID after disconnect: %v", err)
+	}
+	if afterDisc.GitHubConnected || afterDisc.GitHubID != "" || afterDisc.GitHubUsername != "" || afterDisc.GitHubTokenEnc != "" || afterDisc.GitHubScope != "" || afterDisc.GitHubConnectedAt != nil {
+		t.Fatalf("expected cleared github fields, got %+v", afterDisc)
+	}
+
+	// 5. Existing verified client email match refreshes GitHub connection.
+	cbExisting, _ := startAndCallback("/api/auth/github")
+	if cbExisting.Code != http.StatusFound || cbExisting.Header().Get("Location") != testOrigin+"/auth/callback" {
+		t.Fatalf("existing client github login = %d loc=%q, want /auth/callback", cbExisting.Code, cbExisting.Header().Get("Location"))
+	}
+
+	// 6. Admin email SSO login is blocked with admin_sso_blocked.
+	mu.Lock()
+	currentUserJSON = `{"id":9999,"login":"eviladmin","name":"Evil Admin"}`
+	currentEmails = `[{"email":"admin@example.my.id","primary":true,"verified":true}]`
+	mu.Unlock()
+	cbAdmin, _ := startAndCallback("/api/auth/github")
+	if cbAdmin.Code != http.StatusFound || !strings.Contains(cbAdmin.Header().Get("Location"), "error=admin_sso_blocked") {
+		t.Fatalf("admin github login = %d loc=%q, want error=admin_sso_blocked", cbAdmin.Code, cbAdmin.Header().Get("Location"))
+	}
+	if findCookie(cbAdmin, "hp_session") != nil {
+		t.Fatal("admin github login must not set session cookie")
+	}
+
+	// 7. Cross-provider state replay: Google state cookie rejected at GitHub callback.
+	gStart := doAPIRequest(t, env.server, http.MethodGet, "/api/auth/google/start", nil)
+	gOAuthCk := findCookie(gStart, "hp_oauth")
+	gLoc, err := url.Parse(gStart.Header().Get("Location"))
+	if err != nil {
+		t.Fatalf("parse google redirect Location: %v", err)
+	}
+	replayRec := doAPIRequest(t, env.server, http.MethodGet, "/api/auth/github/callback?code=x&state="+gLoc.Query().Get("state"), nil, gOAuthCk)
+	if replayRec.Code != http.StatusFound || !strings.Contains(replayRec.Header().Get("Location"), "error=oauth_failed") {
+		t.Fatalf("cross-provider replay = %d loc=%q, want error=oauth_failed", replayRec.Code, replayRec.Header().Get("Location"))
+	}
+
+	// 8. Link flow: happy path, duplicate conflict, mismatched session, impersonation block.
+	createActiveClient := func(email string) (store.User, *http.Cookie) {
+		reg := doAPIRequest(t, env.server, http.MethodPost, "/api/auth/register", map[string]any{
+			"name":     "Client",
+			"email":    email,
+			"password": "Password123!",
+		})
+		if reg.Code != http.StatusCreated {
+			t.Fatalf("register %s = %d", email, reg.Code)
+		}
+		ck := findCookie(reg, "hp_session")
+		u, err := env.store.GetUserByEmail(ctx, email)
+		if err != nil {
+			t.Fatalf("get %s: %v", email, err)
+		}
+		if _, err := env.store.MarkEmailVerified(ctx, u.ID); err != nil {
+			t.Fatalf("verify %s: %v", email, err)
+		}
+		if onb := doAPIRequest(t, env.server, http.MethodPost, "/api/auth/onboarding", map[string]any{"plan_id": planID}, ck); onb.Code != http.StatusOK {
+			t.Fatalf("onboard %s = %d", email, onb.Code)
+		}
+		if _, err := env.store.ActivatePendingUser(ctx, u.ID); err != nil {
+			t.Fatalf("activate %s: %v", email, err)
+		}
+		u, err = env.store.GetUserByID(ctx, u.ID)
+		if err != nil {
+			t.Fatalf("reload %s: %v", email, err)
+		}
+		return u, ck
+	}
+
+	userA, ckA := createActiveClient("linka@example.test")
+	userB, ckB := createActiveClient("linkb@example.test")
+
+	mu.Lock()
+	currentUserJSON = `{"id":2002,"login":"linkuser","name":"Link User"}`
+	currentEmails = `[{"email":"other@example.test","primary":true,"verified":true}]`
+	mu.Unlock()
+
+	cbLinkA, _ := startAndCallback("/api/panel/github/connect", ckA)
+	if cbLinkA.Code != http.StatusFound || cbLinkA.Header().Get("Location") != testOrigin+"/panel/settings?github=connected" {
+		t.Fatalf("link A redirect = %d loc=%q, want /panel/settings?github=connected", cbLinkA.Code, cbLinkA.Header().Get("Location"))
+	}
+
+	// Duplicate github_id rejected for User B.
+	cbLinkB, _ := startAndCallback("/api/panel/github/connect", ckB)
+	if cbLinkB.Code != http.StatusFound || !strings.Contains(cbLinkB.Header().Get("Location"), "github_error=github_already_linked") {
+		t.Fatalf("duplicate link B = %d loc=%q, want github_error=github_already_linked", cbLinkB.Code, cbLinkB.Header().Get("Location"))
+	}
+
+	// Mismatched session LinkUserID rejected (User A starts connect, User B completes callback).
+	connectA := doAPIRequest(t, env.server, http.MethodGet, "/api/panel/github/connect", nil, ckA)
+	oauthCkA := findCookie(connectA, "hp_oauth")
+	locA, err := url.Parse(connectA.Header().Get("Location"))
+	if err != nil {
+		t.Fatalf("parse connectA redirect Location: %v", err)
+	}
+	mismatch := doAPIRequest(t, env.server, http.MethodGet, "/api/auth/github/callback?code=x&state="+locA.Query().Get("state"), nil, oauthCkA, ckB)
+	if mismatch.Code != http.StatusFound || !strings.Contains(mismatch.Header().Get("Location"), "github_error=session_mismatch") {
+		t.Fatalf("mismatched link session = %d loc=%q, want github_error=session_mismatch", mismatch.Code, mismatch.Header().Get("Location"))
+	}
+
+	// Impersonation blocks connect, disconnect, and link callback.
+	impStart := doAPIRequest(t, env.server, http.MethodPost, "/api/admin/users/"+strconv.FormatInt(userA.ID, 10)+"/impersonate", map[string]any{}, adminCk)
+	if impStart.Code != http.StatusOK {
+		t.Fatalf("impersonate start = %d (%s)", impStart.Code, impStart.Body.String())
+	}
+	impCk := findCookie(impStart, "hp_session")
+	if rec := doAPIRequest(t, env.server, http.MethodGet, "/api/panel/github/connect", nil, impCk); rec.Code != http.StatusForbidden {
+		t.Fatalf("impersonated connect = %d, want 403", rec.Code)
+	}
+	if rec := doAPIRequest(t, env.server, http.MethodPost, "/api/panel/github/disconnect", map[string]any{}, impCk); rec.Code != http.StatusForbidden {
+		t.Fatalf("impersonated disconnect = %d, want 403", rec.Code)
+	}
+	connectA2 := doAPIRequest(t, env.server, http.MethodGet, "/api/panel/github/connect", nil, ckA)
+	oauthCkA2 := findCookie(connectA2, "hp_oauth")
+	locA2, err := url.Parse(connectA2.Header().Get("Location"))
+	if err != nil {
+		t.Fatalf("parse connectA2 redirect Location: %v", err)
+	}
+	impCb := doAPIRequest(t, env.server, http.MethodGet, "/api/auth/github/callback?code=x&state="+locA2.Query().Get("state"), nil, oauthCkA2, impCk)
+	if impCb.Code != http.StatusFound || !strings.Contains(impCb.Header().Get("Location"), "github_error=impersonation_blocked") {
+		t.Fatalf("impersonated link callback = %d loc=%q, want github_error=impersonation_blocked", impCb.Code, impCb.Header().Get("Location"))
+	}
+
+	// Verify audit logs recorded auth.github_connected and auth.github_disconnected.
+	var connectedCount, disconnectedCount int
+	if err := env.store.DB().QueryRowContext(ctx, `SELECT COUNT(*) FROM audit_logs WHERE action = 'auth.github_connected'`).Scan(&connectedCount); err != nil {
+		t.Fatalf("query connected audit count: %v", err)
+	}
+	if err := env.store.DB().QueryRowContext(ctx, `SELECT COUNT(*) FROM audit_logs WHERE action = 'auth.github_disconnected'`).Scan(&disconnectedCount); err != nil {
+		t.Fatalf("query disconnected audit count: %v", err)
+	}
+	if connectedCount < 2 || disconnectedCount < 1 {
+		t.Fatalf("unexpected audit counts: connected=%d disconnected=%d", connectedCount, disconnectedCount)
+	}
+
+	_ = userB
+}

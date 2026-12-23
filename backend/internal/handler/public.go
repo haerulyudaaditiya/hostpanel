@@ -43,6 +43,7 @@ func (h *PublicHandler) Status(c echo.Context) error {
 		"base_domain":          h.cfg.BaseDomain,
 		"announcement":         announcement,
 		"google_oauth_enabled": h.cfg.GoogleOAuthEnabled(),
+		"github_oauth_enabled": h.cfg.GitHubOAuthEnabled(),
 		"turnstile_site_key":   h.cfg.TurnstileSiteKey,
 		"support_whatsapp_url": h.cfg.SupportWhatsAppURL,
 		"support_email":        h.cfg.SupportEmail,

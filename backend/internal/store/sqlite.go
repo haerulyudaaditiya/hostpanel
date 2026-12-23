@@ -81,7 +81,7 @@ func (s *Store) DB() *sql.DB {
 	return s.db
 }
 
-const currentSchemaVersion = 7
+const currentSchemaVersion = 8
 
 func (s *Store) Migrate(ctx context.Context) error {
 	var userVersion int
@@ -136,6 +136,11 @@ func (s *Store) Migrate(ctx context.Context) error {
 	}
 	if userVersion < 7 {
 		if err := s.migrateV6ToV7(ctx); err != nil {
+			return err
+		}
+	}
+	if userVersion < 8 {
+		if err := s.migrateV7ToV8(ctx); err != nil {
 			return err
 		}
 	}
@@ -540,6 +545,71 @@ func (s *Store) migrateV6ToV7(ctx context.Context) (retErr error) {
 
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit v7 migration tx: %w", err)
+	}
+	return nil
+}
+
+func (s *Store) migrateV7ToV8(ctx context.Context) (retErr error) {
+	hasGitHubID, err := s.hasColumn(ctx, "users", "github_id")
+	if err != nil {
+		return err
+	}
+	hasGitHubUsername, err := s.hasColumn(ctx, "users", "github_username")
+	if err != nil {
+		return err
+	}
+	hasGitHubTokenEnc, err := s.hasColumn(ctx, "users", "github_token_enc")
+	if err != nil {
+		return err
+	}
+	hasGitHubScope, err := s.hasColumn(ctx, "users", "github_scope")
+	if err != nil {
+		return err
+	}
+	hasGitHubConnectedAt, err := s.hasColumn(ctx, "users", "github_connected_at")
+	if err != nil {
+		return err
+	}
+
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin v8 migration tx: %w", err)
+	}
+	defer func() {
+		if rbErr := tx.Rollback(); rbErr != nil && !errors.Is(rbErr, sql.ErrTxDone) && retErr == nil {
+			retErr = fmt.Errorf("rollback v8 migration tx: %w", rbErr)
+		}
+	}()
+
+	var stmts []string
+	if !hasGitHubID {
+		stmts = append(stmts, `ALTER TABLE users ADD COLUMN github_id TEXT`)
+	}
+	if !hasGitHubUsername {
+		stmts = append(stmts, `ALTER TABLE users ADD COLUMN github_username TEXT NOT NULL DEFAULT ''`)
+	}
+	if !hasGitHubTokenEnc {
+		stmts = append(stmts, `ALTER TABLE users ADD COLUMN github_token_enc TEXT NOT NULL DEFAULT ''`)
+	}
+	if !hasGitHubScope {
+		stmts = append(stmts, `ALTER TABLE users ADD COLUMN github_scope TEXT NOT NULL DEFAULT ''`)
+	}
+	if !hasGitHubConnectedAt {
+		stmts = append(stmts, `ALTER TABLE users ADD COLUMN github_connected_at DATETIME`)
+	}
+	stmts = append(stmts,
+		`CREATE UNIQUE INDEX IF NOT EXISTS idx_users_github_id ON users(github_id) WHERE github_id IS NOT NULL AND github_id != ''`,
+		`PRAGMA user_version = 8`,
+	)
+
+	for _, stmt := range stmts {
+		if _, err := tx.ExecContext(ctx, stmt); err != nil {
+			return fmt.Errorf("v8 migration stmt failed: %w", err)
+		}
+	}
+
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit v8 migration tx: %w", err)
 	}
 	return nil
 }

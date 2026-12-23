@@ -38,7 +38,9 @@ const (
 	InvoiceStatusExpired   = "expired"
 
 	userSelectFields = `
-		u.id, u.name, u.username, u.email, u.password_hash, u.google_sub, u.email_verified_at,
+		u.id, u.name, u.username, u.email, u.password_hash, u.google_sub,
+		u.github_id, u.github_username, u.github_token_enc, u.github_scope, u.github_connected_at,
+		u.email_verified_at,
 		u.role, u.status, u.plan_id, u.token_version, u.expires_at, u.expiry_reminded_at, u.suspend_reason,
 		u.php_display_errors, u.php_memory_limit_mb, u.php_max_execution_time,
 		u.totp_secret_enc, u.totp_enabled, u.totp_recovery_hashes, u.totp_last_step,
@@ -56,6 +58,7 @@ var (
 	ErrUsernameTaken       = errors.New("username already taken")
 	ErrEmailTaken          = errors.New("email already taken")
 	ErrGoogleSubTaken      = errors.New("google account already linked")
+	ErrGitHubIDTaken       = errors.New("github account already linked")
 	ErrPlanNotFound        = errors.New("plan not found")
 	ErrPlanNameTaken       = errors.New("plan name already taken")
 	ErrInvalidState        = errors.New("invalid account state")
@@ -86,6 +89,12 @@ type User struct {
 	Email           string  `json:"email"`
 	PasswordHash    string  `json:"-"`
 	GoogleSub       string  `json:"-"`
+	GitHubID        string  `json:"-"`
+	GitHubConnected bool    `json:"github_connected"`
+	GitHubUsername  string  `json:"github_username"`
+	GitHubTokenEnc  string  `json:"-"`
+	GitHubScope     string  `json:"-"`
+	GitHubConnectedAt *string `json:"-"`
 	HasPassword     bool    `json:"has_password"`
 	GoogleLinked    bool    `json:"google_linked"`
 	EmailVerified   bool    `json:"email_verified"`
@@ -253,6 +262,113 @@ func (s *Store) GetUserByGoogleSub(ctx context.Context, googleSub string) (User,
 		return User{}, ErrNotFound
 	}
 	return s.scanUserRow(s.db.QueryRowContext(ctx, userSelectColumns+` WHERE u.google_sub = ?`, trimmed))
+}
+
+func (s *Store) GetUserByGitHubID(ctx context.Context, githubID string) (User, error) {
+	trimmed := strings.TrimSpace(githubID)
+	if trimmed == "" {
+		return User{}, ErrNotFound
+	}
+	return s.scanUserRow(s.db.QueryRowContext(ctx, userSelectColumns+` WHERE u.github_id = ?`, trimmed))
+}
+
+func (s *Store) CreateGitHubUser(ctx context.Context, name, email, githubID, githubUsername, tokenEnc, scope string) (User, error) {
+	const query = `
+		INSERT INTO users (
+			name, username, email, password_hash, google_sub,
+			github_id, github_username, github_token_enc, github_scope, github_connected_at,
+			email_verified_at, role, status, plan_id
+		)
+		VALUES (?, NULL, ?, NULL, NULL, ?, ?, ?, ?, datetime('now'), datetime('now'), 'user', 'onboarding', NULL)`
+
+	res, err := s.db.ExecContext(ctx, query, name, email, githubID, githubUsername, tokenEnc, scope)
+	if err != nil {
+		return User{}, mapUserWriteError(err)
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return User{}, fmt.Errorf("last insert id for github user: %w", err)
+	}
+	return s.GetUserByID(ctx, id)
+}
+
+func (s *Store) UpdateUserGitHubConnection(ctx context.Context, userID int64, githubID, username, tokenEnc, scope string) (User, error) {
+	const query = `
+		UPDATE users
+		SET github_id = ?,
+		    github_username = ?,
+		    github_token_enc = ?,
+		    github_scope = ?,
+		    github_connected_at = datetime('now'),
+		    email_verified_at = COALESCE(email_verified_at, datetime('now')),
+		    updated_at = datetime('now')
+		WHERE id = ?`
+
+	res, err := s.db.ExecContext(ctx, query, githubID, username, tokenEnc, scope, userID)
+	if err != nil {
+		return User{}, mapUserWriteError(err)
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return User{}, fmt.Errorf("rows affected updating github connection for user %d: %w", userID, err)
+	}
+	if affected == 0 {
+		return User{}, ErrNotFound
+	}
+	return s.GetUserByID(ctx, userID)
+}
+
+func (s *Store) LinkGitHubAccountUnverified(ctx context.Context, userID int64, githubID, username, tokenEnc, scope string) (User, error) {
+	const query = `
+		UPDATE users
+		SET github_id = ?,
+		    github_username = ?,
+		    github_token_enc = ?,
+		    github_scope = ?,
+		    github_connected_at = datetime('now'),
+		    password_hash = NULL,
+		    token_version = token_version + 1,
+		    email_verified_at = datetime('now'),
+		    updated_at = datetime('now')
+		WHERE id = ? AND status = 'onboarding' AND email_verified_at IS NULL`
+
+	res, err := s.db.ExecContext(ctx, query, githubID, username, tokenEnc, scope, userID)
+	if err != nil {
+		return User{}, mapUserWriteError(err)
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return User{}, fmt.Errorf("rows affected linking unverified github account for user %d: %w", userID, err)
+	}
+	if affected == 0 {
+		return User{}, ErrInvalidState
+	}
+	return s.GetUserByID(ctx, userID)
+}
+
+func (s *Store) ClearUserGitHubConnection(ctx context.Context, userID int64) (User, error) {
+	const query = `
+		UPDATE users
+		SET github_id = NULL,
+		    github_username = '',
+		    github_token_enc = '',
+		    github_scope = '',
+		    github_connected_at = NULL,
+		    updated_at = datetime('now')
+		WHERE id = ?`
+
+	res, err := s.db.ExecContext(ctx, query, userID)
+	if err != nil {
+		return User{}, fmt.Errorf("clear github connection for user %d: %w", userID, err)
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return User{}, fmt.Errorf("rows affected clearing github connection for user %d: %w", userID, err)
+	}
+	if affected == 0 {
+		return User{}, ErrNotFound
+	}
+	return s.GetUserByID(ctx, userID)
 }
 
 func (s *Store) LinkGoogleAccount(ctx context.Context, userID int64, googleSub string) (User, error) {
@@ -481,8 +597,10 @@ func (s *Store) scanUserRowWithExtra(row rowScanner, extraDest ...any) (User, er
 		u                User
 		username         sql.NullString
 		passwordHash     sql.NullString
-		googleSub        sql.NullString
-		emailVerifiedAt  sql.NullString
+		googleSub         sql.NullString
+		githubID          sql.NullString
+		githubConnectedAt sql.NullString
+		emailVerifiedAt   sql.NullString
 		userPlanID       sql.NullInt64
 		expiresAt        sql.NullString
 		expiryRemindedAt sql.NullString
@@ -502,7 +620,9 @@ func (s *Store) scanUserRowWithExtra(row rowScanner, extraDest ...any) (User, er
 	)
 
 	dest := []any{
-		&u.ID, &u.Name, &username, &u.Email, &passwordHash, &googleSub, &emailVerifiedAt,
+		&u.ID, &u.Name, &username, &u.Email, &passwordHash, &googleSub,
+		&githubID, &u.GitHubUsername, &u.GitHubTokenEnc, &u.GitHubScope, &githubConnectedAt,
+		&emailVerifiedAt,
 		&u.Role, &u.Status, &userPlanID, &u.TokenVersion, &expiresAt, &expiryRemindedAt, &suspendReason,
 		&phpDisplayErrors, &u.PHPMemoryLimitMB, &u.PHPMaxExecutionTime,
 		&u.TOTPSecretEnc, &totpEnabledInt, &u.TOTPRecoveryHashes, &u.TOTPLastStep,
@@ -530,6 +650,14 @@ func (s *Store) scanUserRowWithExtra(row rowScanner, extraDest ...any) (User, er
 	if googleSub.Valid && googleSub.String != "" {
 		u.GoogleSub = googleSub.String
 		u.GoogleLinked = true
+	}
+	if githubID.Valid && githubID.String != "" {
+		u.GitHubID = githubID.String
+		u.GitHubConnected = true
+	}
+	if githubConnectedAt.Valid && githubConnectedAt.String != "" {
+		v := githubConnectedAt.String
+		u.GitHubConnectedAt = &v
 	}
 	if emailVerifiedAt.Valid && emailVerifiedAt.String != "" {
 		v := emailVerifiedAt.String
@@ -694,6 +822,8 @@ func mapUserWriteError(err error) error {
 		return ErrEmailTaken
 	case strings.Contains(msg, "UNIQUE constraint failed: users.google_sub"):
 		return ErrGoogleSubTaken
+	case strings.Contains(msg, "UNIQUE constraint failed: users.github_id"):
+		return ErrGitHubIDTaken
 	case strings.Contains(msg, "FOREIGN KEY constraint failed"):
 		return ErrPlanNotFound
 	default:
