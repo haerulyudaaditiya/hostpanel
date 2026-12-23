@@ -82,6 +82,7 @@ const AUDIT_ACTION_META: Record<string, { label: string; tone: StatusTone }> = {
   "domain.create": { label: "Buat Domain", tone: "active" },
   "domain.switch_php": { label: "Ganti Versi PHP", tone: "info" },
   "domain.update_settings": { label: "Ubah Pengaturan Domain", tone: "info" },
+  "domain.git_deploy": { label: "Git Deploy", tone: "info" },
   "domain.delete": { label: "Hapus Domain", tone: "danger" },
   "php.update_options": { label: "Ubah Pengaturan PHP", tone: "info" },
   "database.create": { label: "Buat Database", tone: "active" },

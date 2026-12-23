@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -18,10 +19,21 @@ const (
 	defaultGitHubAuthURL = "https://github.com/login/oauth/authorize"
 	// #nosec G101 -- public GitHub OAuth token endpoint URL, not a credential
 	defaultGitHubTokenURL  = "https://github.com/login/oauth/access_token"
-	defaultGitHubUserURL   = "https://api.github.com/user"
-	defaultGitHubEmailsURL = "https://api.github.com/user/emails"
-	githubOAuthScope       = "read:user user:email repo"
+	defaultGitHubUserURL    = "https://api.github.com/user"
+	defaultGitHubEmailsURL  = "https://api.github.com/user/emails"
+	defaultGitHubAPIBaseURL = "https://api.github.com"
+	githubOAuthScope        = "read:user user:email repo"
 )
+
+var githubSlugPartRe = regexp.MustCompile(`^[A-Za-z0-9._-]{1,100}$`)
+
+type GitHubRepo struct {
+	FullName      string `json:"full_name"`
+	Private       bool   `json:"private"`
+	DefaultBranch string `json:"default_branch"`
+	UpdatedAt     string `json:"updated_at"`
+	HTMLURL       string `json:"html_url"`
+}
 
 type GitHubUser struct {
 	ID            string
@@ -37,13 +49,16 @@ type GitHubProvider interface {
 	Enabled() bool
 	AuthURL(state string) string
 	ExchangeAndFetchUser(ctx context.Context, code string) (GitHubUser, error)
+	ListRepos(ctx context.Context, accessToken string) ([]GitHubRepo, error)
+	ListBranches(ctx context.Context, accessToken, owner, repo string) ([]string, error)
 }
 
 type GitHubEndpoints struct {
-	AuthURL   string
-	TokenURL  string
-	UserURL   string
-	EmailsURL string
+	AuthURL    string
+	TokenURL   string
+	UserURL    string
+	EmailsURL  string
+	APIBaseURL string
 }
 
 type GitHubClient struct {
@@ -77,6 +92,10 @@ func NewGitHubClientWithEndpoints(cfg config.Config, ep GitHubEndpoints) *GitHub
 	if ep.EmailsURL == "" {
 		ep.EmailsURL = defaultGitHubEmailsURL
 	}
+	if ep.APIBaseURL == "" {
+		ep.APIBaseURL = defaultGitHubAPIBaseURL
+	}
+	ep.APIBaseURL = strings.TrimRight(strings.TrimSpace(ep.APIBaseURL), "/")
 	return &GitHubClient{
 		enabled:      cfg.GitHubOAuthEnabled(),
 		clientID:     strings.TrimSpace(cfg.GitHubClientID),
@@ -267,4 +286,101 @@ func (c *GitHubClient) fetchVerifiedEmail(ctx context.Context, accessToken strin
 		return fallback, true, nil
 	}
 	return "", false, nil
+}
+
+func validateGitHubSlugPart(name, val string) error {
+	if !githubSlugPartRe.MatchString(val) || val == "." || val == ".." || strings.Contains(val, "..") {
+		return fmt.Errorf("invalid github %s", name)
+	}
+	return nil
+}
+
+func (c *GitHubClient) ListRepos(ctx context.Context, accessToken string) (repos []GitHubRepo, retErr error) {
+	if strings.TrimSpace(accessToken) == "" {
+		return nil, fmt.Errorf("github access token is required")
+	}
+	endpoint := c.endpoints.APIBaseURL + "/user/repos?sort=updated&per_page=100&affiliation=owner,collaborator,organization_member"
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return nil, fmt.Errorf("create github repos request: %w", err)
+	}
+	req.Header.Set("Authorization", "Bearer "+accessToken)
+	req.Header.Set("Accept", "application/vnd.github+json")
+	req.Header.Set("User-Agent", "HostPanel")
+
+	resp, err := c.client.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("list github repos: %w", err)
+	}
+	defer func() {
+		if closeErr := resp.Body.Close(); closeErr != nil && retErr == nil {
+			retErr = fmt.Errorf("close github repos response body: %w", closeErr)
+		}
+	}()
+
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("github repos endpoint status %d", resp.StatusCode)
+	}
+
+	var raw []GitHubRepo
+	if err := json.NewDecoder(resp.Body).Decode(&raw); err != nil {
+		return nil, fmt.Errorf("decode github repos response: %w", err)
+	}
+	repos = make([]GitHubRepo, 0, len(raw))
+	for _, r := range raw {
+		if strings.TrimSpace(r.FullName) == "" {
+			continue
+		}
+		repos = append(repos, r)
+	}
+	return repos, nil
+}
+
+func (c *GitHubClient) ListBranches(ctx context.Context, accessToken, owner, repo string) (branches []string, retErr error) {
+	if strings.TrimSpace(accessToken) == "" {
+		return nil, fmt.Errorf("github access token is required")
+	}
+	if err := validateGitHubSlugPart("owner", owner); err != nil {
+		return nil, err
+	}
+	if err := validateGitHubSlugPart("repo", repo); err != nil {
+		return nil, err
+	}
+
+	endpoint := c.endpoints.APIBaseURL + "/repos/" + url.PathEscape(owner) + "/" + url.PathEscape(repo) + "/branches?per_page=100"
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return nil, fmt.Errorf("create github branches request: %w", err)
+	}
+	req.Header.Set("Authorization", "Bearer "+accessToken)
+	req.Header.Set("Accept", "application/vnd.github+json")
+	req.Header.Set("User-Agent", "HostPanel")
+
+	resp, err := c.client.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("list github branches: %w", err)
+	}
+	defer func() {
+		if closeErr := resp.Body.Close(); closeErr != nil && retErr == nil {
+			retErr = fmt.Errorf("close github branches response body: %w", closeErr)
+		}
+	}()
+
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("github branches endpoint status %d", resp.StatusCode)
+	}
+
+	var raw []struct {
+		Name string `json:"name"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&raw); err != nil {
+		return nil, fmt.Errorf("decode github branches response: %w", err)
+	}
+	branches = make([]string, 0, len(raw))
+	for _, b := range raw {
+		if strings.TrimSpace(b.Name) != "" {
+			branches = append(branches, b.Name)
+		}
+	}
+	return branches, nil
 }

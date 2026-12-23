@@ -33,6 +33,7 @@ type MockExecutor struct {
 	dbDumps        map[string][]byte
 	sftpPasswords  map[string]string
 	serviceStarted map[string]time.Time
+	gitDeployHook  func(ctx context.Context, req GitDeployRequest) (GitDeployResult, error)
 }
 
 func NewMockExecutor(cfg config.Config) (*MockExecutor, error) {
@@ -550,6 +551,68 @@ func (m *MockExecutor) RestoreDatabase(ctx context.Context, dbName string, sqlDa
 	}
 	m.dbDumps[dbName] = data
 	return nil
+}
+
+func (m *MockExecutor) SetGitDeployHook(fn func(ctx context.Context, req GitDeployRequest) (GitDeployResult, error)) {
+	m.mu.Lock()
+	m.gitDeployHook = fn
+	m.mu.Unlock()
+}
+
+func (m *MockExecutor) GitDeploy(ctx context.Context, req GitDeployRequest) (GitDeployResult, error) {
+	if err := ctx.Err(); err != nil {
+		return GitDeployResult{}, err
+	}
+	if err := ValidateUsername(req.Username); err != nil {
+		return GitDeployResult{}, err
+	}
+	if err := ValidateSubdomain(req.Subdomain); err != nil {
+		return GitDeployResult{}, err
+	}
+	if err := ValidateGitRepoFullName(req.RepoFullName); err != nil {
+		return GitDeployResult{}, err
+	}
+	if err := ValidateGitBranch(req.Branch); err != nil {
+		return GitDeployResult{}, err
+	}
+	if err := ValidateGitHubToken(req.AccessToken); err != nil {
+		return GitDeployResult{}, err
+	}
+
+	m.mu.Lock()
+	hook := m.gitDeployHook
+	m.mu.Unlock()
+	if hook != nil {
+		res, err := hook(ctx, req)
+		res.Output = sanitizeGitOutput(res.Output, req.AccessToken)
+		if err != nil {
+			return res, errors.New(strings.ReplaceAll(err.Error(), req.AccessToken, "[REDACTED]"))
+		}
+		return res, nil
+	}
+
+	publicHTML, err := m.safeJoin(req.Username, req.Subdomain, "public_html")
+	if err != nil {
+		return GitDeployResult{}, err
+	}
+	if err := os.MkdirAll(publicHTML, 0o750); err != nil {
+		return GitDeployResult{}, fmt.Errorf("create mock public_html: %w", err)
+	}
+	markerPath, err := m.safeJoin(req.Username, req.Subdomain, "public_html", ".hostpanel-git-deploy")
+	if err != nil {
+		return GitDeployResult{}, err
+	}
+	content := fmt.Sprintf("repo=%s\nbranch=%s\n", req.RepoFullName, req.Branch)
+	if err := os.WriteFile(markerPath, []byte(content), 0o600); err != nil {
+		return GitDeployResult{}, fmt.Errorf("write mock git deploy marker: %w", err)
+	}
+
+	rawOut := fmt.Sprintf("Deployed %s (%s) to %s/public_html", req.RepoFullName, req.Branch, req.Subdomain)
+	return GitDeployResult{
+		CommitSHA:     "mock123",
+		CommitMessage: fmt.Sprintf("deploy %s@%s", req.RepoFullName, req.Branch),
+		Output:        sanitizeGitOutput(rawOut, req.AccessToken),
+	}, nil
 }
 
 func (m *MockExecutor) SetDatabaseSize(dbName string, bytes int64) {

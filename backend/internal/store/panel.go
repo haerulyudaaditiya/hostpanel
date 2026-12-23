@@ -79,6 +79,29 @@ func (s *Store) ListUserDomains(ctx context.Context, userID int64) (domains []Do
 	return domains, nil
 }
 
+func (s *Store) GetDomainByID(ctx context.Context, domainID int64) (Domain, error) {
+	const query = `
+		SELECT id, user_id, subdomain, php_version, docroot_subpath, maintenance_mode, created_at, updated_at
+		FROM domains
+		WHERE id = ?`
+
+	var (
+		d              Domain
+		maintenanceInt int
+	)
+	err := s.db.QueryRowContext(ctx, query, domainID).Scan(
+		&d.ID, &d.UserID, &d.Subdomain, &d.PHPVersion, &d.DocrootSubpath, &maintenanceInt, &d.CreatedAt, &d.UpdatedAt,
+	)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Domain{}, ErrNotFound
+	}
+	if err != nil {
+		return Domain{}, fmt.Errorf("query domain %d: %w", domainID, err)
+	}
+	d.MaintenanceMode = maintenanceInt == 1
+	return d, nil
+}
+
 func (s *Store) GetUserDomainByID(ctx context.Context, userID, domainID int64) (Domain, error) {
 	const query = `
 		SELECT id, user_id, subdomain, php_version, docroot_subpath, maintenance_mode, created_at, updated_at

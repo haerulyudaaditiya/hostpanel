@@ -19,6 +19,7 @@ import (
 
 	"hostpanel/internal/config"
 	"hostpanel/internal/executor"
+	"hostpanel/internal/oauth"
 	"hostpanel/internal/store"
 )
 
@@ -134,9 +135,10 @@ type ResetDatabasePasswordResult struct {
 }
 
 type PanelService struct {
-	store *store.Store
-	exec  executor.Executor
-	cfg   config.Config
+	store  *store.Store
+	exec   executor.Executor
+	cfg    config.Config
+	github oauth.GitHubProvider
 
 	phpExtMu    sync.Mutex
 	phpExtCache map[string]phpExtCacheEntry
@@ -144,15 +146,27 @@ type PanelService struct {
 	backupOpMu        sync.Mutex
 	activeBackupUsers map[int64]bool
 	maxDBDumpBytes    int64
+
+	gitDeployMu      sync.Mutex
+	activeGitDeploys map[int64]bool
+	gitDeployWG      sync.WaitGroup
 }
 
-func NewPanelService(st *store.Store, exec executor.Executor, cfg config.Config) *PanelService {
+func NewPanelService(st *store.Store, exec executor.Executor, cfg config.Config, github ...oauth.GitHubProvider) *PanelService {
+	var gh oauth.GitHubProvider
+	if len(github) > 0 && github[0] != nil {
+		gh = github[0]
+	} else {
+		gh = oauth.NewGitHubClient(cfg)
+	}
 	return &PanelService{
 		store:             st,
 		exec:              exec,
 		cfg:               cfg,
+		github:            gh,
 		phpExtCache:       make(map[string]phpExtCacheEntry),
 		activeBackupUsers: make(map[int64]bool),
+		activeGitDeploys:  make(map[int64]bool),
 	}
 }
 
@@ -1004,6 +1018,11 @@ func formatClientActivityDescription(action, details string) string {
 			return "Memperbarui pengaturan domain " + sub
 		}
 		return "Memperbarui pengaturan domain"
+	case "domain.git_deploy":
+		if sub := meta["subdomain"]; sub != "" {
+			return "Menjalankan Git Deploy pada " + sub
+		}
+		return "Menjalankan Git Deploy"
 	case "php.update_options":
 		return "Memperbarui pengaturan PHP akun"
 	case "database.create":

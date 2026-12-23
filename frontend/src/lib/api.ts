@@ -560,6 +560,59 @@ export interface SFTPResetResult {
   port: number;
 }
 
+export interface GitHubRepo {
+  full_name: string;
+  private: boolean;
+  default_branch: string;
+  updated_at: string;
+  html_url: string;
+}
+
+export interface DomainGitConfig {
+  domain_id: number;
+  repo_full_name: string;
+  branch: string;
+  auto_deploy: boolean;
+  has_webhook_secret: boolean;
+  last_commit_sha: string;
+  last_commit_message: string;
+  last_deploy_status: string;
+  last_deployed_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface GitDeployLog {
+  id: number;
+  domain_id: number;
+  trigger: "manual" | "webhook";
+  commit_sha: string;
+  commit_message: string;
+  status: "success" | "failed";
+  output: string;
+  duration_ms: number;
+  created_at: string;
+}
+
+export interface DomainGitResponse {
+  config: DomainGitConfig | null;
+  logs: GitDeployLog[];
+  webhook_url: string;
+}
+
+export interface UpsertDomainGitInput {
+  repo_full_name: string;
+  branch: string;
+  auto_deploy: boolean;
+  regenerate_secret?: boolean;
+}
+
+export interface UpsertDomainGitResponse {
+  config: DomainGitConfig;
+  webhook_url: string;
+  webhook_secret?: string;
+}
+
 export interface PaymentAccount {
   id: string;
   bank_name: string;
@@ -1278,6 +1331,43 @@ export const api = {
       body: JSON.stringify({}),
     });
     return normalizeUser(data.user);
+  },
+
+  panelListGitHubRepos: async (): Promise<GitHubRepo[]> => {
+    const data = await request<{ repos: GitHubRepo[] }>("/api/panel/github/repos");
+    return data.repos;
+  },
+
+  panelListGitHubBranches: async (owner: string, repo: string): Promise<string[]> => {
+    const data = await request<{ branches: string[] }>(
+      `/api/panel/github/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/branches`,
+    );
+    return data.branches;
+  },
+
+  panelGetDomainGit: (domainId: number): Promise<DomainGitResponse> =>
+    request<DomainGitResponse>(`/api/panel/domains/${domainId}/git`),
+
+  panelUpsertDomainGit: (
+    domainId: number,
+    input: UpsertDomainGitInput,
+  ): Promise<UpsertDomainGitResponse> =>
+    request<UpsertDomainGitResponse>(`/api/panel/domains/${domainId}/git`, {
+      method: "PUT",
+      body: JSON.stringify(input),
+    }),
+
+  panelDeleteDomainGit: (domainId: number): Promise<{ status: string }> =>
+    request<{ status: string }>(`/api/panel/domains/${domainId}/git`, {
+      method: "DELETE",
+    }),
+
+  panelDeployDomainGit: async (domainId: number): Promise<GitDeployLog> => {
+    const data = await request<{ log: GitDeployLog }>(`/api/panel/domains/${domainId}/git/deploy`, {
+      method: "POST",
+      body: JSON.stringify({}),
+    });
+    return data.log;
   },
 
   panelGetLogs: (query: PanelLogQuery = {}): Promise<ErrorLogResponse> => {
