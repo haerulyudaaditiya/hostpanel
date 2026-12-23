@@ -970,6 +970,10 @@ func formatClientActivityDescription(action, details string) string {
 		return "Password panel direset melalui tautan pemulihan"
 	case "auth.google_linked":
 		return "Akun Google ditautkan"
+	case "auth.google_connected":
+		return "Akun Google dihubungkan"
+	case "auth.google_disconnected":
+		return "Koneksi akun Google diputuskan"
 	case "auth.github_connected":
 		return "Akun GitHub dihubungkan"
 	case "auth.github_disconnected":

@@ -372,6 +372,10 @@ func (s *Store) ClearUserGitHubConnection(ctx context.Context, userID int64) (Us
 }
 
 func (s *Store) LinkGoogleAccount(ctx context.Context, userID int64, googleSub string) (User, error) {
+	return s.UpdateUserGoogleConnection(ctx, userID, googleSub)
+}
+
+func (s *Store) UpdateUserGoogleConnection(ctx context.Context, userID int64, googleSub string) (User, error) {
 	const query = `
 		UPDATE users
 		SET google_sub = ?, email_verified_at = COALESCE(email_verified_at, datetime('now')), updated_at = datetime('now')
@@ -383,7 +387,27 @@ func (s *Store) LinkGoogleAccount(ctx context.Context, userID int64, googleSub s
 	}
 	affected, err := res.RowsAffected()
 	if err != nil {
-		return User{}, fmt.Errorf("rows affected linking google account for user %d: %w", userID, err)
+		return User{}, fmt.Errorf("rows affected updating google connection for user %d: %w", userID, err)
+	}
+	if affected == 0 {
+		return User{}, ErrNotFound
+	}
+	return s.GetUserByID(ctx, userID)
+}
+
+func (s *Store) ClearUserGoogleConnection(ctx context.Context, userID int64) (User, error) {
+	const query = `
+		UPDATE users
+		SET google_sub = NULL, updated_at = datetime('now')
+		WHERE id = ?`
+
+	res, err := s.db.ExecContext(ctx, query, userID)
+	if err != nil {
+		return User{}, fmt.Errorf("clear google connection for user %d: %w", userID, err)
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return User{}, fmt.Errorf("rows affected clearing google connection for user %d: %w", userID, err)
 	}
 	if affected == 0 {
 		return User{}, ErrNotFound

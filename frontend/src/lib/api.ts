@@ -1264,6 +1264,14 @@ export const api = {
       body: JSON.stringify({}),
     }),
 
+  disconnectGoogle: async (): Promise<User> => {
+    const data = await request<{ user: User; status: string }>("/api/panel/google/disconnect", {
+      method: "POST",
+      body: JSON.stringify({}),
+    });
+    return normalizeUser(data.user);
+  },
+
   panelDisconnectGitHub: async (): Promise<User> => {
     const data = await request<{ user: User; status: string }>("/api/panel/github/disconnect", {
       method: "POST",

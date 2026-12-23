@@ -59,6 +59,8 @@ const AUDIT_ACTION_META: Record<string, { label: string; tone: StatusTone }> = {
   "auth.password_change": { label: "Ubah Password", tone: "pending" },
   "auth.password_reset": { label: "Reset Password", tone: "pending" },
   "auth.google_linked": { label: "Google Terhubung", tone: "info" },
+  "auth.google_connected": { label: "Google Terhubung", tone: "info" },
+  "auth.google_disconnected": { label: "Google Diputuskan", tone: "pending" },
   "auth.github_connected": { label: "GitHub Terhubung", tone: "info" },
   "auth.github_disconnected": { label: "GitHub Diputuskan", tone: "pending" },
   "auth.logout_all": { label: "Keluar Semua Sesi", tone: "pending" },

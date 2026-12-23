@@ -1469,3 +1469,223 @@ func TestGitHubOAuthLoginLinkAndDisconnect(t *testing.T) {
 
 	_ = userB
 }
+
+func TestGoogleOAuthLinkAndDisconnect(t *testing.T) {
+	t.Parallel()
+
+	var (
+		mu              sync.Mutex
+		currentUserJSON = `{"sub":"g-sub-link-1","email":"glink@example.test","email_verified":true,"name":"Google Link"}`
+	)
+
+	tokenSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if _, err := w.Write([]byte(`{"access_token":"tok-google-link","token_type":"Bearer"}`)); err != nil {
+			t.Errorf("write google token response: %v", err)
+		}
+	}))
+	defer tokenSrv.Close()
+
+	userInfoSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		mu.Lock()
+		body := currentUserJSON
+		mu.Unlock()
+		if _, err := w.Write([]byte(body)); err != nil {
+			t.Errorf("write google userinfo response: %v", err)
+		}
+	}))
+	defer userInfoSrv.Close()
+
+	googleClient := oauth.NewGoogleClientWithEndpoints(config.Config{
+		AppOrigin:          testOrigin,
+		GoogleClientID:     "g-id",
+		GoogleClientSecret: "g-secret",
+		GoogleRedirectURL:  testOrigin + "/api/auth/google/callback",
+	}, oauth.Endpoints{
+		AuthURL:     "https://accounts.example.test/auth",
+		TokenURL:    tokenSrv.URL,
+		UserInfoURL: userInfoSrv.URL,
+	})
+
+	env := newTestEnv(t, false, WithRateLimits(100, 100, time.Minute), WithGoogleOAuth(googleClient))
+	ctx := context.Background()
+	planID := firstPlanID(t, env.store)
+	adminCk := loginCookie(t, env.server, "admin@example.my.id", "AdminPassword123!")
+
+	createActiveClient := func(email string) (store.User, *http.Cookie) {
+		reg := doAPIRequest(t, env.server, http.MethodPost, "/api/auth/register", map[string]any{
+			"name":     "Client",
+			"email":    email,
+			"password": "Password123!",
+		})
+		if reg.Code != http.StatusCreated {
+			t.Fatalf("register %s = %d", email, reg.Code)
+		}
+		ck := findCookie(reg, "hp_session")
+		u, err := env.store.GetUserByEmail(ctx, email)
+		if err != nil {
+			t.Fatalf("get %s: %v", email, err)
+		}
+		if _, err := env.store.MarkEmailVerified(ctx, u.ID); err != nil {
+			t.Fatalf("verify %s: %v", email, err)
+		}
+		if onb := doAPIRequest(t, env.server, http.MethodPost, "/api/auth/onboarding", map[string]any{"plan_id": planID}, ck); onb.Code != http.StatusOK {
+			t.Fatalf("onboard %s = %d", email, onb.Code)
+		}
+		if _, err := env.store.ActivatePendingUser(ctx, u.ID); err != nil {
+			t.Fatalf("activate %s: %v", email, err)
+		}
+		u, err = env.store.GetUserByID(ctx, u.ID)
+		if err != nil {
+			t.Fatalf("reload %s: %v", email, err)
+		}
+		return u, ck
+	}
+
+	connectAndCallback := func(cookies ...*http.Cookie) *httptest.ResponseRecorder {
+		t.Helper()
+		startRec := doAPIRequest(t, env.server, http.MethodGet, "/api/panel/google/connect", nil, cookies...)
+		if startRec.Code != http.StatusFound {
+			t.Fatalf("google connect = %d (%s), want 302", startRec.Code, startRec.Body.String())
+		}
+		oauthCk := findCookie(startRec, "hp_oauth")
+		if oauthCk == nil {
+			t.Fatal("missing hp_oauth cookie on google connect")
+		}
+		loc, err := url.Parse(startRec.Header().Get("Location"))
+		if err != nil {
+			t.Fatalf("parse google connect redirect: %v", err)
+		}
+		return doAPIRequest(
+			t,
+			env.server,
+			http.MethodGet,
+			"/api/auth/google/callback?code=g-code&state="+loc.Query().Get("state"),
+			nil,
+			append([]*http.Cookie{oauthCk}, cookies...)...,
+		)
+	}
+
+	userA, ckA := createActiveClient("ga@example.test")
+	userB, ckB := createActiveClient("gb@example.test")
+
+	// 1. Happy path link.
+	cbLinkA := connectAndCallback(ckA)
+	if cbLinkA.Code != http.StatusFound || cbLinkA.Header().Get("Location") != testOrigin+"/panel/settings?google=connected" {
+		t.Fatalf("link A redirect = %d loc=%q, want /panel/settings?google=connected", cbLinkA.Code, cbLinkA.Header().Get("Location"))
+	}
+	reloadedA, err := env.store.GetUserByID(ctx, userA.ID)
+	if err != nil || !reloadedA.GoogleLinked || reloadedA.GoogleSub != "g-sub-link-1" {
+		t.Fatalf("expected linked user A, got %+v err=%v", reloadedA, err)
+	}
+
+	// 2. Duplicate google_sub conflict rejected for User B.
+	cbLinkB := connectAndCallback(ckB)
+	if cbLinkB.Code != http.StatusFound || !strings.Contains(cbLinkB.Header().Get("Location"), "google_error=google_already_linked") {
+		t.Fatalf("duplicate link B = %d loc=%q, want google_error=google_already_linked", cbLinkB.Code, cbLinkB.Header().Get("Location"))
+	}
+
+	// 3. Mismatched session LinkUserID rejected without mutating either user.
+	connectA := doAPIRequest(t, env.server, http.MethodGet, "/api/panel/google/connect", nil, ckA)
+	oauthCkA := findCookie(connectA, "hp_oauth")
+	locA, err := url.Parse(connectA.Header().Get("Location"))
+	if err != nil {
+		t.Fatalf("parse connectA redirect: %v", err)
+	}
+	mismatch := doAPIRequest(t, env.server, http.MethodGet, "/api/auth/google/callback?code=g-code&state="+locA.Query().Get("state"), nil, oauthCkA, ckB)
+	if mismatch.Code != http.StatusFound || !strings.Contains(mismatch.Header().Get("Location"), "google_error=session_mismatch") {
+		t.Fatalf("mismatched link session = %d loc=%q, want google_error=session_mismatch", mismatch.Code, mismatch.Header().Get("Location"))
+	}
+	reloadedB, err := env.store.GetUserByID(ctx, userB.ID)
+	if err != nil || reloadedB.GoogleLinked {
+		t.Fatalf("expected user B to remain unlinked, got %+v err=%v", reloadedB, err)
+	}
+
+	// 4. Impersonation blocks connect, disconnect, and link callback.
+	impStart := doAPIRequest(t, env.server, http.MethodPost, "/api/admin/users/"+strconv.FormatInt(userA.ID, 10)+"/impersonate", map[string]any{}, adminCk)
+	if impStart.Code != http.StatusOK {
+		t.Fatalf("impersonate start = %d (%s)", impStart.Code, impStart.Body.String())
+	}
+	impCk := findCookie(impStart, "hp_session")
+	if rec := doAPIRequest(t, env.server, http.MethodGet, "/api/panel/google/connect", nil, impCk); rec.Code != http.StatusForbidden {
+		t.Fatalf("impersonated google connect = %d, want 403", rec.Code)
+	}
+	if rec := doAPIRequest(t, env.server, http.MethodPost, "/api/panel/google/disconnect", map[string]any{}, impCk); rec.Code != http.StatusForbidden {
+		t.Fatalf("impersonated google disconnect = %d, want 403", rec.Code)
+	}
+	connectA2 := doAPIRequest(t, env.server, http.MethodGet, "/api/panel/google/connect", nil, ckA)
+	oauthCkA2 := findCookie(connectA2, "hp_oauth")
+	locA2, err := url.Parse(connectA2.Header().Get("Location"))
+	if err != nil {
+		t.Fatalf("parse connectA2 redirect: %v", err)
+	}
+	impCb := doAPIRequest(t, env.server, http.MethodGet, "/api/auth/google/callback?code=g-code&state="+locA2.Query().Get("state"), nil, oauthCkA2, impCk)
+	if impCb.Code != http.StatusFound || !strings.Contains(impCb.Header().Get("Location"), "google_error=impersonation_blocked") {
+		t.Fatalf("impersonated google link callback = %d loc=%q, want google_error=impersonation_blocked", impCb.Code, impCb.Header().Get("Location"))
+	}
+
+	// 5. Disconnect happy path for user with local password.
+	discA := doAPIRequest(t, env.server, http.MethodPost, "/api/panel/google/disconnect", map[string]any{}, ckA)
+	if discA.Code != http.StatusOK {
+		t.Fatalf("disconnect user A = %d (%s), want 200", discA.Code, discA.Body.String())
+	}
+	afterDiscA, err := env.store.GetUserByID(ctx, userA.ID)
+	if err != nil || afterDiscA.GoogleLinked || afterDiscA.GoogleSub != "" {
+		t.Fatalf("expected user A unlinked, got %+v err=%v", afterDiscA, err)
+	}
+
+	// 6. Lockout guard blocks Google-only user with no password and no GitHub link.
+	gOnly, err := env.store.CreateGoogleUser(ctx, "Google Only", "gonly@example.test", "g-sub-only")
+	if err != nil {
+		t.Fatalf("CreateGoogleUser: %v", err)
+	}
+	if _, err := env.store.CompleteOnboarding(ctx, gOnly.ID, "gonlyuser", planID); err != nil {
+		t.Fatalf("CompleteOnboarding(gOnly): %v", err)
+	}
+	gOnly, err = env.store.ActivatePendingUser(ctx, gOnly.ID)
+	if err != nil {
+		t.Fatalf("ActivatePendingUser(gOnly): %v", err)
+	}
+	mu.Lock()
+	currentUserJSON = `{"sub":"g-sub-only","email":"gonly@example.test","email_verified":true,"name":"Google Only"}`
+	mu.Unlock()
+	gLoginStart := doAPIRequest(t, env.server, http.MethodGet, "/api/auth/google/start", nil)
+	gLoginOAuth := findCookie(gLoginStart, "hp_oauth")
+	gLoginLoc, err := url.Parse(gLoginStart.Header().Get("Location"))
+	if err != nil {
+		t.Fatalf("parse gLoginStart redirect: %v", err)
+	}
+	gLoginCb := doAPIRequest(t, env.server, http.MethodGet, "/api/auth/google/callback?code=g-only&state="+gLoginLoc.Query().Get("state"), nil, gLoginOAuth)
+	if gLoginCb.Code != http.StatusFound {
+		t.Fatalf("gLoginCb = %d, want 302", gLoginCb.Code)
+	}
+	gOnlyCk := findCookie(gLoginCb, "hp_session")
+	lockoutRec := doAPIRequest(t, env.server, http.MethodPost, "/api/panel/google/disconnect", map[string]any{}, gOnlyCk)
+	if lockoutRec.Code != http.StatusBadRequest || decodeErrorCode(t, lockoutRec) != "LAST_AUTH_METHOD" {
+		t.Fatalf("lockout google disconnect = %d (%s), want 400 LAST_AUTH_METHOD", lockoutRec.Code, lockoutRec.Body.String())
+	}
+
+	// 7. Disconnect allowed when github_connected is true even without local password.
+	if _, err := env.store.UpdateUserGitHubConnection(ctx, gOnly.ID, "gh-backup-1", "ghbackup", "v1:enc", "read:user"); err != nil {
+		t.Fatalf("UpdateUserGitHubConnection(gOnly): %v", err)
+	}
+	allowDisc := doAPIRequest(t, env.server, http.MethodPost, "/api/panel/google/disconnect", map[string]any{}, gOnlyCk)
+	if allowDisc.Code != http.StatusOK {
+		t.Fatalf("google disconnect with github fallback = %d (%s), want 200", allowDisc.Code, allowDisc.Body.String())
+	}
+	afterAllow, err := env.store.GetUserByID(ctx, gOnly.ID)
+	if err != nil || afterAllow.GoogleLinked || !afterAllow.GitHubConnected {
+		t.Fatalf("expected google unlinked and github kept, got %+v err=%v", afterAllow, err)
+	}
+
+	// Verify audit logs recorded auth.google_connected and auth.google_disconnected.
+	var connectedCount, disconnectedCount int
+	if err := env.store.DB().QueryRowContext(ctx, `SELECT COUNT(*) FROM audit_logs WHERE action = 'auth.google_connected'`).Scan(&connectedCount); err != nil {
+		t.Fatalf("query google connected audit count: %v", err)
+	}
+	if err := env.store.DB().QueryRowContext(ctx, `SELECT COUNT(*) FROM audit_logs WHERE action = 'auth.google_disconnected'`).Scan(&disconnectedCount); err != nil {
+		t.Fatalf("query google disconnected audit count: %v", err)
+	}
+	if connectedCount < 1 || disconnectedCount < 2 {
+		t.Fatalf("unexpected google audit counts: connected=%d disconnected=%d", connectedCount, disconnectedCount)
+	}
+}
