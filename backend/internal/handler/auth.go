@@ -334,17 +334,37 @@ func (h *AuthHandler) GoogleStart(c echo.Context) error {
 	return c.Redirect(http.StatusFound, h.auth.GoogleAuthURL(state, challenge))
 }
 
+func (h *AuthHandler) GoogleConnect(c echo.Context) error {
+	user, ok := middleware.CurrentUser(c)
+	if !ok {
+		return WriteError(c, http.StatusUnauthorized, "UNAUTHORIZED", "Authentication required")
+	}
+	if !h.auth.GoogleOAuthEnabled() {
+		return c.Redirect(http.StatusFound, h.settingsGoogleErrorURL("disabled"))
+	}
+
+	state, err := oauth.GenerateRandomToken(32)
+	if err != nil {
+		return c.Redirect(http.StatusFound, h.settingsGoogleErrorURL("oauth_failed"))
+	}
+	verifier, err := oauth.GenerateRandomToken(32)
+	if err != nil {
+		return c.Redirect(http.StatusFound, h.settingsGoogleErrorURL("oauth_failed"))
+	}
+
+	cookieVal, err := h.auth.SignGoogleOAuthState(state, verifier, service.OAuthModeLink, "", user.ID)
+	if err != nil {
+		return c.Redirect(http.StatusFound, h.settingsGoogleErrorURL("oauth_failed"))
+	}
+
+	h.writeOAuthCookie(c, cookieVal, int(service.OAuthStateTTL.Seconds()))
+	challenge := oauth.PKCEChallengeS256(verifier)
+	return c.Redirect(http.StatusFound, h.auth.GoogleAuthURL(state, challenge))
+}
+
 func (h *AuthHandler) GoogleCallback(c echo.Context) error {
 	cookie, cookieErr := c.Cookie(h.oauthCookieName())
 	h.writeOAuthCookie(c, "", -1)
-
-	if oauthErr := strings.TrimSpace(c.QueryParam("error")); oauthErr != "" {
-		code := "oauth_failed"
-		if oauthErr == "access_denied" {
-			code = "access_denied"
-		}
-		return c.Redirect(http.StatusFound, h.callbackRedirectURL("error", code))
-	}
 
 	if cookieErr != nil || cookie.Value == "" {
 		return c.Redirect(http.StatusFound, h.callbackRedirectURL("error", "oauth_failed"))
@@ -355,14 +375,62 @@ func (h *AuthHandler) GoogleCallback(c echo.Context) error {
 		return c.Redirect(http.StatusFound, h.callbackRedirectURL("error", "oauth_failed"))
 	}
 
+	redirectErr := func(code string) error {
+		if claims.Mode == service.OAuthModeLink {
+			return c.Redirect(http.StatusFound, h.settingsGoogleErrorURL(code))
+		}
+		return c.Redirect(http.StatusFound, h.callbackRedirectURL("error", code))
+	}
+
+	if oauthErr := strings.TrimSpace(c.QueryParam("error")); oauthErr != "" {
+		code := "oauth_failed"
+		if oauthErr == "access_denied" {
+			code = "access_denied"
+		}
+		return redirectErr(code)
+	}
+
 	stateParam := c.QueryParam("state")
 	if subtle.ConstantTimeCompare([]byte(stateParam), []byte(claims.State)) != 1 {
-		return c.Redirect(http.StatusFound, h.callbackRedirectURL("error", "oauth_failed"))
+		return redirectErr("oauth_failed")
 	}
 
 	code := strings.TrimSpace(c.QueryParam("code"))
 	if code == "" {
-		return c.Redirect(http.StatusFound, h.callbackRedirectURL("error", "oauth_failed"))
+		return redirectErr("oauth_failed")
+	}
+
+	if claims.Mode == service.OAuthModeLink {
+		sessionCookie, sErr := c.Cookie(h.cfg.SessionCookieName())
+		if sErr != nil || sessionCookie.Value == "" {
+			return redirectErr("unauthorized")
+		}
+		sessionClaims, pErr := h.auth.ParseToken(sessionCookie.Value)
+		if pErr != nil {
+			return redirectErr("unauthorized")
+		}
+		sessionUser, impersonator, aErr := h.auth.AuthenticateSession(c.Request().Context(), sessionClaims)
+		if aErr != nil {
+			return redirectErr("unauthorized")
+		}
+		if impersonator != nil {
+			return redirectErr("impersonation_blocked")
+		}
+		if sessionUser.Role != store.UserRoleUser || sessionUser.Status != store.UserStatusActive {
+			return redirectErr("unauthorized")
+		}
+		if sessionUser.ID != claims.LinkUserID {
+			return redirectErr("session_mismatch")
+		}
+
+		if _, errCode, linkErr := h.auth.HandleGoogleLinkCallback(c.Request().Context(), sessionUser, code, claims.Verifier, middleware.ClientIP(c.Request())); linkErr != nil {
+			slog.Warn("google oauth link failed", "code", errCode, "error", linkErr)
+			if errCode == "" {
+				errCode = "oauth_failed"
+			}
+			return redirectErr(errCode)
+		}
+		return c.Redirect(http.StatusFound, h.cfg.AppOrigin+"/panel/settings?google=connected")
 	}
 
 	_, token, errCode, err := h.auth.HandleGoogleCallback(c.Request().Context(), code, claims.Verifier, middleware.ClientIP(c.Request()))
@@ -371,7 +439,7 @@ func (h *AuthHandler) GoogleCallback(c echo.Context) error {
 		if errCode == "" {
 			errCode = "oauth_failed"
 		}
-		return c.Redirect(http.StatusFound, h.callbackRedirectURL("error", errCode))
+		return redirectErr(errCode)
 	}
 
 	h.setSessionCookie(c, token)
@@ -379,6 +447,28 @@ func (h *AuthHandler) GoogleCallback(c echo.Context) error {
 		return c.Redirect(http.StatusFound, h.callbackRedirectURL("plan", claims.Plan))
 	}
 	return c.Redirect(http.StatusFound, h.cfg.AppOrigin+"/auth/callback")
+}
+
+func (h *AuthHandler) GoogleDisconnect(c echo.Context) error {
+	user, ok := middleware.CurrentUser(c)
+	if !ok {
+		return WriteError(c, http.StatusUnauthorized, "UNAUTHORIZED", "Authentication required")
+	}
+
+	updated, err := h.auth.DisconnectGoogle(c.Request().Context(), user, middleware.ClientIP(c.Request()))
+	if err != nil {
+		return HandleServiceError(c, err)
+	}
+	return WriteData(c, http.StatusOK, map[string]any{
+		"user":   updated,
+		"status": "ok",
+	})
+}
+
+func (h *AuthHandler) settingsGoogleErrorURL(code string) string {
+	q := url.Values{}
+	q.Set("google_error", code)
+	return h.cfg.AppOrigin + "/panel/settings?" + q.Encode()
 }
 
 func (h *AuthHandler) GitHubStart(c echo.Context) error {

@@ -1226,3 +1226,41 @@ func TestMigrateV7ToV8AndGitHubConnection(t *testing.T) {
 		t.Fatalf("unexpected cleared github user: %+v", cleared)
 	}
 }
+
+func TestUserGoogleConnectionLifecycle(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	st := openTestStore(t)
+	if err := st.Migrate(ctx); err != nil {
+		t.Fatalf("Migrate() error = %v", err)
+	}
+
+	u1, err := st.CreateOnboardingUser(ctx, "User One", "g1@example.test", "hash1")
+	if err != nil {
+		t.Fatalf("CreateOnboardingUser(u1): %v", err)
+	}
+	u2, err := st.CreateOnboardingUser(ctx, "User Two", "g2@example.test", "hash2")
+	if err != nil {
+		t.Fatalf("CreateOnboardingUser(u2): %v", err)
+	}
+
+	updated, err := st.UpdateUserGoogleConnection(ctx, u1.ID, "google-sub-1")
+	if err != nil {
+		t.Fatalf("UpdateUserGoogleConnection: %v", err)
+	}
+	if !updated.GoogleLinked || updated.GoogleSub != "google-sub-1" || !updated.EmailVerified {
+		t.Fatalf("unexpected updated google user: %+v", updated)
+	}
+
+	if _, err := st.UpdateUserGoogleConnection(ctx, u2.ID, "google-sub-1"); err != ErrGoogleSubTaken {
+		t.Fatalf("duplicate google_sub err = %v, want ErrGoogleSubTaken", err)
+	}
+
+	cleared, err := st.ClearUserGoogleConnection(ctx, u1.ID)
+	if err != nil {
+		t.Fatalf("ClearUserGoogleConnection: %v", err)
+	}
+	if cleared.GoogleLinked || cleared.GoogleSub != "" {
+		t.Fatalf("unexpected cleared google user: %+v", cleared)
+	}
+}

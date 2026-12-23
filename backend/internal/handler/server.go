@@ -239,6 +239,8 @@ func NewServer(cfg config.Config, st *store.Store, exec executor.Executor, opts 
 	panelGroup.POST("/files/compress", panelHandler.CompressFiles)
 	panelGroup.GET("/files/download", panelHandler.DownloadFile)
 	panelGroup.POST("/sftp/reset-password", panelHandler.ResetSFTPPassword, middleware.BlockDuringImpersonation(), panelSFTPLimiter.UserMiddleware())
+	panelGroup.GET("/google/connect", authHandler.GoogleConnect, middleware.BlockDuringImpersonation(), oauthLimiter.UserMiddleware())
+	panelGroup.POST("/google/disconnect", authHandler.GoogleDisconnect, middleware.BlockDuringImpersonation(), oauthLimiter.UserMiddleware())
 	panelGroup.GET("/github/connect", authHandler.GitHubConnect, middleware.BlockDuringImpersonation(), oauthLimiter.UserMiddleware())
 	panelGroup.POST("/github/disconnect", authHandler.GitHubDisconnect, middleware.BlockDuringImpersonation(), oauthLimiter.UserMiddleware())
 	panelGroup.GET("/logs", panelHandler.GetErrorLog, panelLogsLimiter.UserMiddleware())

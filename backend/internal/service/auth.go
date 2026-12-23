@@ -337,12 +337,17 @@ func (s *AuthService) ParseToken(tokenStr string) (SessionClaims, error) {
 }
 
 func (s *AuthService) SignOAuthState(state, verifier, plan string) (string, error) {
+	return s.SignGoogleOAuthState(state, verifier, OAuthModeLogin, plan, 0)
+}
+
+func (s *AuthService) SignGoogleOAuthState(state, verifier, mode, plan string, linkUserID int64) (string, error) {
 	return s.signOAuthStateClaims(OAuthStateClaims{
-		Provider: OAuthProviderGoogle,
-		Mode:     OAuthModeLogin,
-		State:    state,
-		Verifier: verifier,
-		Plan:     plan,
+		Provider:   OAuthProviderGoogle,
+		Mode:       mode,
+		LinkUserID: linkUserID,
+		State:      state,
+		Verifier:   verifier,
+		Plan:       plan,
 	})
 }
 
@@ -388,7 +393,19 @@ func (s *AuthService) ParseOAuthState(tokenStr string) (OAuthStateClaims, error)
 	}
 	switch claims.Provider {
 	case OAuthProviderGoogle:
-		if claims.Mode != OAuthModeLogin || claims.Verifier == "" || claims.LinkUserID != 0 {
+		if claims.Verifier == "" {
+			return OAuthStateClaims{}, newAuthError(http.StatusBadRequest, "OAUTH_FAILED", "Invalid or expired OAuth state")
+		}
+		switch claims.Mode {
+		case OAuthModeLogin:
+			if claims.LinkUserID != 0 {
+				return OAuthStateClaims{}, newAuthError(http.StatusBadRequest, "OAUTH_FAILED", "Invalid or expired OAuth state")
+			}
+		case OAuthModeLink:
+			if claims.LinkUserID <= 0 {
+				return OAuthStateClaims{}, newAuthError(http.StatusBadRequest, "OAUTH_FAILED", "Invalid or expired OAuth state")
+			}
+		default:
 			return OAuthStateClaims{}, newAuthError(http.StatusBadRequest, "OAUTH_FAILED", "Invalid or expired OAuth state")
 		}
 	case OAuthProviderGitHub:
@@ -1230,6 +1247,64 @@ func (s *AuthService) HandleGoogleCallback(ctx context.Context, code, codeVerifi
 		return store.User{}, "", "oauth_failed", auditErr
 	}
 	return user, token, "", nil
+}
+
+func (s *AuthService) HandleGoogleLinkCallback(ctx context.Context, user store.User, code, codeVerifier, ip string) (store.User, string, error) {
+	if !s.GoogleOAuthEnabled() {
+		return store.User{}, "disabled", errors.New("google oauth is disabled")
+	}
+
+	gUser, err := s.google.ExchangeAndFetchUser(ctx, code, codeVerifier)
+	if err != nil {
+		return store.User{}, "oauth_failed", err
+	}
+
+	existing, err := s.store.GetUserByGoogleSub(ctx, gUser.Sub)
+	if err == nil && existing.ID != user.ID {
+		return store.User{}, "google_already_linked", errors.New("google account already linked to another user")
+	}
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		return store.User{}, "oauth_failed", err
+	}
+
+	updated, err := s.store.UpdateUserGoogleConnection(ctx, user.ID, gUser.Sub)
+	if err != nil {
+		if errors.Is(err, store.ErrGoogleSubTaken) {
+			return store.User{}, "google_already_linked", err
+		}
+		return store.User{}, "oauth_failed", err
+	}
+
+	if auditErr := s.recordAuthAudit(ctx, user.ID, "auth.google_connected", "", ip); auditErr != nil {
+		return store.User{}, "oauth_failed", auditErr
+	}
+	return updated, "", nil
+}
+
+func (s *AuthService) DisconnectGoogle(ctx context.Context, user store.User, ip string) (store.User, error) {
+	if !user.GoogleLinked {
+		return store.User{}, newAuthError(http.StatusConflict, "INVALID_STATE", "Google account is not connected")
+	}
+	if !user.HasPassword && !user.GitHubConnected {
+		return store.User{}, newAuthError(
+			http.StatusBadRequest,
+			"LAST_AUTH_METHOD",
+			"Atur password terlebih dahulu sebelum memutuskan koneksi Google.",
+		)
+	}
+
+	updated, err := s.store.ClearUserGoogleConnection(ctx, user.ID)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return store.User{}, newAuthError(http.StatusUnauthorized, "UNAUTHORIZED", "Account not found")
+		}
+		return store.User{}, err
+	}
+
+	if err := s.recordAuthAudit(ctx, user.ID, "auth.google_disconnected", "", ip); err != nil {
+		return store.User{}, err
+	}
+	return updated, nil
 }
 
 func (s *AuthService) HandleGitHubLoginCallback(ctx context.Context, code, ip string) (store.User, string, bool, string, error) {

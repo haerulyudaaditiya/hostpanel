@@ -52,6 +52,7 @@ export function PanelSettingsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
 
   const [overview, setOverview] = useState<PanelOverview | null>(null);
+  const [googleOAuthEnabled, setGoogleOAuthEnabled] = useState(false);
   const [githubOAuthEnabled, setGithubOAuthEnabled] = useState(false);
   const [supportWhatsAppUrl, setSupportWhatsAppUrl] = useState("");
   const [supportEmail, setSupportEmail] = useState("");
@@ -59,8 +60,8 @@ export function PanelSettingsPage() {
   const [error, setError] = useState<string | null>(null);
 
   const [passwordModalOpen, setPasswordModalOpen] = useState(false);
-  const [githubDisconnectOpen, setGithubDisconnectOpen] = useState(false);
-  const [disconnectingGithub, setDisconnectingGithub] = useState(false);
+  const [disconnectTarget, setDisconnectTarget] = useState<"google" | "github" | null>(null);
+  const [disconnectingProvider, setDisconnectingProvider] = useState(false);
   const [sftpConfirmOpen, setSftpConfirmOpen] = useState(false);
   const [resettingSftp, setResettingSftp] = useState(false);
   const [sftpResult, setSftpResult] = useState<SFTPResetResult | null>(null);
@@ -112,6 +113,7 @@ export function PanelSettingsPage() {
       ]);
       setOverview(data);
       if (status) {
+        setGoogleOAuthEnabled(Boolean(status.google_oauth_enabled));
         setGithubOAuthEnabled(Boolean(status.github_oauth_enabled));
         setSupportWhatsAppUrl(status.support_whatsapp_url.trim());
         setSupportEmail(status.support_email.trim());
@@ -128,37 +130,63 @@ export function PanelSettingsPage() {
   }, [loadOverview]);
 
   useEffect(() => {
+    const googleStatus = searchParams.get("google");
+    const googleError = searchParams.get("google_error");
     const githubStatus = searchParams.get("github");
     const githubError = searchParams.get("github_error");
-    if (!githubStatus && !githubError) {
+    if (!googleStatus && !googleError && !githubStatus && !githubError) {
       return;
     }
     const nextParams = new URLSearchParams(searchParams);
+    nextParams.delete("google");
+    nextParams.delete("google_error");
     nextParams.delete("github");
     nextParams.delete("github_error");
     setSearchParams(nextParams, { replace: true });
 
+    if (googleStatus === "connected") {
+      void refresh();
+      toast.success("Akun Google berhasil dihubungkan");
+    } else if (googleError) {
+      toast.error(formatOAuthError(googleError) ?? "Gagal menghubungkan akun Google.");
+    }
+
     if (githubStatus === "connected") {
       void refresh();
       toast.success("Akun GitHub berhasil dihubungkan");
-      return;
-    }
-    if (githubError) {
+    } else if (githubError) {
       toast.error(formatOAuthError(githubError) ?? "Gagal menghubungkan akun GitHub.");
     }
   }, [searchParams, setSearchParams, refresh]);
 
-  async function handleDisconnectGithub() {
-    setDisconnectingGithub(true);
+  async function handleConfirmDisconnect() {
+    if (!disconnectTarget) {
+      return;
+    }
+    setDisconnectingProvider(true);
     try {
-      const updated = await api.panelDisconnectGitHub();
+      const updated =
+        disconnectTarget === "google"
+          ? await api.disconnectGoogle()
+          : await api.panelDisconnectGitHub();
       setUser(updated);
-      setGithubDisconnectOpen(false);
-      toast.success("Koneksi akun GitHub diputuskan");
+      toast.success(
+        disconnectTarget === "google"
+          ? "Koneksi akun Google diputuskan"
+          : "Koneksi akun GitHub diputuskan",
+      );
+      setDisconnectTarget(null);
     } catch (err) {
-      toast.error(formatApiError(err, "Gagal memutuskan koneksi GitHub."));
+      toast.error(
+        formatApiError(
+          err,
+          disconnectTarget === "google"
+            ? "Gagal memutuskan koneksi Google."
+            : "Gagal memutuskan koneksi GitHub.",
+        ),
+      );
     } finally {
-      setDisconnectingGithub(false);
+      setDisconnectingProvider(false);
     }
   }
 
@@ -444,64 +472,120 @@ export function PanelSettingsPage() {
         </div>
       </section>
 
-      {/* Section: Akun GitHub */}
-      {githubOAuthEnabled || user?.github_connected ? (
-        <section aria-labelledby="settings-github" className="surface-card rounded-lg p-5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3
-              id="settings-github"
-              className="text-[15.5px] font-semibold tracking-[-0.015em] text-text-primary"
-            >
-              Akun GitHub
-            </h3>
-            <StatusIndicator
-              tone={user?.github_connected ? "active" : "neutral"}
-              label={user?.github_connected ? "Terhubung" : "Belum terhubung"}
-            />
-          </div>
+      {/* Section: Akun Terhubung */}
+      {googleOAuthEnabled || githubOAuthEnabled || user?.google_linked || user?.github_connected ? (
+        <section aria-labelledby="settings-connected-accounts" className="surface-card rounded-lg p-5">
+          <h3
+            id="settings-connected-accounts"
+            className="text-[15.5px] font-semibold tracking-[-0.015em] text-text-primary"
+          >
+            Akun Terhubung
+          </h3>
 
-          <div className="mt-3 flex flex-col gap-3 pt-1 sm:flex-row sm:items-center sm:justify-between">
-            <div className="min-w-0">
-              <p className="text-sm font-medium text-text-primary">
-                {user?.github_connected ? (
-                  <span className="font-mono">@{user.github_username}</span>
+          <div className="mt-3 divide-y divide-border-hairline">
+            {googleOAuthEnabled || user?.google_linked ? (
+              <div className="flex flex-col gap-3 py-3.5 first:pt-1 last:pb-0 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <svg
+                      viewBox="0 0 24 24"
+                      aria-hidden="true"
+                      className="h-4 w-4 shrink-0 text-text-primary"
+                      fill="currentColor"
+                    >
+                      <path d="M21.8 12.23c0-.68-.06-1.36-.18-2.02H12v3.83h5.5a4.71 4.71 0 0 1-2.04 3.09v2.56h3.3c1.93-1.78 3.04-4.4 3.04-7.46ZM12 22c2.76 0 5.08-.91 6.77-2.47l-3.3-2.56c-.92.62-2.1.98-3.47.98-2.67 0-4.93-1.8-5.74-4.22H2.85v2.64A10.22 10.22 0 0 0 12 22ZM6.26 13.73A6.14 6.14 0 0 1 5.94 12c0-.6.11-1.18.32-1.73V7.63H2.85a10.22 10.22 0 0 0 0 8.74l3.41-2.64ZM12 6.05c1.5 0 2.85.52 3.91 1.53l2.93-2.93C17.07 2.98 14.76 2 12 2a10.22 10.22 0 0 0-9.15 5.63l3.41 2.64C7.07 7.85 9.33 6.05 12 6.05Z" />
+                    </svg>
+                    <p className="text-sm font-medium text-text-primary">Google</p>
+                    <StatusIndicator
+                      tone={user?.google_linked ? "active" : "neutral"}
+                      label={user?.google_linked ? "Terhubung" : "Belum terhubung"}
+                    />
+                  </div>
+                  <p className="mt-0.5 text-[13px] text-text-muted">
+                    {impersonatedBy
+                      ? "Dinonaktifkan selama mode bantuan admin."
+                      : user?.google_linked
+                        ? "Digunakan untuk masuk ke panel dengan akun Google Anda."
+                        : "Hubungkan Google untuk masuk lebih cepat ke panel."}
+                  </p>
+                </div>
+
+                {user?.google_linked ? (
+                  <Button
+                    type="button"
+                    variant="destructive-outline"
+                    size="sm"
+                    disabled={impersonatedBy !== null || disconnectingProvider}
+                    onClick={() => setDisconnectTarget("google")}
+                    className="h-11 shrink-0 sm:h-9"
+                  >
+                    Putuskan Koneksi
+                  </Button>
                 ) : (
-                  "Hubungkan akun GitHub"
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    disabled={impersonatedBy !== null || !googleOAuthEnabled}
+                    onClick={() => window.location.assign("/api/panel/google/connect")}
+                    className="h-11 shrink-0 sm:h-9"
+                  >
+                    Hubungkan Google
+                  </Button>
                 )}
-              </p>
-              <p className="text-[13px] text-text-muted">
-                {impersonatedBy
-                  ? "Dinonaktifkan selama mode bantuan admin."
-                  : user?.github_connected
-                    ? "Digunakan untuk masuk ke panel dan integrasi repositori GitHub."
-                    : "Hubungkan GitHub untuk masuk lebih cepat dan menyiapkan integrasi repositori."}
-              </p>
-            </div>
+              </div>
+            ) : null}
 
-            {user?.github_connected ? (
-              <Button
-                type="button"
-                variant="destructive-outline"
-                size="sm"
-                disabled={impersonatedBy !== null || disconnectingGithub}
-                onClick={() => setGithubDisconnectOpen(true)}
-                className="h-11 shrink-0 sm:h-9"
-              >
-                <span>Putuskan Koneksi</span>
-              </Button>
-            ) : (
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                disabled={impersonatedBy !== null}
-                onClick={() => window.location.assign("/api/panel/github/connect")}
-                className="h-11 shrink-0 sm:h-9"
-              >
-                <GitHubIcon className="h-3.5 w-3.5 shrink-0" />
-                <span>Hubungkan GitHub</span>
-              </Button>
-            )}
+            {githubOAuthEnabled || user?.github_connected ? (
+              <div className="flex flex-col gap-3 py-3.5 first:pt-1 last:pb-0 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <GitHubIcon className="h-4 w-4 shrink-0 text-text-primary" />
+                    <p className="text-sm font-medium text-text-primary">GitHub</p>
+                    {user?.github_connected && user.github_username ? (
+                      <span className="font-mono text-xs text-text-secondary">
+                        @{user.github_username}
+                      </span>
+                    ) : null}
+                    <StatusIndicator
+                      tone={user?.github_connected ? "active" : "neutral"}
+                      label={user?.github_connected ? "Terhubung" : "Belum terhubung"}
+                    />
+                  </div>
+                  <p className="mt-0.5 text-[13px] text-text-muted">
+                    {impersonatedBy
+                      ? "Dinonaktifkan selama mode bantuan admin."
+                      : user?.github_connected
+                        ? "Digunakan untuk masuk ke panel dan integrasi repositori GitHub."
+                        : "Hubungkan GitHub untuk masuk lebih cepat dan menyiapkan integrasi repositori."}
+                  </p>
+                </div>
+
+                {user?.github_connected ? (
+                  <Button
+                    type="button"
+                    variant="destructive-outline"
+                    size="sm"
+                    disabled={impersonatedBy !== null || disconnectingProvider}
+                    onClick={() => setDisconnectTarget("github")}
+                    className="h-11 shrink-0 sm:h-9"
+                  >
+                    Putuskan Koneksi
+                  </Button>
+                ) : (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    disabled={impersonatedBy !== null || !githubOAuthEnabled}
+                    onClick={() => window.location.assign("/api/panel/github/connect")}
+                    className="h-11 shrink-0 sm:h-9"
+                  >
+                    Hubungkan GitHub
+                  </Button>
+                )}
+              </div>
+            ) : null}
           </div>
         </section>
       ) : null}
@@ -825,32 +909,40 @@ export function PanelSettingsPage() {
       <ChangePasswordModal open={passwordModalOpen} onClose={() => setPasswordModalOpen(false)} />
 
       <Modal
-        open={githubDisconnectOpen}
+        open={disconnectTarget !== null}
         onClose={() => {
-          if (!disconnectingGithub) {
-            setGithubDisconnectOpen(false);
+          if (!disconnectingProvider) {
+            setDisconnectTarget(null);
           }
         }}
-        title="Putuskan Koneksi GitHub?"
-        description="Akses masuk menggunakan GitHub dan token koneksi yang tersimpan akan dihapus dari akun Anda."
-        dismissible={!disconnectingGithub}
+        title={
+          disconnectTarget === "google"
+            ? "Putuskan Koneksi Google?"
+            : "Putuskan Koneksi GitHub?"
+        }
+        description={
+          disconnectTarget === "google"
+            ? "Akses masuk menggunakan Google akan dihapus dari akun Anda."
+            : "Akses masuk menggunakan GitHub dan token koneksi yang tersimpan akan dihapus dari akun Anda."
+        }
+        dismissible={!disconnectingProvider}
       >
         <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
           <Button
             type="button"
             variant="secondary"
-            disabled={disconnectingGithub}
-            onClick={() => setGithubDisconnectOpen(false)}
+            disabled={disconnectingProvider}
+            onClick={() => setDisconnectTarget(null)}
           >
             Batal
           </Button>
           <Button
             type="button"
             variant="destructive"
-            loading={disconnectingGithub}
-            onClick={() => void handleDisconnectGithub()}
+            loading={disconnectingProvider}
+            onClick={() => void handleConfirmDisconnect()}
           >
-            {disconnectingGithub ? "Memproses..." : "Putuskan Koneksi"}
+            {disconnectingProvider ? "Memproses..." : "Putuskan Koneksi"}
           </Button>
         </div>
       </Modal>

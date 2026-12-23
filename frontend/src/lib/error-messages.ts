@@ -31,8 +31,9 @@ const ERROR_CODE_MESSAGES: Record<string, string> = {
   TURNSTILE_FAILED: "Verifikasi keamanan gagal. Muat ulang halaman lalu coba lagi.",
   OAUTH_FAILED: "Gagal memverifikasi akun. Silakan coba lagi.",
   ADMIN_SSO_BLOCKED: "Akun admin tidak dapat masuk dengan SSO. Gunakan email dan password.",
+  GOOGLE_ALREADY_LINKED: "Akun Google ini sudah terhubung dengan akun HostPanel lain.",
   GITHUB_ALREADY_LINKED: "Akun GitHub ini sudah terhubung dengan akun HostPanel lain.",
-  LAST_AUTH_METHOD: "Atur password terlebih dahulu sebelum memutuskan koneksi GitHub.",
+  LAST_AUTH_METHOD: "Atur password terlebih dahulu sebelum memutuskan koneksi akun ini.",
   UNAUTHORIZED: "Sesi berakhir. Silakan masuk kembali.",
   FORBIDDEN: "Anda tidak memiliki izin untuk tindakan ini.",
   CSRF_FAILED: "Permintaan ditolak demi keamanan. Muat ulang halaman lalu coba lagi.",
@@ -90,10 +91,12 @@ export function formatOAuthError(code: string | null): string | null {
       return "Akun admin tidak dapat masuk dengan GitHub. Gunakan email dan password.";
     case "admin_oauth_forbidden":
       return "Akun admin tidak dapat masuk dengan Google. Gunakan email dan password.";
+    case "google_already_linked":
+      return "Akun Google ini sudah terhubung dengan akun HostPanel lain.";
     case "github_already_linked":
       return "Akun GitHub ini sudah terhubung dengan akun HostPanel lain.";
     case "LAST_AUTH_METHOD":
-      return "Atur password terlebih dahulu sebelum memutuskan koneksi GitHub.";
+      return "Atur password terlebih dahulu sebelum memutuskan koneksi akun ini.";
     case "account_suspended":
       return "Akun Anda sedang ditangguhkan. Hubungi admin untuk mengaktifkannya kembali.";
     case "email_not_verified":
