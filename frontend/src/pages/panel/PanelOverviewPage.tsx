@@ -1,4 +1,5 @@
 import {
+  AlertTriangle,
   ArrowRight,
   FolderOpen,
   Megaphone,
@@ -7,6 +8,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import { WelcomeLaunchpadCard } from "@/components/panel/WelcomeLaunchpadCard";
 import { ChangePasswordModal } from "@/components/shared/change-password-modal";
 import { CopyButton } from "@/components/shared/copy-button";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -167,7 +169,8 @@ export function PanelOverviewPage() {
   const dbRemaining = overview
     ? Math.max(0, overview.plan.max_databases - overview.databases_count)
     : 0;
-  const activeDomainsCount = domains.filter((d) => d.has_index).length;
+  const activeDomainsCount = domains.filter((d) => d.has_index && !d.maintenance_mode).length;
+  const maintDomains = domains.filter((d) => d.maintenance_mode);
   const recentDomains = domains.slice(0, 5);
   const webTerminalUrl = overview?.web_terminal_url.trim() ?? "";
   const systemId = overview?.sftp_username || user?.username || "";
@@ -175,8 +178,8 @@ export function PanelOverviewPage() {
   const diskNote =
     diskPct >= 100
       ? "Kuota disk penuh"
-      : diskPct >= 90
-        ? `Hampir penuh, sisa ${diskRemainingMb.toFixed(1)} MB`
+      : diskPct >= 85
+        ? `Sudah tinggi, sisa ${diskRemainingMb.toFixed(1)} MB`
         : `Sisa ${diskRemainingMb.toFixed(1)} MB tersedia`;
   const domainNote =
     domainPct >= 100 ? "Kuota domain penuh" : `Sisa ${domainRemaining} slot domain`;
@@ -231,6 +234,122 @@ export function PanelOverviewPage() {
             </div>
           ) : null}
 
+          {user ? (
+            <WelcomeLaunchpadCard
+              userId={user.id}
+              domains={domains}
+              diskUsedBytes={overview.disk_used_bytes}
+              databasesCount={overview.databases_count}
+            />
+          ) : null}
+
+          {maintDomains.length > 0 ? (
+            <div
+              role="status"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-status-pending/30 bg-status-pending/10 px-4 py-3 text-sm text-text-primary"
+            >
+              <div className="flex min-w-0 items-center gap-2.5">
+                <AlertTriangle
+                  className="h-4 w-4 shrink-0 text-status-pending"
+                  strokeWidth={1.5}
+                />
+                <span className="tabular-nums">
+                  {maintDomains.length} subdomain sedang dalam mode pemeliharaan.
+                </span>
+              </div>
+              <Link
+                to={
+                  maintDomains.length === 1
+                    ? `/panel/domains/${maintDomains[0].id}`
+                    : "/panel/domains"
+                }
+                className="font-medium text-brand-accent hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent rounded-sm"
+              >
+                Kelola
+              </Link>
+            </div>
+          ) : null}
+
+          {diskPct >= 85 ? (
+            <div
+              role={diskPct >= 100 ? "alert" : "status"}
+              className={cn(
+                "flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3 text-sm text-text-primary",
+                diskPct >= 100
+                  ? "border-status-suspended/30 bg-status-suspended/10"
+                  : "border-status-pending/30 bg-status-pending/10",
+              )}
+            >
+              <span className="tabular-nums">
+                {diskPct >= 100
+                  ? `Kuota disk penuh (${overview.disk_used_mb.toFixed(1)}/${overview.plan.disk_quota_mb} MB). Hapus file yang tidak terpakai atau tingkatkan paket.`
+                  : `Penggunaan disk sudah tinggi (${diskPct.toFixed(0)}%, tersisa ${diskRemainingMb.toFixed(1)} MB).`}
+              </span>
+              <div className="flex flex-wrap items-center gap-3">
+                <Link
+                  to="/panel/files"
+                  className="font-medium text-text-primary hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent rounded-sm"
+                >
+                  Kelola File
+                </Link>
+                <Link
+                  to="/panel/billing"
+                  className="font-medium text-brand-accent hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent rounded-sm"
+                >
+                  Tingkatkan Paket
+                </Link>
+              </div>
+            </div>
+          ) : null}
+
+          {domainPct >= 85 ? (
+            <div
+              role={domainPct >= 100 ? "alert" : "status"}
+              className={cn(
+                "flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3 text-sm text-text-primary",
+                domainPct >= 100
+                  ? "border-status-suspended/30 bg-status-suspended/10"
+                  : "border-status-pending/30 bg-status-pending/10",
+              )}
+            >
+              <span className="tabular-nums">
+                {domainPct >= 100
+                  ? `Kuota domain penuh (${overview.domains_count}/${overview.plan.max_domains}). Hapus subdomain yang tidak terpakai atau tingkatkan paket.`
+                  : `Penggunaan domain sudah tinggi (${overview.domains_count}/${overview.plan.max_domains}, tersisa ${domainRemaining} slot).`}
+              </span>
+              <Link
+                to="/panel/billing"
+                className="font-medium text-brand-accent hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent rounded-sm"
+              >
+                Tingkatkan Paket
+              </Link>
+            </div>
+          ) : null}
+
+          {dbPct >= 85 ? (
+            <div
+              role={dbPct >= 100 ? "alert" : "status"}
+              className={cn(
+                "flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3 text-sm text-text-primary",
+                dbPct >= 100
+                  ? "border-status-suspended/30 bg-status-suspended/10"
+                  : "border-status-pending/30 bg-status-pending/10",
+              )}
+            >
+              <span className="tabular-nums">
+                {dbPct >= 100
+                  ? `Kuota database penuh (${overview.databases_count}/${overview.plan.max_databases}). Hapus database yang tidak terpakai atau tingkatkan paket.`
+                  : `Penggunaan database sudah tinggi (${overview.databases_count}/${overview.plan.max_databases}, tersisa ${dbRemaining} slot).`}
+              </span>
+              <Link
+                to="/panel/billing"
+                className="font-medium text-brand-accent hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent rounded-sm"
+              >
+                Tingkatkan Paket
+              </Link>
+            </div>
+          ) : null}
+
           {/* Row 1: Hero Plan (8) + Akses & Layanan (4) */}
           <div className="grid items-stretch gap-4 lg:grid-cols-12">
             <section className="hero-centerpiece-card relative flex h-full min-h-[248px] flex-col justify-between overflow-hidden rounded-lg p-6 lg:col-span-8">
@@ -257,7 +376,7 @@ export function PanelOverviewPage() {
                       "text-xs font-medium tabular-nums",
                       diskPct >= 100
                         ? "text-status-suspended"
-                        : diskPct >= 90
+                        : diskPct >= 85
                           ? "text-status-pending"
                           : "text-status-active",
                     )}
@@ -265,8 +384,8 @@ export function PanelOverviewPage() {
                     Paket aktif ·{" "}
                     {diskPct >= 100
                       ? "Kuota penuh"
-                      : diskPct >= 90
-                        ? "Hampir penuh"
+                      : diskPct >= 85
+                        ? "Penggunaan tinggi"
                         : "Aktif"}
                   </p>
                   <div className="mt-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -529,15 +648,20 @@ export function PanelOverviewPage() {
                       {recentDomains.map((dom) => (
                         <TableRow key={dom.id}>
                           <TableCell className="px-2 font-mono text-xs font-medium text-text-primary">
-                            {dom.full_domain}
+                            <Link
+                              to={`/panel/domains/${dom.id}`}
+                              className="hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent rounded-sm"
+                            >
+                              {dom.full_domain}
+                            </Link>
                           </TableCell>
                           <TableCell className="px-2 text-right font-mono text-xs text-text-secondary tabular-nums whitespace-nowrap">
                             PHP {dom.php_version}
                           </TableCell>
                           <TableCell className="px-2 text-right whitespace-nowrap">
                             <StatusIndicator
-                              tone={dom.has_index ? "active" : "pending"}
-                              label={dom.has_index ? "Aktif" : "Tanpa index"}
+                              tone={dom.maintenance_mode ? "pending" : "active"}
+                              label={dom.maintenance_mode ? "Pemeliharaan" : "Aktif"}
                               className="justify-end"
                             />
                           </TableCell>
@@ -561,7 +685,7 @@ export function PanelOverviewPage() {
                   valueLabel={`${overview.disk_used_mb.toFixed(1)} / ${overview.plan.disk_quota_mb} MB`}
                   note={diskNote}
                   manageTo="/panel/files"
-                  showManageLink={diskPct >= 90}
+                  showManageLink={diskPct >= 85}
                 />
                 <QuotaRow
                   label="Domain"
@@ -570,7 +694,7 @@ export function PanelOverviewPage() {
                   valueLabel={`${overview.domains_count} / ${overview.plan.max_domains}`}
                   note={domainNote}
                   manageTo="/panel/domains"
-                  showManageLink={domainPct >= 90}
+                  showManageLink={domainPct >= 85}
                 />
                 <QuotaRow
                   label="Database"
@@ -579,7 +703,7 @@ export function PanelOverviewPage() {
                   valueLabel={`${overview.databases_count} / ${overview.plan.max_databases}`}
                   note={dbNote}
                   manageTo="/panel/databases"
-                  showManageLink={dbPct >= 90}
+                  showManageLink={dbPct >= 85}
                 />
               </div>
             </section>

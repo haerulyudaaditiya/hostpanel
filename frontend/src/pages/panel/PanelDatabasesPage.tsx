@@ -150,7 +150,7 @@ export function PanelDatabasesPage() {
   const maxDatabases = overview?.plan.max_databases ?? 0;
   const dbPct = overview ? quotaPercent(databases.length, maxDatabases) : 0;
   const atQuota = overview !== null && databases.length >= maxDatabases;
-  const nearQuota = overview !== null && !atQuota && dbPct >= 90;
+  const nearQuota = overview !== null && !atQuota && dbPct >= 85;
   const remainingSlots = Math.max(0, maxDatabases - databases.length);
 
   const trimmedSuffix = dbSuffix.trim();
@@ -331,10 +331,10 @@ export function PanelDatabasesPage() {
             terpakai atau tingkatkan paket hosting Anda.
           </span>
           <Link
-            to="/panel/settings"
+            to="/panel/billing"
             className="font-medium text-brand-accent hover:underline focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent rounded-sm"
           >
-            Lihat Paket
+            Tingkatkan Paket
           </Link>
         </div>
       ) : nearQuota ? (
@@ -347,10 +347,10 @@ export function PanelDatabasesPage() {
             {remainingSlots} slot database.
           </span>
           <Link
-            to="/panel/settings"
+            to="/panel/billing"
             className="font-medium text-brand-accent hover:underline focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent rounded-sm"
           >
-            Lihat Paket
+            Tingkatkan Paket
           </Link>
         </div>
       ) : null}
