@@ -3,6 +3,7 @@ package oauth
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -25,7 +26,10 @@ const (
 	githubOAuthScope        = "read:user user:email repo"
 )
 
-var githubSlugPartRe = regexp.MustCompile(`^[A-Za-z0-9._-]{1,100}$`)
+var (
+	githubSlugPartRe      = regexp.MustCompile(`^[A-Za-z0-9._-]{1,100}$`)
+	ErrGitHubUnauthorized = errors.New("github unauthorized")
+)
 
 type GitHubRepo struct {
 	FullName      string `json:"full_name"`
@@ -318,6 +322,9 @@ func (c *GitHubClient) ListRepos(ctx context.Context, accessToken string) (repos
 		}
 	}()
 
+	if resp.StatusCode == http.StatusUnauthorized {
+		return nil, fmt.Errorf("%w: github repos endpoint status 401", ErrGitHubUnauthorized)
+	}
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("github repos endpoint status %d", resp.StatusCode)
 	}
@@ -366,6 +373,9 @@ func (c *GitHubClient) ListBranches(ctx context.Context, accessToken, owner, rep
 		}
 	}()
 
+	if resp.StatusCode == http.StatusUnauthorized {
+		return nil, fmt.Errorf("%w: github branches endpoint status 401", ErrGitHubUnauthorized)
+	}
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("github branches endpoint status %d", resp.StatusCode)
 	}

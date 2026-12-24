@@ -201,7 +201,9 @@ export function PanelLayout() {
         {billingSuspendedBanner}
       </>
     ) : null;
-  const pageTitle = PAGE_TITLES[location.pathname] ?? "Ringkasan";
+  const pageTitle =
+    PAGE_TITLES[location.pathname] ??
+    (location.pathname.startsWith("/panel/domains/") ? "Domain" : "Ringkasan");
 
   return (
     <DashboardShell

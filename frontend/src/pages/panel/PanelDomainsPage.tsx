@@ -1,24 +1,17 @@
 import {
   ExternalLink,
-  FolderOpen,
-  Loader2,
-  MoreHorizontal,
   Plus,
   Search,
-  Settings2,
-  Trash2,
   X,
 } from "lucide-react";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { CopyButton } from "@/components/shared/copy-button";
-import { DestructiveConfirmModal } from "@/components/shared/destructive-confirm-modal";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Modal } from "@/components/shared/modal";
 import { StatusIndicator } from "@/components/shared/status-indicator";
-import { GitDeployModal } from "@/components/panel/GitDeployModal";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Drawer,
   DrawerBody,
@@ -26,13 +19,6 @@ import {
   DrawerFooter,
   DrawerHeader,
 } from "@/components/ui/drawer";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { QuotaMeter, quotaPercent } from "@/components/ui/quota-meter";
@@ -51,6 +37,7 @@ import { api, type PHPOptions, type PanelDomain, type PanelOverview } from "@/li
 import { formatApiError } from "@/lib/error-messages";
 import { formatTimestamp } from "@/lib/format";
 import { useSlashFocus } from "@/lib/use-slash-focus";
+import { cn } from "@/lib/utils";
 
 type StatusFilter = "all" | "active" | "no_index";
 
@@ -67,8 +54,6 @@ const RESERVED_SUBDOMAINS = new Set([
   "sftp",
 ]);
 
-const DOCROOT_SUBPATH_RE = /^[a-zA-Z0-9][a-zA-Z0-9._/-]{0,63}$/;
-
 const MEMORY_LIMIT_OPTIONS: { value: string; label: string }[] = [
   { value: "64", label: "64 MB" },
   { value: "128", label: "128 MB" },
@@ -80,24 +65,6 @@ const MAX_EXEC_OPTIONS: { value: string; label: string }[] = [
   { value: "60", label: "60 detik" },
   { value: "120", label: "120 detik" },
 ];
-
-function validateDocrootSubpath(raw: string): string | null {
-  if (raw === "") return null;
-  if (raw.length > 64) return "Subfolder maksimal 64 karakter.";
-  if (raw.includes("\\") || raw.includes("\0")) return "Subfolder mengandung karakter terlarang.";
-  if (raw.startsWith("/") || raw.endsWith("/") || raw.includes("//") || raw.includes("..")) {
-    return "Jangan awali/akhiri dengan /, hindari // atau ..";
-  }
-  if (!DOCROOT_SUBPATH_RE.test(raw)) {
-    return "Gunakan huruf, angka, titik, garis bawah, tanda hubung, atau /.";
-  }
-  for (const seg of raw.split("/")) {
-    if (!seg || seg === "." || seg === ".." || seg.startsWith(".")) {
-      return "Segmen folder tidak boleh kosong atau diawali titik.";
-    }
-  }
-  return null;
-}
 
 const STATUS_FILTER_OPTIONS: { value: StatusFilter; label: string }[] = [
   { value: "all", label: "Semua" },
@@ -112,7 +79,6 @@ export function PanelDomainsPage() {
   const [domains, setDomains] = useState<PanelDomain[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [busyDomainIds, setBusyDomainIds] = useState<Set<number>>(() => new Set());
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
 
@@ -121,19 +87,6 @@ export function PanelDomainsPage() {
   const [phpVersion, setPhpVersion] = useState("8.3");
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
-
-  const [deleteOptionsTarget, setDeleteOptionsTarget] = useState<PanelDomain | null>(null);
-  const [deleteFiles, setDeleteFiles] = useState(false);
-  const [confirmPurgeTarget, setConfirmPurgeTarget] = useState<PanelDomain | null>(null);
-  const [deleting, setDeleting] = useState(false);
-  const [deleteError, setDeleteError] = useState<string | null>(null);
-
-  const [settingsTarget, setSettingsTarget] = useState<PanelDomain | null>(null);
-  const [gitDeployTarget, setGitDeployTarget] = useState<PanelDomain | null>(null);
-  const [settingsDocroot, setSettingsDocroot] = useState("");
-  const [settingsMaintenance, setSettingsMaintenance] = useState(false);
-  const [savingSettings, setSavingSettings] = useState(false);
-  const [settingsError, setSettingsError] = useState<string | null>(null);
 
   const [phpOptions, setPhpOptions] = useState<PHPOptions | null>(null);
   const [phpDisplayErrors, setPhpDisplayErrors] = useState(false);
@@ -152,17 +105,11 @@ export function PanelDomainsPage() {
   const subdomainId = useId();
   const phpVersionLabelId = useId();
   const searchId = useId();
-  const deleteFilesId = useId();
-  const settingsDocrootId = useId();
-  const settingsMaintId = useId();
   const phpDisplayErrorsId = useId();
   const phpMemoryLabelId = useId();
   const phpMaxExecLabelId = useId();
   const phpExtVersionLabelId = useId();
   const searchInputRef = useRef<HTMLInputElement>(null);
-  const closedRowMenuByPointerRef = useRef(false);
-  const pendingDeleteRef = useRef(false);
-  const pendingSettingsRef = useRef(false);
   useSlashFocus(searchInputRef);
 
   const loadData = useCallback(async (silent = false) => {
@@ -323,78 +270,11 @@ export function PanelDomainsPage() {
       });
       closeCreate();
       toast.success(`${created.full_domain} dibuat dengan PHP ${created.php_version}`);
-      await loadData(true);
+      navigate(`/panel/domains/${created.id}`);
     } catch (err) {
       setCreateError(formatApiError(err, "Gagal membuat subdomain."));
     } finally {
       setCreating(false);
-    }
-  }
-
-  async function handleSwitchPHP(domain: PanelDomain, nextVersion: string) {
-    if (domain.php_version === nextVersion || busyDomainIds.has(domain.id)) return;
-    const previousVersion = domain.php_version;
-    setBusyDomainIds((prev) => {
-      const next = new Set(prev);
-      next.add(domain.id);
-      return next;
-    });
-    setError(null);
-    setDomains((prev) =>
-      prev.map((item) => (item.id === domain.id ? { ...item, php_version: nextVersion } : item)),
-    );
-    try {
-      const updated = await api.panelSwitchDomainPHP(domain.id, nextVersion);
-      setDomains((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
-      toast.success(`${updated.full_domain} diubah ke PHP ${updated.php_version}`);
-    } catch (err) {
-      setDomains((prev) =>
-        prev.map((item) =>
-          item.id === domain.id ? { ...item, php_version: previousVersion } : item,
-        ),
-      );
-      const message = formatApiError(err, "Gagal mengganti versi PHP.");
-      setError(message);
-      toast.error(message);
-    } finally {
-      setBusyDomainIds((prev) => {
-        const next = new Set(prev);
-        next.delete(domain.id);
-        return next;
-      });
-    }
-  }
-
-  function openSettingsModal(domain: PanelDomain) {
-    pendingSettingsRef.current = true;
-    setSettingsDocroot(domain.docroot_subpath ?? "");
-    setSettingsMaintenance(domain.maintenance_mode);
-    setSettingsError(null);
-    setSettingsTarget(domain);
-  }
-
-  async function handleSaveSettings(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!settingsTarget) return;
-    const validationErr = validateDocrootSubpath(settingsDocroot);
-    if (validationErr) {
-      setSettingsError(validationErr);
-      return;
-    }
-    setSavingSettings(true);
-    setSettingsError(null);
-    try {
-      const updated = await api.panelUpdateDomainSettings(settingsTarget.id, {
-        docroot_subpath: settingsDocroot,
-        maintenance_mode: settingsMaintenance,
-      });
-      setDomains((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
-      setSettingsTarget(null);
-      toast.success(`Pengaturan ${updated.full_domain} disimpan`);
-    } catch (err) {
-      setSettingsError(formatApiError(err, "Gagal menyimpan pengaturan domain."));
-    } finally {
-      setSavingSettings(false);
     }
   }
 
@@ -430,46 +310,6 @@ export function PanelDomainsPage() {
       Number(phpMaxExecTime) !== phpOptions.max_execution_time);
 
   const currentExtensions = extCache[extVersion] ?? [];
-
-  function openDeleteFlow(domain: PanelDomain) {
-    pendingDeleteRef.current = true;
-    setDeleteError(null);
-    setDeleteFiles(false);
-    setDeleteOptionsTarget(domain);
-  }
-
-  async function executeDelete(domain: PanelDomain, purgeFiles: boolean) {
-    setDeleting(true);
-    setDeleteError(null);
-    try {
-      await api.panelDeleteDomain(domain.id, purgeFiles);
-      setDeleteOptionsTarget(null);
-      setConfirmPurgeTarget(null);
-      toast.success(
-        purgeFiles
-          ? `${domain.full_domain} dan file terkait dihapus`
-          : `Domain ${domain.full_domain} dihapus, file tetap tersimpan`,
-      );
-      await loadData(true);
-    } catch (err) {
-      setDeleteError(formatApiError(err, "Gagal menghapus domain."));
-    } finally {
-      setDeleting(false);
-    }
-  }
-
-  function handleDeleteOptionSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!deleteOptionsTarget) return;
-    if (deleteFiles) {
-      const target = deleteOptionsTarget;
-      setDeleteOptionsTarget(null);
-      setDeleteError(null);
-      setConfirmPurgeTarget(target);
-      return;
-    }
-    void executeDelete(deleteOptionsTarget, false);
-  }
 
   const remainingSlots = Math.max(0, maxDomains - domains.length);
   const quotaHint = !overview
@@ -710,184 +550,80 @@ export function PanelDomainsPage() {
                     </TableCell>
                   </TableRow>
                 ) : (
-                  filtered.map((dom) => {
-                    const isBusy = busyDomainIds.has(dom.id);
-                    return (
-                      <TableRow key={dom.id}>
-                        <TableCell>
-                          <div className="flex min-w-0 items-center gap-1.5">
-                            <a
-                              href={`https://${dom.full_domain}`}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="inline-flex min-w-0 items-center gap-1.5 font-mono text-xs font-medium text-text-primary hover:underline focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent rounded-sm"
-                            >
-                              <span className="truncate">{dom.full_domain}</span>
-                              <ExternalLink
-                                className="h-3 w-3 shrink-0 text-text-muted"
-                                strokeWidth={1.5}
-                              />
-                            </a>
-                            <CopyButton
-                              value={`https://${dom.full_domain}`}
-                              variant="ghost"
-                              size="icon"
-                              showLabel={false}
-                              label={`Salin URL ${dom.full_domain}`}
-                              copiedMessage="URL domain disalin"
-                              className="h-11 w-11 sm:h-7 sm:w-7 shrink-0 text-text-muted hover:text-text-primary"
-                            />
-                            {isBusy ? (
-                              <span role="status" aria-label="Mengganti PHP" className="inline-flex shrink-0">
-                                <Loader2
-                                  className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none text-text-muted"
-                                  strokeWidth={1.5}
-                                  aria-hidden="true"
-                                />
-                              </span>
-                            ) : null}
-                          </div>
-                          <p className="mt-0.5 font-mono text-[11px] text-text-muted">
-                            {dom.subdomain}/public_html
-                            {dom.docroot_subpath ? `/${dom.docroot_subpath}` : ""}
-                          </p>
-                        </TableCell>
-                        <TableCell>
-                          <SegmentedControl
-                            ariaLabel={`Versi PHP untuk ${dom.full_domain}`}
-                            size="sm"
-                            mono
-                            value={dom.php_version}
-                            onChange={(ver) => void handleSwitchPHP(dom, ver)}
-                            options={phpVersions.map((ver) => ({
-                              value: ver,
-                              label: ver,
-                              disabled: isBusy,
-                            }))}
+                  filtered.map((dom) => (
+                    <TableRow key={dom.id}>
+                      <TableCell>
+                        <div className="flex min-w-0 items-center gap-1.5">
+                          <Link
+                            to={`/panel/domains/${dom.id}`}
+                            className="inline-flex min-w-0 items-center gap-1.5 font-mono text-xs font-medium text-text-primary hover:underline focus:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent rounded-sm"
+                          >
+                            <span className="truncate">{dom.full_domain}</span>
+                          </Link>
+                          <a
+                            href={`https://${dom.full_domain}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            aria-label={`Buka ${dom.full_domain}`}
+                            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-sm text-text-muted hover:text-text-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent sm:h-7 sm:w-7"
+                          >
+                            <ExternalLink className="h-3 w-3" strokeWidth={1.5} />
+                          </a>
+                          <CopyButton
+                            value={`https://${dom.full_domain}`}
+                            variant="ghost"
+                            size="icon"
+                            showLabel={false}
+                            label={`Salin URL ${dom.full_domain}`}
+                            copiedMessage="URL domain disalin"
+                            className="h-11 w-11 shrink-0 text-text-muted hover:text-text-primary sm:h-7 sm:w-7"
                           />
-                        </TableCell>
-                        <TableCell className="whitespace-nowrap">
-                          {dom.maintenance_mode ? (
-                            <StatusIndicator tone="pending" label="Pemeliharaan" />
-                          ) : (
-                            <StatusIndicator
-                              tone={dom.has_index ? "active" : "pending"}
-                              label={dom.has_index ? "Aktif" : "Tanpa index"}
-                            />
-                          )}
-                        </TableCell>
-                        <TableCell className="whitespace-nowrap text-xs tabular-nums text-text-secondary">
-                          {formatTimestamp(dom.created_at)}
-                        </TableCell>
-                        <TableCell className="text-right">
-                          <div className="inline-flex items-center justify-end gap-1">
-                            <Button
-                              type="button"
-                              variant="secondary"
-                              size="sm"
-                              disabled={isBusy}
-                              onClick={() => setGitDeployTarget(dom)}
-                              className="h-11 sm:h-8"
-                            >
-                              Git Deploy
-                            </Button>
-                            <DropdownMenu modal={false}>
-                            <DropdownMenuTrigger asChild>
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="icon"
-                                disabled={isBusy}
-                                aria-label={`Aksi untuk ${dom.full_domain}`}
-                              >
-                                <MoreHorizontal className="h-4 w-4" strokeWidth={1.5} />
-                              </Button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent
-                              align="end"
-                              onPointerDownOutside={() => {
-                                closedRowMenuByPointerRef.current = true;
-                              }}
-                              onCloseAutoFocus={(event) => {
-                                if (pendingDeleteRef.current || pendingSettingsRef.current) {
-                                  event.preventDefault();
-                                  pendingDeleteRef.current = false;
-                                  pendingSettingsRef.current = false;
-                                  closedRowMenuByPointerRef.current = false;
-                                  return;
-                                }
-                                if (closedRowMenuByPointerRef.current) {
-                                  event.preventDefault();
-                                  closedRowMenuByPointerRef.current = false;
-                                }
-                              }}
-                            >
-                              <DropdownMenuItem
-                                onPointerDown={() => {
-                                  closedRowMenuByPointerRef.current = true;
-                                }}
-                                onSelect={() =>
-                                  window.open(
-                                    `https://${dom.full_domain}`,
-                                    "_blank",
-                                    "noopener,noreferrer",
-                                  )
-                                }
-                              >
-                                <ExternalLink
-                                  className="h-4 w-4 text-text-secondary"
-                                  strokeWidth={1.5}
-                                />
-                                <span>Buka Website</span>
-                              </DropdownMenuItem>
-                              <DropdownMenuItem
-                                onPointerDown={() => {
-                                  closedRowMenuByPointerRef.current = true;
-                                }}
-                                onSelect={() => openSettingsModal(dom)}
-                              >
-                                <Settings2
-                                  className="h-4 w-4 text-text-secondary"
-                                  strokeWidth={1.5}
-                                />
-                                <span>Pengaturan</span>
-                              </DropdownMenuItem>
-                              <DropdownMenuItem
-                                onPointerDown={() => {
-                                  closedRowMenuByPointerRef.current = true;
-                                }}
-                                onSelect={() =>
-                                  navigate(
-                                    `/panel/files?path=${encodeURIComponent(
-                                      `/${dom.subdomain}/public_html${dom.docroot_subpath ? `/${dom.docroot_subpath}` : ""}`,
-                                    )}`,
-                                  )
-                                }
-                              >
-                                <FolderOpen
-                                  className="h-4 w-4 text-text-secondary"
-                                  strokeWidth={1.5}
-                                />
-                                <span>Buka di File Manager</span>
-                              </DropdownMenuItem>
-                              <DropdownMenuSeparator />
-                              <DropdownMenuItem
-                                onPointerDown={() => {
-                                  closedRowMenuByPointerRef.current = true;
-                                }}
-                                onSelect={() => openDeleteFlow(dom)}
-                                className="text-destructive data-[highlighted]:bg-destructive/10"
-                              >
-                                <Trash2 className="h-4 w-4" strokeWidth={1.5} />
-                                <span>Hapus Domain</span>
-                              </DropdownMenuItem>
-                            </DropdownMenuContent>
-                          </DropdownMenu>
-                          </div>
-                        </TableCell>
-                      </TableRow>
-                    );
-                  })
+                        </div>
+                        <p className="mt-0.5 font-mono text-[11px] text-text-muted">
+                          {dom.subdomain}/public_html
+                          {dom.docroot_subpath ? `/${dom.docroot_subpath}` : ""}
+                        </p>
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap font-mono text-xs tabular-nums text-text-secondary">
+                        PHP {dom.php_version}
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap">
+                        {dom.maintenance_mode ? (
+                          <StatusIndicator tone="pending" label="Pemeliharaan" />
+                        ) : (
+                          <StatusIndicator
+                            tone={dom.has_index ? "active" : "pending"}
+                            label={dom.has_index ? "Aktif" : "Tanpa index"}
+                          />
+                        )}
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap text-xs tabular-nums text-text-secondary">
+                        {formatTimestamp(dom.created_at)}
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <div className="inline-flex items-center justify-end gap-1.5">
+                          <Link
+                            to={`/panel/domains/${dom.id}?tab=git`}
+                            className={cn(
+                              buttonVariants({ variant: "ghost", size: "sm" }),
+                              "h-11 sm:h-8",
+                            )}
+                          >
+                            Git Deploy
+                          </Link>
+                          <Link
+                            to={`/panel/domains/${dom.id}`}
+                            className={cn(
+                              buttonVariants({ variant: "primary", size: "sm" }),
+                              "h-11 sm:h-8",
+                            )}
+                          >
+                            Kelola
+                          </Link>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  ))
                 )}
               </TableBody>
             </Table>
@@ -1079,111 +815,6 @@ export function PanelDomainsPage() {
         </div>
       </Modal>
 
-      {/* Domain Settings Modal */}
-      <Modal
-        open={settingsTarget !== null}
-        onClose={() => {
-          if (!savingSettings) {
-            setSettingsTarget(null);
-            setSettingsError(null);
-          }
-        }}
-        title="Pengaturan Domain"
-        description={
-          settingsTarget
-            ? `Atur Document Root dan mode pemeliharaan untuk ${settingsTarget.full_domain}.`
-            : undefined
-        }
-        dismissible={!savingSettings}
-      >
-        <form onSubmit={(e) => void handleSaveSettings(e)} className="space-y-4">
-          <div>
-            <Label htmlFor={settingsDocrootId}>Document Root Subfolder</Label>
-            <Input
-              id={settingsDocrootId}
-              value={settingsDocroot}
-              onChange={(e) => setSettingsDocroot(e.target.value)}
-              placeholder="Kosong untuk public_html, atau isi: public"
-              autoComplete="off"
-              autoCapitalize="none"
-              autoCorrect="off"
-              spellCheck={false}
-              disabled={savingSettings}
-              className="mt-1.5 font-mono"
-            />
-            <div className="mt-2 flex flex-wrap gap-2">
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                disabled={savingSettings}
-                onClick={() => {
-                  setSettingsDocroot("");
-                  setSettingsError(null);
-                }}
-              >
-                public_html (standar)
-              </Button>
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                disabled={savingSettings}
-                onClick={() => {
-                  setSettingsDocroot("public");
-                  setSettingsError(null);
-                }}
-              >
-                public_html/public (Laravel / CI4)
-              </Button>
-            </div>
-            {settingsTarget ? (
-              <p className="mt-2 truncate rounded-md border border-border-hairline bg-surface-inset px-3 py-2 font-mono text-xs text-text-secondary">
-                /{settingsTarget.subdomain}/public_html
-                {settingsDocroot ? `/${settingsDocroot}` : ""}
-              </p>
-            ) : null}
-          </div>
-
-          <div className="flex items-start justify-between gap-4 rounded-md border border-border-hairline bg-surface-inset px-3.5 py-3">
-            <div>
-              <Label htmlFor={settingsMaintId} className="cursor-pointer">
-                Mode Pemeliharaan (HTTP 503)
-              </Label>
-              <p className="mt-0.5 text-xs text-text-secondary">
-                Tampilkan halaman pemeliharaan sementara tanpa mengubah file situs Anda.
-              </p>
-            </div>
-            <Switch
-              id={settingsMaintId}
-              checked={settingsMaintenance}
-              onCheckedChange={setSettingsMaintenance}
-              disabled={savingSettings}
-            />
-          </div>
-
-          {settingsError ? (
-            <p role="alert" className="text-xs font-medium text-destructive">
-              {settingsError}
-            </p>
-          ) : null}
-
-          <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={() => setSettingsTarget(null)}
-              disabled={savingSettings}
-            >
-              Batal
-            </Button>
-            <Button type="submit" loading={savingSettings}>
-              {savingSettings ? "Menyimpan..." : "Simpan Pengaturan"}
-            </Button>
-          </div>
-        </form>
-      </Modal>
-
       {/* Create Subdomain Drawer (460px) */}
       <Drawer
         open={createOpen}
@@ -1295,95 +926,6 @@ export function PanelDomainsPage() {
           </form>
         </DrawerContent>
       </Drawer>
-
-      {/* Delete Options Modal */}
-      <Modal
-        open={deleteOptionsTarget !== null}
-        onClose={() => setDeleteOptionsTarget(null)}
-        title="Hapus Domain"
-        description={
-          deleteOptionsTarget
-            ? `Hapus konfigurasi domain ${deleteOptionsTarget.full_domain}.`
-            : undefined
-        }
-        dismissible={!deleting}
-        preventCloseAutoFocus={confirmPurgeTarget !== null}
-      >
-        <form onSubmit={handleDeleteOptionSubmit} className="space-y-4">
-          <label
-            htmlFor={deleteFilesId}
-            className="flex cursor-pointer items-start gap-3 rounded-md border border-border-hairline bg-surface-inset p-3.5"
-          >
-            <input
-              id={deleteFilesId}
-              type="checkbox"
-              checked={deleteFiles}
-              onChange={(e) => setDeleteFiles(e.target.checked)}
-              disabled={deleting}
-              className="mt-0.5 h-4 w-4 cursor-pointer accent-destructive"
-            />
-            <span>
-              <span className="block text-sm font-medium text-text-primary">
-                Hapus juga file situs
-              </span>
-              <span className="mt-0.5 block text-xs text-text-secondary">
-                Hapus permanen{" "}
-                <span className="font-mono">{deleteOptionsTarget?.subdomain}/public_html</span> dari
-                disk. Biarkan tidak dicentang untuk menyimpan file.
-              </span>
-            </span>
-          </label>
-
-          {deleteError ? (
-            <p role="alert" className="text-xs font-medium text-destructive">
-              {deleteError}
-            </p>
-          ) : null}
-
-          <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={() => setDeleteOptionsTarget(null)}
-              disabled={deleting}
-            >
-              Batal
-            </Button>
-            <Button type="submit" variant="destructive" loading={deleting}>
-              {deleting ? "Menghapus..." : deleteFiles ? "Lanjut Konfirmasi" : "Hapus Domain"}
-            </Button>
-          </div>
-        </form>
-      </Modal>
-
-      {/* Typed Confirmation Modal for delete_files=true */}
-      <DestructiveConfirmModal
-        open={confirmPurgeTarget !== null}
-        onClose={() => setConfirmPurgeTarget(null)}
-        title="Konfirmasi Hapus Domain & File"
-        description={
-          confirmPurgeTarget
-            ? `${confirmPurgeTarget.full_domain} dan seluruh file di ${confirmPurgeTarget.subdomain}/ akan dihapus permanen.`
-            : ""
-        }
-        targetLabel="subdomain"
-        targetValue={confirmPurgeTarget?.subdomain ?? ""}
-        confirmLabel="Hapus Domain & File"
-        submitting={deleting}
-        error={deleteError}
-        onConfirm={() => {
-          if (confirmPurgeTarget) {
-            return executeDelete(confirmPurgeTarget, true);
-          }
-          return undefined;
-        }}
-      />
-
-      <GitDeployModal
-        domain={gitDeployTarget}
-        onClose={() => setGitDeployTarget(null)}
-        onDeployed={() => void loadData(true)}
-      />
     </div>
   );
 }

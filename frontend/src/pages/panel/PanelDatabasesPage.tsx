@@ -59,6 +59,19 @@ interface CredentialModalState {
   description: string;
   extraFields: OneTimeExtraField[];
   password: string;
+  envSnippet: string;
+}
+
+function buildEnvSnippet(db: PanelDatabase, host: string, password: string): string {
+  const envHost = !host || host === "localhost" ? "127.0.0.1" : host;
+  return [
+    "DB_CONNECTION=mysql",
+    `DB_HOST=${envHost}`,
+    "DB_PORT=3306",
+    `DB_DATABASE=${db.db_name}`,
+    `DB_USERNAME=${db.db_user}`,
+    `DB_PASSWORD=${password}`,
+  ].join("\n");
 }
 
 export function PanelDatabasesPage() {
@@ -218,6 +231,7 @@ export function PanelDatabasesPage() {
         description: "Simpan kredensial koneksi MariaDB berikut sekarang.",
         extraFields: buildCredentialFields(result.database, result.db_host),
         password: result.password,
+        envSnippet: buildEnvSnippet(result.database, result.db_host, result.password),
       });
     } catch (err) {
       setCreateError(formatApiError(err, "Gagal membuat database."));
@@ -238,6 +252,7 @@ export function PanelDatabasesPage() {
         description: "Password MariaDB baru telah dibuat. Perbarui konfigurasi aplikasi Anda.",
         extraFields: buildCredentialFields(result.database, result.db_host),
         password: result.password,
+        envSnippet: buildEnvSnippet(result.database, result.db_host, result.password),
       });
     } catch (err) {
       const message = formatApiError(err, "Gagal mereset password database.");
@@ -742,6 +757,11 @@ export function PanelDatabasesPage() {
           extraFields={credentialModal.extraFields}
           passwordLabel="Password Database"
           password={credentialModal.password}
+          copySnippet={{
+            value: credentialModal.envSnippet,
+            label: "Salin Format .env",
+            copiedMessage: "Snippet .env disalin",
+          }}
           note={`Hubungkan dari PHP menggunakan host "127.0.0.1" atau "localhost".`}
           onAcknowledge={() => setCredentialModal(null)}
         />
