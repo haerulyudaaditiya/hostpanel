@@ -148,6 +148,12 @@ type PanelService struct {
 	activeBackupUsers map[int64]bool
 	maxDBDumpBytes    int64
 
+	fileWriteMu      sync.Mutex
+	activeFileWrites map[int64]bool
+
+	provisionMu        sync.Mutex
+	userProvisionLocks map[int64]*sync.Mutex
+
 	gitDeployMu      sync.Mutex
 	activeGitDeploys map[int64]bool
 	gitDeployWG      sync.WaitGroup
@@ -161,14 +167,49 @@ func NewPanelService(st *store.Store, exec executor.Executor, cfg config.Config,
 		gh = oauth.NewGitHubClient(cfg)
 	}
 	return &PanelService{
-		store:             st,
-		exec:              exec,
-		cfg:               cfg,
-		github:            gh,
-		phpExtCache:       make(map[string]phpExtCacheEntry),
-		activeBackupUsers: make(map[int64]bool),
-		activeGitDeploys:  make(map[int64]bool),
+		store:              st,
+		exec:               exec,
+		cfg:                cfg,
+		github:             gh,
+		phpExtCache:        make(map[string]phpExtCacheEntry),
+		activeBackupUsers:  make(map[int64]bool),
+		activeFileWrites:   make(map[int64]bool),
+		userProvisionLocks: make(map[int64]*sync.Mutex),
+		activeGitDeploys:   make(map[int64]bool),
 	}
+}
+
+func (s *PanelService) acquireFileWriteLock(userID int64) (func(), error) {
+	s.fileWriteMu.Lock()
+	if s.activeFileWrites == nil {
+		s.activeFileWrites = make(map[int64]bool)
+	}
+	if s.activeFileWrites[userID] {
+		s.fileWriteMu.Unlock()
+		return nil, newAppError(http.StatusConflict, "FILE_OP_IN_PROGRESS", "Another file operation is already in progress")
+	}
+	s.activeFileWrites[userID] = true
+	s.fileWriteMu.Unlock()
+	return func() {
+		s.fileWriteMu.Lock()
+		delete(s.activeFileWrites, userID)
+		s.fileWriteMu.Unlock()
+	}, nil
+}
+
+func (s *PanelService) lockUserProvision(userID int64) func() {
+	s.provisionMu.Lock()
+	if s.userProvisionLocks == nil {
+		s.userProvisionLocks = make(map[int64]*sync.Mutex)
+	}
+	mu := s.userProvisionLocks[userID]
+	if mu == nil {
+		mu = &sync.Mutex{}
+		s.userProvisionLocks[userID] = mu
+	}
+	s.provisionMu.Unlock()
+	mu.Lock()
+	return mu.Unlock
 }
 
 func (s *PanelService) SetGitHubApp(app oauth.GitHubAppProvider) {
@@ -308,6 +349,9 @@ func (s *PanelService) CreateDomain(ctx context.Context, user store.User, input 
 		return store.Domain{}, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", strings.TrimPrefix(err.Error(), executor.ErrInvalidInput.Error()+": "))
 	}
 
+	unlockProvision := s.lockUserProvision(user.ID)
+	defer unlockProvision()
+
 	counts, err := s.store.GetUserResourceCounts(ctx, user.ID)
 	if err != nil {
 		return store.Domain{}, err
@@ -330,10 +374,10 @@ func (s *PanelService) CreateDomain(ctx context.Context, user store.User, input 
 
 	domain, err := s.store.CreateDomain(ctx, user.ID, subdomain, phpVersion)
 	if err != nil {
+		if rbErr := s.exec.DeleteVhost(ctx, user.Username, subdomain, true); rbErr != nil {
+			slog.Error("rollback vhost after domain insert failure failed", "username", user.Username, "subdomain", subdomain, "error", rbErr)
+		}
 		if errors.Is(err, store.ErrSubdomainTaken) {
-			if rbErr := s.exec.DeleteVhost(ctx, user.Username, subdomain, true); rbErr != nil {
-				slog.Error("rollback vhost after subdomain conflict failed", "username", user.Username, "subdomain", subdomain, "error", rbErr)
-			}
 			return store.Domain{}, newAppError(http.StatusConflict, "CONFLICT", "Subdomain is already taken")
 		}
 		return store.Domain{}, err
@@ -623,6 +667,9 @@ func (s *PanelService) CreateDatabase(ctx context.Context, user store.User, inpu
 		return CreateDatabaseResult{}, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", strings.TrimPrefix(err.Error(), executor.ErrInvalidInput.Error()+": "))
 	}
 
+	unlockProvision := s.lockUserProvision(user.ID)
+	defer unlockProvision()
+
 	counts, err := s.store.GetUserResourceCounts(ctx, user.ID)
 	if err != nil {
 		return CreateDatabaseResult{}, err
@@ -865,10 +912,15 @@ func (s *PanelService) recordAudit(ctx context.Context, actorID int64, action, t
 	return s.recordAuditWithType(ctx, actorID, action, targetType, strconv.FormatInt(targetID, 10), details, ip)
 }
 
-func (s *PanelService) recordAuditWithType(ctx context.Context, actorID int64, action, targetType, targetID, details, ip string) error {
+func (s *PanelService) recordAuditWithType(ctx context.Context, userID int64, action, targetType, targetID, details, ip string) error {
+	actorID := userID
+	if imp, ok := ImpersonatorFromContext(ctx); ok && imp != nil && imp.ID > 0 {
+		actorID = imp.ID
+	}
+	targetUserID := userID
 	return s.store.InsertAuditLog(ctx, store.AuditLogWrite{
 		ActorUserID:  &actorID,
-		TargetUserID: &actorID,
+		TargetUserID: &targetUserID,
 		Action:       action,
 		TargetType:   targetType,
 		TargetID:     targetID,

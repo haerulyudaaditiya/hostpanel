@@ -31,9 +31,19 @@ export function VerifyEmailPage() {
   const location = useLocation();
   const [searchParams] = useSearchParams();
   const { user, refresh } = useAuth();
-  const token = searchParams.get("token")?.trim() ?? "";
+  const [token] = useState(() => searchParams.get("token")?.trim() ?? "");
   const statusParam = searchParams.get("status");
   const state = (location.state as VerifyLocationState | null) ?? null;
+
+  useEffect(() => {
+    if (!searchParams.has("token")) {
+      return;
+    }
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.delete("token");
+    const qs = nextParams.toString();
+    window.history.replaceState(null, "", qs ? `${location.pathname}?${qs}` : location.pathname);
+  }, [searchParams, location.pathname]);
 
   const [cooldown, setCooldown] = useState(0);
   const [resending, setResending] = useState(false);

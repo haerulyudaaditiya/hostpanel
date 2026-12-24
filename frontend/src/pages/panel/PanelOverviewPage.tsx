@@ -117,7 +117,7 @@ function OverviewSkeleton() {
 }
 
 export function PanelOverviewPage() {
-  const { user } = useAuth();
+  const { user, impersonatedBy } = useAuth();
   const [overview, setOverview] = useState<PanelOverview | null>(null);
   const [domains, setDomains] = useState<PanelDomain[]>([]);
   const [apiOnline, setApiOnline] = useState<boolean>(true);
@@ -566,10 +566,11 @@ export function PanelOverviewPage() {
                     </div>
                     <button
                       type="button"
+                      disabled={impersonatedBy !== null}
                       onClick={() => setPasswordModalOpen(true)}
-                      className="inline-flex min-h-11 sm:min-h-9 shrink-0 cursor-pointer items-center gap-1 rounded-sm text-xs font-medium text-text-secondary transition-colors [@media(hover:hover)]:hover:text-text-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent"
+                      className="inline-flex min-h-11 sm:min-h-9 shrink-0 cursor-pointer items-center gap-1 rounded-sm text-xs font-medium text-text-secondary transition-colors [@media(hover:hover)]:hover:text-text-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent disabled:cursor-not-allowed disabled:opacity-50"
                     >
-                      <span>Ubah</span>
+                      <span>{impersonatedBy !== null ? "Dinonaktifkan" : "Ubah"}</span>
                       <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.5} />
                     </button>
                   </div>

@@ -648,6 +648,9 @@ func (h *AuthHandler) GitHubAppInstall(c echo.Context) error {
 	if !h.auth.GitHubAppEnabled() {
 		return c.Redirect(http.StatusFound, h.settingsGitHubAppErrorURL("disabled"))
 	}
+	if !user.GitHubConnected || strings.TrimSpace(user.GitHubID) == "" {
+		return c.Redirect(http.StatusFound, h.settingsGitHubAppErrorURL("github_required"))
+	}
 
 	state, err := oauth.GenerateRandomToken(32)
 	if err != nil {

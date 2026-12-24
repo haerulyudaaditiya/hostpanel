@@ -23,6 +23,7 @@ import (
 const (
 	webhookDeployTimeout = 130 * time.Second
 	gitHubSecretBytes    = 32
+	zeroGitCommitSHA     = "0000000000000000000000000000000000000000"
 )
 
 type DomainGitResponse struct {
@@ -439,6 +440,10 @@ func verifyGitHubSignature(body []byte, secret, headerSig string) bool {
 }
 
 func (s *PanelService) HandleGitHubWebhook(ctx context.Context, domainID int64, event, signature string, body []byte, ip string) (int, WebhookResult, error) {
+	if s.githubAppEnabled() {
+		return http.StatusOK, WebhookResult{Status: "ignored"}, nil
+	}
+
 	domain, err := s.store.GetDomainByID(ctx, domainID)
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
@@ -468,10 +473,15 @@ func (s *PanelService) HandleGitHubWebhook(ctx context.Context, domainID int64, 
 			return http.StatusOK, WebhookResult{Status: "ignored"}, nil
 		}
 		var payload struct {
-			Ref string `json:"ref"`
+			Ref     string `json:"ref"`
+			Deleted bool   `json:"deleted"`
+			After   string `json:"after"`
 		}
 		if err := json.Unmarshal(body, &payload); err != nil {
 			return http.StatusBadRequest, WebhookResult{}, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "Invalid webhook payload")
+		}
+		if payload.Deleted || payload.After == zeroGitCommitSHA {
+			return http.StatusOK, WebhookResult{Status: "ignored"}, nil
 		}
 		if payload.Ref != "refs/heads/"+gitCfg.Branch {
 			return http.StatusOK, WebhookResult{Status: "ignored"}, nil
@@ -542,6 +552,8 @@ func (s *PanelService) HandleGitHubAppWebhook(ctx context.Context, event, signat
 	case "push":
 		var payload struct {
 			Ref          string `json:"ref"`
+			Deleted      bool   `json:"deleted"`
+			After        string `json:"after"`
 			Installation struct {
 				ID int64 `json:"id"`
 			} `json:"installation"`
@@ -551,6 +563,9 @@ func (s *PanelService) HandleGitHubAppWebhook(ctx context.Context, event, signat
 		}
 		if err := json.Unmarshal(body, &payload); err != nil {
 			return http.StatusBadRequest, WebhookResult{}, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "Invalid webhook payload")
+		}
+		if payload.Deleted || payload.After == zeroGitCommitSHA {
+			return http.StatusOK, WebhookResult{Status: "ignored"}, nil
 		}
 		if payload.Installation.ID <= 0 || !strings.HasPrefix(payload.Ref, "refs/heads/") {
 			return http.StatusOK, WebhookResult{Status: "ignored"}, nil

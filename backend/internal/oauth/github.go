@@ -22,8 +22,9 @@ const (
 	defaultGitHubTokenURL  = "https://github.com/login/oauth/access_token"
 	defaultGitHubUserURL    = "https://api.github.com/user"
 	defaultGitHubEmailsURL  = "https://api.github.com/user/emails"
-	defaultGitHubAPIBaseURL = "https://api.github.com"
-	githubOAuthScope        = "read:user user:email"
+	defaultGitHubAPIBaseURL  = "https://api.github.com"
+	githubOAuthScope         = "read:user user:email"
+	maxGitHubAPIResponseBytes = 2 << 20
 )
 
 var (
@@ -196,7 +197,7 @@ func (c *GitHubClient) exchangeCode(ctx context.Context, code string) (accessTok
 	}
 
 	var parsed githubTokenResponse
-	if err := json.NewDecoder(resp.Body).Decode(&parsed); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, maxGitHubAPIResponseBytes)).Decode(&parsed); err != nil {
 		return "", "", fmt.Errorf("decode github token response: %w", err)
 	}
 	if parsed.Error != "" {
@@ -232,7 +233,7 @@ func (c *GitHubClient) fetchUser(ctx context.Context, accessToken string) (user 
 	}
 
 	var parsed githubUserResponse
-	if err := json.NewDecoder(resp.Body).Decode(&parsed); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, maxGitHubAPIResponseBytes)).Decode(&parsed); err != nil {
 		return GitHubUser{}, fmt.Errorf("decode github user response: %w", err)
 	}
 	if parsed.ID <= 0 || strings.TrimSpace(parsed.Login) == "" {
@@ -269,7 +270,7 @@ func (c *GitHubClient) fetchVerifiedEmail(ctx context.Context, accessToken strin
 	}
 
 	var emails []githubEmailResponse
-	if err := json.NewDecoder(resp.Body).Decode(&emails); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, maxGitHubAPIResponseBytes)).Decode(&emails); err != nil {
 		return "", false, fmt.Errorf("decode github emails response: %w", err)
 	}
 
@@ -330,7 +331,7 @@ func (c *GitHubClient) ListRepos(ctx context.Context, accessToken string) (repos
 	}
 
 	var raw []GitHubRepo
-	if err := json.NewDecoder(resp.Body).Decode(&raw); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, maxGitHubAPIResponseBytes)).Decode(&raw); err != nil {
 		return nil, fmt.Errorf("decode github repos response: %w", err)
 	}
 	repos = make([]GitHubRepo, 0, len(raw))
@@ -383,7 +384,7 @@ func (c *GitHubClient) ListBranches(ctx context.Context, accessToken, owner, rep
 	var raw []struct {
 		Name string `json:"name"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&raw); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, maxGitHubAPIResponseBytes)).Decode(&raw); err != nil {
 		return nil, fmt.Errorf("decode github branches response: %w", err)
 	}
 	branches = make([]string, 0, len(raw))

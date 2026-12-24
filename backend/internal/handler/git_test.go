@@ -243,6 +243,16 @@ func TestGitDeployAndWebhookFlow(t *testing.T) {
 	}
 	env.server.PanelSvc.WaitGitDeploys()
 
+	// Deleted-branch pushes must be ignored (both deleted:true and zero-SHA after).
+	delFlagBody := []byte(`{"ref":"refs/heads/main","deleted":true}`)
+	if rec := sendWebhook("push", signWebhookBody(webhookSecret, delFlagBody), delFlagBody); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"status":"ignored"`) {
+		t.Fatalf("deleted flag push = %d (%s), want 200 ignored", rec.Code, rec.Body.String())
+	}
+	zeroSHABody := []byte(`{"ref":"refs/heads/main","after":"0000000000000000000000000000000000000000"}`)
+	if rec := sendWebhook("push", signWebhookBody(webhookSecret, zeroSHABody), zeroSHABody); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"status":"ignored"`) {
+		t.Fatalf("zero-sha push = %d (%s), want 200 ignored", rec.Code, rec.Body.String())
+	}
+
 	logs, err := env.store.ListGitDeployLogs(ctx, domainID, 10)
 	if err != nil {
 		t.Fatalf("ListGitDeployLogs: %v", err)
@@ -376,7 +386,7 @@ func TestGitHubAppInstallDeployAndWebhook(t *testing.T) {
 	const appWebhookSecret = "app-webhook-secret-123"
 	stubApp := &stubGitHubApp{
 		enabled:      true,
-		installation: oauth.GitHubInstallation{ID: 8801, AccountLogin: "octo-org", AccountID: 55},
+		installation: oauth.GitHubInstallation{ID: 8801, AccountLogin: "octo-org", AccountID: 55, AccountType: "User"},
 		token:        "ghs_ephemeral_token_abc",
 		repos: []oauth.GitHubRepo{{
 			FullName:      "octo-org/portal",
@@ -453,7 +463,24 @@ func TestGitHubAppInstallDeployAndWebhook(t *testing.T) {
 	}
 
 	uA, ckA := createClient("appa@example.test")
-	_, ckB := createClient("appb@example.test")
+	uB, ckB := createClient("appb@example.test")
+
+	// Unlinked user cannot start GitHub App install.
+	unlinkedReq := httptest.NewRequestWithContext(ctx, http.MethodGet, "/api/panel/github/app/install", nil)
+	unlinkedReq.AddCookie(ckA)
+	unlinkedRec := httptest.NewRecorder()
+	srv.ServeHTTP(unlinkedRec, unlinkedReq)
+	if !strings.Contains(unlinkedRec.Header().Get("Location"), "github_app_error=github_required") {
+		t.Fatalf("unlinked install = %s, want github_required", unlinkedRec.Header().Get("Location"))
+	}
+
+	// Link GitHub OAuth identities: uA owns AccountID 55, uB owns AccountID 99.
+	if _, err := env.store.UpdateUserGitHubConnection(ctx, uA.ID, "55", "octo-user", "enc-a", "read:user user:email"); err != nil {
+		t.Fatalf("link github uA: %v", err)
+	}
+	if _, err := env.store.UpdateUserGitHubConnection(ctx, uB.ID, "99", "attacker-user", "enc-b", "read:user user:email"); err != nil {
+		t.Fatalf("link github uB: %v", err)
+	}
 
 	// Start install flow as user A.
 	startReq := httptest.NewRequestWithContext(ctx, http.MethodGet, "/api/panel/github/app/install", nil)
@@ -501,7 +528,7 @@ func TestGitHubAppInstallDeployAndWebhook(t *testing.T) {
 		t.Fatalf("expected github_app=installed, got %s", cbRec.Header().Get("Location"))
 	}
 
-	// Duplicate installation conflict for user B.
+	// Attacker B (GitHub ID 99) cannot hijack installation 8801 owned by AccountID 55.
 	startBReq := httptest.NewRequestWithContext(ctx, http.MethodGet, "/api/panel/github/app/install", nil)
 	startBReq.AddCookie(ckB)
 	startBRec := httptest.NewRecorder()
@@ -511,14 +538,36 @@ func TestGitHubAppInstallDeployAndWebhook(t *testing.T) {
 	if err != nil {
 		t.Fatalf("parse installB location: %v", err)
 	}
-	dupReq := httptest.NewRequestWithContext(ctx, http.MethodGet, "/api/auth/github/app/callback?state="+url.QueryEscape(locBURL.Query().Get("state"))+"&installation_id=8801", nil)
-	dupReq.AddCookie(ckB)
-	dupReq.AddCookie(oauthBCk)
-	dupRec := httptest.NewRecorder()
-	srv.ServeHTTP(dupRec, dupReq)
-	if !strings.Contains(dupRec.Header().Get("Location"), "github_app_error=github_app_already_linked") {
-		t.Fatalf("expected github_app_already_linked, got %s", dupRec.Header().Get("Location"))
+	hijackReq := httptest.NewRequestWithContext(ctx, http.MethodGet, "/api/auth/github/app/callback?state="+url.QueryEscape(locBURL.Query().Get("state"))+"&installation_id=8801", nil)
+	hijackReq.AddCookie(ckB)
+	hijackReq.AddCookie(oauthBCk)
+	hijackRec := httptest.NewRecorder()
+	srv.ServeHTTP(hijackRec, hijackReq)
+	if !strings.Contains(hijackRec.Header().Get("Location"), "github_app_error=github_app_owner_mismatch") {
+		t.Fatalf("expected github_app_owner_mismatch, got %s", hijackRec.Header().Get("Location"))
 	}
+
+	// Organization installation rejected without App user OAuth.
+	origType := stubApp.installation.AccountType
+	stubApp.installation.AccountType = "Organization"
+	orgStartReq := httptest.NewRequestWithContext(ctx, http.MethodGet, "/api/panel/github/app/install", nil)
+	orgStartReq.AddCookie(ckA)
+	orgStartRec := httptest.NewRecorder()
+	srv.ServeHTTP(orgStartRec, orgStartReq)
+	orgOAuthCk := findCookie(orgStartRec, "hp_oauth")
+	orgLoc, err := url.Parse(orgStartRec.Header().Get("Location"))
+	if err != nil {
+		t.Fatalf("parse org install location: %v", err)
+	}
+	orgCbReq := httptest.NewRequestWithContext(ctx, http.MethodGet, "/api/auth/github/app/callback?state="+url.QueryEscape(orgLoc.Query().Get("state"))+"&installation_id=8801", nil)
+	orgCbReq.AddCookie(ckA)
+	orgCbReq.AddCookie(orgOAuthCk)
+	orgCbRec := httptest.NewRecorder()
+	srv.ServeHTTP(orgCbRec, orgCbReq)
+	if !strings.Contains(orgCbRec.Header().Get("Location"), "github_app_error=github_app_owner_mismatch") {
+		t.Fatalf("expected org github_app_owner_mismatch, got %s", orgCbRec.Header().Get("Location"))
+	}
+	stubApp.installation.AccountType = origType
 
 	// List repos + create domain + save config + manual deploy using ephemeral installation token.
 	reposRec := doAPIRequest(t, srv, http.MethodGet, "/api/panel/github/repos", nil, ckA)
@@ -568,6 +617,26 @@ func TestGitHubAppInstallDeployAndWebhook(t *testing.T) {
 	}
 	if rec := sendAppHook("ping", signWebhookBody(appWebhookSecret, pingBody), pingBody); rec.Code != http.StatusOK {
 		t.Fatalf("valid app ping = %d", rec.Code)
+	}
+
+	// Deleted-branch pushes must be ignored (both deleted:true and zero-SHA after).
+	delFlagAppBody := []byte(`{"ref":"refs/heads/main","deleted":true,"installation":{"id":8801},"repository":{"full_name":"octo-org/portal"}}`)
+	if rec := sendAppHook("push", signWebhookBody(appWebhookSecret, delFlagAppBody), delFlagAppBody); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"status":"ignored"`) {
+		t.Fatalf("app deleted push = %d (%s), want 200 ignored", rec.Code, rec.Body.String())
+	}
+	zeroSHAAppBody := []byte(`{"ref":"refs/heads/main","after":"0000000000000000000000000000000000000000","installation":{"id":8801},"repository":{"full_name":"octo-org/portal"}}`)
+	if rec := sendAppHook("push", signWebhookBody(appWebhookSecret, zeroSHAAppBody), zeroSHAAppBody); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"status":"ignored"`) {
+		t.Fatalf("app zero-sha push = %d (%s), want 200 ignored", rec.Code, rec.Body.String())
+	}
+
+	// Legacy per-domain webhook must be ignored when GitHub App mode is enabled.
+	legacyReq := httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/webhooks/github/"+domIDStr, bytes.NewReader([]byte(`{"ref":"refs/heads/main"}`)))
+	legacyReq.Header.Set("Content-Type", "application/json")
+	legacyReq.Header.Set("X-GitHub-Event", "push")
+	legacyRec := httptest.NewRecorder()
+	srv.ServeHTTP(legacyRec, legacyReq)
+	if legacyRec.Code != http.StatusOK || !strings.Contains(legacyRec.Body.String(), `"status":"ignored"`) {
+		t.Fatalf("legacy webhook under github app mode = %d (%s), want 200 ignored", legacyRec.Code, legacyRec.Body.String())
 	}
 
 	pushBody := []byte(`{"ref":"refs/heads/main","installation":{"id":8801},"repository":{"full_name":"octo-org/portal"}}`)

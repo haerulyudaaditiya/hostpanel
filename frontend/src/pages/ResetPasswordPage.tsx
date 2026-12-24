@@ -1,6 +1,6 @@
 import { AlertCircle, Eye, EyeOff } from "lucide-react";
-import { useState, type FormEvent } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { useEffect, useState, type FormEvent } from "react";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { AuthAlert, AuthShell } from "@/components/auth/auth-shell";
 import { PasswordStrength } from "@/components/auth/password-strength";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -12,8 +12,19 @@ import { cn } from "@/lib/utils";
 
 export function ResetPasswordPage() {
   const navigate = useNavigate();
+  const location = useLocation();
   const [searchParams] = useSearchParams();
-  const token = searchParams.get("token")?.trim() ?? "";
+  const [token] = useState(() => searchParams.get("token")?.trim() ?? "");
+
+  useEffect(() => {
+    if (!searchParams.has("token")) {
+      return;
+    }
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.delete("token");
+    const qs = nextParams.toString();
+    window.history.replaceState(null, "", qs ? `${location.pathname}?${qs}` : location.pathname);
+  }, [searchParams, location.pathname]);
 
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");

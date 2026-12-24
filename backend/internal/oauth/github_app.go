@@ -8,6 +8,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"os"
@@ -30,6 +31,7 @@ type GitHubInstallation struct {
 	ID           int64  `json:"id"`
 	AccountLogin string `json:"account_login"`
 	AccountID    int64  `json:"account_id"`
+	AccountType  string `json:"account_type"`
 }
 
 type GitHubAppProvider interface {
@@ -197,9 +199,10 @@ func (c *GitHubAppClient) GetInstallation(ctx context.Context, installationID in
 		Account struct {
 			Login string `json:"login"`
 			ID    int64  `json:"id"`
+			Type  string `json:"type"`
 		} `json:"account"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&parsed); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, maxGitHubAPIResponseBytes)).Decode(&parsed); err != nil {
 		return GitHubInstallation{}, fmt.Errorf("decode github installation response: %w", err)
 	}
 	if parsed.ID <= 0 {
@@ -209,6 +212,7 @@ func (c *GitHubAppClient) GetInstallation(ctx context.Context, installationID in
 		ID:           parsed.ID,
 		AccountLogin: strings.TrimSpace(parsed.Account.Login),
 		AccountID:    parsed.Account.ID,
+		AccountType:  strings.TrimSpace(parsed.Account.Type),
 	}, nil
 }
 
@@ -246,7 +250,7 @@ func (c *GitHubAppClient) CreateInstallationToken(ctx context.Context, installat
 	var parsed struct {
 		Token string `json:"token"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&parsed); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, maxGitHubAPIResponseBytes)).Decode(&parsed); err != nil {
 		return "", fmt.Errorf("decode github installation token response: %w", err)
 	}
 	token = strings.TrimSpace(parsed.Token)
@@ -286,7 +290,7 @@ func (c *GitHubAppClient) ListInstallationRepos(ctx context.Context, installatio
 	var parsed struct {
 		Repositories []GitHubRepo `json:"repositories"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&parsed); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, maxGitHubAPIResponseBytes)).Decode(&parsed); err != nil {
 		return nil, fmt.Errorf("decode github installation repos response: %w", err)
 	}
 	repos = make([]GitHubRepo, 0, len(parsed.Repositories))
@@ -336,7 +340,7 @@ func (c *GitHubAppClient) ListBranches(ctx context.Context, installationToken, o
 	var raw []struct {
 		Name string `json:"name"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&raw); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, maxGitHubAPIResponseBytes)).Decode(&raw); err != nil {
 		return nil, fmt.Errorf("decode github branches response: %w", err)
 	}
 	branches = make([]string, 0, len(raw))

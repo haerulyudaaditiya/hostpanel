@@ -10,6 +10,14 @@ import { formatApiError } from "@/lib/error-messages";
 import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 
+function isCrossOriginUrl(raw: string): boolean {
+  try {
+    return new URL(raw, window.location.origin).origin !== window.location.origin;
+  } catch {
+    return false;
+  }
+}
+
 function resolveWebTerminalUrl(raw: string): string {
   const trimmed = raw.trim();
   if (!trimmed) {
@@ -171,7 +179,12 @@ export function PanelTerminalPage() {
                 src={webTerminalUrl}
                 title="Web Terminal HostPanel"
                 className="h-full w-full border-0 bg-[#0B0E0D]"
-                allow="clipboard-read; clipboard-write"
+                allow="clipboard-write"
+                sandbox={
+                  isCrossOriginUrl(webTerminalUrl)
+                    ? "allow-scripts allow-same-origin allow-forms"
+                    : undefined
+                }
                 referrerPolicy="no-referrer"
                 onLoad={() => setIframeLoaded(true)}
               />

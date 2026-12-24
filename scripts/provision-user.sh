@@ -165,12 +165,13 @@ if [[ $# -eq 2 && "$1" == "--restore-db" ]]; then
     chmod 600 "$tmp_cnf"
     cleanup() {
       rm -f "$tmp_cnf"
-      "$cli" -e "DROP USER IF EXISTS '\''${rst_user}'\''@'\''localhost'\''; FLUSH PRIVILEGES;" </dev/null >/dev/null 2>&1 || true
+      printf "DROP USER IF EXISTS '\''%s'\''@'\''localhost'\''; FLUSH PRIVILEGES;\n" "$rst_user" | "$cli" </dev/null >/dev/null 2>&1 || true
     }
     trap cleanup EXIT
     printf "[client]\nuser=%s\npassword=%s\nhost=localhost\n" "$rst_user" "$rst_pass" > "$tmp_cnf"
-    "$cli" -e "CREATE USER '\''${rst_user}'\''@'\''localhost'\'' IDENTIFIED BY '\''${rst_pass}'\''; GRANT ALL PRIVILEGES ON \`${escaped_db}\`.* TO '\''${rst_user}'\''@'\''localhost'\''; FLUSH PRIVILEGES;" </dev/null
-    "$cli" --defaults-extra-file="$tmp_cnf" --sandbox --one-database -- "$db"
+    printf "CREATE USER '\''%s'\''@'\''localhost'\'' IDENTIFIED BY '\''%s'\''; GRANT ALL PRIVILEGES ON \`%s\`.* TO '\''%s'\''@'\''localhost'\''; FLUSH PRIVILEGES;\n" \
+      "$rst_user" "$rst_pass" "$escaped_db" "$rst_user" | "$cli"
+    "$cli" --defaults-file="$tmp_cnf" --local-infile=0 --sandbox --one-database -- "$db"
   ' _ "$DB_NAME"
   exit 0
 fi
@@ -208,7 +209,6 @@ if [[ $# -eq 5 && "$1" == "--git-deploy" ]]; then
       exit 1
     fi
     home_dir="/home/hosting/${user}"
-    tmp_root="${home_dir}/.tmp"
     site_dir="${home_dir}/${sub}"
     target_dir="${site_dir}/public_html"
     repo_url="https://github.com/${repo}.git"
@@ -217,15 +217,23 @@ if [[ $# -eq 5 && "$1" == "--git-deploy" ]]; then
     [[ -d "$site_dir" && ! -L "$site_dir" ]] || { echo "invalid site directory" >&2; exit 1; }
     [[ ! -L "$target_dir" ]] || { echo "target directory cannot be a symlink" >&2; exit 1; }
     [[ ! -L "${target_dir}/.git" ]] || { echo ".git cannot be a symlink" >&2; exit 1; }
-    mkdir -p "$tmp_root" "$target_dir"
-    chown -h "${user}:${user}" "$tmp_root"
-    chmod 0700 "$tmp_root"
+    mkdir -p "$target_dir"
 
     token_file="$(mktemp /tmp/hp-ghtok.XXXXXX)"
     askpass="$(mktemp /tmp/hp-askpass.XXXXXX)"
     clone_dir=""
     env_backup=""
+    site_dir_locked=0
+    restore_site_dir() {
+      if [[ "${site_dir_locked:-0}" -eq 1 && -d "$site_dir" && ! -L "$site_dir" ]]; then
+        chown -h "${user}:hostpanel" "$site_dir" || true
+        chmod 2770 "$site_dir" || true
+        setfacl -P -m "u:${user}:rwx,g:hostpanel:rwx,o::---" -d -m "u:${user}:rwx,g:hostpanel:rwx,o::---" "$site_dir" 2>/dev/null || true
+        site_dir_locked=0
+      fi
+    }
     cleanup() {
+      restore_site_dir
       rm -f "$token_file" "$askpass" "$env_backup"
       if [[ -n "$clone_dir" && -d "$clone_dir" ]]; then
         rm -rf "$clone_dir"
@@ -252,26 +260,33 @@ ASKPASS
       runuser -u "$user" -- env \
         GIT_TERMINAL_PROMPT=0 \
         GIT_CONFIG_NOSYSTEM=1 \
+        GIT_CONFIG_GLOBAL=/dev/null \
         GIT_ASKPASS="$askpass" \
         timeout 120 git \
           -c core.symlinks=false \
           -c core.hooksPath=/dev/null \
+          -c core.fsmonitor=false \
+          -c core.sshCommand=/bin/false \
+          -c credential.helper= \
           -c protocol.allow=never \
           -c protocol.https.allow=always \
           "$@"
     }
 
     if [[ ! -d "${target_dir}/.git" ]]; then
-      clone_dir="$(mktemp -d "${tmp_root}/git-deploy.XXXXXX")"
+      clone_dir="$(mktemp -d /tmp/hp-gitdeploy.XXXXXX)"
       chown "${user}:${user}" "$clone_dir"
       chmod 0700 "$clone_dir"
 
       run_git clone --depth=1 --single-branch --branch "$branch" -- "$repo_url" "$clone_dir/repo"
 
-      if [[ -f "${target_dir}/.env" && ! -L "${target_dir}/.env" ]]; then
+      if runuser -u "$user" -- sh -c '\''test -f "$1" && test ! -L "$1"'\'' _ "${target_dir}/.env"; then
         env_backup="$(mktemp /tmp/hp-env.XXXXXX)"
         chmod 0600 "$env_backup"
-        cp -p "${target_dir}/.env" "$env_backup"
+        if ! runuser -u "$user" -- sh -c '\''test -f "$1" && test ! -L "$1" && exec cat -- "$1"'\'' _ "${target_dir}/.env" > "$env_backup"; then
+          rm -f "$env_backup"
+          env_backup=""
+        fi
       fi
 
       find "$target_dir" -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +
@@ -284,20 +299,41 @@ ASKPASS
         chmod 0640 "${target_dir}/.env"
       fi
     else
-      if run_git -C "$target_dir" remote get-url origin >/dev/null 2>&1; then
-        run_git -C "$target_dir" remote set-url origin "$repo_url"
-      else
-        run_git -C "$target_dir" remote add origin "$repo_url"
-      fi
+      [[ ! -L "${target_dir}/.git/config" ]] || { echo ".git/config cannot be a symlink" >&2; exit 1; }
+      runuser -u "$user" -- sh -c '\''
+        cfg="$1"
+        repo_url="$2"
+        cat > "$cfg" <<GITCFG
+[core]
+	repositoryformatversion = 0
+	filemode = true
+	bare = false
+	logallrefupdates = false
+	symlinks = false
+[remote "origin"]
+	url = ${repo_url}
+	fetch = +refs/heads/*:refs/remotes/origin/*
+GITCFG
+      '\'' _ "${target_dir}/.git/config" "$repo_url"
       run_git -C "$target_dir" fetch --depth=1 origin "$branch"
       run_git -C "$target_dir" reset --hard FETCH_HEAD
       run_git -C "$target_dir" clean -fd -e .env
     fi
 
+    [[ -d "$site_dir" && ! -L "$site_dir" ]] || { echo "invalid site directory" >&2; exit 1; }
+    chown -h root:root "$site_dir"
+    setfacl -b "$site_dir" 2>/dev/null || true
+    chmod 0700 "$site_dir"
+    site_dir_locked=1
+
+    [[ -d "$target_dir" && ! -L "$target_dir" ]] || { echo "target directory cannot be a symlink" >&2; exit 1; }
     chown -Rh "${user}:hostpanel" "$target_dir"
     chmod 2770 "$target_dir"
-    setfacl -R -P -m "u:${user}:rwx,g:hostpanel:rwx,o::---" "$target_dir" 2>/dev/null || true
-    setfacl -P -d -m "u:${user}:rwx,g:hostpanel:rwx,o::---" "$target_dir" 2>/dev/null || true
+
+    restore_site_dir
+
+    runuser -u "$user" -- setfacl -R -P -m "u:${user}:rwX,g:hostpanel:rwX,o::---" "$target_dir" 2>/dev/null || true
+    runuser -u "$user" -- setfacl -P -d -m "u:${user}:rwx,g:hostpanel:rwx,o::---" "$target_dir" 2>/dev/null || true
 
     sha="$(run_git -C "$target_dir" rev-parse --short HEAD)"
     msg="$(run_git -C "$target_dir" log -1 --pretty=%s)"

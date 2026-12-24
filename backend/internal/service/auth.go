@@ -63,6 +63,20 @@ var dummyBcryptHash = []byte("$2a$12$R9h/cIPz0gi.URNNX3kh2OPST9/PgBkqquzi.Ss7KIU
 
 type AuthError = AppError
 
+type impersonatorCtxKey struct{}
+
+func WithImpersonator(ctx context.Context, info *ImpersonatorInfo) context.Context {
+	if info == nil {
+		return ctx
+	}
+	return context.WithValue(ctx, impersonatorCtxKey{}, info)
+}
+
+func ImpersonatorFromContext(ctx context.Context) (*ImpersonatorInfo, bool) {
+	info, ok := ctx.Value(impersonatorCtxKey{}).(*ImpersonatorInfo)
+	return info, ok && info != nil
+}
+
 func newAuthError(status int, code, message string) *AuthError {
 	return newAppError(status, code, message)
 }
@@ -1522,6 +1536,9 @@ func (s *AuthService) HandleGitHubAppInstallCallback(ctx context.Context, user s
 	if !s.GitHubAppEnabled() {
 		return store.User{}, "disabled", errors.New("github app is disabled")
 	}
+	if !user.GitHubConnected || strings.TrimSpace(user.GitHubID) == "" {
+		return store.User{}, "github_required", errors.New("connect github account before installing github app")
+	}
 	if installationID <= 0 {
 		return store.User{}, "oauth_failed", errors.New("invalid installation id")
 	}
@@ -1529,6 +1546,12 @@ func (s *AuthService) HandleGitHubAppInstallCallback(ctx context.Context, user s
 	inst, err := s.githubApp.GetInstallation(ctx, installationID)
 	if err != nil {
 		return store.User{}, "oauth_failed", err
+	}
+	if inst.AccountType != "" && !strings.EqualFold(inst.AccountType, "User") {
+		return store.User{}, "github_app_owner_mismatch", errors.New("only personal github account installations are supported without app oauth")
+	}
+	if inst.AccountID <= 0 || strconv.FormatInt(inst.AccountID, 10) != strings.TrimSpace(user.GitHubID) {
+		return store.User{}, "github_app_owner_mismatch", errors.New("github app installation does not belong to connected github account")
 	}
 
 	existing, err := s.store.GetUserByGitHubInstallationID(ctx, inst.ID)

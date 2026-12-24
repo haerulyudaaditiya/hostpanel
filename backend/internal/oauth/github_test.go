@@ -298,3 +298,25 @@ func TestGitHubClientListReposAndBranches(t *testing.T) {
 		t.Fatalf("ListBranches 401 err = %v, want ErrGitHubUnauthorized", err)
 	}
 }
+
+func TestGitHubClientResponseSizeLimit(t *testing.T) {
+	t.Parallel()
+
+	huge := `[{"name":"main","pad":"` + strings.Repeat("a", maxGitHubAPIResponseBytes+1024) + `"}]`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if _, err := w.Write([]byte(huge)); err != nil {
+			t.Errorf("write huge payload: %v", err)
+		}
+	}))
+	defer srv.Close()
+
+	client := NewGitHubClientWithEndpoints(config.Config{
+		GitHubClientID:     "id",
+		GitHubClientSecret: "sec",
+		GitHubRedirectURL:  "http://localhost/cb",
+	}, GitHubEndpoints{APIBaseURL: srv.URL})
+
+	if _, err := client.ListBranches(context.Background(), "tok", "octocat", "site"); err == nil {
+		t.Fatal("expected error for oversized GitHub API response")
+	}
+}

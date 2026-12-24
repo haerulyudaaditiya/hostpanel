@@ -15,7 +15,8 @@ interface ChangePasswordModalProps {
 }
 
 export function ChangePasswordModal({ open, onClose }: ChangePasswordModalProps) {
-  const { user, refresh } = useAuth();
+  const { user, impersonatedBy, refresh } = useAuth();
+  const isImpersonating = impersonatedBy !== null;
   const hasPassword = user?.has_password ?? true;
 
   const [currentPassword, setCurrentPassword] = useState("");
@@ -43,6 +44,11 @@ export function ChangePasswordModal({ open, onClose }: ChangePasswordModalProps)
     event.preventDefault();
     setError(null);
     setSaved(false);
+
+    if (isImpersonating) {
+      setError("Tindakan ini tidak diizinkan selama mode bantuan admin.");
+      return;
+    }
 
     if (newPassword.length < 8) {
       setError("Password baru minimal 8 karakter.");
@@ -100,7 +106,7 @@ export function ChangePasswordModal({ open, onClose }: ChangePasswordModalProps)
               onChange={(e) => setCurrentPassword(e.target.value)}
               autoComplete="current-password"
               required
-              disabled={submitting}
+              disabled={submitting || isImpersonating}
               className="mt-1.5"
               autoFocus
             />
@@ -116,7 +122,7 @@ export function ChangePasswordModal({ open, onClose }: ChangePasswordModalProps)
             onChange={(e) => setNewPassword(e.target.value)}
             autoComplete="new-password"
             required
-            disabled={submitting}
+            disabled={submitting || isImpersonating}
             className="mt-1.5"
             autoFocus={!hasPassword}
           />
@@ -132,7 +138,7 @@ export function ChangePasswordModal({ open, onClose }: ChangePasswordModalProps)
             onChange={(e) => setConfirmPassword(e.target.value)}
             autoComplete="new-password"
             required
-            disabled={submitting}
+            disabled={submitting || isImpersonating}
             className="mt-1.5"
           />
         </div>
@@ -155,7 +161,7 @@ export function ChangePasswordModal({ open, onClose }: ChangePasswordModalProps)
           <Button type="button" variant="secondary" onClick={onClose} disabled={submitting}>
             {saved ? "Tutup" : "Batal"}
           </Button>
-          <Button type="submit" loading={submitting}>
+          <Button type="submit" loading={submitting} disabled={isImpersonating}>
             {submitting ? "Menyimpan..." : "Simpan Password"}
           </Button>
         </div>

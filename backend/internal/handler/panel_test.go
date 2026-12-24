@@ -748,6 +748,57 @@ func TestPanelActivityIsolationRedactionAndFailedLogin(t *testing.T) {
 	if leakCount != 0 {
 		t.Fatalf("expected 0 secret leaks in audit_logs, got %d", leakCount)
 	}
+
+	// Impersonation: DB password reset blocked (403) and panel action attributed to admin with redacted IP.
+	dbRec := doAPIRequest(t, env.server, http.MethodPost, "/api/panel/databases", map[string]string{"db_suffix": "imptest"}, aliceCookie)
+	if dbRec.Code != http.StatusCreated {
+		t.Fatalf("create db = %d (%s)", dbRec.Code, dbRec.Body.String())
+	}
+	var dbPayload struct {
+		Data struct {
+			Database store.ClientDatabase `json:"database"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(dbRec.Body.Bytes(), &dbPayload); err != nil {
+		t.Fatalf("unmarshal db: %v", err)
+	}
+	impRec := doAPIRequest(t, env.server, http.MethodPost, "/api/admin/users/"+strconv.FormatInt(alice.ID, 10)+"/impersonate", map[string]any{}, adminCookie)
+	if impRec.Code != http.StatusOK {
+		t.Fatalf("start impersonation = %d (%s)", impRec.Code, impRec.Body.String())
+	}
+	impCookie := findCookie(impRec, "hp_session")
+	if rec := doAPIRequest(t, env.server, http.MethodPost, "/api/panel/databases/"+strconv.FormatInt(dbPayload.Data.Database.ID, 10)+"/reset-password", map[string]any{}, impCookie); rec.Code != http.StatusForbidden {
+		t.Fatalf("impersonated db reset-password = %d, want 403", rec.Code)
+	}
+	if rec := doAPIRequest(t, env.server, http.MethodPut, "/api/panel/php/options", map[string]any{
+		"display_errors":     false,
+		"memory_limit_mb":    128,
+		"max_execution_time": 30,
+	}, impCookie); rec.Code != http.StatusOK {
+		t.Fatalf("impersonated update php options = %d (%s)", rec.Code, rec.Body.String())
+	}
+	actRec2 := doAPIRequest(t, env.server, http.MethodGet, "/api/panel/activity?limit=20", nil, aliceCookie)
+	if actRec2.Code != http.StatusOK {
+		t.Fatalf("GET activity 2 = %d (%s)", actRec2.Code, actRec2.Body.String())
+	}
+	var actPage2 struct {
+		Data service.PanelActivityPage `json:"data"`
+	}
+	if err := json.Unmarshal(actRec2.Body.Bytes(), &actPage2); err != nil {
+		t.Fatalf("unmarshal activity 2: %v", err)
+	}
+	foundImpPHP := false
+	for _, item := range actPage2.Data.Items {
+		if item.Action == "php.update_options" {
+			foundImpPHP = true
+			if !item.ByAdmin || item.ActorLabel != "Admin HostPanel" || item.IPAddress != "" {
+				t.Fatalf("expected impersonated php.update_options attributed to admin with redacted ip, got %+v", item)
+			}
+		}
+	}
+	if !foundImpPHP {
+		t.Fatalf("expected php.update_options activity item after impersonation")
+	}
 }
 
 func TestPanelLogsAndActivityRateLimiting(t *testing.T) {
