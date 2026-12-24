@@ -2,6 +2,7 @@ package oauth
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -279,5 +280,21 @@ func TestGitHubClientListReposAndBranches(t *testing.T) {
 
 	if _, err := client.ListBranches(context.Background(), "tok-gh", "octocat", "missing"); err == nil {
 		t.Fatal("expected non-200 error for missing repo")
+	}
+
+	unauthSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusUnauthorized)
+	}))
+	defer unauthSrv.Close()
+	unauthClient := NewGitHubClientWithEndpoints(config.Config{
+		GitHubClientID:     "id",
+		GitHubClientSecret: "sec",
+		GitHubRedirectURL:  "http://localhost/cb",
+	}, GitHubEndpoints{APIBaseURL: unauthSrv.URL})
+	if _, err := unauthClient.ListRepos(context.Background(), "revoked"); !errors.Is(err, ErrGitHubUnauthorized) {
+		t.Fatalf("ListRepos 401 err = %v, want ErrGitHubUnauthorized", err)
+	}
+	if _, err := unauthClient.ListBranches(context.Background(), "revoked", "octocat", "site"); !errors.Is(err, ErrGitHubUnauthorized) {
+		t.Fatalf("ListBranches 401 err = %v, want ErrGitHubUnauthorized", err)
 	}
 }

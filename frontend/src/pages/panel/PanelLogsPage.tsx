@@ -12,7 +12,7 @@ import {
   X,
 } from "lucide-react";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { CopyButton } from "@/components/shared/copy-button";
 import { DestructiveConfirmModal } from "@/components/shared/destructive-confirm-modal";
@@ -110,10 +110,12 @@ function formatMaxReadLabel(maxBytes?: number): string {
 }
 
 export function PanelLogsPage() {
-  const [logType, setLogType] = useState<PanelLogType>("error");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const domainParam = (searchParams.get("domain") ?? "").trim();
+  const [logType, setLogType] = useState<PanelLogType>(() => (domainParam ? "access" : "error"));
   const [domains, setDomains] = useState<PanelDomain[]>([]);
   const [domainsLoaded, setDomainsLoaded] = useState(false);
-  const [selectedSubdomain, setSelectedSubdomain] = useState("");
+  const [selectedSubdomain, setSelectedSubdomain] = useState(() => domainParam);
   const [lineCount, setLineCount] = useState<LineCount>("200");
   const [levelFilter, setLevelFilter] = useState<PanelErrorLogLevel>("all");
   const [statusFilter, setStatusFilter] = useState<PanelAccessLogStatus>("all");
@@ -157,6 +159,14 @@ export function PanelLogsPage() {
   }, [queryInput]);
 
   useEffect(() => {
+    if (!domainParam) {
+      return;
+    }
+    setLogType("access");
+    setSelectedSubdomain(domainParam);
+  }, [domainParam]);
+
+  useEffect(() => {
     let active = true;
     async function loadDomains() {
       try {
@@ -164,7 +174,9 @@ export function PanelLogsPage() {
         if (!active) return;
         setDomains(list);
         if (list.length > 0) {
-          setSelectedSubdomain((prev) => prev || list[0].subdomain);
+          setSelectedSubdomain((prev) =>
+            prev && list.some((d) => d.subdomain === prev) ? prev : list[0].subdomain,
+          );
         }
       } catch {
         // Ignore domain list fetch failure here; log endpoint still handles default behavior.
@@ -473,6 +485,11 @@ export function PanelLogsPage() {
             onChange={(next) => {
               setLogType(next);
               setError(null);
+              if (next === "error" && searchParams.has("domain")) {
+                const params = new URLSearchParams(searchParams);
+                params.delete("domain");
+                setSearchParams(params, { replace: true });
+              }
             }}
             options={LOG_TYPE_OPTIONS}
           />
@@ -485,7 +502,15 @@ export function PanelLogsPage() {
               <Select
                 id={subdomainId}
                 value={selectedSubdomain}
-                onChange={(e) => setSelectedSubdomain(e.target.value)}
+                onChange={(e) => {
+                  const nextSub = e.target.value;
+                  setSelectedSubdomain(nextSub);
+                  if (searchParams.has("domain")) {
+                    const params = new URLSearchParams(searchParams);
+                    params.set("domain", nextSub);
+                    setSearchParams(params, { replace: true });
+                  }
+                }}
                 className="font-mono text-xs"
               >
                 {domains.map((d) => (

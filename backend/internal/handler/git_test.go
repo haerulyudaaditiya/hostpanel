@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -272,4 +273,69 @@ func TestGitDeployAndWebhookFlow(t *testing.T) {
 		t.Fatalf("first concurrent deploy = %d, want 200", code)
 	}
 	mockExec.SetGitDeployHook(nil)
+
+	// 8. Deploy auth failure returns 401 GITHUB_TOKEN_REVOKED.
+	mockExec.SetGitDeployHook(func(_ context.Context, _ executor.GitDeployRequest) (executor.GitDeployResult, error) {
+		return executor.GitDeployResult{Output: "fatal: Authentication failed for 'https://github.com/octocat/webapp.git/'"}, errors.New("exit status 128")
+	})
+	authFailRec := doAPIRequest(t, env.server, http.MethodPost, "/api/panel/domains/"+domainIDStr+"/git/deploy", map[string]any{}, ckA)
+	if authFailRec.Code != http.StatusUnauthorized || decodeErrorCode(t, authFailRec) != "GITHUB_TOKEN_REVOKED" {
+		t.Fatalf("deploy auth failure = %d (%s), want 401 GITHUB_TOKEN_REVOKED", authFailRec.Code, authFailRec.Body.String())
+	}
+	mockExec.SetGitDeployHook(nil)
+}
+
+func TestGitHubRevokedTokenReturns401(t *testing.T) {
+	t.Parallel()
+
+	apiSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusUnauthorized)
+	}))
+	defer apiSrv.Close()
+
+	ghClient := oauth.NewGitHubClientWithEndpoints(config.Config{
+		AppOrigin:          testOrigin,
+		GitHubClientID:     "gh-id",
+		GitHubClientSecret: "gh-secret",
+		GitHubRedirectURL:  testOrigin + "/api/auth/github/callback",
+	}, oauth.GitHubEndpoints{APIBaseURL: apiSrv.URL})
+
+	env := newTestEnv(t, false, WithRateLimits(100, 100, time.Minute), WithGitHubOAuth(ghClient))
+	ctx := context.Background()
+	planID := firstPlanID(t, env.store)
+
+	reg := doAPIRequest(t, env.server, http.MethodPost, "/api/auth/register", map[string]any{
+		"name":     "Dev",
+		"email":    "revoked@example.test",
+		"password": "Password123!",
+	})
+	if reg.Code != http.StatusCreated {
+		t.Fatalf("register = %d", reg.Code)
+	}
+	ck := findCookie(reg, "hp_session")
+	u, err := env.store.GetUserByEmail(ctx, "revoked@example.test")
+	if err != nil {
+		t.Fatalf("get user: %v", err)
+	}
+	if _, err := env.store.MarkEmailVerified(ctx, u.ID); err != nil {
+		t.Fatalf("verify: %v", err)
+	}
+	if onb := doAPIRequest(t, env.server, http.MethodPost, "/api/auth/onboarding", map[string]any{"plan_id": planID}, ck); onb.Code != http.StatusOK {
+		t.Fatalf("onboard = %d", onb.Code)
+	}
+	if _, err := env.store.ActivatePendingUser(ctx, u.ID); err != nil {
+		t.Fatalf("activate: %v", err)
+	}
+	encTok, err := totp.EncryptString("gho_revoked", []byte("hostpanel-github-oauth-v1:"+env.cfg.JWTSecret))
+	if err != nil {
+		t.Fatalf("encrypt: %v", err)
+	}
+	if _, err := env.store.UpdateUserGitHubConnection(ctx, u.ID, "6001", "revokeduser", encTok, "read:user user:email repo"); err != nil {
+		t.Fatalf("attach token: %v", err)
+	}
+
+	rec := doAPIRequest(t, env.server, http.MethodGet, "/api/panel/github/repos", nil, ck)
+	if rec.Code != http.StatusUnauthorized || decodeErrorCode(t, rec) != "GITHUB_TOKEN_REVOKED" {
+		t.Fatalf("repos 401 = %d (%s), want 401 GITHUB_TOKEN_REVOKED", rec.Code, rec.Body.String())
+	}
 }

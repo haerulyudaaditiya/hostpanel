@@ -68,6 +68,11 @@ const PanelBackupsPage = lazy(() =>
 const PanelDomainsPage = lazy(() =>
   import("@/pages/panel/PanelDomainsPage").then((m) => ({ default: m.PanelDomainsPage })),
 );
+const PanelDomainDetailPage = lazy(() =>
+  import("@/pages/panel/PanelDomainDetailPage").then((m) => ({
+    default: m.PanelDomainDetailPage,
+  })),
+);
 const PanelFilesPage = lazy(() =>
   import("@/pages/panel/PanelFilesPage").then((m) => ({ default: m.PanelFilesPage })),
 );
@@ -302,6 +307,9 @@ function resolveDocumentTitle(pathname: string): string {
   if (normalized.startsWith("/docs/")) {
     return "Dokumentasi · HostPanel";
   }
+  if (normalized.startsWith("/panel/domains/")) {
+    return "Detail Domain · HostPanel";
+  }
   if (normalized.startsWith("/panel/")) {
     return "Panel Klien · HostPanel";
   }
@@ -399,6 +407,7 @@ export const router = createBrowserRouter([
           { index: true, element: <ActiveOnlyGuard>{withSuspense(<PanelOverviewPage />, "shell")}</ActiveOnlyGuard> },
           { path: "billing", element: withSuspense(<PanelBillingPage />, "shell") },
           { path: "domains", element: <ActiveOnlyGuard>{withSuspense(<PanelDomainsPage />, "shell")}</ActiveOnlyGuard> },
+          { path: "domains/:id", element: <ActiveOnlyGuard>{withSuspense(<PanelDomainDetailPage />, "shell")}</ActiveOnlyGuard> },
           { path: "databases", element: <ActiveOnlyGuard>{withSuspense(<PanelDatabasesPage />, "shell")}</ActiveOnlyGuard> },
           { path: "backups", element: <ActiveOnlyGuard>{withSuspense(<PanelBackupsPage />, "shell")}</ActiveOnlyGuard> },
           { path: "files", element: <ActiveOnlyGuard>{withSuspense(<PanelFilesPage />, "shell")}</ActiveOnlyGuard> },

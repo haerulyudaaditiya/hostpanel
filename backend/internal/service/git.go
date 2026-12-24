@@ -57,13 +57,29 @@ func (s *PanelService) githubWebhookKey() []byte {
 	return []byte("hostpanel-github-webhook-v1:" + s.cfg.JWTSecret)
 }
 
+func isGitAuthFailure(output string) bool {
+	lower := strings.ToLower(output)
+	for _, needle := range []string{
+		"authentication failed",
+		"bad credentials",
+		"invalid username or token",
+		"returned error: 401",
+		"terminal prompts disabled",
+	} {
+		if strings.Contains(lower, needle) {
+			return true
+		}
+	}
+	return false
+}
+
 func (s *PanelService) decryptUserGitHubToken(user store.User) (string, error) {
 	if !user.GitHubConnected || user.GitHubTokenEnc == "" {
 		return "", newAppError(http.StatusBadRequest, "GITHUB_NOT_CONNECTED", "Hubungkan akun GitHub terlebih dahulu di menu Pengaturan.")
 	}
 	token, err := totp.DecryptString(user.GitHubTokenEnc, s.githubTokenKey())
 	if err != nil {
-		return "", newAppError(http.StatusBadRequest, "GITHUB_NOT_CONNECTED", "Koneksi GitHub kedaluwarsa. Hubungkan ulang di menu Pengaturan.")
+		return "", newAppError(http.StatusUnauthorized, "GITHUB_TOKEN_REVOKED", "Koneksi GitHub kedaluwarsa atau dicabut.")
 	}
 	return token, nil
 }
@@ -106,6 +122,9 @@ func (s *PanelService) ListGitHubRepos(ctx context.Context, user store.User) ([]
 	}
 	repos, err := s.github.ListRepos(ctx, token)
 	if err != nil {
+		if errors.Is(err, oauth.ErrGitHubUnauthorized) {
+			return nil, newAppError(http.StatusUnauthorized, "GITHUB_TOKEN_REVOKED", "Koneksi GitHub kedaluwarsa atau dicabut.")
+		}
 		return nil, newAppError(http.StatusBadGateway, "GIT_DEPLOY_FAILED", "Gagal memuat daftar repositori dari GitHub.")
 	}
 	return repos, nil
@@ -124,6 +143,9 @@ func (s *PanelService) ListGitHubBranches(ctx context.Context, user store.User, 
 	}
 	branches, err := s.github.ListBranches(ctx, token, owner, repo)
 	if err != nil {
+		if errors.Is(err, oauth.ErrGitHubUnauthorized) {
+			return nil, newAppError(http.StatusUnauthorized, "GITHUB_TOKEN_REVOKED", "Koneksi GitHub kedaluwarsa atau dicabut.")
+		}
 		return nil, newAppError(http.StatusBadGateway, "GIT_DEPLOY_FAILED", "Gagal memuat daftar branch dari GitHub.")
 	}
 	return branches, nil
@@ -261,6 +283,9 @@ func (s *PanelService) DeployDomainGit(ctx context.Context, user store.User, dom
 
 	logEntry, deployErr := s.runAndRecordGitDeploy(ctx, user, domain, gitCfg, token, store.GitDeployTriggerManual, ip)
 	if deployErr != nil {
+		if isGitAuthFailure(logEntry.Output) {
+			return logEntry, newAppError(http.StatusUnauthorized, "GITHUB_TOKEN_REVOKED", "Koneksi GitHub kedaluwarsa atau dicabut.")
+		}
 		return logEntry, newAppError(http.StatusBadGateway, "GIT_DEPLOY_FAILED", "Deploy gagal dijalankan. Periksa riwayat log deploy.")
 	}
 	return logEntry, nil

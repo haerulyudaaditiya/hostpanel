@@ -18,6 +18,11 @@ interface OneTimePasswordModalProps {
   extraFields?: OneTimeExtraField[];
   passwordLabel?: string;
   password: string;
+  copySnippet?: {
+    value: string;
+    label: string;
+    copiedMessage: string;
+  };
   note?: string;
   onAcknowledge: () => void;
 }
@@ -31,6 +36,7 @@ export function OneTimePasswordModal({
   extraFields,
   passwordLabel = "Password Sekali Tampil",
   password,
+  copySnippet,
   note,
   onAcknowledge,
 }: OneTimePasswordModalProps) {
@@ -82,7 +88,23 @@ export function OneTimePasswordModal({
 
         {note ? <p className="text-xs text-text-muted">{note}</p> : null}
 
-        <div className="flex justify-end pt-2">
+        <div
+          className={
+            copySnippet
+              ? "flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:items-center sm:justify-between"
+              : "flex justify-end pt-2"
+          }
+        >
+          {copySnippet ? (
+            <CopyButton
+              value={copySnippet.value}
+              label={copySnippet.label}
+              copiedMessage={copySnippet.copiedMessage}
+              variant="secondary"
+              size="default"
+              className="h-11 sm:h-9"
+            />
+          ) : null}
           <Button type="button" onClick={onAcknowledge}>
             Saya sudah menyimpan password ini
           </Button>

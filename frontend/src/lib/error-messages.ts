@@ -7,6 +7,7 @@ const ERROR_CODE_MESSAGES: Record<string, string> = {
   QUOTA_EXCEEDED: "Kuota paket sudah penuh. Hapus data lama atau tingkatkan paket.",
   DEPLOY_IN_PROGRESS: "Deploy sedang berjalan untuk domain ini. Tunggu hingga selesai.",
   GITHUB_NOT_CONNECTED: "Hubungkan akun GitHub terlebih dahulu di menu Pengaturan.",
+  GITHUB_TOKEN_REVOKED: "Koneksi GitHub kedaluwarsa atau dicabut.",
   GIT_DEPLOY_FAILED: "Deploy gagal dijalankan. Periksa riwayat log deploy.",
   BACKUP_TOO_LARGE: "Ukuran cadangan melebihi batas yang diizinkan.",
   BACKUP_IN_PROGRESS: "Proses cadangan atau pemulihan lain masih berjalan.",
