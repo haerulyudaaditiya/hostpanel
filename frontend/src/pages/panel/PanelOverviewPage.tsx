@@ -6,9 +6,12 @@ import {
   Plus,
   RefreshCw,
 } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { WelcomeLaunchpadCard } from "@/components/panel/WelcomeLaunchpadCard";
+import {
+  WelcomeLaunchpadModal,
+  countLaunchpadCompletedSteps,
+} from "@/components/panel/WelcomeLaunchpadModal";
 import { ChangePasswordModal } from "@/components/shared/change-password-modal";
 import { CopyButton } from "@/components/shared/copy-button";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -122,6 +125,8 @@ export function PanelOverviewPage() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [passwordModalOpen, setPasswordModalOpen] = useState(false);
+  const [welcomeOpen, setWelcomeOpen] = useState(false);
+  const welcomeCheckedUserRef = useRef<number | null>(null);
 
   const loadData = useCallback(async (isRefresh = false) => {
     if (isRefresh) {
@@ -150,6 +155,40 @@ export function PanelOverviewPage() {
   useEffect(() => {
     void loadData();
   }, [loadData]);
+
+  useEffect(() => {
+    if (loading || !overview || !user) {
+      return;
+    }
+    if (welcomeCheckedUserRef.current === user.id) {
+      return;
+    }
+    welcomeCheckedUserRef.current = user.id;
+    let seen = false;
+    try {
+      seen = window.localStorage.getItem(`hp_welcome_seen_${user.id}`) === "1";
+    } catch {
+      seen = false;
+    }
+    if (domains.length === 0 && !seen) {
+      setWelcomeOpen(true);
+    }
+  }, [loading, overview, user, domains.length]);
+
+  function handleCloseWelcome() {
+    setWelcomeOpen(false);
+    if (user) {
+      try {
+        window.localStorage.setItem(`hp_welcome_seen_${user.id}`, "1");
+      } catch {
+        // Ignore storage errors.
+      }
+    }
+  }
+
+  const completedSteps = overview
+    ? countLaunchpadCompletedSteps(domains, overview.disk_used_bytes, overview.databases_count)
+    : 4;
 
   const diskRemainingMb = overview
     ? Math.max(0, overview.plan.disk_quota_mb - overview.disk_used_mb)
@@ -192,20 +231,33 @@ export function PanelOverviewPage() {
         <p className="text-xs text-text-muted tabular-nums">
           {overview ? `${overview.plan.name}${overview.sftp_username ? ` · ${overview.sftp_username}` : ""}` : "\u00A0"}
         </p>
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="text-text-secondary"
-          onClick={() => void loadData(true)}
-          disabled={loading || refreshing}
-        >
-          <RefreshCw
-            className={cn("h-3.5 w-3.5", (loading || refreshing) && "animate-spin motion-reduce:animate-none")}
-            strokeWidth={1.5}
-          />
-          <span>{refreshing ? "Memuat..." : "Muat ulang"}</span>
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          {overview && completedSteps < 4 ? (
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              className="h-11 tabular-nums sm:h-8"
+              onClick={() => setWelcomeOpen(true)}
+            >
+              Panduan ({completedSteps}/4)
+            </Button>
+          ) : null}
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="text-text-secondary"
+            onClick={() => void loadData(true)}
+            disabled={loading || refreshing}
+          >
+            <RefreshCw
+              className={cn("h-3.5 w-3.5", (loading || refreshing) && "animate-spin motion-reduce:animate-none")}
+              strokeWidth={1.5}
+            />
+            <span>{refreshing ? "Memuat..." : "Muat ulang"}</span>
+          </Button>
+        </div>
       </div>
 
       {error ? (
@@ -232,15 +284,6 @@ export function PanelOverviewPage() {
               <Megaphone className="mt-0.5 h-4 w-4 shrink-0 text-status-pending" strokeWidth={1.5} />
               <p className="whitespace-pre-wrap">{overview.announcement}</p>
             </div>
-          ) : null}
-
-          {user ? (
-            <WelcomeLaunchpadCard
-              userId={user.id}
-              domains={domains}
-              diskUsedBytes={overview.disk_used_bytes}
-              databasesCount={overview.databases_count}
-            />
           ) : null}
 
           {maintDomains.length > 0 ? (
@@ -710,6 +753,15 @@ export function PanelOverviewPage() {
           </div>
         </>
       ) : null}
+
+      <WelcomeLaunchpadModal
+        open={welcomeOpen}
+        onClose={handleCloseWelcome}
+        userName={user?.name}
+        domains={domains}
+        diskUsedBytes={overview?.disk_used_bytes ?? 0}
+        databasesCount={overview?.databases_count ?? 0}
+      />
 
       <ChangePasswordModal open={passwordModalOpen} onClose={() => setPasswordModalOpen(false)} />
     </div>
