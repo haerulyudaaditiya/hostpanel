@@ -850,6 +850,15 @@ func TestAdminDeleteOnboardingUserSkipsExecutor(t *testing.T) {
 		t.Fatalf("reset password on onboarding = %d, want 409", resetRec.Code)
 	}
 
+	// Self-reset of admin password via admin reset endpoint must be rejected.
+	adminUser, err := env.store.GetUserByEmail(context.Background(), "admin@example.my.id")
+	if err != nil {
+		t.Fatalf("get admin user: %v", err)
+	}
+	if resetSelf := doAPIRequest(t, env.server, http.MethodPost, "/api/admin/users/"+strconv.FormatInt(adminUser.ID, 10)+"/reset-password", map[string]any{}, adminCookie); resetSelf.Code != http.StatusBadRequest {
+		t.Fatalf("admin self reset-password = %d (%s), want 400", resetSelf.Code, resetSelf.Body.String())
+	}
+
 	delRec := doAPIRequest(t, env.server, http.MethodDelete, "/api/admin/users/"+idStr, nil, adminCookie)
 	if delRec.Code != http.StatusOK {
 		t.Fatalf("delete onboarding user = %d (%s)", delRec.Code, delRec.Body.String())

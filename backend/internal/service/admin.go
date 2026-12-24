@@ -387,9 +387,15 @@ func (s *AdminService) UpdateUserPlan(ctx context.Context, actor store.User, tar
 }
 
 func (s *AdminService) ResetUserPassword(ctx context.Context, actor store.User, targetID int64, ip string) (ResetPasswordResult, error) {
+	if actor.ID == targetID {
+		return ResetPasswordResult{}, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "Cannot reset your own password via admin reset")
+	}
 	target, err := s.getTargetUser(ctx, targetID)
 	if err != nil {
 		return ResetPasswordResult{}, err
+	}
+	if target.Role == store.UserRoleAdmin {
+		return ResetPasswordResult{}, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "Cannot reset password for an administrator account")
 	}
 	if target.Status == store.UserStatusOnboarding || target.Username == "" {
 		return ResetPasswordResult{}, newAppError(http.StatusConflict, "INVALID_STATE", "Cannot reset password for an incomplete onboarding account")

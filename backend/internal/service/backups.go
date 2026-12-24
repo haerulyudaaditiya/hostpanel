@@ -550,6 +550,14 @@ func (s *PanelService) RestoreBackup(ctx context.Context, user store.User, backu
 	}
 	defer release()
 
+	if input.RestoreFiles {
+		releaseFileLock, lockErr := s.acquireFileWriteLock(user.ID)
+		if lockErr != nil {
+			return RestoreBackupResult{}, lockErr
+		}
+		defer releaseFileLock()
+	}
+
 	b, err := s.store.GetUserBackupByID(ctx, user.ID, backupID)
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
@@ -646,13 +654,9 @@ func (s *PanelService) RestoreBackup(ctx context.Context, user store.User, backu
 		if calcErr != nil {
 			return RestoreBackupResult{}, calcErr
 		}
-		baseDir, absErr := filepath.Abs(filepath.Clean(s.cfg.HostingDataDir()))
-		if absErr != nil {
-			return RestoreBackupResult{}, fmt.Errorf("resolve data dir: %w", absErr)
-		}
-		userRoot := filepath.Clean(filepath.Join(baseDir, user.Username))
-		if !strings.HasPrefix(userRoot, baseDir+string(os.PathSeparator)) {
-			return RestoreBackupResult{}, newAppError(http.StatusForbidden, "FORBIDDEN", "User root escapes data directory")
+		userRoot, rootErr := s.resolveVerifiedUserRoot(user.Username)
+		if rootErr != nil {
+			return RestoreBackupResult{}, rootErr
 		}
 		uRoot, openErr := openUserRoot(userRoot, false)
 		if openErr == nil {
@@ -681,7 +685,44 @@ func (s *PanelService) RestoreBackup(ctx context.Context, user store.User, backu
 				return RestoreBackupResult{}, validErr
 			}
 			isDir := zf.FileInfo().IsDir()
-			if !isDir {
+			if existingRoot != nil {
+				parent := path.Dir(cleanRel)
+				if parent != "." && parent != "" {
+					anc := ""
+					for _, seg := range strings.Split(parent, "/") {
+						if anc == "" {
+							anc = seg
+						} else {
+							anc += "/" + seg
+						}
+						ancInfo, lerr := existingRoot.Lstat(anc)
+						if lerr == nil {
+							if ancInfo.Mode()&os.ModeSymlink != 0 {
+								return RestoreBackupResult{}, newAppError(http.StatusForbidden, "SYMLINK_FORBIDDEN", "Symlinks are not allowed")
+							}
+							if !ancInfo.IsDir() {
+								return RestoreBackupResult{}, newAppError(http.StatusConflict, "CONFLICT", "Restore target conflicts with an existing file")
+							}
+						} else if !errors.Is(lerr, os.ErrNotExist) {
+							return RestoreBackupResult{}, fmt.Errorf("stat existing restore ancestor %s: %w", anc, lerr)
+						}
+					}
+				}
+			}
+			if isDir {
+				if existingRoot != nil {
+					if exInfo, lerr := existingRoot.Lstat(cleanRel); lerr == nil {
+						if exInfo.Mode()&os.ModeSymlink != 0 {
+							return RestoreBackupResult{}, newAppError(http.StatusForbidden, "SYMLINK_FORBIDDEN", "Symlinks are not allowed")
+						}
+						if !exInfo.IsDir() {
+							return RestoreBackupResult{}, newAppError(http.StatusConflict, "CONFLICT", "Restore target conflicts with an existing file")
+						}
+					} else if !errors.Is(lerr, os.ErrNotExist) {
+						return RestoreBackupResult{}, fmt.Errorf("stat existing restore target %s: %w", cleanRel, lerr)
+					}
+				}
+			} else {
 				// #nosec G115 -- quotaBytes is positive after DiskQuotaMB > 0 check
 				if zf.UncompressedSize64 > uint64(quotaBytes) {
 					return RestoreBackupResult{}, newAppError(http.StatusForbidden, "QUOTA_EXCEEDED", fmt.Sprintf("Restored files exceed disk quota (%d MB)", user.Plan.DiskQuotaMB))
@@ -698,6 +739,9 @@ func (s *PanelService) RestoreBackup(ctx context.Context, user store.User, backu
 						if exInfo, lerr := existingRoot.Lstat(cleanRel); lerr == nil {
 							if exInfo.Mode()&os.ModeSymlink != 0 {
 								return RestoreBackupResult{}, newAppError(http.StatusForbidden, "SYMLINK_FORBIDDEN", "Symlinks are not allowed")
+							}
+							if exInfo.IsDir() {
+								return RestoreBackupResult{}, newAppError(http.StatusConflict, "CONFLICT", "Restore target conflicts with an existing directory")
 							}
 							if exInfo.Mode().IsRegular() {
 								overwriteBytes += exInfo.Size()
@@ -747,13 +791,9 @@ func (s *PanelService) RestoreBackup(ctx context.Context, user store.User, backu
 	// Pass 2: apply validated file restores atomically inside os.Root.
 	restoredFiles := 0
 	if input.RestoreFiles && len(fileEntries) > 0 {
-		baseDir, absErr := filepath.Abs(filepath.Clean(s.cfg.HostingDataDir()))
-		if absErr != nil {
-			return RestoreBackupResult{}, fmt.Errorf("resolve data dir: %w", absErr)
-		}
-		userRoot := filepath.Clean(filepath.Join(baseDir, user.Username))
-		if !strings.HasPrefix(userRoot, baseDir+string(os.PathSeparator)) {
-			return RestoreBackupResult{}, newAppError(http.StatusForbidden, "FORBIDDEN", "User root escapes data directory")
+		userRoot, rootErr := s.resolveVerifiedUserRoot(user.Username)
+		if rootErr != nil {
+			return RestoreBackupResult{}, rootErr
 		}
 		uRoot, openErr := openUserRoot(userRoot, true)
 		if openErr != nil {

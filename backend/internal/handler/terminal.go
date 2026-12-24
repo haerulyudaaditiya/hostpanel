@@ -9,16 +9,38 @@ import (
 	"net/http/httputil"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
+
+	"hostpanel/internal/middleware"
+	"hostpanel/internal/service"
+	"hostpanel/internal/store"
 
 	"github.com/labstack/echo/v4"
 )
 
-const terminalCSP = "base-uri 'self'; object-src 'none'; form-action 'self'; frame-ancestors 'self'"
+const (
+	terminalCSP              = "base-uri 'self'; object-src 'none'; form-action 'self'; frame-ancestors 'self'"
+	defaultMaxWSPerUser      = 4
+	defaultMaxWSGlobal       = 32
+	defaultWSMaxDuration     = 4 * time.Hour
+	defaultWSRevalidateEvery = 60 * time.Second
+)
 
 type TerminalProxyHandler struct {
 	proxy     *httputil.ReverseProxy
 	appOrigin string
+
+	wsMu         sync.Mutex
+	wsTotal      int
+	wsPerUser    map[int64]int
+	maxWSPerUser int
+	maxWSGlobal  int
+
+	authSvc           *service.AuthService
+	sessionCookieName string
+	wsMaxDuration     time.Duration
+	wsRevalidateEvery time.Duration
 }
 
 func NewTerminalProxyHandler(upstreamRaw, appOrigin string) (*TerminalProxyHandler, error) {
@@ -77,9 +99,49 @@ func NewTerminalProxyHandler(upstreamRaw, appOrigin string) (*TerminalProxyHandl
 	}
 
 	return &TerminalProxyHandler{
-		proxy:     proxy,
-		appOrigin: strings.TrimSpace(appOrigin),
+		proxy:             proxy,
+		appOrigin:         strings.TrimSpace(appOrigin),
+		wsPerUser:         make(map[int64]int),
+		maxWSPerUser:      defaultMaxWSPerUser,
+		maxWSGlobal:       defaultMaxWSGlobal,
+		wsMaxDuration:     defaultWSMaxDuration,
+		wsRevalidateEvery: defaultWSRevalidateEvery,
 	}, nil
+}
+
+func (h *TerminalProxyHandler) SetSessionValidator(authSvc *service.AuthService, cookieName string) {
+	h.authSvc = authSvc
+	h.sessionCookieName = cookieName
+}
+
+func (h *TerminalProxyHandler) acquireWSSlot(userID int64) bool {
+	h.wsMu.Lock()
+	defer h.wsMu.Unlock()
+	if h.wsPerUser == nil {
+		h.wsPerUser = make(map[int64]int)
+	}
+	if h.maxWSGlobal > 0 && h.wsTotal >= h.maxWSGlobal {
+		return false
+	}
+	if h.maxWSPerUser > 0 && h.wsPerUser[userID] >= h.maxWSPerUser {
+		return false
+	}
+	h.wsTotal++
+	h.wsPerUser[userID]++
+	return true
+}
+
+func (h *TerminalProxyHandler) releaseWSSlot(userID int64) {
+	h.wsMu.Lock()
+	defer h.wsMu.Unlock()
+	if h.wsTotal > 0 {
+		h.wsTotal--
+	}
+	if n := h.wsPerUser[userID]; n <= 1 {
+		delete(h.wsPerUser, userID)
+	} else {
+		h.wsPerUser[userID] = n - 1
+	}
 }
 
 func (h *TerminalProxyHandler) RedirectToSlash(c echo.Context) error {
@@ -96,9 +158,24 @@ func (h *TerminalProxyHandler) RedirectToSlash(c echo.Context) error {
 
 func (h *TerminalProxyHandler) Proxy(c echo.Context) error {
 	applyTerminalHeaders(c)
-	if !validateTerminalOrigin(c.Request(), h.appOrigin) {
+	req := c.Request()
+	if !validateTerminalOrigin(req, h.appOrigin) {
 		return WriteError(c, http.StatusForbidden, "CSRF_FAILED", "Invalid or missing Origin header")
 	}
+
+	if !isWebSocketUpgrade(req) {
+		h.proxy.ServeHTTP(c.Response(), req)
+		return nil
+	}
+
+	user, ok := middleware.CurrentUser(c)
+	if !ok {
+		return WriteError(c, http.StatusUnauthorized, "UNAUTHORIZED", "Authentication required")
+	}
+	if !h.acquireWSSlot(user.ID) {
+		return WriteError(c, http.StatusTooManyRequests, "RATE_LIMITED", "Too many active terminal sessions")
+	}
+	defer h.releaseWSSlot(user.ID)
 
 	rc := http.NewResponseController(c.Response())
 	if err := rc.SetReadDeadline(time.Time{}); err != nil && !errors.Is(err, http.ErrNotSupported) {
@@ -108,7 +185,37 @@ func (h *TerminalProxyHandler) Proxy(c echo.Context) error {
 		slog.Warn("clear terminal proxy write deadline", "error", err)
 	}
 
-	h.proxy.ServeHTTP(c.Response(), c.Request())
+	wsCtx, cancel := context.WithTimeout(req.Context(), h.wsMaxDuration)
+	defer cancel()
+
+	if h.authSvc != nil && h.sessionCookieName != "" {
+		if ck, err := req.Cookie(h.sessionCookieName); err == nil && ck.Value != "" {
+			tokenVal := ck.Value
+			go func() {
+				ticker := time.NewTicker(h.wsRevalidateEvery)
+				defer ticker.Stop()
+				for {
+					select {
+					case <-wsCtx.Done():
+						return
+					case <-ticker.C:
+						claims, parseErr := h.authSvc.ParseToken(tokenVal)
+						if parseErr != nil {
+							cancel()
+							return
+						}
+						u, imp, authErr := h.authSvc.AuthenticateSession(wsCtx, claims)
+						if authErr != nil || imp != nil || u.Role != store.UserRoleUser || u.Status != store.UserStatusActive {
+							cancel()
+							return
+						}
+					}
+				}
+			}()
+		}
+	}
+
+	h.proxy.ServeHTTP(c.Response(), req.WithContext(wsCtx))
 	return nil
 }
 

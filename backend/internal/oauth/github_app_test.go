@@ -163,3 +163,28 @@ func TestGitHubAppClientJWTAndEndpoints(t *testing.T) {
 		t.Fatalf("unauthorized repos err = %v, want ErrGitHubUnauthorized", err)
 	}
 }
+
+func TestGitHubAppResponseSizeLimit(t *testing.T) {
+	t.Parallel()
+
+	keyPath, _ := writeTestRSAKey(t, false)
+	huge := `{"repositories":[{"full_name":"octo/big","pad":"` + strings.Repeat("x", maxGitHubAPIResponseBytes+1024) + `"}]}`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if _, err := w.Write([]byte(huge)); err != nil {
+			t.Errorf("write huge payload: %v", err)
+		}
+	}))
+	defer srv.Close()
+
+	client, err := NewGitHubAppClientWithEndpoints(config.Config{
+		GitHubAppID:             "12345",
+		GitHubAppSlug:           "hostpanel-deploy",
+		GitHubAppPrivateKeyPath: keyPath,
+	}, GitHubAppEndpoints{APIBaseURL: srv.URL})
+	if err != nil {
+		t.Fatalf("NewGitHubAppClientWithEndpoints: %v", err)
+	}
+	if _, err := client.ListInstallationRepos(context.Background(), "tok"); err == nil {
+		t.Fatal("expected error for oversized GitHub App API response")
+	}
+}

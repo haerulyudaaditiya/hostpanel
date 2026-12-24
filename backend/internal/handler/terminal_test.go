@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -499,5 +500,69 @@ func TestTerminalProxyUpstreamUnavailableReturnsGeneric502(t *testing.T) {
 	}
 	if !strings.Contains(body, "BAD_GATEWAY") {
 		t.Fatalf("502 response = %q, want BAD_GATEWAY", body)
+	}
+}
+
+func TestTerminalProxyImpersonationAndMethodGuards(t *testing.T) {
+	t.Parallel()
+	upstream := startMockTerminalUpstream(t)
+	defer upstream.Close()
+
+	srv, st, cfg := newTerminalTestServer(t, upstream.URL)
+	planID := firstPlanID(t, st)
+	actUser := registerUser(t, srv, "Term Guard", "termgrd@example.test", planID)
+	if _, err := st.UpdateUserStatus(context.Background(), actUser.ID, store.UserStatusActive); err != nil {
+		t.Fatalf("activate termgrd: %v", err)
+	}
+	actCookie := loginCookie(t, srv, "termgrd@example.test", "Password123!")
+	adminCookie := loginCookie(t, srv, "admin@example.my.id", "AdminPassword123!")
+
+	// Non-GET/HEAD rejected on /terminal/ and /terminal/* (Echo returns 404 or 405 for unregistered method).
+	postRec := doTerminalRequest(t, srv, http.MethodPost, "/terminal/ws", map[string]string{
+		"Origin": cfg.AppOrigin,
+	}, actCookie)
+	if postRec.Code != http.StatusMethodNotAllowed && postRec.Code != http.StatusNotFound {
+		t.Fatalf("POST /terminal/ws = %d, want 404 or 405", postRec.Code)
+	}
+
+	// Impersonated session blocked with 403
+	impRec := doAPIRequest(t, srv, http.MethodPost, "/api/admin/users/"+strconv.FormatInt(actUser.ID, 10)+"/impersonate", map[string]any{}, adminCookie)
+	if impRec.Code != http.StatusOK {
+		t.Fatalf("impersonate = %d (%s)", impRec.Code, impRec.Body.String())
+	}
+	impCookie := findCookie(impRec, "hp_session")
+	impTerm := doTerminalRequest(t, srv, http.MethodGet, "/terminal/", nil, impCookie)
+	if impTerm.Code != http.StatusForbidden {
+		t.Fatalf("impersonated GET /terminal/ = %d, want 403", impTerm.Code)
+	}
+}
+
+func TestTerminalProxyWSSlotLimit(t *testing.T) {
+	t.Parallel()
+	h, err := NewTerminalProxyHandler("http://127.0.0.1:7681", testOrigin)
+	if err != nil {
+		t.Fatalf("NewTerminalProxyHandler: %v", err)
+	}
+	h.maxWSPerUser = 2
+	h.maxWSGlobal = 3
+
+	if !h.acquireWSSlot(1) {
+		t.Fatal("expected 1st slot for user 1 to succeed")
+	}
+	if !h.acquireWSSlot(1) {
+		t.Fatal("expected 2nd slot for user 1 to succeed")
+	}
+	if h.acquireWSSlot(1) {
+		t.Fatal("expected 3rd slot for user 1 to be rejected")
+	}
+	if !h.acquireWSSlot(2) {
+		t.Fatal("expected slot for user 2 to succeed")
+	}
+	if h.acquireWSSlot(3) {
+		t.Fatal("expected global limit to reject 4th concurrent slot")
+	}
+	h.releaseWSSlot(1)
+	if !h.acquireWSSlot(3) {
+		t.Fatal("expected slot after release to succeed")
 	}
 }

@@ -76,7 +76,8 @@ function buildEnvSnippet(db: PanelDatabase, host: string, password: string): str
 
 export function PanelDatabasesPage() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const { user } = useAuth();
+  const { user, impersonatedBy } = useAuth();
+  const isImpersonating = impersonatedBy !== null;
   const [overview, setOverview] = useState<PanelOverview | null>(null);
   const [databases, setDatabases] = useState<PanelDatabase[]>([]);
   const [totalSizeBytes, setTotalSizeBytes] = useState<number | null>(null);
@@ -602,6 +603,7 @@ export function PanelDatabasesPage() {
                               }}
                             >
                               <DropdownMenuItem
+                                disabled={isImpersonating}
                                 onPointerDown={() => {
                                   closedRowMenuByPointerRef.current = true;
                                 }}

@@ -21,6 +21,7 @@ const (
 	// #nosec G101 -- public Google OAuth token endpoint URL, not a credential
 	defaultGoogleTokenURL    = "https://oauth2.googleapis.com/token"
 	defaultGoogleUserInfoURL = "https://openidconnect.googleapis.com/v1/userinfo"
+	maxGoogleAPIResponseBytes = 2 << 20
 )
 
 type GoogleUser struct {
@@ -149,7 +150,7 @@ func (c *GoogleClient) exchangeCode(ctx context.Context, code, codeVerifier stri
 	}
 
 	var parsed tokenResponse
-	if err := json.NewDecoder(resp.Body).Decode(&parsed); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, maxGoogleAPIResponseBytes)).Decode(&parsed); err != nil {
 		return "", fmt.Errorf("decode google token response: %w", err)
 	}
 	if parsed.AccessToken == "" {
@@ -180,7 +181,7 @@ func (c *GoogleClient) fetchUserInfo(ctx context.Context, accessToken string) (u
 	}
 
 	var parsed userInfoResponse
-	if err := json.NewDecoder(resp.Body).Decode(&parsed); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, maxGoogleAPIResponseBytes)).Decode(&parsed); err != nil {
 		return GoogleUser{}, fmt.Errorf("decode google userinfo response: %w", err)
 	}
 	if strings.TrimSpace(parsed.Sub) == "" || strings.TrimSpace(parsed.Email) == "" {

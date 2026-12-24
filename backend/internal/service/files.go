@@ -523,6 +523,12 @@ func (s *PanelService) SaveFileContent(ctx context.Context, user store.User, inp
 		return 0, "", fmt.Errorf("stat target file: %w", lerr)
 	}
 
+	releaseFileLock, lockErr := s.acquireFileWriteLock(user.ID)
+	if lockErr != nil {
+		return 0, "", lockErr
+	}
+	defer releaseFileLock()
+
 	usedBytes, err := s.calculateUserDiskBytes(user.Username)
 	if err != nil {
 		return 0, "", err
@@ -864,6 +870,12 @@ func (s *PanelService) UploadFiles(ctx context.Context, user store.User, rawDir 
 		return UploadResult{}, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "Upload path is not a directory")
 	}
 
+	releaseFileLock, lockErr := s.acquireFileWriteLock(user.ID)
+	if lockErr != nil {
+		return UploadResult{}, lockErr
+	}
+	defer releaseFileLock()
+
 	maxUploadBytes := int64(maxUploadMB) * 1024 * 1024
 	quotaBytes := int64(user.Plan.DiskQuotaMB) * 1024 * 1024
 	usedBytes, err := s.calculateUserDiskBytes(user.Username)
@@ -1177,6 +1189,12 @@ func (s *PanelService) ExtractArchive(ctx context.Context, user store.User, inpu
 	if len(zr.File) > maxZipEntries {
 		return ExtractResult{}, newAppError(http.StatusRequestEntityTooLarge, "ARCHIVE_TOO_LARGE", fmt.Sprintf("ZIP archive exceeds maximum entry count (%d)", maxZipEntries))
 	}
+
+	releaseFileLock, lockErr := s.acquireFileWriteLock(user.ID)
+	if lockErr != nil {
+		return ExtractResult{}, lockErr
+	}
+	defer releaseFileLock()
 
 	usedBytes, err := s.calculateUserDiskBytes(user.Username)
 	if err != nil {
@@ -1736,6 +1754,12 @@ func (s *PanelService) CompressFiles(ctx context.Context, user store.User, input
 		allEntries = append(allEntries, collected...)
 	}
 
+	releaseFileLock, lockErr := s.acquireFileWriteLock(user.ID)
+	if lockErr != nil {
+		return CompressResult{}, lockErr
+	}
+	defer releaseFileLock()
+
 	usedBytes, err := s.calculateUserDiskBytes(user.Username)
 	if err != nil {
 		return CompressResult{}, err
@@ -1987,6 +2011,12 @@ func (s *PanelService) BulkCopyFiles(ctx context.Context, user store.User, input
 			return BulkCopyResult{}, walkErr
 		}
 	}
+
+	releaseFileLock, lockErr := s.acquireFileWriteLock(user.ID)
+	if lockErr != nil {
+		return BulkCopyResult{}, lockErr
+	}
+	defer releaseFileLock()
 
 	usedBytes, err := s.calculateUserDiskBytes(user.Username)
 	if err != nil {

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"strings"
@@ -90,7 +91,7 @@ func (v *CloudflareVerifier) Verify(ctx context.Context, token, remoteIP string)
 	}
 
 	var parsed siteVerifyResponse
-	if err := json.NewDecoder(resp.Body).Decode(&parsed); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&parsed); err != nil {
 		return fmt.Errorf("decode turnstile response: %w", err)
 	}
 	if !parsed.Success {

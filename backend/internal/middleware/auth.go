@@ -85,6 +85,7 @@ func RequireAuthWithRedirect(authSvc *service.AuthService, cookieName, redirectP
 			c.Set(authUserContextKey, user)
 			if impersonator != nil {
 				c.Set(authImpersonatorContextKey, impersonator)
+				c.SetRequest(c.Request().WithContext(service.WithImpersonator(c.Request().Context(), impersonator)))
 			}
 			return next(c)
 		}

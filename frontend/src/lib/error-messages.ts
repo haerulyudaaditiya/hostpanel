@@ -12,6 +12,7 @@ const ERROR_CODE_MESSAGES: Record<string, string> = {
   GIT_DEPLOY_FAILED: "Deploy gagal dijalankan. Periksa riwayat log deploy.",
   BACKUP_TOO_LARGE: "Ukuran cadangan melebihi batas yang diizinkan.",
   BACKUP_IN_PROGRESS: "Proses cadangan atau pemulihan lain masih berjalan.",
+  FILE_OP_IN_PROGRESS: "Operasi file lain sedang berjalan. Tunggu sebentar lalu coba lagi.",
   FILE_TOO_LARGE: "Ukuran file melebihi batas yang diizinkan.",
   UPLOAD_TOO_LARGE: "Ukuran unggahan melebihi batas paket.",
   ARCHIVE_TOO_LARGE: "Ukuran hasil ekstrak arsip melebihi batas atau sisa kuota.",
@@ -102,6 +103,10 @@ export function formatOAuthError(code: string | null): string | null {
       return "Akun GitHub ini sudah terhubung dengan akun HostPanel lain.";
     case "github_app_already_linked":
       return "Instalasi GitHub App ini sudah terhubung dengan akun HostPanel lain.";
+    case "github_required":
+      return "Hubungkan akun GitHub terlebih dahulu sebelum memasang GitHub App.";
+    case "github_app_owner_mismatch":
+      return "Instalasi GitHub App harus milik akun GitHub yang terhubung dengan akun Anda.";
     case "LAST_AUTH_METHOD":
       return "Atur password terlebih dahulu sebelum memutuskan koneksi akun ini.";
     case "account_suspended":

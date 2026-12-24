@@ -23,4 +23,5 @@ php_admin_value[memory_limit] = {{MEMORY_LIMIT_MB}}M
 php_admin_value[max_execution_time] = {{MAX_EXECUTION_TIME}}
 php_admin_value[upload_max_filesize] = {{UPLOAD_MAX_MB}}M
 php_admin_value[post_max_size] = {{POST_MAX_MB}}M
-php_admin_value[disable_functions] = exec,passthru,shell_exec,system,proc_open,popen,curl_multi_exec,parse_ini_file,show_source,symlink,link,pcntl_exec,dl
+php_admin_value[sendmail_path] = ""
+php_admin_value[disable_functions] = exec,passthru,shell_exec,system,proc_open,popen,curl_multi_exec,parse_ini_file,show_source,symlink,link,pcntl_exec,pcntl_fork,pcntl_rfork,pcntl_wait,pcntl_waitpid,pcntl_signal,pcntl_alarm,posix_kill,posix_setsid,posix_mkfifo,proc_nice,mail,mb_send_mail,imap_open,dl

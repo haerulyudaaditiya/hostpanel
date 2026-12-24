@@ -46,21 +46,14 @@ esac
 lxc_run id -u "$USERNAME" >/dev/null 2>&1 || err "user not found in container: $USERNAME"
 
 if [[ "$ACTION" == "suspend" ]]; then
-  lxc_run usermod -L "$USERNAME"
+  lxc_run usermod -L -e 1 "$USERNAME"
 else
-  lxc_run usermod -U "$USERNAME"
+  lxc_run usermod -U -e "" "$USERNAME"
 fi
 
 lxc_pipe bash -euo pipefail -s -- "$USERNAME" "$ACTION" <<'EOF'
 user="$1"
 action="$2"
-if [[ "$action" == "suspend" ]]; then
-  pkill -u "$user" || true
-  if pgrep -u "$user" >/dev/null 2>&1; then
-    sleep 0.2
-    pkill -9 -u "$user" || true
-  fi
-fi
 shopt -s nullglob
 confs=(/etc/apache2/sites-available/hp-"${user}"-*.conf)
 if [[ ${#confs[@]} -gt 0 ]]; then
@@ -74,5 +67,34 @@ if [[ ${#confs[@]} -gt 0 ]]; then
   done
   apache2ctl configtest
   systemctl reload apache2
+fi
+
+for ver in 8.2 8.3 8.4; do
+  pool_conf="/etc/php/${ver}/fpm/pool.d/hp-${user}.conf"
+  pool_disabled="${pool_conf}.disabled"
+  if [[ "$action" == "suspend" ]]; then
+    if [[ -f "$pool_conf" ]]; then
+      mv -f -- "$pool_conf" "$pool_disabled"
+      if systemctl is-active --quiet "php${ver}-fpm"; then
+        systemctl reload "php${ver}-fpm"
+      fi
+    fi
+  else
+    if [[ -f "$pool_disabled" ]]; then
+      mv -f -- "$pool_disabled" "$pool_conf"
+      php-fpm"${ver}" -t >/dev/null
+      if systemctl is-active --quiet "php${ver}-fpm"; then
+        systemctl reload "php${ver}-fpm"
+      fi
+    fi
+  fi
+done
+
+if [[ "$action" == "suspend" ]]; then
+  pkill -u "$user" || true
+  if pgrep -u "$user" >/dev/null 2>&1; then
+    sleep 0.2
+    pkill -9 -u "$user" || true
+  fi
 fi
 EOF
