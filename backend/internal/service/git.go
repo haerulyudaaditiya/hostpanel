@@ -21,7 +21,7 @@ import (
 )
 
 const (
-	webhookDeployTimeout = 130 * time.Second
+	webhookDeployTimeout = 250 * time.Second
 	gitHubSecretBytes    = 32
 	zeroGitCommitSHA     = "0000000000000000000000000000000000000000"
 )
@@ -36,6 +36,7 @@ type UpsertDomainGitInput struct {
 	RepoFullName     string `json:"repo_full_name"`
 	Branch           string `json:"branch"`
 	AutoDeploy       bool   `json:"auto_deploy"`
+	PostDeployPreset string `json:"post_deploy_preset"`
 	RegenerateSecret bool   `json:"regenerate_secret"`
 }
 
@@ -255,6 +256,13 @@ func (s *PanelService) UpsertDomainGit(ctx context.Context, user store.User, dom
 	if err := executor.ValidateGitBranch(branch); err != nil {
 		return UpsertDomainGitResponse{}, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "Nama branch tidak valid.")
 	}
+	preset := strings.TrimSpace(input.PostDeployPreset)
+	if preset == "" {
+		preset = store.GitPostDeployNone
+	}
+	if err := executor.ValidateGitPostDeployPreset(preset); err != nil {
+		return UpsertDomainGitResponse{}, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "Preset pasca-deploy tidak valid.")
+	}
 
 	existing, err := s.store.GetDomainGitConfig(ctx, domainID)
 	hasExistingSecret := err == nil && existing.WebhookSecretEnc != ""
@@ -279,7 +287,7 @@ func (s *PanelService) UpsertDomainGit(ctx context.Context, user store.User, dom
 		secretEnc = enc
 	}
 
-	saved, err := s.store.UpsertDomainGitConfig(ctx, domainID, repo, branch, input.AutoDeploy, secretEnc)
+	saved, err := s.store.UpsertDomainGitConfig(ctx, domainID, repo, branch, input.AutoDeploy, preset, secretEnc)
 	if err != nil {
 		return UpsertDomainGitResponse{}, err
 	}
@@ -373,11 +381,13 @@ func (s *PanelService) runAndRecordGitDeploy(
 ) (store.GitDeployLog, error) {
 	started := time.Now()
 	res, err := s.exec.GitDeploy(ctx, executor.GitDeployRequest{
-		Username:     user.Username,
-		Subdomain:    domain.Subdomain,
-		RepoFullName: gitCfg.RepoFullName,
-		Branch:       gitCfg.Branch,
-		AccessToken:  accessToken,
+		Username:         user.Username,
+		Subdomain:        domain.Subdomain,
+		RepoFullName:     gitCfg.RepoFullName,
+		Branch:           gitCfg.Branch,
+		PHPVersion:       domain.PHPVersion,
+		PostDeployPreset: gitCfg.PostDeployPreset,
+		AccessToken:      accessToken,
 	})
 	durationMS := time.Since(started).Milliseconds()
 
@@ -409,7 +419,7 @@ func (s *PanelService) runAndRecordGitDeploy(
 
 	actorID := user.ID
 	targetUserID := user.ID
-	details := fmt.Sprintf("subdomain=%s repo=%s branch=%s trigger=%s status=%s", domain.Subdomain, gitCfg.RepoFullName, gitCfg.Branch, trigger, status)
+	details := fmt.Sprintf("subdomain=%s repo=%s branch=%s preset=%s trigger=%s status=%s", domain.Subdomain, gitCfg.RepoFullName, gitCfg.Branch, gitCfg.PostDeployPreset, trigger, status)
 	if auditErr := s.store.InsertAuditLog(persistCtx, store.AuditLogWrite{
 		ActorUserID:  &actorID,
 		TargetUserID: &targetUserID,

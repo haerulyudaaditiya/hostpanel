@@ -88,8 +88,8 @@ func TestMigrateAndIdempotency(t *testing.T) {
 	if err := st.DB().QueryRowContext(ctx, `PRAGMA user_version;`).Scan(&uv); err != nil {
 		t.Fatalf("read user_version: %v", err)
 	}
-	if uv != 10 {
-		t.Fatalf("user_version = %d, want 10", uv)
+	if uv != 11 {
+		t.Fatalf("user_version = %d, want 11", uv)
 	}
 }
 
@@ -482,8 +482,8 @@ func TestMigrateV2ToV3AuditLogsAndIndexes(t *testing.T) {
 	if err := st.DB().QueryRowContext(ctx, `PRAGMA user_version`).Scan(&version); err != nil {
 		t.Fatalf("read user_version: %v", err)
 	}
-	if version != 10 {
-		t.Fatalf("user_version = %d, want 10", version)
+	if version != 11 {
+		t.Fatalf("user_version = %d, want 11", version)
 	}
 
 	var targetUserID sql.NullInt64
@@ -658,8 +658,8 @@ func TestMigrateV3ToV4PreservesDataAndIdempotency(t *testing.T) {
 	if err := st.DB().QueryRowContext(ctx, `PRAGMA user_version`).Scan(&version); err != nil {
 		t.Fatalf("read user_version: %v", err)
 	}
-	if version != 10 {
-		t.Fatalf("user_version = %d, want 10", version)
+	if version != 11 {
+		t.Fatalf("user_version = %d, want 11", version)
 	}
 
 	u, err := st.GetUserByEmail(ctx, "alice@example.test")
@@ -810,8 +810,8 @@ func TestMigrateV4ToV5PreservesDataAndConstraints(t *testing.T) {
 	if err := st.DB().QueryRowContext(ctx, `PRAGMA user_version`).Scan(&uv); err != nil {
 		t.Fatalf("read user_version: %v", err)
 	}
-	if uv != 10 {
-		t.Fatalf("user_version = %d, want 10", uv)
+	if uv != 11 {
+		t.Fatalf("user_version = %d, want 11", uv)
 	}
 
 	u, err := st.GetUserByEmail(ctx, "alice@example.test")
@@ -926,8 +926,8 @@ func TestMigrateV5ToV6AndClientBackupsCRUD(t *testing.T) {
 	if err := st.DB().QueryRowContext(ctx, `PRAGMA user_version`).Scan(&uv); err != nil {
 		t.Fatalf("read user_version: %v", err)
 	}
-	if uv != 10 {
-		t.Fatalf("user_version = %d, want 10", uv)
+	if uv != 11 {
+		t.Fatalf("user_version = %d, want 11", uv)
 	}
 
 	if _, err := st.DB().ExecContext(ctx,
@@ -1071,8 +1071,8 @@ func TestMigrateV6ToV7AndTOTPLifecycle(t *testing.T) {
 	if err := st.DB().QueryRowContext(ctx, `PRAGMA user_version`).Scan(&uv); err != nil {
 		t.Fatalf("read user_version: %v", err)
 	}
-	if uv != 10 {
-		t.Fatalf("user_version = %d, want 10", uv)
+	if uv != 11 {
+		t.Fatalf("user_version = %d, want 11", uv)
 	}
 
 	admin, err := st.GetUserByEmail(ctx, "admin@example.test")
@@ -1183,8 +1183,8 @@ func TestMigrateV7ToV8AndGitHubConnection(t *testing.T) {
 	if err := st.DB().QueryRowContext(ctx, `PRAGMA user_version`).Scan(&uv); err != nil {
 		t.Fatalf("read user_version: %v", err)
 	}
-	if uv != 10 {
-		t.Fatalf("user_version = %d, want 10", uv)
+	if uv != 11 {
+		t.Fatalf("user_version = %d, want 11", uv)
 	}
 
 	u1, err := st.GetUserByEmail(ctx, "one@example.test")
@@ -1345,11 +1345,11 @@ func TestMigrateV8ToV9AndGitDeployLogsPruning(t *testing.T) {
 	if err := st.DB().QueryRowContext(ctx, `PRAGMA user_version`).Scan(&uv); err != nil {
 		t.Fatalf("read user_version: %v", err)
 	}
-	if uv != 10 {
-		t.Fatalf("user_version = %d, want 10", uv)
+	if uv != 11 {
+		t.Fatalf("user_version = %d, want 11", uv)
 	}
 
-	cfg, err := st.UpsertDomainGitConfig(ctx, 1, "octocat/myapp", "main", true, "v1:secret")
+	cfg, err := st.UpsertDomainGitConfig(ctx, 1, "octocat/myapp", "main", true, GitPostDeployNone, "v1:secret")
 	if err != nil {
 		t.Fatalf("UpsertDomainGitConfig: %v", err)
 	}
@@ -1358,12 +1358,12 @@ func TestMigrateV8ToV9AndGitDeployLogsPruning(t *testing.T) {
 	}
 
 	// Empty secret on subsequent upsert preserves existing encrypted secret.
-	cfg2, err := st.UpsertDomainGitConfig(ctx, 1, "octocat/myapp", "develop", false, "")
+	cfg2, err := st.UpsertDomainGitConfig(ctx, 1, "octocat/myapp", "develop", false, GitPostDeployComposerInstall, "")
 	if err != nil {
 		t.Fatalf("second UpsertDomainGitConfig: %v", err)
 	}
-	if cfg2.WebhookSecretEnc != "v1:secret" || !cfg2.HasWebhookSecret || cfg2.Branch != "develop" || cfg2.AutoDeploy {
-		t.Fatalf("expected secret preserved on upsert: %+v", cfg2)
+	if cfg2.WebhookSecretEnc != "v1:secret" || !cfg2.HasWebhookSecret || cfg2.Branch != "develop" || cfg2.AutoDeploy || cfg2.PostDeployPreset != GitPostDeployComposerInstall {
+		t.Fatalf("expected secret preserved and preset updated on upsert: %+v", cfg2)
 	}
 
 	if err := st.UpdateDomainGitDeployResult(ctx, 1, "abc1234", "initial deploy", GitDeployStatusSuccess); err != nil {
@@ -1513,8 +1513,8 @@ func TestMigrateV9ToV10AndGitHubInstallation(t *testing.T) {
 	if err := st.DB().QueryRowContext(ctx, `PRAGMA user_version`).Scan(&uv); err != nil {
 		t.Fatalf("read user_version: %v", err)
 	}
-	if uv != 10 {
-		t.Fatalf("user_version = %d, want 10", uv)
+	if uv != 11 {
+		t.Fatalf("user_version = %d, want 11", uv)
 	}
 
 	uA, err := st.UpdateUserGitHubInstallation(ctx, 1, 9001, "octocat")
@@ -1532,10 +1532,10 @@ func TestMigrateV9ToV10AndGitHubInstallation(t *testing.T) {
 		t.Fatalf("GetUserByGitHubInstallationID = %+v, err = %v", found, err)
 	}
 
-	if _, err := st.UpsertDomainGitConfig(ctx, 1, "octocat/site", "main", true, ""); err != nil {
+	if _, err := st.UpsertDomainGitConfig(ctx, 1, "octocat/site", "main", true, GitPostDeployNone, ""); err != nil {
 		t.Fatalf("upsert app1: %v", err)
 	}
-	if _, err := st.UpsertDomainGitConfig(ctx, 2, "octocat/site", "main", false, ""); err != nil {
+	if _, err := st.UpsertDomainGitConfig(ctx, 2, "octocat/site", "main", false, GitPostDeployNone, ""); err != nil {
 		t.Fatalf("upsert app2: %v", err)
 	}
 	targets, err := st.ListAutoDeployTargetsByRepo(ctx, 1, "Octocat/Site", "main")
@@ -1548,5 +1548,110 @@ func TestMigrateV9ToV10AndGitHubInstallation(t *testing.T) {
 	}
 	if _, err := st.GetUserByGitHubInstallationID(ctx, 9001); err != ErrNotFound {
 		t.Fatalf("expected ErrNotFound after clear, got %v", err)
+	}
+}
+
+func TestMigrateV10ToV11AndPostDeployPreset(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	st, err := Open(ctx, filepath.Join(t.TempDir(), "v10.db"))
+	if err != nil {
+		t.Fatalf("Open() error = %v", err)
+	}
+	defer func() {
+		if closeErr := st.Close(); closeErr != nil {
+			t.Errorf("Close() error = %v", closeErr)
+		}
+	}()
+
+	v10Stmts := []string{
+		`CREATE TABLE users (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			name TEXT NOT NULL,
+			username TEXT UNIQUE,
+			email TEXT NOT NULL UNIQUE,
+			password_hash TEXT NOT NULL DEFAULT '',
+			google_sub TEXT,
+			github_id TEXT,
+			github_username TEXT NOT NULL DEFAULT '',
+			github_token_enc TEXT NOT NULL DEFAULT '',
+			github_scope TEXT NOT NULL DEFAULT '',
+			github_connected_at DATETIME,
+			github_installation_id INTEGER,
+			github_installation_account TEXT NOT NULL DEFAULT '',
+			role TEXT NOT NULL,
+			status TEXT NOT NULL,
+			plan_id INTEGER,
+			token_version INTEGER NOT NULL DEFAULT 1,
+			created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+		)`,
+		`CREATE TABLE domains (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+			subdomain TEXT NOT NULL UNIQUE,
+			php_version TEXT NOT NULL DEFAULT '8.3',
+			docroot_subpath TEXT NOT NULL DEFAULT '',
+			maintenance_mode INTEGER NOT NULL DEFAULT 0,
+			created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+		)`,
+		`CREATE TABLE domain_git_configs (
+			domain_id INTEGER PRIMARY KEY REFERENCES domains(id) ON DELETE CASCADE,
+			repo_full_name TEXT NOT NULL,
+			branch TEXT NOT NULL,
+			auto_deploy INTEGER NOT NULL DEFAULT 0,
+			webhook_secret_enc TEXT NOT NULL DEFAULT '',
+			last_commit_sha TEXT NOT NULL DEFAULT '',
+			last_commit_message TEXT NOT NULL DEFAULT '',
+			last_deploy_status TEXT NOT NULL DEFAULT '',
+			last_deployed_at DATETIME,
+			created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+		)`,
+		`INSERT INTO users (name, username, email, role, status) VALUES ('A', 'usera', 'a@example.test', 'user', 'active')`,
+		`INSERT INTO domains (user_id, subdomain, php_version) VALUES (1, 'laravel', '8.4')`,
+		`INSERT INTO domain_git_configs (domain_id, repo_full_name, branch, auto_deploy) VALUES (1, 'octocat/laravel', 'main', 1)`,
+		`PRAGMA user_version = 10`,
+	}
+	for _, stmt := range v10Stmts {
+		if _, err := st.DB().ExecContext(ctx, stmt); err != nil {
+			t.Fatalf("seed v10 stmt error = %v", err)
+		}
+	}
+
+	if err := st.Migrate(ctx); err != nil {
+		t.Fatalf("Migrate() v10->v11 error = %v", err)
+	}
+	if err := st.Migrate(ctx); err != nil {
+		t.Fatalf("second Migrate() error = %v", err)
+	}
+
+	var uv int
+	if err := st.DB().QueryRowContext(ctx, `PRAGMA user_version`).Scan(&uv); err != nil {
+		t.Fatalf("read user_version: %v", err)
+	}
+	if uv != 11 {
+		t.Fatalf("user_version = %d, want 11", uv)
+	}
+
+	existing, err := st.GetDomainGitConfig(ctx, 1)
+	if err != nil {
+		t.Fatalf("GetDomainGitConfig after v11 migration: %v", err)
+	}
+	if existing.PostDeployPreset != GitPostDeployNone || existing.RepoFullName != "octocat/laravel" {
+		t.Fatalf("expected existing row preserved with default preset 'none', got %+v", existing)
+	}
+
+	updated, err := st.UpsertDomainGitConfig(ctx, 1, "octocat/laravel", "main", true, GitPostDeployComposerInstall, "")
+	if err != nil {
+		t.Fatalf("UpsertDomainGitConfig composer_install: %v", err)
+	}
+	if updated.PostDeployPreset != GitPostDeployComposerInstall {
+		t.Fatalf("PostDeployPreset = %q, want %q", updated.PostDeployPreset, GitPostDeployComposerInstall)
+	}
+	targets, err := st.ListAutoDeployTargetsByRepo(ctx, 1, "octocat/laravel", "main")
+	if err != nil || len(targets) != 1 || targets[0].Config.PostDeployPreset != GitPostDeployComposerInstall {
+		t.Fatalf("ListAutoDeployTargetsByRepo = %+v, err = %v", targets, err)
 	}
 }

@@ -14,6 +14,9 @@ const (
 	GitDeployStatusSuccess = "success"
 	GitDeployStatusFailed  = "failed"
 
+	GitPostDeployNone            = "none"
+	GitPostDeployComposerInstall = "composer_install"
+
 	maxGitDeployLogsPerDomain = 10
 )
 
@@ -22,6 +25,7 @@ type DomainGitConfig struct {
 	RepoFullName      string  `json:"repo_full_name"`
 	Branch            string  `json:"branch"`
 	AutoDeploy        bool    `json:"auto_deploy"`
+	PostDeployPreset  string  `json:"post_deploy_preset"`
 	WebhookSecretEnc  string  `json:"-"`
 	HasWebhookSecret  bool    `json:"has_webhook_secret"`
 	LastCommitSHA     string  `json:"last_commit_sha"`
@@ -52,7 +56,7 @@ type AutoDeployTarget struct {
 func (s *Store) ListAutoDeployTargetsByRepo(ctx context.Context, userID int64, repoFullName, branch string) (targets []AutoDeployTarget, retErr error) {
 	const query = `
 		SELECT d.id, d.user_id, d.subdomain, d.php_version, d.docroot_subpath, d.maintenance_mode, d.created_at, d.updated_at,
-		       c.domain_id, c.repo_full_name, c.branch, c.auto_deploy, c.webhook_secret_enc,
+		       c.domain_id, c.repo_full_name, c.branch, c.auto_deploy, c.post_deploy_preset, c.webhook_secret_enc,
 		       c.last_commit_sha, c.last_commit_message, c.last_deploy_status, c.last_deployed_at,
 		       c.created_at, c.updated_at
 		FROM domains d
@@ -85,7 +89,7 @@ func (s *Store) ListAutoDeployTargetsByRepo(ctx context.Context, userID int64, r
 			&t.Domain.ID, &t.Domain.UserID, &t.Domain.Subdomain, &t.Domain.PHPVersion,
 			&t.Domain.DocrootSubpath, &maintInt, &t.Domain.CreatedAt, &t.Domain.UpdatedAt,
 			&t.Config.DomainID, &t.Config.RepoFullName, &t.Config.Branch, &autoDeployInt,
-			&t.Config.WebhookSecretEnc, &t.Config.LastCommitSHA, &t.Config.LastCommitMessage,
+			&t.Config.PostDeployPreset, &t.Config.WebhookSecretEnc, &t.Config.LastCommitSHA, &t.Config.LastCommitMessage,
 			&t.Config.LastDeployStatus, &lastDeployedAt, &t.Config.CreatedAt, &t.Config.UpdatedAt,
 		); err != nil {
 			return nil, fmt.Errorf("scan auto deploy target: %w", err)
@@ -107,7 +111,7 @@ func (s *Store) ListAutoDeployTargetsByRepo(ctx context.Context, userID int64, r
 
 func (s *Store) GetDomainGitConfig(ctx context.Context, domainID int64) (DomainGitConfig, error) {
 	const query = `
-		SELECT domain_id, repo_full_name, branch, auto_deploy, webhook_secret_enc,
+		SELECT domain_id, repo_full_name, branch, auto_deploy, post_deploy_preset, webhook_secret_enc,
 		       last_commit_sha, last_commit_message, last_deploy_status, last_deployed_at,
 		       created_at, updated_at
 		FROM domain_git_configs
@@ -123,6 +127,7 @@ func (s *Store) GetDomainGitConfig(ctx context.Context, domainID int64) (DomainG
 		&cfg.RepoFullName,
 		&cfg.Branch,
 		&autoDeployInt,
+		&cfg.PostDeployPreset,
 		&cfg.WebhookSecretEnc,
 		&cfg.LastCommitSHA,
 		&cfg.LastCommitMessage,
@@ -146,21 +151,25 @@ func (s *Store) GetDomainGitConfig(ctx context.Context, domainID int64) (DomainG
 	return cfg, nil
 }
 
-func (s *Store) UpsertDomainGitConfig(ctx context.Context, domainID int64, repoFullName, branch string, autoDeploy bool, webhookSecretEnc string) (DomainGitConfig, error) {
+func (s *Store) UpsertDomainGitConfig(ctx context.Context, domainID int64, repoFullName, branch string, autoDeploy bool, postDeployPreset, webhookSecretEnc string) (DomainGitConfig, error) {
+	if postDeployPreset == "" {
+		postDeployPreset = GitPostDeployNone
+	}
 	const query = `
-		INSERT INTO domain_git_configs (domain_id, repo_full_name, branch, auto_deploy, webhook_secret_enc)
-		VALUES (?, ?, ?, ?, ?)
+		INSERT INTO domain_git_configs (domain_id, repo_full_name, branch, auto_deploy, post_deploy_preset, webhook_secret_enc)
+		VALUES (?, ?, ?, ?, ?, ?)
 		ON CONFLICT(domain_id) DO UPDATE SET
 			repo_full_name = excluded.repo_full_name,
 			branch = excluded.branch,
 			auto_deploy = excluded.auto_deploy,
+			post_deploy_preset = excluded.post_deploy_preset,
 			webhook_secret_enc = CASE
 				WHEN excluded.webhook_secret_enc != '' THEN excluded.webhook_secret_enc
 				ELSE domain_git_configs.webhook_secret_enc
 			END,
 			updated_at = CURRENT_TIMESTAMP`
 
-	if _, err := s.db.ExecContext(ctx, query, domainID, repoFullName, branch, boolToInt(autoDeploy), webhookSecretEnc); err != nil {
+	if _, err := s.db.ExecContext(ctx, query, domainID, repoFullName, branch, boolToInt(autoDeploy), postDeployPreset, webhookSecretEnc); err != nil {
 		return DomainGitConfig{}, fmt.Errorf("upsert domain git config %d: %w", domainID, err)
 	}
 	return s.GetDomainGitConfig(ctx, domainID)

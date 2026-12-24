@@ -142,6 +142,7 @@ CREATE TABLE IF NOT EXISTS domain_git_configs (
     repo_full_name TEXT NOT NULL,
     branch TEXT NOT NULL,
     auto_deploy INTEGER NOT NULL DEFAULT 0 CHECK (auto_deploy IN (0, 1)),
+    post_deploy_preset TEXT NOT NULL DEFAULT 'none' CHECK (post_deploy_preset IN ('none', 'composer_install')),
     webhook_secret_enc TEXT NOT NULL DEFAULT '',
     last_commit_sha TEXT NOT NULL DEFAULT '',
     last_commit_message TEXT NOT NULL DEFAULT '',

@@ -240,12 +240,30 @@ func (l *LinuxExecutor) GitDeploy(ctx context.Context, req GitDeployRequest) (Gi
 	if err := ValidateGitHubToken(req.AccessToken); err != nil {
 		return GitDeployResult{}, err
 	}
+	phpVersion := strings.TrimSpace(req.PHPVersion)
+	if phpVersion == "" {
+		phpVersion = "8.3"
+	}
+	if err := ValidatePHPVersion(phpVersion, l.enabledPHPVersions); err != nil {
+		return GitDeployResult{}, err
+	}
+	preset := strings.TrimSpace(req.PostDeployPreset)
+	if preset == "" {
+		preset = "none"
+	}
+	if err := ValidateGitPostDeployPreset(preset); err != nil {
+		return GitDeployResult{}, err
+	}
 
-	deployCtx, cancel := context.WithTimeout(ctx, 130*time.Second)
+	timeout := 130 * time.Second
+	if preset == "composer_install" {
+		timeout = 240 * time.Second
+	}
+	deployCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
 	script := filepath.Join(l.scriptsDir, "provision-user.sh")
-	out, err := l.run(deployCtx, req.AccessToken+"\n", "sudo", script, "--git-deploy", req.Username, req.Subdomain, req.RepoFullName, req.Branch)
+	out, err := l.run(deployCtx, req.AccessToken+"\n", "sudo", script, "--git-deploy", req.Username, req.Subdomain, req.RepoFullName, req.Branch, phpVersion, preset)
 	sanitized := sanitizeGitOutput(string(out), req.AccessToken)
 	sha, msg, cleaned := parseGitDeployMarkers(sanitized)
 	res := GitDeployResult{

@@ -17,6 +17,7 @@ import {
   type DomainGitConfig,
   type GitDeployLog,
   type GitHubRepo,
+  type GitPostDeployPreset,
   type PanelDomain,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -45,6 +46,7 @@ export function DomainGitDeployTab({ domain, onDeployed }: DomainGitDeployTabPro
   const repoSearchId = useId();
   const repoSelectId = useId();
   const branchSelectId = useId();
+  const postDeploySelectId = useId();
   const autoDeployId = useId();
 
   const [loading, setLoading] = useState(false);
@@ -61,6 +63,7 @@ export function DomainGitDeployTab({ domain, onDeployed }: DomainGitDeployTabPro
   const [selectedRepo, setSelectedRepo] = useState("");
   const [branches, setBranches] = useState<string[]>([]);
   const [selectedBranch, setSelectedBranch] = useState("main");
+  const [postDeployPreset, setPostDeployPreset] = useState<GitPostDeployPreset>("none");
   const [autoDeploy, setAutoDeploy] = useState(false);
   const [loadingBranches, setLoadingBranches] = useState(false);
 
@@ -97,10 +100,12 @@ export function DomainGitDeployTab({ domain, onDeployed }: DomainGitDeployTabPro
           if (gitRes.config) {
             setSelectedRepo(gitRes.config.repo_full_name);
             setSelectedBranch(gitRes.config.branch);
+            setPostDeployPreset(gitRes.config.post_deploy_preset ?? "none");
             setAutoDeploy(gitRes.config.auto_deploy);
           } else {
             setSelectedRepo("");
             setSelectedBranch("main");
+            setPostDeployPreset("none");
             setAutoDeploy(false);
           }
         } else {
@@ -206,6 +211,7 @@ export function DomainGitDeployTab({ domain, onDeployed }: DomainGitDeployTabPro
       ? selectedRepo !== "" && selectedBranch !== ""
       : selectedRepo !== config.repo_full_name ||
         selectedBranch !== config.branch ||
+        postDeployPreset !== config.post_deploy_preset ||
         autoDeploy !== config.auto_deploy;
 
   async function handleSave(regenerateSecret = false) {
@@ -224,6 +230,7 @@ export function DomainGitDeployTab({ domain, onDeployed }: DomainGitDeployTabPro
         repo_full_name: selectedRepo,
         branch: selectedBranch,
         auto_deploy: autoDeploy,
+        post_deploy_preset: postDeployPreset,
         regenerate_secret: regenerateSecret,
       });
       setConfig(res.config);
@@ -292,6 +299,7 @@ export function DomainGitDeployTab({ domain, onDeployed }: DomainGitDeployTabPro
       setOneTimeSecret("");
       setSelectedRepo("");
       setSelectedBranch("main");
+      setPostDeployPreset("none");
       setAutoDeploy(false);
       setDisconnectOpen(false);
       toast.success("Koneksi repositori diputuskan. File situs tetap tersimpan.");
@@ -519,6 +527,30 @@ export function DomainGitDeployTab({ domain, onDeployed }: DomainGitDeployTabPro
               )}
             </Select>
           </div>
+        </div>
+
+        <div className="space-y-1.5">
+          <Label htmlFor={postDeploySelectId}>Langkah Pasca-Deploy</Label>
+          <Select
+            id={postDeploySelectId}
+            value={postDeployPreset}
+            onChange={(e) => setPostDeployPreset(e.target.value as GitPostDeployPreset)}
+            disabled={busy || isImpersonating}
+            className="h-11 w-full sm:h-9"
+          >
+            <option value="none">Tidak ada (PHP Native / Statis)</option>
+            <option value="composer_install">Composer Install (Laravel / CodeIgniter 4)</option>
+          </Select>
+          {postDeployPreset === "composer_install" ? (
+            <p className="text-xs text-text-secondary">
+              Menjalankan{" "}
+              <span className="font-mono text-[11px] text-text-primary">
+                composer install --no-dev --optimize-autoloader --no-scripts
+              </span>{" "}
+              dengan PHP {domain.php_version} (batas 512 MB, timeout 3 menit) jika{" "}
+              <span className="font-mono text-[11px] text-text-primary">composer.json</span> tersedia.
+            </p>
+          ) : null}
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border-hairline bg-surface-inset px-3.5 py-3">
