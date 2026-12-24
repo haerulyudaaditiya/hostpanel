@@ -63,6 +63,8 @@ const AUDIT_ACTION_META: Record<string, { label: string; tone: StatusTone }> = {
   "auth.google_disconnected": { label: "Google Diputuskan", tone: "pending" },
   "auth.github_connected": { label: "GitHub Terhubung", tone: "info" },
   "auth.github_disconnected": { label: "GitHub Diputuskan", tone: "pending" },
+  "auth.github_app_installed": { label: "GitHub App Terpasang", tone: "info" },
+  "auth.github_app_disconnected": { label: "GitHub App Diputuskan", tone: "pending" },
   "auth.logout_all": { label: "Keluar Semua Sesi", tone: "pending" },
   "auth.2fa_enable": { label: "Aktifkan 2FA", tone: "active" },
   "auth.2fa_disable": { label: "Nonaktifkan 2FA", tone: "pending" },

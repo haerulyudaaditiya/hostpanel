@@ -48,6 +48,7 @@ export function DomainGitDeployTab({ domain, onDeployed }: DomainGitDeployTabPro
   const autoDeployId = useId();
 
   const [loading, setLoading] = useState(false);
+  const [githubAppEnabled, setGithubAppEnabled] = useState<boolean | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [githubAuthError, setGithubAuthError] = useState(false);
   const [config, setConfig] = useState<DomainGitConfig | null>(null);
@@ -78,9 +79,14 @@ export function DomainGitDeployTab({ domain, onDeployed }: DomainGitDeployTabPro
       setGithubAuthError(false);
       setOneTimeSecret("");
       try {
+        const status = await api.publicStatus().catch(() => null);
+        const appMode = Boolean(status?.github_app_enabled);
+        setGithubAppEnabled(appMode);
+        const canFetchRepos = appMode ? Boolean(user?.github_app_installed) : Boolean(user?.github_connected);
+
         const [gitResult, reposResult] = await Promise.allSettled([
           api.panelGetDomainGit(domainId),
-          user?.github_connected ? api.panelListGitHubRepos() : Promise.resolve([]),
+          canFetchRepos ? api.panelListGitHubRepos() : Promise.resolve([]),
         ]);
 
         if (gitResult.status === "fulfilled") {
@@ -116,15 +122,19 @@ export function DomainGitDeployTab({ domain, onDeployed }: DomainGitDeployTabPro
         setLoading(false);
       }
     },
-    [user?.github_connected],
+    [user?.github_connected, user?.github_app_installed],
   );
 
   useEffect(() => {
     void loadGitData(domain.id);
   }, [domain.id, loadGitData]);
 
+  const canAccessGitHub = githubAppEnabled
+    ? Boolean(user?.github_app_installed)
+    : Boolean(user?.github_connected);
+
   useEffect(() => {
-    if (!user?.github_connected || !selectedRepo) {
+    if (!canAccessGitHub || !selectedRepo) {
       setBranches([]);
       return;
     }
@@ -165,7 +175,7 @@ export function DomainGitDeployTab({ domain, onDeployed }: DomainGitDeployTabPro
     return () => {
       active = false;
     };
-  }, [user?.github_connected, selectedRepo, selectedBranch, repos]);
+  }, [canAccessGitHub, selectedRepo, selectedBranch, repos]);
 
   const filteredRepos = useMemo(() => {
     const q = repoSearch.trim().toLowerCase();
@@ -294,7 +304,44 @@ export function DomainGitDeployTab({ domain, onDeployed }: DomainGitDeployTabPro
 
   const busy = saving || deploying || regenerating || disconnecting;
 
-  if (!user?.github_connected) {
+  if (githubAppEnabled === null && loading) {
+    return (
+      <div className="space-y-4" aria-busy="true">
+        <Skeleton className="h-56 w-full rounded-lg" />
+        <Skeleton className="h-36 w-full rounded-lg" />
+      </div>
+    );
+  }
+
+  if (githubAppEnabled && !user?.github_app_installed) {
+    return (
+      <section className="surface-card rounded-lg p-5">
+        <h3 className="text-[15px] font-semibold tracking-[-0.015em] text-text-primary">
+          Pasang GitHub App untuk Git Deploy
+        </h3>
+        <p className="mt-1.5 text-sm text-text-secondary">
+          Pilih repository tertentu yang diizinkan untuk HostPanel. Login GitHub tidak pernah
+          mengakses kode privat Anda secara otomatis.
+        </p>
+        <div className="mt-4">
+          {isImpersonating ? (
+            <Button type="button" variant="primary" size="sm" disabled className="h-11 sm:h-9">
+              Pilih Repository di GitHub
+            </Button>
+          ) : (
+            <a
+              href="/api/panel/github/app/install"
+              className={cn(buttonVariants({ variant: "primary", size: "sm" }), "h-11 sm:h-9")}
+            >
+              Pilih Repository di GitHub
+            </a>
+          )}
+        </div>
+      </section>
+    );
+  }
+
+  if (!githubAppEnabled && !user?.github_connected) {
     return (
       <section className="surface-card rounded-lg p-5">
         <h3 className="text-[15px] font-semibold tracking-[-0.015em] text-text-primary">
@@ -352,10 +399,10 @@ export function DomainGitDeployTab({ domain, onDeployed }: DomainGitDeployTabPro
             </Button>
           ) : (
             <a
-              href="/api/panel/github/connect"
+              href={githubAppEnabled ? "/api/panel/github/app/install" : "/api/panel/github/connect"}
               className={cn(buttonVariants({ variant: "secondary", size: "sm" }), "h-11 sm:h-9")}
             >
-              Hubungkan Ulang GitHub
+              {githubAppEnabled ? "Hubungkan Ulang GitHub App" : "Hubungkan Ulang GitHub"}
             </a>
           )}
         </div>
@@ -380,14 +427,35 @@ export function DomainGitDeployTab({ domain, onDeployed }: DomainGitDeployTabPro
       ) : null}
 
       <section className="surface-card space-y-4 rounded-lg p-5">
-        <div>
-          <h3 className="text-[15px] font-semibold tracking-[-0.015em] text-text-primary">
-            Konfigurasi Repositori
-          </h3>
-          <p className="mt-1 text-xs text-text-secondary">
-            Deploy repositori GitHub langsung ke{" "}
-            <span className="font-mono text-text-primary">/{domain.subdomain}/public_html</span>.
-          </p>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h3 className="text-[15px] font-semibold tracking-[-0.015em] text-text-primary">
+              Konfigurasi Repositori
+            </h3>
+            <p className="mt-1 text-xs text-text-secondary">
+              {githubAppEnabled && user?.github_installation_account ? (
+                <>
+                  Terhubung ke GitHub App ·{" "}
+                  <span className="font-mono text-text-primary">
+                    @{user.github_installation_account}
+                  </span>
+                </>
+              ) : (
+                <>
+                  Deploy repositori GitHub langsung ke{" "}
+                  <span className="font-mono text-text-primary">/{domain.subdomain}/public_html</span>.
+                </>
+              )}
+            </p>
+          </div>
+          {githubAppEnabled && !isImpersonating ? (
+            <a
+              href="/api/panel/github/app/install"
+              className={cn(buttonVariants({ variant: "secondary", size: "sm" }), "h-11 sm:h-8")}
+            >
+              Kelola Akses Repository
+            </a>
+          ) : null}
         </div>
 
         <div className="space-y-1.5">
@@ -456,7 +524,7 @@ export function DomainGitDeployTab({ domain, onDeployed }: DomainGitDeployTabPro
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border-hairline bg-surface-inset px-3.5 py-3">
           <div>
             <Label htmlFor={autoDeployId} className="cursor-pointer text-sm font-medium text-text-primary">
-              Auto-Deploy Webhook
+              {githubAppEnabled ? "Auto-Deploy Otomatis saat Push" : "Auto-Deploy Webhook"}
             </Label>
             <p className="mt-0.5 text-xs text-text-secondary">
               Jalankan deploy otomatis setiap ada push ke branch terpilih.
@@ -512,7 +580,7 @@ export function DomainGitDeployTab({ domain, onDeployed }: DomainGitDeployTabPro
         </div>
       </section>
 
-      {config && (autoDeploy || config.auto_deploy) ? (
+      {!githubAppEnabled && config && (autoDeploy || config.auto_deploy) ? (
         <section className="surface-card space-y-3 rounded-lg p-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>

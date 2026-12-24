@@ -135,10 +135,11 @@ type ResetDatabasePasswordResult struct {
 }
 
 type PanelService struct {
-	store  *store.Store
-	exec   executor.Executor
-	cfg    config.Config
-	github oauth.GitHubProvider
+	store     *store.Store
+	exec      executor.Executor
+	cfg       config.Config
+	github    oauth.GitHubProvider
+	githubApp oauth.GitHubAppProvider
 
 	phpExtMu    sync.Mutex
 	phpExtCache map[string]phpExtCacheEntry
@@ -168,6 +169,10 @@ func NewPanelService(st *store.Store, exec executor.Executor, cfg config.Config,
 		activeBackupUsers: make(map[int64]bool),
 		activeGitDeploys:  make(map[int64]bool),
 	}
+}
+
+func (s *PanelService) SetGitHubApp(app oauth.GitHubAppProvider) {
+	s.githubApp = app
 }
 
 func buildUserPHPConfig(user store.User, planOverride *store.Plan) executor.PHPConfig {

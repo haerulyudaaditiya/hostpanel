@@ -23,7 +23,7 @@ const (
 	defaultGitHubUserURL    = "https://api.github.com/user"
 	defaultGitHubEmailsURL  = "https://api.github.com/user/emails"
 	defaultGitHubAPIBaseURL = "https://api.github.com"
-	githubOAuthScope        = "read:user user:email repo"
+	githubOAuthScope        = "read:user user:email"
 )
 
 var (

@@ -9,8 +9,10 @@ import (
 )
 
 const (
-	uploadPath          = "/api/panel/files/upload"
+	uploadPath           = "/api/panel/files/upload"
 	githubWebhookPrefix = "/api/webhooks/github/"
+	// #nosec G101 -- webhook route path constant, not a credential
+	githubAppWebhookPath = "/api/webhooks/github-app"
 )
 
 func StrictCSRF(appOrigin string) echo.MiddlewareFunc {
@@ -21,7 +23,7 @@ func StrictCSRF(appOrigin string) echo.MiddlewareFunc {
 				return next(c)
 			}
 			// GitHub webhooks authenticate via HMAC-SHA256 signature, not browser cookies.
-			if strings.HasPrefix(req.URL.Path, githubWebhookPrefix) {
+			if req.URL.Path == githubAppWebhookPath || strings.HasPrefix(req.URL.Path, githubWebhookPrefix) {
 				return next(c)
 			}
 

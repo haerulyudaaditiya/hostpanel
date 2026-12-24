@@ -274,13 +274,33 @@ rendered_vhost="$(sed \
   while IFS= read -r line || [[ -n "$line" ]]; do
     if [[ "$line" == "{{MAINTENANCE_BLOCK}}" ]]; then
       if [[ "$MAINTENANCE_MODE" == "on" ]]; then
-        maint_html="<!doctype html><html lang='id'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Situs Dalam Pemeliharaan | HostPanel</title></head><body><main><h1>Sedang Dalam Pemeliharaan</h1><p>Situs ini sedang menjalani pemeliharaan singkat. Silakan coba kembali beberapa saat lagi.</p></main></body></html>"
         if [[ -f "$MAINTENANCE_TEMPLATE" ]]; then
-          maint_html="$(tr '\r\n\t' '   ' < "$MAINTENANCE_TEMPLATE" | sed -e 's/  */ /g' -e 's/^ //' -e 's/ $//' -e 's/"/\\"/g')"
+          lxc_pipe bash -euo pipefail -c '
+            dir="/var/www/hostpanel-503"
+            file="${dir}/index.html"
+            [[ ! -L "$dir" ]] || { echo "maintenance dir cannot be a symlink" >&2; exit 1; }
+            [[ ! -L "$file" ]] || { echo "maintenance file cannot be a symlink" >&2; exit 1; }
+            mkdir -p "$dir"
+            chown -h root:root "$dir"
+            chmod 0755 "$dir"
+            cat > "$file"
+            chown -h root:root "$file"
+            chmod 0644 "$file"
+          ' < "$MAINTENANCE_TEMPLATE"
         fi
-        printf '    <IfModule mod_headers.c>\n        Header always set Retry-After "300"\n    </IfModule>\n'
-        printf '    ErrorDocument 503 "%s"\n' "$maint_html"
-        printf '    RewriteEngine On\n    RewriteRule ^ - [R=503,L]\n'
+        cat <<'MAINT'
+    <IfModule mod_headers.c>
+        Header always set Retry-After "300"
+    </IfModule>
+    Alias /.hostpanel-503.html /var/www/hostpanel-503/index.html
+    <Directory /var/www/hostpanel-503>
+        Require all granted
+    </Directory>
+    ErrorDocument 503 /.hostpanel-503.html
+    RewriteEngine On
+    RewriteCond %{REQUEST_URI} !=/.hostpanel-503.html
+    RewriteRule ^ - [R=503,L]
+MAINT
       fi
     else
       printf '%s\n' "$line"

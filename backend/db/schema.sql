@@ -25,6 +25,8 @@ CREATE TABLE IF NOT EXISTS users (
     github_token_enc TEXT NOT NULL DEFAULT '',
     github_scope TEXT NOT NULL DEFAULT '',
     github_connected_at DATETIME,
+    github_installation_id INTEGER,
+    github_installation_account TEXT NOT NULL DEFAULT '',
     email_verified_at TEXT,
     role TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('admin', 'user')),
     status TEXT NOT NULL DEFAULT 'onboarding' CHECK (status IN ('onboarding', 'pending', 'active', 'suspended')),
@@ -122,6 +124,7 @@ CREATE TABLE IF NOT EXISTS invoices (
 
 CREATE INDEX IF NOT EXISTS idx_users_status ON users(status);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_users_github_id ON users(github_id) WHERE github_id IS NOT NULL AND github_id != '';
+CREATE UNIQUE INDEX IF NOT EXISTS idx_users_github_installation_id ON users(github_installation_id) WHERE github_installation_id IS NOT NULL AND github_installation_id > 0;
 CREATE INDEX IF NOT EXISTS idx_auth_tokens_user_purpose ON auth_tokens(user_id, purpose);
 CREATE INDEX IF NOT EXISTS idx_auth_tokens_expires_at ON auth_tokens(expires_at);
 CREATE INDEX IF NOT EXISTS idx_domains_user_id ON domains(user_id);

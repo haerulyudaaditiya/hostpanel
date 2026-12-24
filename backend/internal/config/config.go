@@ -27,6 +27,7 @@ const (
 var (
 	adminUsernameRe    = regexp.MustCompile(`^[a-z][a-z0-9]{2,15}$`)
 	lxdContainerNameRe = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9-]{0,62}$`)
+	githubAppSlugRe    = regexp.MustCompile(`^[A-Za-z0-9-]+$`)
 	supportedPHPSet    = map[string]struct{}{
 		"8.2": {},
 		"8.3": {},
@@ -57,10 +58,14 @@ type Config struct {
 	GoogleClientID       string
 	GoogleClientSecret   string
 	GoogleRedirectURL    string
-	GitHubClientID       string
-	GitHubClientSecret   string
-	GitHubRedirectURL    string
-	TurnstileSiteKey     string
+	GitHubClientID          string
+	GitHubClientSecret      string
+	GitHubRedirectURL       string
+	GitHubAppID             string
+	GitHubAppSlug           string
+	GitHubAppPrivateKeyPath string
+	GitHubAppWebhookSecret  string
+	TurnstileSiteKey        string
 	TurnstileSecretKey   string
 	ResendAPIKey         string
 	MailFrom             string
@@ -222,10 +227,14 @@ func Load(paths ...string) (Config, error) {
 		GoogleClientID:       strOr("GOOGLE_CLIENT_ID", ""),
 		GoogleClientSecret:   strOr("GOOGLE_CLIENT_SECRET", ""),
 		GoogleRedirectURL:    strOr("GOOGLE_REDIRECT_URL", defaultGoogleRedirect),
-		GitHubClientID:       strOr("GITHUB_CLIENT_ID", ""),
-		GitHubClientSecret:   strOr("GITHUB_CLIENT_SECRET", ""),
-		GitHubRedirectURL:    strOr("GITHUB_REDIRECT_URL", defaultGitHubRedirect),
-		TurnstileSiteKey:     strOr("TURNSTILE_SITE_KEY", ""),
+		GitHubClientID:          strOr("GITHUB_CLIENT_ID", ""),
+		GitHubClientSecret:      strOr("GITHUB_CLIENT_SECRET", ""),
+		GitHubRedirectURL:       strOr("GITHUB_REDIRECT_URL", defaultGitHubRedirect),
+		GitHubAppID:             strOr("GITHUB_APP_ID", ""),
+		GitHubAppSlug:           strOr("GITHUB_APP_SLUG", ""),
+		GitHubAppPrivateKeyPath: strOr("GITHUB_APP_PRIVATE_KEY_PATH", ""),
+		GitHubAppWebhookSecret:  strOr("GITHUB_APP_WEBHOOK_SECRET", ""),
+		TurnstileSiteKey:        strOr("TURNSTILE_SITE_KEY", ""),
 		TurnstileSecretKey:   strOr("TURNSTILE_SECRET_KEY", ""),
 		ResendAPIKey:         strOr("RESEND_API_KEY", ""),
 		MailFrom:             strOr("MAIL_FROM", "HostPanel <no-reply@hostpanel.local>"),
@@ -343,6 +352,12 @@ func (c Config) GitHubOAuthEnabled() bool {
 	return strings.TrimSpace(c.GitHubClientID) != "" &&
 		strings.TrimSpace(c.GitHubClientSecret) != "" &&
 		strings.TrimSpace(c.GitHubRedirectURL) != ""
+}
+
+func (c Config) GitHubAppEnabled() bool {
+	return strings.TrimSpace(c.GitHubAppID) != "" &&
+		strings.TrimSpace(c.GitHubAppSlug) != "" &&
+		strings.TrimSpace(c.GitHubAppPrivateKeyPath) != ""
 }
 
 func (c Config) TurnstileEnabled() bool {
@@ -464,6 +479,22 @@ func (c Config) Validate() error {
 	if hasGitHubID && hasGitHubSecret {
 		if err := validateHTTPURL("GITHUB_REDIRECT_URL", c.GitHubRedirectURL); err != nil {
 			return err
+		}
+	}
+
+	hasGitHubAppID := strings.TrimSpace(c.GitHubAppID) != ""
+	hasGitHubAppSlug := strings.TrimSpace(c.GitHubAppSlug) != ""
+	hasGitHubAppKey := strings.TrimSpace(c.GitHubAppPrivateKeyPath) != ""
+	if hasGitHubAppID || hasGitHubAppSlug || hasGitHubAppKey {
+		if !hasGitHubAppID || !hasGitHubAppSlug || !hasGitHubAppKey {
+			return errors.New("GITHUB_APP_ID, GITHUB_APP_SLUG, and GITHUB_APP_PRIVATE_KEY_PATH must all be set when enabling GitHub App")
+		}
+		appID, err := strconv.ParseInt(strings.TrimSpace(c.GitHubAppID), 10, 64)
+		if err != nil || appID <= 0 {
+			return fmt.Errorf("GITHUB_APP_ID %q must be a positive integer", c.GitHubAppID)
+		}
+		if !githubAppSlugRe.MatchString(strings.TrimSpace(c.GitHubAppSlug)) {
+			return fmt.Errorf("GITHUB_APP_SLUG %q must contain only letters, numbers, and hyphens", c.GitHubAppSlug)
 		}
 	}
 

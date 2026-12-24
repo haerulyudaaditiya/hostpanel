@@ -47,10 +47,12 @@ const (
 	autoUsernameMin      = 10000
 	autoUsernameRange    = 90000 // [10000, 99999]
 	autoUsernameAttempts = 10
-	OAuthProviderGoogle = "google"
-	OAuthProviderGitHub = "github"
-	OAuthModeLogin      = "login"
-	OAuthModeLink       = "link"
+	OAuthProviderGoogle    = "google"
+	OAuthProviderGitHub    = "github"
+	OAuthProviderGitHubApp = "github_app"
+	OAuthModeLogin         = "login"
+	OAuthModeLink          = "link"
+	OAuthModeInstall       = "install"
 
 	jwtIssuer      = "hostpanel"
 	oauthJWTIssuer = "hostpanel-oauth"
@@ -165,6 +167,7 @@ type AuthDeps struct {
 	Turnstile turnstile.Verifier
 	Google    oauth.GoogleProvider
 	GitHub    oauth.GitHubProvider
+	GitHubApp oauth.GitHubAppProvider
 	Now       func() time.Time
 }
 
@@ -181,6 +184,7 @@ type AuthService struct {
 	turnstile        turnstile.Verifier
 	google           oauth.GoogleProvider
 	github           oauth.GitHubProvider
+	githubApp        oauth.GitHubAppProvider
 	now              func() time.Time
 	generateUsername func() (string, error)
 	totpFailMu       sync.Mutex
@@ -210,6 +214,7 @@ func NewAuthService(st *store.Store, jwtSecret string, deps ...AuthDeps) *AuthSe
 		turnstile:        d.Turnstile,
 		google:           d.Google,
 		github:           d.GitHub,
+		githubApp:        d.GitHubApp,
 		now:              nowFn,
 		generateUsername: generateAutoUsername,
 		totpFailures:     make(map[int64]totpFailureWindow),
@@ -230,6 +235,14 @@ func (s *AuthService) GitHubOAuthEnabled() bool {
 
 func (s *AuthService) GitHubAuthURL(state string) string {
 	return s.github.AuthURL(state)
+}
+
+func (s *AuthService) GitHubAppEnabled() bool {
+	return s.githubApp != nil && s.githubApp.Enabled()
+}
+
+func (s *AuthService) GitHubAppInstallURL(state string) string {
+	return s.githubApp.InstallURL(state)
 }
 
 func (s *AuthService) githubTokenKey() []byte {
@@ -361,6 +374,15 @@ func (s *AuthService) SignGitHubOAuthState(state, mode, plan string, linkUserID 
 	})
 }
 
+func (s *AuthService) SignGitHubAppState(state string, linkUserID int64) (string, error) {
+	return s.signOAuthStateClaims(OAuthStateClaims{
+		Provider:   OAuthProviderGitHubApp,
+		Mode:       OAuthModeInstall,
+		LinkUserID: linkUserID,
+		State:      state,
+	})
+}
+
 func (s *AuthService) signOAuthStateClaims(claims OAuthStateClaims) (string, error) {
 	now := s.now().UTC()
 	claims.RegisteredClaims = jwt.RegisteredClaims{
@@ -419,6 +441,10 @@ func (s *AuthService) ParseOAuthState(tokenStr string) (OAuthStateClaims, error)
 				return OAuthStateClaims{}, newAuthError(http.StatusBadRequest, "OAUTH_FAILED", "Invalid or expired OAuth state")
 			}
 		default:
+			return OAuthStateClaims{}, newAuthError(http.StatusBadRequest, "OAUTH_FAILED", "Invalid or expired OAuth state")
+		}
+	case OAuthProviderGitHubApp:
+		if claims.Mode != OAuthModeInstall || claims.LinkUserID <= 0 {
 			return OAuthStateClaims{}, newAuthError(http.StatusBadRequest, "OAUTH_FAILED", "Invalid or expired OAuth state")
 		}
 	default:
@@ -1487,6 +1513,60 @@ func (s *AuthService) DisconnectGitHub(ctx context.Context, user store.User, ip 
 	}
 
 	if err := s.recordAuthAudit(ctx, user.ID, "auth.github_disconnected", "", ip); err != nil {
+		return store.User{}, err
+	}
+	return updated, nil
+}
+
+func (s *AuthService) HandleGitHubAppInstallCallback(ctx context.Context, user store.User, installationID int64, ip string) (store.User, string, error) {
+	if !s.GitHubAppEnabled() {
+		return store.User{}, "disabled", errors.New("github app is disabled")
+	}
+	if installationID <= 0 {
+		return store.User{}, "oauth_failed", errors.New("invalid installation id")
+	}
+
+	inst, err := s.githubApp.GetInstallation(ctx, installationID)
+	if err != nil {
+		return store.User{}, "oauth_failed", err
+	}
+
+	existing, err := s.store.GetUserByGitHubInstallationID(ctx, inst.ID)
+	if err == nil && existing.ID != user.ID {
+		return store.User{}, "github_app_already_linked", errors.New("github app installation already linked to another user")
+	}
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		return store.User{}, "oauth_failed", err
+	}
+
+	updated, err := s.store.UpdateUserGitHubInstallation(ctx, user.ID, inst.ID, inst.AccountLogin)
+	if err != nil {
+		if errors.Is(err, store.ErrGitHubInstallationTaken) {
+			return store.User{}, "github_app_already_linked", err
+		}
+		return store.User{}, "oauth_failed", err
+	}
+
+	if auditErr := s.recordAuthAudit(ctx, user.ID, "auth.github_app_installed", "account="+inst.AccountLogin, ip); auditErr != nil {
+		return store.User{}, "oauth_failed", auditErr
+	}
+	return updated, "", nil
+}
+
+func (s *AuthService) DisconnectGitHubApp(ctx context.Context, user store.User, ip string) (store.User, error) {
+	if !user.GitHubAppInstalled {
+		return store.User{}, newAuthError(http.StatusConflict, "INVALID_STATE", "GitHub App is not installed")
+	}
+
+	updated, err := s.store.ClearUserGitHubInstallation(ctx, user.ID)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return store.User{}, newAuthError(http.StatusUnauthorized, "UNAUTHORIZED", "Account not found")
+		}
+		return store.User{}, err
+	}
+
+	if err := s.recordAuthAudit(ctx, user.ID, "auth.github_app_disconnected", "", ip); err != nil {
 		return store.User{}, err
 	}
 	return updated, nil

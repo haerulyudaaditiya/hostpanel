@@ -40,6 +40,7 @@ type ServerConfig struct {
 	Turnstile         turnstile.Verifier
 	GoogleOAuth       oauth.GoogleProvider
 	GitHubOAuth       oauth.GitHubProvider
+	GitHubApp         oauth.GitHubAppProvider
 	WebUIFS           fs.FS
 	LifecycleMu       *sync.Mutex
 	AuthNow           func() time.Time
@@ -82,6 +83,12 @@ func WithGoogleOAuth(g oauth.GoogleProvider) ServerOption {
 func WithGitHubOAuth(g oauth.GitHubProvider) ServerOption {
 	return func(sc *ServerConfig) {
 		sc.GitHubOAuth = g
+	}
+}
+
+func WithGitHubApp(g oauth.GitHubAppProvider) ServerOption {
+	return func(sc *ServerConfig) {
+		sc.GitHubApp = g
 	}
 }
 
@@ -134,6 +141,14 @@ func NewServer(cfg config.Config, st *store.Store, exec executor.Executor, opts 
 	if sc.GitHubOAuth == nil {
 		sc.GitHubOAuth = oauth.NewGitHubClient(cfg)
 	}
+	if sc.GitHubApp == nil {
+		appClient, err := oauth.NewGitHubAppClient(cfg)
+		if err != nil {
+			slog.Error("init github app client", "error", err)
+		} else {
+			sc.GitHubApp = appClient
+		}
+	}
 
 	authSvc := service.NewAuthService(st, cfg.JWTSecret, service.AuthDeps{
 		AppOrigin: cfg.AppOrigin,
@@ -141,6 +156,7 @@ func NewServer(cfg config.Config, st *store.Store, exec executor.Executor, opts 
 		Turnstile: sc.Turnstile,
 		Google:    sc.GoogleOAuth,
 		GitHub:    sc.GitHubOAuth,
+		GitHubApp: sc.GitHubApp,
 		Now:       sc.AuthNow,
 	})
 	lifecycleMu := sc.LifecycleMu
@@ -149,6 +165,7 @@ func NewServer(cfg config.Config, st *store.Store, exec executor.Executor, opts 
 	}
 	adminSvc := service.NewAdminService(st, exec, cfg, sc.Mailer, lifecycleMu)
 	panelSvc := service.NewPanelService(st, exec, cfg, sc.GitHubOAuth)
+	panelSvc.SetGitHubApp(sc.GitHubApp)
 	billingSvc := service.NewBillingService(st, exec, cfg, sc.Mailer, lifecycleMu)
 	publicHandler := NewPublicHandler(st, cfg)
 	authHandler := NewAuthHandler(authSvc, cfg)
@@ -194,7 +211,9 @@ func NewServer(cfg config.Config, st *store.Store, exec executor.Executor, opts 
 	api.GET("/auth/google/callback", authHandler.GoogleCallback, oauthLimiter.Middleware())
 	api.GET("/auth/github", authHandler.GitHubStart, oauthLimiter.Middleware())
 	api.GET("/auth/github/callback", authHandler.GitHubCallback, oauthLimiter.Middleware())
+	api.GET("/auth/github/app/callback", authHandler.GitHubAppCallback, oauthLimiter.Middleware())
 	api.POST("/webhooks/github/:domain_id", panelHandler.GitHubWebhook, webhookLimiter.Middleware())
+	api.POST("/webhooks/github-app", panelHandler.GitHubAppWebhook, webhookLimiter.Middleware())
 
 	authGroup := api.Group("/auth", requireAuth)
 	authGroup.POST("/logout", authHandler.Logout)
@@ -254,6 +273,8 @@ func NewServer(cfg config.Config, st *store.Store, exec executor.Executor, opts 
 	panelGroup.POST("/google/disconnect", authHandler.GoogleDisconnect, middleware.BlockDuringImpersonation(), oauthLimiter.UserMiddleware())
 	panelGroup.GET("/github/connect", authHandler.GitHubConnect, middleware.BlockDuringImpersonation(), oauthLimiter.UserMiddleware())
 	panelGroup.POST("/github/disconnect", authHandler.GitHubDisconnect, middleware.BlockDuringImpersonation(), oauthLimiter.UserMiddleware())
+	panelGroup.GET("/github/app/install", authHandler.GitHubAppInstall, middleware.BlockDuringImpersonation(), oauthLimiter.UserMiddleware())
+	panelGroup.POST("/github/app/disconnect", authHandler.GitHubAppDisconnect, middleware.BlockDuringImpersonation(), oauthLimiter.UserMiddleware())
 	panelGroup.GET("/logs", panelHandler.GetErrorLog, panelLogsLimiter.UserMiddleware())
 	panelGroup.GET("/logs/error", panelHandler.GetErrorLog, panelLogsLimiter.UserMiddleware())
 	panelGroup.DELETE("/logs", panelHandler.ClearErrorLog)
