@@ -945,7 +945,7 @@ func TestGitDeployValidationAndRedaction(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LinuxExecutor.GitDeploy error = %v", err)
 	}
-	wantArgs := []string{"/usr/local/sbin/panel-scripts/provision-user.sh", "--git-deploy", "alice", "blog", "octocat/blog", "main"}
+	wantArgs := []string{"/usr/local/sbin/panel-scripts/provision-user.sh", "--git-deploy", "alice", "blog", "octocat/blog", "main", "8.3", "none"}
 	if len(*cmds) != 1 || (*cmds)[0].name != "sudo" || !slices.Equal((*cmds)[0].args, wantArgs) {
 		t.Fatalf("unexpected git deploy cmd: %+v", *cmds)
 	}
@@ -973,6 +973,60 @@ func TestGitDeployValidationAndRedaction(t *testing.T) {
 	})
 	if failErr == nil || strings.Contains(failErr.Error(), secretToken) {
 		t.Fatalf("expected redacted error, got %v", failErr)
+	}
+
+	// Preset validation & forwarding.
+	for _, okPreset := range []string{"", "none", "composer_install"} {
+		if err := ValidateGitPostDeployPreset(okPreset); err != nil {
+			t.Fatalf("expected valid preset %q, got %v", okPreset, err)
+		}
+	}
+	for _, badPreset := range []string{"rm -rf", "artisan", "composer_update", "composer_install;id"} {
+		if err := ValidateGitPostDeployPreset(badPreset); !errors.Is(err, ErrInvalidInput) {
+			t.Fatalf("expected ErrInvalidInput for preset %q, got %v", badPreset, err)
+		}
+	}
+	*cmds = nil
+	if _, err := linuxExec.GitDeploy(ctx, GitDeployRequest{
+		Username:         "alice",
+		Subdomain:        "blog",
+		RepoFullName:     "octocat/blog",
+		Branch:           "main",
+		PHPVersion:       "8.4",
+		PostDeployPreset: "composer_install",
+		AccessToken:      secretToken,
+	}); err != nil {
+		t.Fatalf("LinuxExecutor.GitDeploy(composer_install) error = %v", err)
+	}
+	wantComposerArgs := []string{"/usr/local/sbin/panel-scripts/provision-user.sh", "--git-deploy", "alice", "blog", "octocat/blog", "main", "8.4", "composer_install"}
+	if len(*cmds) != 1 || !slices.Equal((*cmds)[0].args, wantComposerArgs) {
+		t.Fatalf("unexpected composer git deploy cmd: %+v", *cmds)
+	}
+	*cmds = nil
+	if _, err := linuxExec.GitDeploy(ctx, GitDeployRequest{
+		Username:         "alice",
+		Subdomain:        "blog",
+		RepoFullName:     "octocat/blog",
+		Branch:           "main",
+		PHPVersion:       "8.4",
+		PostDeployPreset: "artisan",
+		AccessToken:      secretToken,
+	}); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("expected ErrInvalidInput for invalid preset, got %v", err)
+	}
+	if _, err := linuxExec.GitDeploy(ctx, GitDeployRequest{
+		Username:         "alice",
+		Subdomain:        "blog",
+		RepoFullName:     "octocat/blog",
+		Branch:           "main",
+		PHPVersion:       "7.4",
+		PostDeployPreset: "composer_install",
+		AccessToken:      secretToken,
+	}); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("expected ErrInvalidInput for invalid php version, got %v", err)
+	}
+	if len(*cmds) != 0 {
+		t.Fatalf("expected 0 commands executed for invalid preset/php, got %+v", *cmds)
 	}
 
 	// MockExecutor writes marker file inside public_html.

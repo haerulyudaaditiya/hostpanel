@@ -260,3 +260,12 @@ func ValidateGitHubToken(token string) error {
 	}
 	return nil
 }
+
+func ValidateGitPostDeployPreset(preset string) error {
+	switch preset {
+	case "", "none", "composer_install":
+		return nil
+	default:
+		return fmt.Errorf("%w: unsupported post_deploy_preset %q", ErrInvalidInput, preset)
+	}
+}

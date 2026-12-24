@@ -1,8 +1,11 @@
 package handler
 
 import (
+	"errors"
 	"io"
+	"log/slog"
 	"net/http"
+	"time"
 
 	"hostpanel/internal/middleware"
 	"hostpanel/internal/service"
@@ -10,7 +13,10 @@ import (
 	"github.com/labstack/echo/v4"
 )
 
-const maxGitHubWebhookBytes = 1 << 20
+const (
+	maxGitHubWebhookBytes = 1 << 20
+	gitDeployWriteTimeout = 5 * time.Minute
+)
 
 func (h *PanelHandler) ListGitHubRepos(c echo.Context) error {
 	user, ok := middleware.CurrentUser(c)
@@ -101,6 +107,11 @@ func (h *PanelHandler) DeployDomainGit(c echo.Context) error {
 	domainID, ok := parseIDParam(c, "id")
 	if !ok {
 		return nil
+	}
+
+	rc := http.NewResponseController(c.Response())
+	if err := rc.SetWriteDeadline(time.Now().Add(gitDeployWriteTimeout)); err != nil && !errors.Is(err, http.ErrNotSupported) {
+		slog.Warn("extend git deploy write deadline failed", "error", err)
 	}
 
 	logEntry, err := h.panel.DeployDomainGit(c.Request().Context(), user, domainID, middleware.ClientIP(c.Request()))

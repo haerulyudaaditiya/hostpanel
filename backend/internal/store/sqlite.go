@@ -81,7 +81,7 @@ func (s *Store) DB() *sql.DB {
 	return s.db
 }
 
-const currentSchemaVersion = 10
+const currentSchemaVersion = 11
 
 func (s *Store) Migrate(ctx context.Context) error {
 	var userVersion int
@@ -151,6 +151,11 @@ func (s *Store) Migrate(ctx context.Context) error {
 	}
 	if userVersion < 10 {
 		if err := s.migrateV9ToV10(ctx); err != nil {
+			return err
+		}
+	}
+	if userVersion < 11 {
+		if err := s.migrateV10ToV11(ctx); err != nil {
 			return err
 		}
 	}
@@ -716,6 +721,40 @@ func (s *Store) migrateV9ToV10(ctx context.Context) (retErr error) {
 
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit v10 migration tx: %w", err)
+	}
+	return nil
+}
+
+func (s *Store) migrateV10ToV11(ctx context.Context) (retErr error) {
+	hasPreset, err := s.hasColumn(ctx, "domain_git_configs", "post_deploy_preset")
+	if err != nil {
+		return err
+	}
+
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin v11 migration tx: %w", err)
+	}
+	defer func() {
+		if rbErr := tx.Rollback(); rbErr != nil && !errors.Is(rbErr, sql.ErrTxDone) && retErr == nil {
+			retErr = fmt.Errorf("rollback v11 migration tx: %w", rbErr)
+		}
+	}()
+
+	var stmts []string
+	if !hasPreset {
+		stmts = append(stmts, `ALTER TABLE domain_git_configs ADD COLUMN post_deploy_preset TEXT NOT NULL DEFAULT 'none' CHECK (post_deploy_preset IN ('none', 'composer_install'))`)
+	}
+	stmts = append(stmts, `PRAGMA user_version = 11`)
+
+	for _, stmt := range stmts {
+		if _, err := tx.ExecContext(ctx, stmt); err != nil {
+			return fmt.Errorf("v11 migration stmt failed: %w", err)
+		}
+	}
+
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit v11 migration tx: %w", err)
 	}
 	return nil
 }

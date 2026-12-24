@@ -66,11 +66,13 @@ type VhostOptions struct {
 }
 
 type GitDeployRequest struct {
-	Username     string
-	Subdomain    string
-	RepoFullName string
-	Branch       string
-	AccessToken  string
+	Username         string
+	Subdomain        string
+	RepoFullName     string
+	Branch           string
+	PHPVersion       string
+	PostDeployPreset string
+	AccessToken      string
 }
 
 type GitDeployResult struct {

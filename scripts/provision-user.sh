@@ -90,6 +90,20 @@ validate_git_branch() {
   [[ "$branch" != *".."* && "$branch" != *"//"* && "$branch" != *"@{"* && "$branch" != *"/."* && "$branch" != */ && "$branch" != *. && "$branch" != *.lock ]] || err "invalid git branch name"
 }
 
+validate_php_version() {
+  case "$1" in
+    8.2|8.3|8.4) ;;
+    *) err "invalid php version: $1" ;;
+  esac
+}
+
+validate_post_deploy_preset() {
+  case "$1" in
+    none|composer_install) ;;
+    *) err "invalid post_deploy_preset: $1" ;;
+  esac
+}
+
 render_php_pools() {
   local user="$1"
   local display_errors="$2"
@@ -176,16 +190,20 @@ if [[ $# -eq 2 && "$1" == "--restore-db" ]]; then
   exit 0
 fi
 
-if [[ $# -eq 5 && "$1" == "--git-deploy" ]]; then
+if [[ ($# -eq 5 || $# -eq 6 || $# -eq 7) && "$1" == "--git-deploy" ]]; then
   USERNAME="$2"
   SUBDOMAIN="$3"
   REPO_FULL_NAME="$4"
   BRANCH="$5"
+  PHP_VERSION="${6:-8.3}"
+  POST_DEPLOY_PRESET="${7:-none}"
   validate_container "$CONTAINER"
   validate_username "$USERNAME"
   validate_subdomain "$SUBDOMAIN"
   validate_git_repo "$REPO_FULL_NAME"
   validate_git_branch "$BRANCH"
+  validate_php_version "$PHP_VERSION"
+  validate_post_deploy_preset "$POST_DEPLOY_PRESET"
   lxc_run id -u "$USERNAME" >/dev/null 2>&1 || err "user not found in container: $USERNAME"
   GH_TOKEN=""
   IFS= read -r GH_TOKEN || true
@@ -202,6 +220,8 @@ if [[ $# -eq 5 && "$1" == "--git-deploy" ]]; then
     sub="$2"
     repo="$3"
     branch="$4"
+    php_ver="$5"
+    post_deploy_preset="$6"
     token=""
     IFS= read -r token || true
     if [[ -z "$token" ]]; then
@@ -320,6 +340,43 @@ GITCFG
       run_git -C "$target_dir" clean -fd -e .env
     fi
 
+    if [[ "$post_deploy_preset" == "composer_install" ]]; then
+      php_bin="/usr/bin/php${php_ver}"
+      [[ -x /usr/local/bin/composer ]] || { echo "composer tidak ditemukan di /usr/local/bin/composer" >&2; exit 1; }
+      [[ -x "$php_bin" ]] || { echo "binary PHP tidak ditemukan: ${php_bin}" >&2; exit 1; }
+      if runuser -u "$user" -- sh -c '\''test -f "$1" && test ! -L "$1"'\'' _ "${target_dir}/composer.json"; then
+        cache_parent="${home_dir}/.cache"
+        composer_cache="${cache_parent}/composer"
+        [[ ! -L "$cache_parent" ]] || { echo "invalid composer cache parent" >&2; exit 1; }
+        [[ ! -L "$composer_cache" ]] || { echo "invalid composer cache directory" >&2; exit 1; }
+        mkdir -p "$cache_parent"
+        chown -h root:root "$cache_parent"
+        chmod 0755 "$cache_parent"
+        mkdir -p "$composer_cache"
+        chown -h "${user}:${user}" "$composer_cache"
+        chmod 0700 "$composer_cache"
+        [[ -d "$composer_cache" && ! -L "$composer_cache" ]] || { echo "invalid composer cache directory" >&2; exit 1; }
+
+        runuser -u "$user" -- env \
+          HOME="$home_dir" \
+          COMPOSER_HOME="$composer_cache" \
+          COMPOSER_ALLOW_SUPERUSER=0 \
+          COMPOSER_MEMORY_LIMIT=512M \
+          COMPOSER_NO_INTERACTION=1 \
+          COMPOSER_PROCESS_TIMEOUT=180 \
+          timeout 180 "$php_bin" /usr/local/bin/composer install \
+            --working-dir="$target_dir" \
+            --no-dev \
+            --prefer-dist \
+            --optimize-autoloader \
+            --no-interaction \
+            --no-progress \
+            --no-scripts
+      else
+        echo "composer.json tidak ditemukan, melewati composer install."
+      fi
+    fi
+
     [[ -d "$site_dir" && ! -L "$site_dir" ]] || { echo "invalid site directory" >&2; exit 1; }
     chown -h root:root "$site_dir"
     setfacl -b "$site_dir" 2>/dev/null || true
@@ -339,7 +396,7 @@ GITCFG
     msg="$(run_git -C "$target_dir" log -1 --pretty=%s)"
     printf "HP_COMMIT_SHA=%s\n" "$sha"
     printf "HP_COMMIT_MSG=%s\n" "$msg"
-  ' _ "$USERNAME" "$SUBDOMAIN" "$REPO_FULL_NAME" "$BRANCH"
+  ' _ "$USERNAME" "$SUBDOMAIN" "$REPO_FULL_NAME" "$BRANCH" "$PHP_VERSION" "$POST_DEPLOY_PRESET"
   unset GH_TOKEN
   exit 0
 fi

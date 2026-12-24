@@ -11,7 +11,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -144,7 +143,20 @@ func TestGitDeployAndWebhookFlow(t *testing.T) {
 		t.Fatalf("branches = %d (%s)", branchesRec.Code, branchesRec.Body.String())
 	}
 
-	// 2. Save git config -> returns one-time webhook_secret, GET does not expose secret.
+	// Invalid post-deploy preset rejected with 400.
+	for _, badPreset := range []string{"rm -rf", "artisan"} {
+		badRec := doAPIRequest(t, env.server, http.MethodPut, "/api/panel/domains/"+domainIDStr+"/git", map[string]any{
+			"repo_full_name":     "octocat/webapp",
+			"branch":             "main",
+			"auto_deploy":        true,
+			"post_deploy_preset": badPreset,
+		}, ckA)
+		if badRec.Code != http.StatusBadRequest || decodeErrorCode(t, badRec) != "VALIDATION_ERROR" {
+			t.Fatalf("invalid preset %q = %d (%s), want 400 VALIDATION_ERROR", badPreset, badRec.Code, badRec.Body.String())
+		}
+	}
+
+	// 2. Save git config -> empty preset normalizes to "none", returns one-time webhook_secret, GET does not expose secret.
 	saveRec := doAPIRequest(t, env.server, http.MethodPut, "/api/panel/domains/"+domainIDStr+"/git", map[string]any{
 		"repo_full_name": "octocat/webapp",
 		"branch":         "main",
@@ -164,8 +176,19 @@ func TestGitDeployAndWebhookFlow(t *testing.T) {
 		t.Fatalf("unmarshal save git config: %v", err)
 	}
 	webhookSecret := saveResp.Data.WebhookSecret
-	if webhookSecret == "" || !saveResp.Data.Config.HasWebhookSecret || !strings.Contains(saveResp.Data.WebhookURL, "/api/webhooks/github/"+domainIDStr) {
+	if webhookSecret == "" || !saveResp.Data.Config.HasWebhookSecret || saveResp.Data.Config.PostDeployPreset != store.GitPostDeployNone || !strings.Contains(saveResp.Data.WebhookURL, "/api/webhooks/github/"+domainIDStr) {
 		t.Fatalf("unexpected save git resp: %+v", saveResp.Data)
+	}
+
+	// Update preset to composer_install and verify persistence.
+	presetRec := doAPIRequest(t, env.server, http.MethodPut, "/api/panel/domains/"+domainIDStr+"/git", map[string]any{
+		"repo_full_name":     "octocat/webapp",
+		"branch":             "main",
+		"auto_deploy":        true,
+		"post_deploy_preset": store.GitPostDeployComposerInstall,
+	}, ckA)
+	if presetRec.Code != http.StatusOK || !strings.Contains(presetRec.Body.String(), `"post_deploy_preset":"composer_install"`) {
+		t.Fatalf("update preset = %d (%s)", presetRec.Code, presetRec.Body.String())
 	}
 
 	getRec := doAPIRequest(t, env.server, http.MethodGet, "/api/panel/domains/"+domainIDStr+"/git", nil, ckA)
@@ -200,15 +223,20 @@ func TestGitDeployAndWebhookFlow(t *testing.T) {
 		t.Fatalf("impersonated deploy git = %d, want 403", rec.Code)
 	}
 
-	// 5. Manual deploy succeeds and records log + marker file.
+	// 5. Manual deploy succeeds, forwards PHPVersion and PostDeployPreset, and records log + marker file.
+	var capturedManual executor.GitDeployRequest
+	mockExec.SetGitDeployHook(func(_ context.Context, req executor.GitDeployRequest) (executor.GitDeployResult, error) {
+		capturedManual = req
+		return executor.GitDeployResult{CommitSHA: "man1234", CommitMessage: "manual composer"}, nil
+	})
 	depRec := doAPIRequest(t, env.server, http.MethodPost, "/api/panel/domains/"+domainIDStr+"/git/deploy", map[string]any{}, ckA)
 	if depRec.Code != http.StatusOK || !strings.Contains(depRec.Body.String(), `"status":"success"`) {
 		t.Fatalf("manual deploy = %d (%s)", depRec.Code, depRec.Body.String())
 	}
-	markerPath := filepath.Join(mockDataDir, userA.Username, "webapp", "public_html", ".hostpanel-git-deploy")
-	if _, err := os.Stat(markerPath); err != nil {
-		t.Fatalf("expected mock deploy marker at %s: %v", markerPath, err)
+	if capturedManual.PHPVersion != "8.3" || capturedManual.PostDeployPreset != store.GitPostDeployComposerInstall {
+		t.Fatalf("manual deploy forwarded php=%q preset=%q, want 8.3 composer_install", capturedManual.PHPVersion, capturedManual.PostDeployPreset)
 	}
+	mockExec.SetGitDeployHook(nil)
 
 	// 6. Webhook requests are CSRF-exempt and authenticated via HMAC-SHA256.
 	sendWebhook := func(event, sig string, payload []byte) *httptest.ResponseRecorder {
@@ -236,12 +264,21 @@ func TestGitDeployAndWebhookFlow(t *testing.T) {
 		t.Fatalf("other branch push = %d (%s)", rec.Code, rec.Body.String())
 	}
 
+	var capturedWebhook executor.GitDeployRequest
+	mockExec.SetGitDeployHook(func(_ context.Context, req executor.GitDeployRequest) (executor.GitDeployResult, error) {
+		capturedWebhook = req
+		return executor.GitDeployResult{CommitSHA: "whk1234", CommitMessage: "webhook composer"}, nil
+	})
 	mainPushBody := []byte(`{"ref":"refs/heads/main"}`)
 	pushRec := sendWebhook("push", signWebhookBody(webhookSecret, mainPushBody), mainPushBody)
 	if pushRec.Code != http.StatusAccepted || !strings.Contains(pushRec.Body.String(), `"status":"queued"`) {
 		t.Fatalf("valid main push = %d (%s), want 202 queued", pushRec.Code, pushRec.Body.String())
 	}
 	env.server.PanelSvc.WaitGitDeploys()
+	mockExec.SetGitDeployHook(nil)
+	if capturedWebhook.PHPVersion != "8.3" || capturedWebhook.PostDeployPreset != store.GitPostDeployComposerInstall {
+		t.Fatalf("webhook deploy forwarded php=%q preset=%q, want 8.3 composer_install", capturedWebhook.PHPVersion, capturedWebhook.PostDeployPreset)
+	}
 
 	// Deleted-branch pushes must be ignored (both deleted:true and zero-SHA after).
 	delFlagBody := []byte(`{"ref":"refs/heads/main","deleted":true}`)

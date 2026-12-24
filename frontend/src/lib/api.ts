@@ -571,11 +571,14 @@ export interface GitHubRepo {
   html_url: string;
 }
 
+export type GitPostDeployPreset = "none" | "composer_install";
+
 export interface DomainGitConfig {
   domain_id: number;
   repo_full_name: string;
   branch: string;
   auto_deploy: boolean;
+  post_deploy_preset: GitPostDeployPreset;
   has_webhook_secret: boolean;
   last_commit_sha: string;
   last_commit_message: string;
@@ -607,6 +610,7 @@ export interface UpsertDomainGitInput {
   repo_full_name: string;
   branch: string;
   auto_deploy: boolean;
+  post_deploy_preset?: GitPostDeployPreset;
   regenerate_secret?: boolean;
 }
 

@@ -578,6 +578,19 @@ func (m *MockExecutor) GitDeploy(ctx context.Context, req GitDeployRequest) (Git
 	if err := ValidateGitHubToken(req.AccessToken); err != nil {
 		return GitDeployResult{}, err
 	}
+	phpVersion := strings.TrimSpace(req.PHPVersion)
+	if phpVersion != "" {
+		if err := ValidatePHPVersion(phpVersion, m.enabledPHPVersions); err != nil {
+			return GitDeployResult{}, err
+		}
+	}
+	preset := strings.TrimSpace(req.PostDeployPreset)
+	if preset == "" {
+		preset = "none"
+	}
+	if err := ValidateGitPostDeployPreset(preset); err != nil {
+		return GitDeployResult{}, err
+	}
 
 	m.mu.Lock()
 	hook := m.gitDeployHook
@@ -602,7 +615,7 @@ func (m *MockExecutor) GitDeploy(ctx context.Context, req GitDeployRequest) (Git
 	if err != nil {
 		return GitDeployResult{}, err
 	}
-	content := fmt.Sprintf("repo=%s\nbranch=%s\n", req.RepoFullName, req.Branch)
+	content := fmt.Sprintf("repo=%s\nbranch=%s\nphp_version=%s\npost_deploy_preset=%s\n", req.RepoFullName, req.Branch, phpVersion, preset)
 	if err := os.WriteFile(markerPath, []byte(content), 0o600); err != nil {
 		return GitDeployResult{}, fmt.Errorf("write mock git deploy marker: %w", err)
 	}
