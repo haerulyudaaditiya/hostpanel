@@ -7,6 +7,7 @@ CONTAINER="${LXD_CONTAINER_NAME:-hosting-server}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TEMPLATE_FILE="${SCRIPT_DIR}/templates/apache-vhost.conf.tmpl"
 DEFAULT_INDEX_TEMPLATE="${SCRIPT_DIR}/templates/default-index.html.tmpl"
+MAINTENANCE_TEMPLATE="${SCRIPT_DIR}/templates/maintenance-503.html.tmpl"
 
 err() {
   echo "add-vhost.sh: $*" >&2
@@ -273,14 +274,13 @@ rendered_vhost="$(sed \
   while IFS= read -r line || [[ -n "$line" ]]; do
     if [[ "$line" == "{{MAINTENANCE_BLOCK}}" ]]; then
       if [[ "$MAINTENANCE_MODE" == "on" ]]; then
-        cat <<'MAINT'
-    <IfModule mod_headers.c>
-        Header always set Retry-After "300"
-    </IfModule>
-    ErrorDocument 503 "<!doctype html><html lang='id'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Situs Dalam Pemeliharaan</title><style>body{font-family:system-ui,-apple-system,sans-serif;background:#f8fafc;color:#0f172a;display:flex;min-height:100vh;align-items:center;justify-content:center;margin:0;padding:24px}main{max-width:440px;background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:28px;text-align:center}h1{font-size:20px;margin:0 0 8px}p{font-size:14px;color:#475569;margin:0;line-height:1.5}</style></head><body><main><h1>Sedang Dalam Pemeliharaan</h1><p>Situs ini sedang menjalani pemeliharaan singkat. Silakan coba kembali beberapa saat lagi.</p></main></body></html>"
-    RewriteEngine On
-    RewriteRule ^ - [R=503,L]
-MAINT
+        maint_html="<!doctype html><html lang='id'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Situs Dalam Pemeliharaan | HostPanel</title></head><body><main><h1>Sedang Dalam Pemeliharaan</h1><p>Situs ini sedang menjalani pemeliharaan singkat. Silakan coba kembali beberapa saat lagi.</p></main></body></html>"
+        if [[ -f "$MAINTENANCE_TEMPLATE" ]]; then
+          maint_html="$(tr '\r\n\t' '   ' < "$MAINTENANCE_TEMPLATE" | sed -e 's/  */ /g' -e 's/^ //' -e 's/ $//' -e 's/"/\\"/g')"
+        fi
+        printf '    <IfModule mod_headers.c>\n        Header always set Retry-After "300"\n    </IfModule>\n'
+        printf '    ErrorDocument 503 "%s"\n' "$maint_html"
+        printf '    RewriteEngine On\n    RewriteRule ^ - [R=503,L]\n'
       fi
     else
       printf '%s\n' "$line"
