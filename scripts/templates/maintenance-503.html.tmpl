@@ -1,41 +1,268 @@
 <!doctype html>
-<html lang='id'>
+<html lang="id">
 <head>
-<meta charset='utf-8'>
-<meta name='viewport' content='width=device-width,initial-scale=1'>
-<title>Situs Dalam Pemeliharaan | HostPanel</title>
-<style>
-:root{color-scheme:light dark;--canvas:#f2f4f2;--surface:#ffffff;--border:rgba(16,26,23,.1);--text-primary:#101a17;--text-secondary:#4b5853;--text-muted:#5d6b65;--accent:#1d6f5a;--shadow:0 1px 2px rgba(16,24,20,.04),0 12px 32px -12px rgba(16,24,20,.1)}
-@media (prefers-color-scheme:dark){:root{--canvas:#0e1110;--surface:#151918;--border:rgba(255,255,255,.09);--text-primary:#eff3f1;--text-secondary:#9aa6a1;--text-muted:#7f8e88;--accent:#74e3be;--shadow:none}}
-*,*::before,*::after{box-sizing:border-box}
-body{margin:0;min-height:100dvh;background:var(--canvas);color:var(--text-primary);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;-webkit-font-smoothing:antialiased;display:flex;align-items:center;justify-content:center;padding:24px 16px}
-.card{width:100%;max-width:540px;background:var(--surface);border:1px solid var(--border);border-radius:14px;overflow:hidden;box-shadow:var(--shadow)}
-.hero{position:relative;background:#0e1412;color:#eff3f1;padding:24px 28px;border-bottom:1px solid rgba(255,255,255,.08);overflow:hidden}
-.hero-bg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;opacity:.85}
-.hero-scrim{position:absolute;inset:0;background:linear-gradient(90deg,rgba(14,20,18,.94) 0%,rgba(14,20,18,.78) 54%,rgba(14,20,18,.32) 100%);pointer-events:none}
-.hero-inner{position:relative;z-index:1;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px}
-.brand{font-size:15px;font-weight:700;letter-spacing:-.02em;color:#eff3f1}
-.status{font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:12px;font-weight:500;color:#74e3be}
-.body{padding:26px 28px}
-h1{margin:0 0 10px;font-size:21px;font-weight:600;letter-spacing:-.02em;line-height:1.25;color:var(--text-primary)}
-p{margin:0;font-size:14px;line-height:1.6;color:var(--text-secondary)}
-@media (max-width:480px){.hero{padding:20px}.body{padding:22px 20px}}
-</style>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sedang Dalam Pemeliharaan | HostPanel</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --canvas: #f2f4f2;
+      --surface: #ffffff;
+      --surface-inset: #f4f6f4;
+      --border: rgba(16, 26, 23, 0.1);
+      --text-primary: #101a17;
+      --text-secondary: #4b5853;
+      --text-muted: #5d6b65;
+      --accent: #1d6f5a;
+      --accent-hover: #165a48;
+      --accent-fg: #ffffff;
+      --shadow: 0 1px 2px rgba(16, 24, 20, 0.04), 0 12px 32px -12px rgba(16, 24, 20, 0.1);
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --canvas: #0e1110;
+        --surface: #151918;
+        --surface-inset: #111514;
+        --border: rgba(255, 255, 255, 0.09);
+        --text-primary: #eff3f1;
+        --text-secondary: #9aa6a1;
+        --text-muted: #7f8e88;
+        --accent: #74e3be;
+        --accent-hover: #5dd8af;
+        --accent-fg: #081410;
+        --shadow: none;
+      }
+    }
+
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100dvh;
+      background-color: var(--canvas);
+      color: var(--text-primary);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px 16px;
+    }
+
+    .card {
+      width: 100%;
+      max-width: 680px;
+      background-color: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      overflow: hidden;
+      box-shadow: var(--shadow);
+    }
+
+    .hero {
+      position: relative;
+      background-color: #0e1412;
+      color: #eff3f1;
+      padding: 26px 28px 24px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      overflow: hidden;
+    }
+
+    .hero-bg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: center;
+      image-rendering: pixelated;
+      opacity: 0.72;
+      pointer-events: none;
+      user-select: none;
+    }
+
+    .hero-scrim {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(90deg, rgba(14, 20, 18, 0.94) 0%, rgba(14, 20, 18, 0.82) 56%, rgba(14, 20, 18, 0.45) 100%);
+      pointer-events: none;
+    }
+
+    .hero-inner {
+      position: relative;
+      z-index: 1;
+    }
+
+    .hero-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px 16px;
+      margin-bottom: 18px;
+    }
+
+    .brand {
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: #eff3f1;
+    }
+
+    .status {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12px;
+      font-weight: 500;
+      color: #f59e0b;
+    }
+
+    .status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 9999px;
+      background-color: #f59e0b;
+      flex-shrink: 0;
+    }
+
+    .title {
+      margin: 0 0 8px;
+      font-size: clamp(1.25rem, 3.2vw, 1.6rem);
+      font-weight: 600;
+      line-height: 1.25;
+      letter-spacing: -0.02em;
+      color: #ffffff;
+    }
+
+    .subtitle {
+      margin: 0;
+      max-width: 54ch;
+      font-size: 14px;
+      line-height: 1.55;
+      color: #c5d1cc;
+    }
+
+    .body {
+      padding: 24px 28px 26px;
+    }
+
+    .rows {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background-color: var(--surface-inset);
+    }
+
+    .row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px 16px;
+      padding: 13px 16px;
+      font-size: 13.5px;
+      line-height: 1.5;
+      color: var(--text-secondary);
+    }
+
+    .row + .row {
+      border-top: 1px solid var(--border);
+    }
+
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12px;
+      color: var(--text-primary);
+    }
+
+    .actions {
+      margin-top: 20px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 42px;
+      padding: 0 18px;
+      border-radius: 10px;
+      font-size: 14px;
+      font-weight: 500;
+      text-decoration: none;
+      background-color: var(--accent);
+      color: var(--accent-fg);
+      transition: background-color 150ms ease;
+    }
+
+    .btn:hover {
+      background-color: var(--accent-hover);
+    }
+
+    @media (max-width: 480px) {
+      .hero {
+        padding: 22px 20px 20px;
+      }
+
+      .body {
+        padding: 20px;
+      }
+
+      .btn {
+        width: 100%;
+      }
+    }
+  </style>
 </head>
 <body>
-<main class='card'>
-<header class='hero'>
-<svg class='hero-bg' xmlns='http://www.w3.org/2000/svg' aria-hidden='true'><defs><pattern id='hp-dither' width='16' height='16' patternUnits='userSpaceOnUse'><rect x='0' y='0' width='2' height='2' fill='#74e3be' fill-opacity='.22'/><rect x='8' y='0' width='2' height='2' fill='#74e3be' fill-opacity='.09'/><rect x='4' y='4' width='2' height='2' fill='#74e3be' fill-opacity='.16'/><rect x='12' y='4' width='2' height='2' fill='#74e3be' fill-opacity='.30'/><rect x='2' y='8' width='2' height='2' fill='#74e3be' fill-opacity='.12'/><rect x='10' y='8' width='2' height='2' fill='#74e3be' fill-opacity='.24'/><rect x='6' y='12' width='2' height='2' fill='#74e3be' fill-opacity='.28'/><rect x='14' y='12' width='2' height='2' fill='#74e3be' fill-opacity='.10'/></pattern></defs><rect width='100%' height='100%' fill='url(#hp-dither)'/></svg>
-<div class='hero-scrim' aria-hidden='true'></div>
-<div class='hero-inner'>
-<span class='brand'>HostPanel</span>
-<span class='status'>HTTP 503 &#183; HostPanel</span>
-</div>
-</header>
-<div class='body'>
-<h1>Sedang Dalam Pemeliharaan</h1>
-<p>Situs ini sedang menjalani pemeliharaan singkat. Silakan coba kembali beberapa saat lagi.</p>
-</div>
-</main>
+  <main class="card">
+    <header class="hero">
+      <img
+        class="hero-bg"
+        src="data:image/webp;base64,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"
+        alt=""
+        aria-hidden="true"
+      />
+      <div class="hero-scrim" aria-hidden="true"></div>
+      <div class="hero-inner">
+        <div class="hero-top">
+          <span class="brand">HostPanel</span>
+          <span class="status">
+            <span class="status-dot" aria-hidden="true"></span>
+            Pemeliharaan
+          </span>
+        </div>
+        <h1 class="title">Sedang Dalam Pemeliharaan</h1>
+        <p class="subtitle">
+          Situs ini sedang menjalani pemeliharaan singkat. Silakan coba kembali beberapa saat lagi.
+        </p>
+      </div>
+    </header>
+
+    <div class="body">
+      <div class="rows">
+        <div class="row">
+          <span>Status Layanan</span>
+          <span class="mono">HTTP 503 &#183; Service Unavailable</span>
+        </div>
+        <div class="row">
+          <span>Pembaruan sedang berlangsung, data situs Anda tetap aman</span>
+        </div>
+      </div>
+
+      <div class="actions">
+        <a class="btn" href="">Muat Ulang Halaman</a>
+      </div>
+    </div>
+  </main>
 </body>
 </html>

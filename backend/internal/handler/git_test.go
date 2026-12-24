@@ -10,6 +10,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -337,5 +338,255 @@ func TestGitHubRevokedTokenReturns401(t *testing.T) {
 	rec := doAPIRequest(t, env.server, http.MethodGet, "/api/panel/github/repos", nil, ck)
 	if rec.Code != http.StatusUnauthorized || decodeErrorCode(t, rec) != "GITHUB_TOKEN_REVOKED" {
 		t.Fatalf("repos 401 = %d (%s), want 401 GITHUB_TOKEN_REVOKED", rec.Code, rec.Body.String())
+	}
+}
+
+type stubGitHubApp struct {
+	enabled      bool
+	installation oauth.GitHubInstallation
+	token        string
+	repos        []oauth.GitHubRepo
+	branches     []string
+}
+
+func (s *stubGitHubApp) Enabled() bool                 { return s.enabled }
+func (s *stubGitHubApp) InstallURL(state string) string { return "https://github.test/apps/hp/installations/new?state=" + url.QueryEscape(state) }
+func (s *stubGitHubApp) GetInstallation(_ context.Context, id int64) (oauth.GitHubInstallation, error) {
+	if id != s.installation.ID {
+		return oauth.GitHubInstallation{}, oauth.ErrGitHubUnauthorized
+	}
+	return s.installation, nil
+}
+func (s *stubGitHubApp) CreateInstallationToken(_ context.Context, id int64) (string, error) {
+	if id != s.installation.ID {
+		return "", oauth.ErrGitHubUnauthorized
+	}
+	return s.token, nil
+}
+func (s *stubGitHubApp) ListInstallationRepos(_ context.Context, _ string) ([]oauth.GitHubRepo, error) {
+	return s.repos, nil
+}
+func (s *stubGitHubApp) ListBranches(_ context.Context, _, _, _ string) ([]string, error) {
+	return s.branches, nil
+}
+
+func TestGitHubAppInstallDeployAndWebhook(t *testing.T) {
+	t.Parallel()
+
+	const appWebhookSecret = "app-webhook-secret-123"
+	stubApp := &stubGitHubApp{
+		enabled:      true,
+		installation: oauth.GitHubInstallation{ID: 8801, AccountLogin: "octo-org", AccountID: 55},
+		token:        "ghs_ephemeral_token_abc",
+		repos: []oauth.GitHubRepo{{
+			FullName:      "octo-org/portal",
+			Private:       true,
+			DefaultBranch: "main",
+		}},
+		branches: []string{"main"},
+	}
+
+	mockDataDir := filepath.Join(t.TempDir(), "mock-hosting")
+	mockExec, err := executor.NewMockExecutor(config.Config{
+		AppEnv:             config.EnvDev,
+		BaseDomain:         "example.my.id",
+		EnabledPHPVersions: []string{"8.2", "8.3", "8.4"},
+		DefaultPHPVersion:  "8.3",
+		DataDir:            mockDataDir,
+	})
+	if err != nil {
+		t.Fatalf("NewMockExecutor: %v", err)
+	}
+
+	env := newTestEnvWithExecutor(
+		t,
+		false,
+		mockExec,
+		WithRateLimits(100, 100, time.Minute),
+		WithGitHubApp(stubApp),
+		func(sc *ServerConfig) {
+			_ = sc
+		},
+	)
+	_ = appWebhookSecret
+
+	// Rebuild server with GitHubAppWebhookSecret configured in cfg.
+	appCfg := env.cfg
+	appCfg.GitHubAppID = "12345"
+	appCfg.GitHubAppSlug = "hostpanel-deploy"
+	appCfg.GitHubAppPrivateKeyPath = "/tmp/unused.pem"
+	appCfg.GitHubAppWebhookSecret = appWebhookSecret
+	srv := NewServer(appCfg, env.store, mockExec, WithRateLimits(100, 100, time.Minute), WithGitHubApp(stubApp))
+
+	ctx := context.Background()
+	planID := firstPlanID(t, env.store)
+	adminCk := loginCookie(t, srv, "admin@example.my.id", "AdminPassword123!")
+
+	createClient := func(email string) (store.User, *http.Cookie) {
+		reg := doAPIRequest(t, srv, http.MethodPost, "/api/auth/register", map[string]any{
+			"name":     "Dev",
+			"email":    email,
+			"password": "Password123!",
+		})
+		if reg.Code != http.StatusCreated {
+			t.Fatalf("register %s = %d", email, reg.Code)
+		}
+		ck := findCookie(reg, "hp_session")
+		u, err := env.store.GetUserByEmail(ctx, email)
+		if err != nil {
+			t.Fatalf("get %s: %v", email, err)
+		}
+		if _, err := env.store.MarkEmailVerified(ctx, u.ID); err != nil {
+			t.Fatalf("verify: %v", err)
+		}
+		if onb := doAPIRequest(t, srv, http.MethodPost, "/api/auth/onboarding", map[string]any{"plan_id": planID}, ck); onb.Code != http.StatusOK {
+			t.Fatalf("onboard = %d", onb.Code)
+		}
+		if _, err := env.store.ActivatePendingUser(ctx, u.ID); err != nil {
+			t.Fatalf("activate: %v", err)
+		}
+		u, err = env.store.GetUserByID(ctx, u.ID)
+		if err != nil {
+			t.Fatalf("reload: %v", err)
+		}
+		return u, ck
+	}
+
+	uA, ckA := createClient("appa@example.test")
+	_, ckB := createClient("appb@example.test")
+
+	// Start install flow as user A.
+	startReq := httptest.NewRequestWithContext(ctx, http.MethodGet, "/api/panel/github/app/install", nil)
+	startReq.AddCookie(ckA)
+	startRec := httptest.NewRecorder()
+	srv.ServeHTTP(startRec, startReq)
+	if startRec.Code != http.StatusFound {
+		t.Fatalf("GET /api/panel/github/app/install = %d, want 302", startRec.Code)
+	}
+	oauthCk := findCookie(startRec, "hp_oauth")
+	locURL, err := url.Parse(startRec.Header().Get("Location"))
+	if err != nil {
+		t.Fatalf("parse install location: %v", err)
+	}
+	state := locURL.Query().Get("state")
+
+	// Session mismatch rejected.
+	mismatchReq := httptest.NewRequestWithContext(ctx, http.MethodGet, "/api/auth/github/app/callback?state="+url.QueryEscape(state)+"&installation_id=8801", nil)
+	mismatchReq.AddCookie(ckB)
+	mismatchReq.AddCookie(oauthCk)
+	mismatchRec := httptest.NewRecorder()
+	srv.ServeHTTP(mismatchRec, mismatchReq)
+	if !strings.Contains(mismatchRec.Header().Get("Location"), "github_app_error=session_mismatch") {
+		t.Fatalf("expected session_mismatch, got %s", mismatchRec.Header().Get("Location"))
+	}
+
+	// Impersonated install start blocked.
+	impStart := doAPIRequest(t, srv, http.MethodPost, "/api/admin/users/"+strconv.FormatInt(uA.ID, 10)+"/impersonate", map[string]any{}, adminCk)
+	impCk := findCookie(impStart, "hp_session")
+	impReq := httptest.NewRequestWithContext(ctx, http.MethodGet, "/api/panel/github/app/install", nil)
+	impReq.AddCookie(impCk)
+	impRec := httptest.NewRecorder()
+	srv.ServeHTTP(impRec, impReq)
+	if impRec.Code != http.StatusForbidden {
+		t.Fatalf("impersonated install = %d, want 403", impRec.Code)
+	}
+
+	// Happy path install callback for user A.
+	cbReq := httptest.NewRequestWithContext(ctx, http.MethodGet, "/api/auth/github/app/callback?state="+url.QueryEscape(state)+"&installation_id=8801", nil)
+	cbReq.AddCookie(ckA)
+	cbReq.AddCookie(oauthCk)
+	cbRec := httptest.NewRecorder()
+	srv.ServeHTTP(cbRec, cbReq)
+	if !strings.Contains(cbRec.Header().Get("Location"), "github_app=installed") {
+		t.Fatalf("expected github_app=installed, got %s", cbRec.Header().Get("Location"))
+	}
+
+	// Duplicate installation conflict for user B.
+	startBReq := httptest.NewRequestWithContext(ctx, http.MethodGet, "/api/panel/github/app/install", nil)
+	startBReq.AddCookie(ckB)
+	startBRec := httptest.NewRecorder()
+	srv.ServeHTTP(startBRec, startBReq)
+	oauthBCk := findCookie(startBRec, "hp_oauth")
+	locBURL, err := url.Parse(startBRec.Header().Get("Location"))
+	if err != nil {
+		t.Fatalf("parse installB location: %v", err)
+	}
+	dupReq := httptest.NewRequestWithContext(ctx, http.MethodGet, "/api/auth/github/app/callback?state="+url.QueryEscape(locBURL.Query().Get("state"))+"&installation_id=8801", nil)
+	dupReq.AddCookie(ckB)
+	dupReq.AddCookie(oauthBCk)
+	dupRec := httptest.NewRecorder()
+	srv.ServeHTTP(dupRec, dupReq)
+	if !strings.Contains(dupRec.Header().Get("Location"), "github_app_error=github_app_already_linked") {
+		t.Fatalf("expected github_app_already_linked, got %s", dupRec.Header().Get("Location"))
+	}
+
+	// List repos + create domain + save config + manual deploy using ephemeral installation token.
+	reposRec := doAPIRequest(t, srv, http.MethodGet, "/api/panel/github/repos", nil, ckA)
+	if reposRec.Code != http.StatusOK || !strings.Contains(reposRec.Body.String(), `"octo-org/portal"`) {
+		t.Fatalf("app repos = %d (%s)", reposRec.Code, reposRec.Body.String())
+	}
+	domRec := doAPIRequest(t, srv, http.MethodPost, "/api/panel/domains", map[string]string{
+		"subdomain":   "portal",
+		"php_version": "8.3",
+	}, ckA)
+	var domResp struct {
+		Data struct {
+			Domain store.Domain `json:"domain"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(domRec.Body.Bytes(), &domResp); err != nil {
+		t.Fatalf("unmarshal domain: %v", err)
+	}
+	domIDStr := strconv.FormatInt(domResp.Data.Domain.ID, 10)
+	if rec := doAPIRequest(t, srv, http.MethodPut, "/api/panel/domains/"+domIDStr+"/git", map[string]any{
+		"repo_full_name": "octo-org/portal",
+		"branch":         "main",
+		"auto_deploy":    true,
+	}, ckA); rec.Code != http.StatusOK {
+		t.Fatalf("save app git config = %d (%s)", rec.Code, rec.Body.String())
+	}
+	if rec := doAPIRequest(t, srv, http.MethodPost, "/api/panel/domains/"+domIDStr+"/git/deploy", map[string]any{}, ckA); rec.Code != http.StatusOK {
+		t.Fatalf("manual app deploy = %d (%s)", rec.Code, rec.Body.String())
+	}
+
+	// Global webhook: invalid sig -> 401, ping -> 200, push -> 202 queued, installation.deleted -> clears link.
+	sendAppHook := func(event, sig string, body []byte) *httptest.ResponseRecorder {
+		req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/webhooks/github-app", bytes.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("X-GitHub-Event", event)
+		if sig != "" {
+			req.Header.Set("X-Hub-Signature-256", sig)
+		}
+		rec := httptest.NewRecorder()
+		srv.ServeHTTP(rec, req)
+		return rec
+	}
+
+	pingBody := []byte(`{"zen":"less privilege"}`)
+	if rec := sendAppHook("ping", "sha256=bad", pingBody); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("invalid app webhook sig = %d, want 401", rec.Code)
+	}
+	if rec := sendAppHook("ping", signWebhookBody(appWebhookSecret, pingBody), pingBody); rec.Code != http.StatusOK {
+		t.Fatalf("valid app ping = %d", rec.Code)
+	}
+
+	pushBody := []byte(`{"ref":"refs/heads/main","installation":{"id":8801},"repository":{"full_name":"octo-org/portal"}}`)
+	if rec := sendAppHook("push", signWebhookBody(appWebhookSecret, pushBody), pushBody); rec.Code != http.StatusAccepted {
+		t.Fatalf("valid app push = %d (%s), want 202", rec.Code, rec.Body.String())
+	}
+	srv.PanelSvc.WaitGitDeploys()
+
+	logs, err := env.store.ListGitDeployLogs(ctx, domResp.Data.Domain.ID, 10)
+	if err != nil || len(logs) != 2 {
+		t.Fatalf("expected 2 deploy logs, got %d (err=%v)", len(logs), err)
+	}
+
+	delBody := []byte(`{"action":"deleted","installation":{"id":8801}}`)
+	if rec := sendAppHook("installation", signWebhookBody(appWebhookSecret, delBody), delBody); rec.Code != http.StatusOK {
+		t.Fatalf("installation.deleted = %d", rec.Code)
+	}
+	reloaded, err := env.store.GetUserByID(ctx, uA.ID)
+	if err != nil || reloaded.GitHubAppInstalled {
+		t.Fatalf("expected installation cleared, got %+v (err=%v)", reloaded, err)
 	}
 }

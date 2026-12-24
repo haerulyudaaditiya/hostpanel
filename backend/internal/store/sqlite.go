@@ -81,7 +81,7 @@ func (s *Store) DB() *sql.DB {
 	return s.db
 }
 
-const currentSchemaVersion = 9
+const currentSchemaVersion = 10
 
 func (s *Store) Migrate(ctx context.Context) error {
 	var userVersion int
@@ -146,6 +146,11 @@ func (s *Store) Migrate(ctx context.Context) error {
 	}
 	if userVersion < 9 {
 		if err := s.migrateV8ToV9(ctx); err != nil {
+			return err
+		}
+	}
+	if userVersion < 10 {
+		if err := s.migrateV9ToV10(ctx); err != nil {
 			return err
 		}
 	}
@@ -667,6 +672,50 @@ func (s *Store) migrateV8ToV9(ctx context.Context) (retErr error) {
 
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit v9 migration tx: %w", err)
+	}
+	return nil
+}
+
+func (s *Store) migrateV9ToV10(ctx context.Context) (retErr error) {
+	hasInstallID, err := s.hasColumn(ctx, "users", "github_installation_id")
+	if err != nil {
+		return err
+	}
+	hasInstallAccount, err := s.hasColumn(ctx, "users", "github_installation_account")
+	if err != nil {
+		return err
+	}
+
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin v10 migration tx: %w", err)
+	}
+	defer func() {
+		if rbErr := tx.Rollback(); rbErr != nil && !errors.Is(rbErr, sql.ErrTxDone) && retErr == nil {
+			retErr = fmt.Errorf("rollback v10 migration tx: %w", rbErr)
+		}
+	}()
+
+	var stmts []string
+	if !hasInstallID {
+		stmts = append(stmts, `ALTER TABLE users ADD COLUMN github_installation_id INTEGER`)
+	}
+	if !hasInstallAccount {
+		stmts = append(stmts, `ALTER TABLE users ADD COLUMN github_installation_account TEXT NOT NULL DEFAULT ''`)
+	}
+	stmts = append(stmts,
+		`CREATE UNIQUE INDEX IF NOT EXISTS idx_users_github_installation_id ON users(github_installation_id) WHERE github_installation_id IS NOT NULL AND github_installation_id > 0`,
+		`PRAGMA user_version = 10`,
+	)
+
+	for _, stmt := range stmts {
+		if _, err := tx.ExecContext(ctx, stmt); err != nil {
+			return fmt.Errorf("v10 migration stmt failed: %w", err)
+		}
+	}
+
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit v10 migration tx: %w", err)
 	}
 	return nil
 }

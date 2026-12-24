@@ -112,7 +112,42 @@ func (s *PanelService) WaitGitDeploys() {
 	s.gitDeployWG.Wait()
 }
 
+func (s *PanelService) githubAppEnabled() bool {
+	return s.githubApp != nil && s.githubApp.Enabled()
+}
+
+func (s *PanelService) resolveGitAccessToken(ctx context.Context, user store.User) (string, error) {
+	if s.githubAppEnabled() {
+		if !user.GitHubAppInstalled || user.GitHubInstallationID <= 0 {
+			return "", newAppError(http.StatusBadRequest, "GITHUB_APP_NOT_INSTALLED", "Pasang GitHub App terlebih dahulu untuk memilih repository.")
+		}
+		token, err := s.githubApp.CreateInstallationToken(ctx, user.GitHubInstallationID)
+		if err != nil {
+			if errors.Is(err, oauth.ErrGitHubUnauthorized) {
+				return "", newAppError(http.StatusUnauthorized, "GITHUB_TOKEN_REVOKED", "Koneksi GitHub kedaluwarsa atau dicabut.")
+			}
+			return "", newAppError(http.StatusBadGateway, "GIT_DEPLOY_FAILED", "Gagal membuat token akses GitHub App.")
+		}
+		return token, nil
+	}
+	return s.decryptUserGitHubToken(user)
+}
+
 func (s *PanelService) ListGitHubRepos(ctx context.Context, user store.User) ([]oauth.GitHubRepo, error) {
+	if s.githubAppEnabled() {
+		token, err := s.resolveGitAccessToken(ctx, user)
+		if err != nil {
+			return nil, err
+		}
+		repos, err := s.githubApp.ListInstallationRepos(ctx, token)
+		if err != nil {
+			if errors.Is(err, oauth.ErrGitHubUnauthorized) {
+				return nil, newAppError(http.StatusUnauthorized, "GITHUB_TOKEN_REVOKED", "Koneksi GitHub kedaluwarsa atau dicabut.")
+			}
+			return nil, newAppError(http.StatusBadGateway, "GIT_DEPLOY_FAILED", "Gagal memuat daftar repositori dari GitHub.")
+		}
+		return repos, nil
+	}
 	if s.github == nil || !s.github.Enabled() {
 		return nil, newAppError(http.StatusServiceUnavailable, "FEATURE_DISABLED", "Integrasi GitHub belum diaktifkan di server ini.")
 	}
@@ -131,11 +166,25 @@ func (s *PanelService) ListGitHubRepos(ctx context.Context, user store.User) ([]
 }
 
 func (s *PanelService) ListGitHubBranches(ctx context.Context, user store.User, owner, repo string) ([]string, error) {
-	if s.github == nil || !s.github.Enabled() {
-		return nil, newAppError(http.StatusServiceUnavailable, "FEATURE_DISABLED", "Integrasi GitHub belum diaktifkan di server ini.")
-	}
 	if err := executor.ValidateGitRepoFullName(owner + "/" + repo); err != nil {
 		return nil, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "Nama repositori tidak valid.")
+	}
+	if s.githubAppEnabled() {
+		token, err := s.resolveGitAccessToken(ctx, user)
+		if err != nil {
+			return nil, err
+		}
+		branches, err := s.githubApp.ListBranches(ctx, token, owner, repo)
+		if err != nil {
+			if errors.Is(err, oauth.ErrGitHubUnauthorized) {
+				return nil, newAppError(http.StatusUnauthorized, "GITHUB_TOKEN_REVOKED", "Koneksi GitHub kedaluwarsa atau dicabut.")
+			}
+			return nil, newAppError(http.StatusBadGateway, "GIT_DEPLOY_FAILED", "Gagal memuat daftar branch dari GitHub.")
+		}
+		return branches, nil
+	}
+	if s.github == nil || !s.github.Enabled() {
+		return nil, newAppError(http.StatusServiceUnavailable, "FEATURE_DISABLED", "Integrasi GitHub belum diaktifkan di server ini.")
 	}
 	token, err := s.decryptUserGitHubToken(user)
 	if err != nil {
@@ -187,8 +236,14 @@ func (s *PanelService) UpsertDomainGit(ctx context.Context, user store.User, dom
 		return UpsertDomainGitResponse{}, err
 	}
 
-	if _, err := s.decryptUserGitHubToken(user); err != nil {
-		return UpsertDomainGitResponse{}, err
+	if s.githubAppEnabled() {
+		if !user.GitHubAppInstalled || user.GitHubInstallationID <= 0 {
+			return UpsertDomainGitResponse{}, newAppError(http.StatusBadRequest, "GITHUB_APP_NOT_INSTALLED", "Pasang GitHub App terlebih dahulu untuk memilih repository.")
+		}
+	} else {
+		if _, err := s.decryptUserGitHubToken(user); err != nil {
+			return UpsertDomainGitResponse{}, err
+		}
 	}
 
 	repo := strings.TrimSpace(input.RepoFullName)
@@ -210,7 +265,7 @@ func (s *PanelService) UpsertDomainGit(ctx context.Context, user store.User, dom
 		plainSecret string
 		secretEnc   string
 	)
-	if input.RegenerateSecret || !hasExistingSecret {
+	if !s.githubAppEnabled() && (input.RegenerateSecret || !hasExistingSecret) {
 		rawSecret, genErr := oauth.GenerateRandomToken(gitHubSecretBytes)
 		if genErr != nil {
 			return UpsertDomainGitResponse{}, genErr
@@ -267,7 +322,7 @@ func (s *PanelService) DeployDomainGit(ctx context.Context, user store.User, dom
 		return store.GitDeployLog{}, err
 	}
 
-	token, err := s.decryptUserGitHubToken(user)
+	token, err := s.resolveGitAccessToken(ctx, user)
 	if err != nil {
 		return store.GitDeployLog{}, err
 	}
@@ -450,6 +505,105 @@ func (s *PanelService) HandleGitHubWebhook(ctx context.Context, domainID int64, 
 			}
 		}()
 
+		return http.StatusAccepted, WebhookResult{Status: "queued"}, nil
+	default:
+		return http.StatusOK, WebhookResult{Status: "ignored"}, nil
+	}
+}
+
+func (s *PanelService) HandleGitHubAppWebhook(ctx context.Context, event, signature string, body []byte, ip string) (int, WebhookResult, error) {
+	secret := strings.TrimSpace(s.cfg.GitHubAppWebhookSecret)
+	if secret == "" {
+		return http.StatusServiceUnavailable, WebhookResult{}, newAppError(http.StatusServiceUnavailable, "FEATURE_DISABLED", "GitHub App webhook secret is not configured")
+	}
+	if !verifyGitHubSignature(body, secret, signature) {
+		return http.StatusUnauthorized, WebhookResult{}, newAppError(http.StatusUnauthorized, "UNAUTHORIZED", "Invalid webhook signature")
+	}
+
+	switch event {
+	case "ping":
+		return http.StatusOK, WebhookResult{Status: "ok", Event: "ping"}, nil
+	case "installation":
+		var payload struct {
+			Action       string `json:"action"`
+			Installation struct {
+				ID int64 `json:"id"`
+			} `json:"installation"`
+		}
+		if err := json.Unmarshal(body, &payload); err != nil {
+			return http.StatusBadRequest, WebhookResult{}, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "Invalid webhook payload")
+		}
+		if payload.Action == "deleted" && payload.Installation.ID > 0 {
+			if err := s.store.ClearGitHubInstallationByID(ctx, payload.Installation.ID); err != nil {
+				return http.StatusInternalServerError, WebhookResult{}, err
+			}
+		}
+		return http.StatusOK, WebhookResult{Status: "ok"}, nil
+	case "push":
+		var payload struct {
+			Ref          string `json:"ref"`
+			Installation struct {
+				ID int64 `json:"id"`
+			} `json:"installation"`
+			Repository struct {
+				FullName string `json:"full_name"`
+			} `json:"repository"`
+		}
+		if err := json.Unmarshal(body, &payload); err != nil {
+			return http.StatusBadRequest, WebhookResult{}, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "Invalid webhook payload")
+		}
+		if payload.Installation.ID <= 0 || !strings.HasPrefix(payload.Ref, "refs/heads/") {
+			return http.StatusOK, WebhookResult{Status: "ignored"}, nil
+		}
+		branch := strings.TrimPrefix(payload.Ref, "refs/heads/")
+		repoFullName := strings.TrimSpace(payload.Repository.FullName)
+		if executor.ValidateGitRepoFullName(repoFullName) != nil || executor.ValidateGitBranch(branch) != nil {
+			return http.StatusOK, WebhookResult{Status: "ignored"}, nil
+		}
+
+		user, err := s.store.GetUserByGitHubInstallationID(ctx, payload.Installation.ID)
+		if err != nil || user.Status != store.UserStatusActive {
+			return http.StatusOK, WebhookResult{Status: "ignored"}, nil
+		}
+		targets, err := s.store.ListAutoDeployTargetsByRepo(ctx, user.ID, repoFullName, branch)
+		if err != nil || len(targets) == 0 {
+			return http.StatusOK, WebhookResult{Status: "ignored"}, nil
+		}
+		if quotaErr := s.checkDiskQuotaForGitDeploy(user); quotaErr != nil {
+			slog.Warn("github app webhook deploy skipped due to quota", "user_id", user.ID)
+			return http.StatusOK, WebhookResult{Status: "ignored"}, nil
+		}
+		if !s.githubAppEnabled() {
+			return http.StatusOK, WebhookResult{Status: "ignored"}, nil
+		}
+		token, err := s.githubApp.CreateInstallationToken(ctx, payload.Installation.ID)
+		if err != nil {
+			slog.Warn("github app webhook mint token failed", "installation_id", payload.Installation.ID, "error", err)
+			return http.StatusOK, WebhookResult{Status: "ignored"}, nil
+		}
+
+		baseCtx := context.WithoutCancel(ctx)
+		queued := 0
+		for _, target := range targets {
+			if !s.acquireGitDeploy(target.Domain.ID) {
+				continue
+			}
+			queued++
+			t := target
+			s.gitDeployWG.Add(1)
+			go func() {
+				defer s.gitDeployWG.Done()
+				defer s.releaseGitDeploy(t.Domain.ID)
+				bgCtx, cancel := context.WithTimeout(baseCtx, webhookDeployTimeout)
+				defer cancel()
+				if _, depErr := s.runAndRecordGitDeploy(bgCtx, user, t.Domain, t.Config, token, store.GitDeployTriggerWebhook, ip); depErr != nil {
+					slog.Warn("github app webhook deploy failed", "domain_id", t.Domain.ID, "error", depErr)
+				}
+			}()
+		}
+		if queued == 0 {
+			return http.StatusOK, WebhookResult{Status: "ignored"}, nil
+		}
 		return http.StatusAccepted, WebhookResult{Status: "queued"}, nil
 	default:
 		return http.StatusOK, WebhookResult{Status: "ignored"}, nil

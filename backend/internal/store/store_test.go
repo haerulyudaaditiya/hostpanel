@@ -88,8 +88,8 @@ func TestMigrateAndIdempotency(t *testing.T) {
 	if err := st.DB().QueryRowContext(ctx, `PRAGMA user_version;`).Scan(&uv); err != nil {
 		t.Fatalf("read user_version: %v", err)
 	}
-	if uv != 9 {
-		t.Fatalf("user_version = %d, want 9", uv)
+	if uv != 10 {
+		t.Fatalf("user_version = %d, want 10", uv)
 	}
 }
 
@@ -482,8 +482,8 @@ func TestMigrateV2ToV3AuditLogsAndIndexes(t *testing.T) {
 	if err := st.DB().QueryRowContext(ctx, `PRAGMA user_version`).Scan(&version); err != nil {
 		t.Fatalf("read user_version: %v", err)
 	}
-	if version != 9 {
-		t.Fatalf("user_version = %d, want 9", version)
+	if version != 10 {
+		t.Fatalf("user_version = %d, want 10", version)
 	}
 
 	var targetUserID sql.NullInt64
@@ -658,8 +658,8 @@ func TestMigrateV3ToV4PreservesDataAndIdempotency(t *testing.T) {
 	if err := st.DB().QueryRowContext(ctx, `PRAGMA user_version`).Scan(&version); err != nil {
 		t.Fatalf("read user_version: %v", err)
 	}
-	if version != 9 {
-		t.Fatalf("user_version = %d, want 9", version)
+	if version != 10 {
+		t.Fatalf("user_version = %d, want 10", version)
 	}
 
 	u, err := st.GetUserByEmail(ctx, "alice@example.test")
@@ -810,8 +810,8 @@ func TestMigrateV4ToV5PreservesDataAndConstraints(t *testing.T) {
 	if err := st.DB().QueryRowContext(ctx, `PRAGMA user_version`).Scan(&uv); err != nil {
 		t.Fatalf("read user_version: %v", err)
 	}
-	if uv != 9 {
-		t.Fatalf("user_version = %d, want 9", uv)
+	if uv != 10 {
+		t.Fatalf("user_version = %d, want 10", uv)
 	}
 
 	u, err := st.GetUserByEmail(ctx, "alice@example.test")
@@ -926,8 +926,8 @@ func TestMigrateV5ToV6AndClientBackupsCRUD(t *testing.T) {
 	if err := st.DB().QueryRowContext(ctx, `PRAGMA user_version`).Scan(&uv); err != nil {
 		t.Fatalf("read user_version: %v", err)
 	}
-	if uv != 9 {
-		t.Fatalf("user_version = %d, want 9", uv)
+	if uv != 10 {
+		t.Fatalf("user_version = %d, want 10", uv)
 	}
 
 	if _, err := st.DB().ExecContext(ctx,
@@ -1071,8 +1071,8 @@ func TestMigrateV6ToV7AndTOTPLifecycle(t *testing.T) {
 	if err := st.DB().QueryRowContext(ctx, `PRAGMA user_version`).Scan(&uv); err != nil {
 		t.Fatalf("read user_version: %v", err)
 	}
-	if uv != 9 {
-		t.Fatalf("user_version = %d, want 9", uv)
+	if uv != 10 {
+		t.Fatalf("user_version = %d, want 10", uv)
 	}
 
 	admin, err := st.GetUserByEmail(ctx, "admin@example.test")
@@ -1183,8 +1183,8 @@ func TestMigrateV7ToV8AndGitHubConnection(t *testing.T) {
 	if err := st.DB().QueryRowContext(ctx, `PRAGMA user_version`).Scan(&uv); err != nil {
 		t.Fatalf("read user_version: %v", err)
 	}
-	if uv != 9 {
-		t.Fatalf("user_version = %d, want 9", uv)
+	if uv != 10 {
+		t.Fatalf("user_version = %d, want 10", uv)
 	}
 
 	u1, err := st.GetUserByEmail(ctx, "one@example.test")
@@ -1345,8 +1345,8 @@ func TestMigrateV8ToV9AndGitDeployLogsPruning(t *testing.T) {
 	if err := st.DB().QueryRowContext(ctx, `PRAGMA user_version`).Scan(&uv); err != nil {
 		t.Fatalf("read user_version: %v", err)
 	}
-	if uv != 9 {
-		t.Fatalf("user_version = %d, want 9", uv)
+	if uv != 10 {
+		t.Fatalf("user_version = %d, want 10", uv)
 	}
 
 	cfg, err := st.UpsertDomainGitConfig(ctx, 1, "octocat/myapp", "main", true, "v1:secret")
@@ -1408,5 +1408,145 @@ func TestMigrateV8ToV9AndGitDeployLogsPruning(t *testing.T) {
 	}
 	if _, err := st.GetDomainGitConfig(ctx, 1); err != ErrNotFound {
 		t.Fatalf("GetDomainGitConfig after delete err = %v, want ErrNotFound", err)
+	}
+}
+
+func TestMigrateV9ToV10AndGitHubInstallation(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	st, err := Open(ctx, filepath.Join(t.TempDir(), "v9.db"))
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	defer func() {
+		if err := st.Close(); err != nil {
+			t.Fatalf("Close: %v", err)
+		}
+	}()
+
+	v9Stmts := []string{
+		`CREATE TABLE plans (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			name TEXT NOT NULL UNIQUE,
+			price_idr INTEGER NOT NULL DEFAULT 0,
+			max_domains INTEGER NOT NULL DEFAULT 2,
+			max_databases INTEGER NOT NULL DEFAULT 2,
+			disk_quota_mb INTEGER NOT NULL DEFAULT 150,
+			max_upload_mb INTEGER NOT NULL DEFAULT 30,
+			is_active INTEGER NOT NULL DEFAULT 1,
+			created_at TEXT NOT NULL DEFAULT (datetime('now')),
+			updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+		)`,
+		`CREATE TABLE users (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			name TEXT NOT NULL,
+			username TEXT UNIQUE,
+			email TEXT NOT NULL UNIQUE,
+			password_hash TEXT,
+			google_sub TEXT UNIQUE,
+			github_id TEXT,
+			github_username TEXT NOT NULL DEFAULT '',
+			github_token_enc TEXT NOT NULL DEFAULT '',
+			github_scope TEXT NOT NULL DEFAULT '',
+			github_connected_at DATETIME,
+			email_verified_at TEXT,
+			role TEXT NOT NULL DEFAULT 'user',
+			status TEXT NOT NULL DEFAULT 'onboarding',
+			plan_id INTEGER REFERENCES plans(id),
+			token_version INTEGER NOT NULL DEFAULT 1,
+			expires_at TEXT,
+			expiry_reminded_at TEXT,
+			suspend_reason TEXT,
+			php_display_errors INTEGER NOT NULL DEFAULT 0,
+			php_memory_limit_mb INTEGER NOT NULL DEFAULT 128,
+			php_max_execution_time INTEGER NOT NULL DEFAULT 30,
+			totp_secret_enc TEXT NOT NULL DEFAULT '',
+			totp_enabled INTEGER NOT NULL DEFAULT 0,
+			totp_recovery_hashes TEXT NOT NULL DEFAULT '[]',
+			totp_last_step INTEGER NOT NULL DEFAULT 0,
+			created_at TEXT NOT NULL DEFAULT (datetime('now')),
+			updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+		)`,
+		`CREATE TABLE domains (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+			subdomain TEXT NOT NULL UNIQUE,
+			php_version TEXT NOT NULL DEFAULT '8.3',
+			docroot_subpath TEXT NOT NULL DEFAULT '',
+			maintenance_mode INTEGER NOT NULL DEFAULT 0,
+			created_at TEXT NOT NULL DEFAULT (datetime('now')),
+			updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+		)`,
+		`CREATE TABLE domain_git_configs (
+			domain_id INTEGER PRIMARY KEY REFERENCES domains(id) ON DELETE CASCADE,
+			repo_full_name TEXT NOT NULL,
+			branch TEXT NOT NULL,
+			auto_deploy INTEGER NOT NULL DEFAULT 0,
+			webhook_secret_enc TEXT NOT NULL DEFAULT '',
+			last_commit_sha TEXT NOT NULL DEFAULT '',
+			last_commit_message TEXT NOT NULL DEFAULT '',
+			last_deploy_status TEXT NOT NULL DEFAULT '',
+			last_deployed_at DATETIME,
+			created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+		)`,
+		`INSERT INTO users (name, username, email, role, status) VALUES ('A', 'usera', 'a@example.test', 'user', 'active')`,
+		`INSERT INTO users (name, username, email, role, status) VALUES ('B', 'userb', 'b@example.test', 'user', 'active')`,
+		`INSERT INTO domains (user_id, subdomain, php_version) VALUES (1, 'app1', '8.3')`,
+		`INSERT INTO domains (user_id, subdomain, php_version) VALUES (1, 'app2', '8.3')`,
+		`PRAGMA user_version = 9`,
+	}
+	for _, stmt := range v9Stmts {
+		if _, err := st.DB().ExecContext(ctx, stmt); err != nil {
+			t.Fatalf("seed v9 stmt error = %v", err)
+		}
+	}
+
+	if err := st.Migrate(ctx); err != nil {
+		t.Fatalf("Migrate() v9->v10 error = %v", err)
+	}
+	if err := st.Migrate(ctx); err != nil {
+		t.Fatalf("second Migrate() error = %v", err)
+	}
+
+	var uv int
+	if err := st.DB().QueryRowContext(ctx, `PRAGMA user_version`).Scan(&uv); err != nil {
+		t.Fatalf("read user_version: %v", err)
+	}
+	if uv != 10 {
+		t.Fatalf("user_version = %d, want 10", uv)
+	}
+
+	uA, err := st.UpdateUserGitHubInstallation(ctx, 1, 9001, "octocat")
+	if err != nil {
+		t.Fatalf("UpdateUserGitHubInstallation: %v", err)
+	}
+	if !uA.GitHubAppInstalled || uA.GitHubInstallationID != 9001 || uA.GitHubInstallationAccount != "octocat" {
+		t.Fatalf("unexpected user after install: %+v", uA)
+	}
+	if _, err := st.UpdateUserGitHubInstallation(ctx, 2, 9001, "octocat"); err != ErrGitHubInstallationTaken {
+		t.Fatalf("duplicate installation err = %v, want ErrGitHubInstallationTaken", err)
+	}
+	found, err := st.GetUserByGitHubInstallationID(ctx, 9001)
+	if err != nil || found.ID != 1 {
+		t.Fatalf("GetUserByGitHubInstallationID = %+v, err = %v", found, err)
+	}
+
+	if _, err := st.UpsertDomainGitConfig(ctx, 1, "octocat/site", "main", true, ""); err != nil {
+		t.Fatalf("upsert app1: %v", err)
+	}
+	if _, err := st.UpsertDomainGitConfig(ctx, 2, "octocat/site", "main", false, ""); err != nil {
+		t.Fatalf("upsert app2: %v", err)
+	}
+	targets, err := st.ListAutoDeployTargetsByRepo(ctx, 1, "Octocat/Site", "main")
+	if err != nil || len(targets) != 1 || targets[0].Domain.ID != 1 {
+		t.Fatalf("ListAutoDeployTargetsByRepo = %+v, err = %v", targets, err)
+	}
+
+	if err := st.ClearGitHubInstallationByID(ctx, 9001); err != nil {
+		t.Fatalf("ClearGitHubInstallationByID: %v", err)
+	}
+	if _, err := st.GetUserByGitHubInstallationID(ctx, 9001); err != ErrNotFound {
+		t.Fatalf("expected ErrNotFound after clear, got %v", err)
 	}
 }

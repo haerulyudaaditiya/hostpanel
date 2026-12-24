@@ -44,6 +44,67 @@ type GitDeployLog struct {
 	CreatedAt     string `json:"created_at"`
 }
 
+type AutoDeployTarget struct {
+	Domain Domain
+	Config DomainGitConfig
+}
+
+func (s *Store) ListAutoDeployTargetsByRepo(ctx context.Context, userID int64, repoFullName, branch string) (targets []AutoDeployTarget, retErr error) {
+	const query = `
+		SELECT d.id, d.user_id, d.subdomain, d.php_version, d.docroot_subpath, d.maintenance_mode, d.created_at, d.updated_at,
+		       c.domain_id, c.repo_full_name, c.branch, c.auto_deploy, c.webhook_secret_enc,
+		       c.last_commit_sha, c.last_commit_message, c.last_deploy_status, c.last_deployed_at,
+		       c.created_at, c.updated_at
+		FROM domains d
+		INNER JOIN domain_git_configs c ON c.domain_id = d.id
+		WHERE d.user_id = ?
+		  AND LOWER(c.repo_full_name) = LOWER(?)
+		  AND c.branch = ?
+		  AND c.auto_deploy = 1
+		ORDER BY d.id ASC`
+
+	rows, err := s.db.QueryContext(ctx, query, userID, repoFullName, branch)
+	if err != nil {
+		return nil, fmt.Errorf("list auto deploy targets for user %d repo %s: %w", userID, repoFullName, err)
+	}
+	defer func() {
+		if closeErr := rows.Close(); closeErr != nil && retErr == nil {
+			retErr = fmt.Errorf("close auto deploy target rows: %w", closeErr)
+		}
+	}()
+
+	targets = make([]AutoDeployTarget, 0)
+	for rows.Next() {
+		var (
+			t              AutoDeployTarget
+			maintInt       int
+			autoDeployInt  int
+			lastDeployedAt sql.NullString
+		)
+		if err := rows.Scan(
+			&t.Domain.ID, &t.Domain.UserID, &t.Domain.Subdomain, &t.Domain.PHPVersion,
+			&t.Domain.DocrootSubpath, &maintInt, &t.Domain.CreatedAt, &t.Domain.UpdatedAt,
+			&t.Config.DomainID, &t.Config.RepoFullName, &t.Config.Branch, &autoDeployInt,
+			&t.Config.WebhookSecretEnc, &t.Config.LastCommitSHA, &t.Config.LastCommitMessage,
+			&t.Config.LastDeployStatus, &lastDeployedAt, &t.Config.CreatedAt, &t.Config.UpdatedAt,
+		); err != nil {
+			return nil, fmt.Errorf("scan auto deploy target: %w", err)
+		}
+		t.Domain.MaintenanceMode = maintInt == 1
+		t.Config.AutoDeploy = autoDeployInt == 1
+		t.Config.HasWebhookSecret = t.Config.WebhookSecretEnc != ""
+		if lastDeployedAt.Valid && lastDeployedAt.String != "" {
+			v := lastDeployedAt.String
+			t.Config.LastDeployedAt = &v
+		}
+		targets = append(targets, t)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate auto deploy targets: %w", err)
+	}
+	return targets, nil
+}
+
 func (s *Store) GetDomainGitConfig(ctx context.Context, domainID int64) (DomainGitConfig, error) {
 	const query = `
 		SELECT domain_id, repo_full_name, branch, auto_deploy, webhook_secret_enc,

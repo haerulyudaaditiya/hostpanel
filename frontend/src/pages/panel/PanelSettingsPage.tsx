@@ -54,13 +54,14 @@ export function PanelSettingsPage() {
   const [overview, setOverview] = useState<PanelOverview | null>(null);
   const [googleOAuthEnabled, setGoogleOAuthEnabled] = useState(false);
   const [githubOAuthEnabled, setGithubOAuthEnabled] = useState(false);
+  const [githubAppEnabled, setGithubAppEnabled] = useState(false);
   const [supportWhatsAppUrl, setSupportWhatsAppUrl] = useState("");
   const [supportEmail, setSupportEmail] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const [passwordModalOpen, setPasswordModalOpen] = useState(false);
-  const [disconnectTarget, setDisconnectTarget] = useState<"google" | "github" | null>(null);
+  const [disconnectTarget, setDisconnectTarget] = useState<"google" | "github" | "github_app" | null>(null);
   const [disconnectingProvider, setDisconnectingProvider] = useState(false);
   const [sftpConfirmOpen, setSftpConfirmOpen] = useState(false);
   const [resettingSftp, setResettingSftp] = useState(false);
@@ -115,6 +116,7 @@ export function PanelSettingsPage() {
       if (status) {
         setGoogleOAuthEnabled(Boolean(status.google_oauth_enabled));
         setGithubOAuthEnabled(Boolean(status.github_oauth_enabled));
+        setGithubAppEnabled(Boolean(status.github_app_enabled));
         setSupportWhatsAppUrl(status.support_whatsapp_url.trim());
         setSupportEmail(status.support_email.trim());
       }
@@ -134,7 +136,9 @@ export function PanelSettingsPage() {
     const googleError = searchParams.get("google_error");
     const githubStatus = searchParams.get("github");
     const githubError = searchParams.get("github_error");
-    if (!googleStatus && !googleError && !githubStatus && !githubError) {
+    const githubAppStatus = searchParams.get("github_app");
+    const githubAppError = searchParams.get("github_app_error");
+    if (!googleStatus && !googleError && !githubStatus && !githubError && !githubAppStatus && !githubAppError) {
       return;
     }
     const nextParams = new URLSearchParams(searchParams);
@@ -142,6 +146,8 @@ export function PanelSettingsPage() {
     nextParams.delete("google_error");
     nextParams.delete("github");
     nextParams.delete("github_error");
+    nextParams.delete("github_app");
+    nextParams.delete("github_app_error");
     setSearchParams(nextParams, { replace: true });
 
     if (googleStatus === "connected") {
@@ -157,6 +163,13 @@ export function PanelSettingsPage() {
     } else if (githubError) {
       toast.error(formatOAuthError(githubError) ?? "Gagal menghubungkan akun GitHub.");
     }
+
+    if (githubAppStatus === "installed") {
+      void refresh();
+      toast.success("GitHub App berhasil dipasang");
+    } else if (githubAppError) {
+      toast.error(formatOAuthError(githubAppError) ?? "Gagal memasang GitHub App.");
+    }
   }, [searchParams, setSearchParams, refresh]);
 
   async function handleConfirmDisconnect() {
@@ -168,12 +181,16 @@ export function PanelSettingsPage() {
       const updated =
         disconnectTarget === "google"
           ? await api.disconnectGoogle()
-          : await api.panelDisconnectGitHub();
+          : disconnectTarget === "github_app"
+            ? await api.panelDisconnectGitHubApp()
+            : await api.panelDisconnectGitHub();
       setUser(updated);
       toast.success(
         disconnectTarget === "google"
           ? "Koneksi akun Google diputuskan"
-          : "Koneksi akun GitHub diputuskan",
+          : disconnectTarget === "github_app"
+            ? "Koneksi GitHub App diputuskan"
+            : "Koneksi akun GitHub diputuskan",
       );
       setDisconnectTarget(null);
     } catch (err) {
@@ -182,7 +199,9 @@ export function PanelSettingsPage() {
           err,
           disconnectTarget === "google"
             ? "Gagal memutuskan koneksi Google."
-            : "Gagal memutuskan koneksi GitHub.",
+            : disconnectTarget === "github_app"
+              ? "Gagal memutuskan GitHub App."
+              : "Gagal memutuskan koneksi GitHub.",
         ),
       );
     } finally {
@@ -473,7 +492,12 @@ export function PanelSettingsPage() {
       </section>
 
       {/* Section: Akun Terhubung */}
-      {googleOAuthEnabled || githubOAuthEnabled || user?.google_linked || user?.github_connected ? (
+      {googleOAuthEnabled ||
+      githubOAuthEnabled ||
+      githubAppEnabled ||
+      user?.google_linked ||
+      user?.github_connected ||
+      user?.github_app_installed ? (
         <section aria-labelledby="settings-connected-accounts" className="surface-card rounded-lg p-5">
           <h3
             id="settings-connected-accounts"
@@ -584,6 +608,60 @@ export function PanelSettingsPage() {
                     Hubungkan GitHub
                   </Button>
                 )}
+              </div>
+            ) : null}
+
+            {githubAppEnabled || user?.github_app_installed ? (
+              <div className="flex flex-col gap-3 py-3.5 first:pt-1 last:pb-0 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <GitHubIcon className="h-4 w-4 shrink-0 text-text-primary" />
+                    <p className="text-sm font-medium text-text-primary">
+                      Akses Repository (GitHub App)
+                    </p>
+                    {user?.github_app_installed && user.github_installation_account ? (
+                      <span className="font-mono text-xs text-text-secondary">
+                        @{user.github_installation_account}
+                      </span>
+                    ) : null}
+                    <StatusIndicator
+                      tone={user?.github_app_installed ? "active" : "neutral"}
+                      label={user?.github_app_installed ? "Terpasang" : "Belum dipasang"}
+                    />
+                  </div>
+                  <p className="mt-0.5 text-[13px] text-text-muted">
+                    {impersonatedBy
+                      ? "Dinonaktifkan selama mode bantuan admin."
+                      : user?.github_app_installed
+                        ? "HostPanel hanya mengakses repository yang Anda izinkan untuk Git Deploy."
+                        : "Pilih repository tertentu yang diizinkan untuk HostPanel tanpa membuka seluruh akun GitHub."}
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    disabled={impersonatedBy !== null || !githubAppEnabled}
+                    onClick={() => window.location.assign("/api/panel/github/app/install")}
+                    className="h-11 shrink-0 sm:h-9"
+                  >
+                    {user?.github_app_installed ? "Kelola Repository" : "Pilih Repository"}
+                  </Button>
+                  {user?.github_app_installed ? (
+                    <Button
+                      type="button"
+                      variant="destructive-outline"
+                      size="sm"
+                      disabled={impersonatedBy !== null || disconnectingProvider}
+                      onClick={() => setDisconnectTarget("github_app")}
+                      className="h-11 shrink-0 sm:h-9"
+                    >
+                      Putuskan
+                    </Button>
+                  ) : null}
+                </div>
               </div>
             ) : null}
           </div>
@@ -918,12 +996,16 @@ export function PanelSettingsPage() {
         title={
           disconnectTarget === "google"
             ? "Putuskan Koneksi Google?"
-            : "Putuskan Koneksi GitHub?"
+            : disconnectTarget === "github_app"
+              ? "Putuskan GitHub App?"
+              : "Putuskan Koneksi GitHub?"
         }
         description={
           disconnectTarget === "google"
             ? "Akses masuk menggunakan Google akan dihapus dari akun Anda."
-            : "Akses masuk menggunakan GitHub dan token koneksi yang tersimpan akan dihapus dari akun Anda."
+            : disconnectTarget === "github_app"
+              ? "Tautan instalasi GitHub App akan dihapus dari akun HostPanel. File situs yang sudah terdeploy tetap tersimpan."
+              : "Akses masuk menggunakan GitHub dan token koneksi yang tersimpan akan dihapus dari akun Anda."
         }
         dismissible={!disconnectingProvider}
       >

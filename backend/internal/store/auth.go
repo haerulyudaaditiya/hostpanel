@@ -40,6 +40,7 @@ const (
 	userSelectFields = `
 		u.id, u.name, u.username, u.email, u.password_hash, u.google_sub,
 		u.github_id, u.github_username, u.github_token_enc, u.github_scope, u.github_connected_at,
+		u.github_installation_id, u.github_installation_account,
 		u.email_verified_at,
 		u.role, u.status, u.plan_id, u.token_version, u.expires_at, u.expiry_reminded_at, u.suspend_reason,
 		u.php_display_errors, u.php_memory_limit_mb, u.php_max_execution_time,
@@ -57,9 +58,10 @@ var (
 	ErrNotFound            = errors.New("record not found")
 	ErrUsernameTaken       = errors.New("username already taken")
 	ErrEmailTaken          = errors.New("email already taken")
-	ErrGoogleSubTaken      = errors.New("google account already linked")
-	ErrGitHubIDTaken       = errors.New("github account already linked")
-	ErrPlanNotFound        = errors.New("plan not found")
+	ErrGoogleSubTaken          = errors.New("google account already linked")
+	ErrGitHubIDTaken           = errors.New("github account already linked")
+	ErrGitHubInstallationTaken = errors.New("github app installation already linked")
+	ErrPlanNotFound            = errors.New("plan not found")
 	ErrPlanNameTaken       = errors.New("plan name already taken")
 	ErrInvalidState        = errors.New("invalid account state")
 	ErrTokenNotFound       = errors.New("auth token not found")
@@ -93,9 +95,12 @@ type User struct {
 	GitHubConnected bool    `json:"github_connected"`
 	GitHubUsername  string  `json:"github_username"`
 	GitHubTokenEnc  string  `json:"-"`
-	GitHubScope     string  `json:"-"`
-	GitHubConnectedAt *string `json:"-"`
-	HasPassword     bool    `json:"has_password"`
+	GitHubScope               string  `json:"-"`
+	GitHubConnectedAt         *string `json:"-"`
+	GitHubInstallationID      int64   `json:"-"`
+	GitHubAppInstalled        bool    `json:"github_app_installed"`
+	GitHubInstallationAccount string  `json:"github_installation_account"`
+	HasPassword               bool    `json:"has_password"`
 	GoogleLinked    bool    `json:"google_linked"`
 	EmailVerified   bool    `json:"email_verified"`
 	EmailVerifiedAt *string `json:"email_verified_at"`
@@ -270,6 +275,73 @@ func (s *Store) GetUserByGitHubID(ctx context.Context, githubID string) (User, e
 		return User{}, ErrNotFound
 	}
 	return s.scanUserRow(s.db.QueryRowContext(ctx, userSelectColumns+` WHERE u.github_id = ?`, trimmed))
+}
+
+func (s *Store) GetUserByGitHubInstallationID(ctx context.Context, installationID int64) (User, error) {
+	if installationID <= 0 {
+		return User{}, ErrNotFound
+	}
+	return s.scanUserRow(s.db.QueryRowContext(ctx, userSelectColumns+` WHERE u.github_installation_id = ?`, installationID))
+}
+
+func (s *Store) UpdateUserGitHubInstallation(ctx context.Context, userID, installationID int64, account string) (User, error) {
+	const query = `
+		UPDATE users
+		SET github_installation_id = ?,
+		    github_installation_account = ?,
+		    updated_at = datetime('now')
+		WHERE id = ?`
+
+	res, err := s.db.ExecContext(ctx, query, installationID, strings.TrimSpace(account), userID)
+	if err != nil {
+		return User{}, mapUserWriteError(err)
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return User{}, fmt.Errorf("rows affected updating github installation for user %d: %w", userID, err)
+	}
+	if affected == 0 {
+		return User{}, ErrNotFound
+	}
+	return s.GetUserByID(ctx, userID)
+}
+
+func (s *Store) ClearUserGitHubInstallation(ctx context.Context, userID int64) (User, error) {
+	const query = `
+		UPDATE users
+		SET github_installation_id = NULL,
+		    github_installation_account = '',
+		    updated_at = datetime('now')
+		WHERE id = ?`
+
+	res, err := s.db.ExecContext(ctx, query, userID)
+	if err != nil {
+		return User{}, fmt.Errorf("clear github installation for user %d: %w", userID, err)
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return User{}, fmt.Errorf("rows affected clearing github installation for user %d: %w", userID, err)
+	}
+	if affected == 0 {
+		return User{}, ErrNotFound
+	}
+	return s.GetUserByID(ctx, userID)
+}
+
+func (s *Store) ClearGitHubInstallationByID(ctx context.Context, installationID int64) error {
+	if installationID <= 0 {
+		return nil
+	}
+	const query = `
+		UPDATE users
+		SET github_installation_id = NULL,
+		    github_installation_account = '',
+		    updated_at = datetime('now')
+		WHERE github_installation_id = ?`
+	if _, err := s.db.ExecContext(ctx, query, installationID); err != nil {
+		return fmt.Errorf("clear github installation %d: %w", installationID, err)
+	}
+	return nil
 }
 
 func (s *Store) CreateGitHubUser(ctx context.Context, name, email, githubID, githubUsername, tokenEnc, scope string) (User, error) {
@@ -624,6 +696,7 @@ func (s *Store) scanUserRowWithExtra(row rowScanner, extraDest ...any) (User, er
 		googleSub         sql.NullString
 		githubID          sql.NullString
 		githubConnectedAt sql.NullString
+		githubInstallID   sql.NullInt64
 		emailVerifiedAt   sql.NullString
 		userPlanID       sql.NullInt64
 		expiresAt        sql.NullString
@@ -646,6 +719,7 @@ func (s *Store) scanUserRowWithExtra(row rowScanner, extraDest ...any) (User, er
 	dest := []any{
 		&u.ID, &u.Name, &username, &u.Email, &passwordHash, &googleSub,
 		&githubID, &u.GitHubUsername, &u.GitHubTokenEnc, &u.GitHubScope, &githubConnectedAt,
+		&githubInstallID, &u.GitHubInstallationAccount,
 		&emailVerifiedAt,
 		&u.Role, &u.Status, &userPlanID, &u.TokenVersion, &expiresAt, &expiryRemindedAt, &suspendReason,
 		&phpDisplayErrors, &u.PHPMemoryLimitMB, &u.PHPMaxExecutionTime,
@@ -682,6 +756,10 @@ func (s *Store) scanUserRowWithExtra(row rowScanner, extraDest ...any) (User, er
 	if githubConnectedAt.Valid && githubConnectedAt.String != "" {
 		v := githubConnectedAt.String
 		u.GitHubConnectedAt = &v
+	}
+	if githubInstallID.Valid && githubInstallID.Int64 > 0 {
+		u.GitHubInstallationID = githubInstallID.Int64
+		u.GitHubAppInstalled = true
 	}
 	if emailVerifiedAt.Valid && emailVerifiedAt.String != "" {
 		v := emailVerifiedAt.String
@@ -848,6 +926,8 @@ func mapUserWriteError(err error) error {
 		return ErrGoogleSubTaken
 	case strings.Contains(msg, "UNIQUE constraint failed: users.github_id"):
 		return ErrGitHubIDTaken
+	case strings.Contains(msg, "UNIQUE constraint failed: users.github_installation_id"):
+		return ErrGitHubInstallationTaken
 	case strings.Contains(msg, "FOREIGN KEY constraint failed"):
 		return ErrPlanNotFound
 	default:

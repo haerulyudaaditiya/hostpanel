@@ -132,3 +132,21 @@ func (h *PanelHandler) GitHubWebhook(c echo.Context) error {
 	}
 	return WriteData(c, status, res)
 }
+
+func (h *PanelHandler) GitHubAppWebhook(c echo.Context) error {
+	body, err := io.ReadAll(io.LimitReader(c.Request().Body, maxGitHubWebhookBytes+1))
+	if err != nil {
+		return WriteError(c, http.StatusBadRequest, "VALIDATION_ERROR", "Unable to read webhook body")
+	}
+	if len(body) > maxGitHubWebhookBytes {
+		return WriteError(c, http.StatusRequestEntityTooLarge, "VALIDATION_ERROR", "Webhook body exceeds 1 MB limit")
+	}
+
+	event := c.Request().Header.Get("X-GitHub-Event")
+	sig := c.Request().Header.Get("X-Hub-Signature-256")
+	status, res, err := h.panel.HandleGitHubAppWebhook(c.Request().Context(), event, sig, body, middleware.ClientIP(c.Request()))
+	if err != nil {
+		return HandleServiceError(c, err)
+	}
+	return WriteData(c, status, res)
+}

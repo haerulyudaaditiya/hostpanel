@@ -69,7 +69,7 @@ func TestGitHubClientAuthURLAndPrimaryEmail(t *testing.T) {
 	}
 
 	authURL := client.AuthURL("state-abc")
-	if !strings.Contains(authURL, "scope=read%3Auser+user%3Aemail+repo") || !strings.Contains(authURL, "state=state-abc") {
+	if !strings.Contains(authURL, "scope=read%3Auser+user%3Aemail") || strings.Contains(authURL, "+repo") || !strings.Contains(authURL, "state=state-abc") {
 		t.Fatalf("unexpected AuthURL: %s", authURL)
 	}
 

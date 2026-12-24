@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"hostpanel/internal/config"
@@ -631,6 +632,108 @@ func (h *AuthHandler) settingsGitHubErrorURL(code string) string {
 	q := url.Values{}
 	q.Set("github_error", code)
 	return h.cfg.AppOrigin + "/panel/settings?" + q.Encode()
+}
+
+func (h *AuthHandler) settingsGitHubAppErrorURL(code string) string {
+	q := url.Values{}
+	q.Set("github_app_error", code)
+	return h.cfg.AppOrigin + "/panel/settings?" + q.Encode()
+}
+
+func (h *AuthHandler) GitHubAppInstall(c echo.Context) error {
+	user, ok := middleware.CurrentUser(c)
+	if !ok {
+		return WriteError(c, http.StatusUnauthorized, "UNAUTHORIZED", "Authentication required")
+	}
+	if !h.auth.GitHubAppEnabled() {
+		return c.Redirect(http.StatusFound, h.settingsGitHubAppErrorURL("disabled"))
+	}
+
+	state, err := oauth.GenerateRandomToken(32)
+	if err != nil {
+		slog.Error("generate github app state", "error", err)
+		return c.Redirect(http.StatusFound, h.settingsGitHubAppErrorURL("oauth_failed"))
+	}
+
+	cookieVal, err := h.auth.SignGitHubAppState(state, user.ID)
+	if err != nil {
+		slog.Error("sign github app state", "error", err)
+		return c.Redirect(http.StatusFound, h.settingsGitHubAppErrorURL("oauth_failed"))
+	}
+
+	h.writeOAuthCookie(c, cookieVal, int(service.OAuthStateTTL.Seconds()))
+	return c.Redirect(http.StatusFound, h.auth.GitHubAppInstallURL(state))
+}
+
+func (h *AuthHandler) GitHubAppCallback(c echo.Context) error {
+	cookie, cookieErr := c.Cookie(h.oauthCookieName())
+	h.writeOAuthCookie(c, "", -1)
+
+	if cookieErr != nil || cookie.Value == "" {
+		return c.Redirect(http.StatusFound, h.settingsGitHubAppErrorURL("oauth_failed"))
+	}
+
+	claims, err := h.auth.ParseOAuthState(cookie.Value)
+	if err != nil || claims.Provider != service.OAuthProviderGitHubApp || claims.Mode != service.OAuthModeInstall {
+		return c.Redirect(http.StatusFound, h.settingsGitHubAppErrorURL("oauth_failed"))
+	}
+
+	stateParam := c.QueryParam("state")
+	if subtle.ConstantTimeCompare([]byte(stateParam), []byte(claims.State)) != 1 {
+		return c.Redirect(http.StatusFound, h.settingsGitHubAppErrorURL("oauth_failed"))
+	}
+
+	sessionCookie, sErr := c.Cookie(h.cfg.SessionCookieName())
+	if sErr != nil || sessionCookie.Value == "" {
+		return c.Redirect(http.StatusFound, h.settingsGitHubAppErrorURL("unauthorized"))
+	}
+	sessionClaims, pErr := h.auth.ParseToken(sessionCookie.Value)
+	if pErr != nil {
+		return c.Redirect(http.StatusFound, h.settingsGitHubAppErrorURL("unauthorized"))
+	}
+	sessionUser, impersonator, aErr := h.auth.AuthenticateSession(c.Request().Context(), sessionClaims)
+	if aErr != nil {
+		return c.Redirect(http.StatusFound, h.settingsGitHubAppErrorURL("unauthorized"))
+	}
+	if impersonator != nil {
+		return c.Redirect(http.StatusFound, h.settingsGitHubAppErrorURL("impersonation_blocked"))
+	}
+	if sessionUser.Role != store.UserRoleUser || sessionUser.Status != store.UserStatusActive {
+		return c.Redirect(http.StatusFound, h.settingsGitHubAppErrorURL("unauthorized"))
+	}
+	if sessionUser.ID != claims.LinkUserID {
+		return c.Redirect(http.StatusFound, h.settingsGitHubAppErrorURL("session_mismatch"))
+	}
+
+	installID, parseErr := strconv.ParseInt(strings.TrimSpace(c.QueryParam("installation_id")), 10, 64)
+	if parseErr != nil || installID <= 0 {
+		return c.Redirect(http.StatusFound, h.settingsGitHubAppErrorURL("oauth_failed"))
+	}
+
+	if _, errCode, instErr := h.auth.HandleGitHubAppInstallCallback(c.Request().Context(), sessionUser, installID, middleware.ClientIP(c.Request())); instErr != nil {
+		slog.Warn("github app install failed", "code", errCode, "error", instErr)
+		if errCode == "" {
+			errCode = "oauth_failed"
+		}
+		return c.Redirect(http.StatusFound, h.settingsGitHubAppErrorURL(errCode))
+	}
+	return c.Redirect(http.StatusFound, h.cfg.AppOrigin+"/panel/settings?github_app=installed")
+}
+
+func (h *AuthHandler) GitHubAppDisconnect(c echo.Context) error {
+	user, ok := middleware.CurrentUser(c)
+	if !ok {
+		return WriteError(c, http.StatusUnauthorized, "UNAUTHORIZED", "Authentication required")
+	}
+
+	updated, err := h.auth.DisconnectGitHubApp(c.Request().Context(), user, middleware.ClientIP(c.Request()))
+	if err != nil {
+		return HandleServiceError(c, err)
+	}
+	return WriteData(c, http.StatusOK, map[string]any{
+		"user":   updated,
+		"status": "ok",
+	})
 }
 
 func (h *AuthHandler) callbackRedirectURL(key, val string) string {

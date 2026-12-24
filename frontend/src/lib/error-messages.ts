@@ -7,6 +7,7 @@ const ERROR_CODE_MESSAGES: Record<string, string> = {
   QUOTA_EXCEEDED: "Kuota paket sudah penuh. Hapus data lama atau tingkatkan paket.",
   DEPLOY_IN_PROGRESS: "Deploy sedang berjalan untuk domain ini. Tunggu hingga selesai.",
   GITHUB_NOT_CONNECTED: "Hubungkan akun GitHub terlebih dahulu di menu Pengaturan.",
+  GITHUB_APP_NOT_INSTALLED: "Pasang GitHub App terlebih dahulu untuk memilih repository.",
   GITHUB_TOKEN_REVOKED: "Koneksi GitHub kedaluwarsa atau dicabut.",
   GIT_DEPLOY_FAILED: "Deploy gagal dijalankan. Periksa riwayat log deploy.",
   BACKUP_TOO_LARGE: "Ukuran cadangan melebihi batas yang diizinkan.",
@@ -99,6 +100,8 @@ export function formatOAuthError(code: string | null): string | null {
       return "Akun Google ini sudah terhubung dengan akun HostPanel lain.";
     case "github_already_linked":
       return "Akun GitHub ini sudah terhubung dengan akun HostPanel lain.";
+    case "github_app_already_linked":
+      return "Instalasi GitHub App ini sudah terhubung dengan akun HostPanel lain.";
     case "LAST_AUTH_METHOD":
       return "Atur password terlebih dahulu sebelum memutuskan koneksi akun ini.";
     case "account_suspended":
