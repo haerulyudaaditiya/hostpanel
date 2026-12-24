@@ -41,8 +41,15 @@ export function OneTimePasswordModal({
   onAcknowledge,
 }: OneTimePasswordModalProps) {
   return (
-    <Modal open={open} onClose={onAcknowledge} title={title} description={description} dismissible={false}>
-      <div className="space-y-4">
+    <Modal
+      open={open}
+      onClose={onAcknowledge}
+      title={title}
+      description={description}
+      dismissible={false}
+      maxWidthClass="max-w-lg"
+    >
+      <div className="min-w-0 space-y-4 overflow-x-hidden">
         <div className="flex items-start gap-2.5 rounded-md border border-status-pending/35 bg-status-pending/10 px-3.5 py-3 text-xs text-text-primary">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-status-pending" strokeWidth={1.5} />
           <p>
@@ -51,38 +58,38 @@ export function OneTimePasswordModal({
         </div>
 
         {username ? (
-          <div>
+          <div className="min-w-0">
             <p className="text-xs font-medium text-text-secondary">{usernameLabel}</p>
-            <div className="mt-1.5 flex items-center gap-2">
+            <div className="mt-1.5 flex min-w-0 items-center gap-2">
               <div className="min-w-0 flex-1 rounded-md border border-border-hairline bg-surface-inset px-3 py-2 font-mono text-sm text-text-primary select-all break-all">
                 {username}
               </div>
-              <CopyButton value={username} copiedMessage={`${usernameLabel} disalin`} />
+              <CopyButton value={username} copiedMessage={`${usernameLabel} disalin`} className="shrink-0" />
             </div>
           </div>
         ) : null}
 
         {extraFields?.map((field) => (
-          <div key={field.label}>
+          <div key={field.label} className="min-w-0">
             <p className="text-xs font-medium text-text-secondary">{field.label}</p>
-            <div className="mt-1.5 flex items-center gap-2">
+            <div className="mt-1.5 flex min-w-0 items-center gap-2">
               <div className="min-w-0 flex-1 rounded-md border border-border-hairline bg-surface-inset px-3 py-2 font-mono text-sm text-text-primary select-all break-all">
                 {field.value}
               </div>
               {field.copyable ? (
-                <CopyButton value={field.value} copiedMessage={`${field.label} disalin`} />
+                <CopyButton value={field.value} copiedMessage={`${field.label} disalin`} className="shrink-0" />
               ) : null}
             </div>
           </div>
         ))}
 
-        <div>
+        <div className="min-w-0">
           <p className="text-xs font-medium text-text-secondary">{passwordLabel}</p>
-          <div className="mt-1.5 flex items-center gap-2">
+          <div className="mt-1.5 flex min-w-0 items-center gap-2">
             <div className="min-w-0 flex-1 rounded-md border border-border-hairline bg-surface-inset px-3 py-2 font-mono text-sm text-text-primary select-all break-all">
               {password}
             </div>
-            <CopyButton value={password} copiedMessage="Password disalin" />
+            <CopyButton value={password} copiedMessage="Password disalin" className="shrink-0" />
           </div>
         </div>
 
@@ -91,7 +98,7 @@ export function OneTimePasswordModal({
         <div
           className={
             copySnippet
-              ? "flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:items-center sm:justify-between"
+              ? "flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end"
               : "flex justify-end pt-2"
           }
         >
@@ -102,10 +109,10 @@ export function OneTimePasswordModal({
               copiedMessage={copySnippet.copiedMessage}
               variant="secondary"
               size="default"
-              className="h-11 sm:h-9"
+              className="h-11 w-full sm:h-9 sm:w-auto"
             />
           ) : null}
-          <Button type="button" onClick={onAcknowledge}>
+          <Button type="button" onClick={onAcknowledge} className="h-11 w-full sm:h-9 sm:w-auto">
             Saya sudah menyimpan password ini
           </Button>
         </div>

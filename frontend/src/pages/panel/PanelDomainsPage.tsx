@@ -193,7 +193,7 @@ export function PanelDomainsPage() {
   const maxDomains = overview?.plan.max_domains ?? 0;
   const domainPct = overview ? quotaPercent(domains.length, maxDomains) : 0;
   const atQuota = overview !== null && domains.length >= maxDomains;
-  const nearQuota = overview !== null && !atQuota && domainPct >= 90;
+  const nearQuota = overview !== null && !atQuota && domainPct >= 85;
   const baseDomain = overview?.base_domain ?? "hostp.my.id";
   const activeCount = domains.filter((d) => d.has_index).length;
   const noIndexCount = domains.length - activeCount;
@@ -348,10 +348,10 @@ export function PanelDomainsPage() {
             atau tingkatkan paket hosting Anda.
           </span>
           <Link
-            to="/panel/settings"
+            to="/panel/billing"
             className="font-medium text-brand-accent hover:underline focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent rounded-sm"
           >
-            Lihat Paket
+            Tingkatkan Paket
           </Link>
         </div>
       ) : nearQuota ? (
@@ -364,10 +364,10 @@ export function PanelDomainsPage() {
             subdomain.
           </span>
           <Link
-            to="/panel/settings"
+            to="/panel/billing"
             className="font-medium text-brand-accent hover:underline focus:outline-none focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent rounded-sm"
           >
-            Lihat Paket
+            Tingkatkan Paket
           </Link>
         </div>
       ) : null}
