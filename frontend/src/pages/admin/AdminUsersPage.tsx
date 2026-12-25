@@ -7,6 +7,7 @@ import {
   Play,
   RefreshCw,
   Search,
+  ShieldOff,
   Trash2,
   X,
 } from "lucide-react";
@@ -115,6 +116,10 @@ export function AdminUsersPage() {
   const [resetTarget, setResetTarget] = useState<User | null>(null);
   const [resettingPassword, setResettingPassword] = useState(false);
   const [resetError, setResetError] = useState<string | null>(null);
+
+  const [reset2FATarget, setReset2FATarget] = useState<User | null>(null);
+  const [resetting2FA, setResetting2FA] = useState(false);
+  const [reset2FAError, setReset2FAError] = useState<string | null>(null);
 
   const [suspendTarget, setSuspendTarget] = useState<User | null>(null);
   const [suspending, setSuspending] = useState(false);
@@ -316,6 +321,27 @@ export function AdminUsersPage() {
     } finally {
       setResettingPassword(false);
       setBusyState(null);
+    }
+  }
+
+  async function handleConfirmReset2FA() {
+    if (!reset2FATarget) {
+      return;
+    }
+    setResetting2FA(true);
+    setReset2FAError(null);
+    try {
+      await api.adminResetUser2FA(reset2FATarget.id);
+      const handle = userDisplayHandle(reset2FATarget);
+      setReset2FATarget(null);
+      toast.success(`2FA untuk ${handle} direset`);
+      await loadUsers(true);
+    } catch (err) {
+      const message = formatApiError(err, "Gagal mereset 2FA pengguna.");
+      setReset2FAError(message);
+      toast.error(message);
+    } finally {
+      setResetting2FA(false);
     }
   }
 
@@ -784,6 +810,22 @@ export function AdminUsersPage() {
                               </DropdownMenuItem>
                             ) : null}
 
+                            {!isAdmin && u.totp_enabled ? (
+                              <DropdownMenuItem
+                                onPointerDown={() => {
+                                  closedByPointerRef.current = true;
+                                }}
+                                onSelect={() => {
+                                  pendingModalRef.current = true;
+                                  setReset2FAError(null);
+                                  setReset2FATarget(u);
+                                }}
+                              >
+                                <ShieldOff className="h-4 w-4 text-text-secondary" strokeWidth={1.5} />
+                                <span>Reset 2FA</span>
+                              </DropdownMenuItem>
+                            ) : null}
+
                             {!isAdmin && !isSelf ? (
                               <>
                                 <DropdownMenuSeparator />
@@ -1000,6 +1042,23 @@ export function AdminUsersPage() {
         password={otpModal?.password ?? ""}
         note={otpModal?.note}
         onAcknowledge={() => setOtpModal(null)}
+      />
+
+      <DestructiveConfirmModal
+        open={reset2FATarget !== null}
+        onClose={() => setReset2FATarget(null)}
+        title="Reset 2FA Pengguna"
+        description={
+          reset2FATarget
+            ? `2FA untuk ${userDisplayHandle(reset2FATarget)} akan dinonaktifkan dan semua sesi aktif sebelumnya akan dicabut.`
+            : ""
+        }
+        targetLabel={reset2FATarget?.username ? "username" : "email"}
+        targetValue={reset2FATarget?.username || reset2FATarget?.email || ""}
+        confirmLabel="Reset 2FA"
+        submitting={resetting2FA}
+        error={reset2FAError}
+        onConfirm={handleConfirmReset2FA}
       />
 
       <DestructiveConfirmModal

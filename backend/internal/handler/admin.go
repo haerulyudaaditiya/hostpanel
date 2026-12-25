@@ -125,6 +125,23 @@ func (h *AdminHandler) ResetUserPassword(c echo.Context) error {
 	return WriteData(c, http.StatusOK, res)
 }
 
+func (h *AdminHandler) ResetUser2FA(c echo.Context) error {
+	actor, ok := currentActor(c)
+	if !ok {
+		return WriteError(c, http.StatusUnauthorized, "UNAUTHORIZED", "Authentication required")
+	}
+	targetID, ok := parseIDParam(c, "id")
+	if !ok {
+		return nil
+	}
+
+	user, err := h.admin.ResetUser2FA(c.Request().Context(), actor, targetID, middleware.ClientIP(c.Request()))
+	if err != nil {
+		return HandleServiceError(c, err)
+	}
+	return WriteData(c, http.StatusOK, map[string]any{"user": user})
+}
+
 func (h *AdminHandler) DeleteUser(c echo.Context) error {
 	actor, ok := currentActor(c)
 	if !ok {

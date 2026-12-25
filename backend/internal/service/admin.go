@@ -429,6 +429,43 @@ func (s *AdminService) ResetUserPassword(ctx context.Context, actor store.User, 
 	}, nil
 }
 
+func (s *AdminService) ResetUser2FA(ctx context.Context, actor store.User, targetID int64, ip string) (store.User, error) {
+	target, err := s.getTargetUser(ctx, targetID)
+	if err != nil {
+		return store.User{}, err
+	}
+	if target.Role != store.UserRoleUser {
+		return store.User{}, newAppError(http.StatusForbidden, "FORBIDDEN", "Cannot reset 2FA for an administrator account")
+	}
+	if !target.TOTPEnabled {
+		return store.User{}, newAppError(http.StatusConflict, "INVALID_STATE", "2FA is not enabled for this user")
+	}
+
+	if _, err := s.store.DisableTOTP(ctx, target.ID); err != nil {
+		if errors.Is(err, store.ErrInvalidState) {
+			return store.User{}, newAppError(http.StatusConflict, "INVALID_STATE", "2FA is not enabled for this user")
+		}
+		return store.User{}, err
+	}
+	if _, err := s.store.BumpTokenVersion(ctx, target.ID); err != nil {
+		return store.User{}, err
+	}
+
+	updated, err := s.store.GetUserByID(ctx, target.ID)
+	if err != nil {
+		return store.User{}, err
+	}
+
+	details := "username=" + target.Username
+	if target.Username == "" {
+		details = "email=" + target.Email
+	}
+	if err := s.recordAudit(ctx, actor, "admin.user_reset_2fa", "user", target.ID, details, ip); err != nil {
+		return store.User{}, err
+	}
+	return updated, nil
+}
+
 func (s *AdminService) DeleteUser(ctx context.Context, actor store.User, targetID int64, ip string) error {
 	if actor.ID == targetID {
 		return newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "Cannot delete your own account")

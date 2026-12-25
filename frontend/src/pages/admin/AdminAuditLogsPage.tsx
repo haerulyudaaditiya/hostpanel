@@ -78,6 +78,7 @@ const AUDIT_ACTION_META: Record<string, { label: string; tone: StatusTone }> = {
   "user.unsuspend": { label: "Aktifkan Akun", tone: "active" },
   "user.update_plan": { label: "Ubah Paket Pengguna", tone: "info" },
   "user.reset_password": { label: "Reset Password oleh Admin", tone: "pending" },
+  "admin.user_reset_2fa": { label: "Reset 2FA oleh Admin", tone: "pending" },
   "user.delete": { label: "Hapus Akun", tone: "danger" },
   "plan.create": { label: "Buat Paket", tone: "active" },
   "plan.update": { label: "Ubah Paket", tone: "info" },

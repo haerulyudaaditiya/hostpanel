@@ -2,6 +2,7 @@ package handler
 
 import (
 	"crypto/subtle"
+	"errors"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -17,6 +18,8 @@ import (
 
 	"github.com/labstack/echo/v4"
 )
+
+const challenge2FACookieName = "hostpanel_2fa_challenge"
 
 var safePlanQueryRe = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,32}$`)
 
@@ -150,12 +153,22 @@ func (h *AuthHandler) Login2FA(c echo.Context) error {
 	if err := decodeJSON(c, &input); err != nil {
 		return err
 	}
+	if strings.TrimSpace(input.ChallengeToken) == "" {
+		if ck, err := c.Cookie(challenge2FACookieName); err == nil {
+			input.ChallengeToken = ck.Value
+		}
+	}
 
 	user, token, err := h.auth.VerifyLogin2FA(c.Request().Context(), input, middleware.ClientIP(c.Request()))
 	if err != nil {
+		var appErr *service.AppError
+		if errors.As(err, &appErr) && appErr.Code == "INVALID_CHALLENGE" {
+			h.clear2FAChallengeCookie(c)
+		}
 		return HandleServiceError(c, err)
 	}
 
+	h.clear2FAChallengeCookie(c)
 	h.setSessionCookie(c, token)
 	return WriteData(c, http.StatusOK, map[string]any{"user": user})
 }
@@ -434,7 +447,7 @@ func (h *AuthHandler) GoogleCallback(c echo.Context) error {
 		return c.Redirect(http.StatusFound, h.cfg.AppOrigin+"/panel/settings?google=connected")
 	}
 
-	_, token, errCode, err := h.auth.HandleGoogleCallback(c.Request().Context(), code, claims.Verifier, middleware.ClientIP(c.Request()))
+	res, errCode, err := h.auth.HandleGoogleCallback(c.Request().Context(), code, claims.Verifier, middleware.ClientIP(c.Request()))
 	if err != nil {
 		slog.Warn("google oauth callback failed", "code", errCode, "error", err)
 		if errCode == "" {
@@ -442,8 +455,12 @@ func (h *AuthHandler) GoogleCallback(c echo.Context) error {
 		}
 		return redirectErr(errCode)
 	}
+	if res.Requires2FA {
+		h.set2FAChallengeCookie(c, res.Token)
+		return c.Redirect(http.StatusFound, h.cfg.AppOrigin+"/login?2fa=1")
+	}
 
-	h.setSessionCookie(c, token)
+	h.setSessionCookie(c, res.Token)
 	if claims.Plan != "" && safePlanQueryRe.MatchString(claims.Plan) {
 		return c.Redirect(http.StatusFound, h.callbackRedirectURL("plan", claims.Plan))
 	}
@@ -588,7 +605,7 @@ func (h *AuthHandler) GitHubCallback(c echo.Context) error {
 		return c.Redirect(http.StatusFound, h.cfg.AppOrigin+"/panel/settings?github=connected")
 	}
 
-	user, token, isNew, errCode, loginErr := h.auth.HandleGitHubLoginCallback(c.Request().Context(), code, middleware.ClientIP(c.Request()))
+	res, errCode, loginErr := h.auth.HandleGitHubLoginCallback(c.Request().Context(), code, middleware.ClientIP(c.Request()))
 	if loginErr != nil {
 		slog.Warn("github oauth callback failed", "code", errCode, "error", loginErr)
 		if errCode == "" {
@@ -596,9 +613,13 @@ func (h *AuthHandler) GitHubCallback(c echo.Context) error {
 		}
 		return redirectErr(errCode)
 	}
+	if res.Requires2FA {
+		h.set2FAChallengeCookie(c, res.Token)
+		return c.Redirect(http.StatusFound, h.cfg.AppOrigin+"/login?2fa=1")
+	}
 
-	h.setSessionCookie(c, token)
-	if isNew || user.Status == store.UserStatusOnboarding {
+	h.setSessionCookie(c, res.Token)
+	if res.IsNew || res.User.Status == store.UserStatusOnboarding {
 		if claims.Plan != "" && safePlanQueryRe.MatchString(claims.Plan) {
 			q := url.Values{}
 			q.Set("plan", claims.Plan)
@@ -781,6 +802,27 @@ func (h *AuthHandler) writeSessionCookie(c echo.Context, token string, maxAge in
 		Path:     "/",
 		MaxAge:   maxAge,
 		Secure:   h.cfg.CookieSecure,
+		HttpOnly: true,
+		SameSite: http.SameSiteLaxMode,
+	})
+}
+
+func (h *AuthHandler) set2FAChallengeCookie(c echo.Context, token string) {
+	h.write2FAChallengeCookie(c, token, int(service.Challenge2FATTL.Seconds()))
+}
+
+func (h *AuthHandler) clear2FAChallengeCookie(c echo.Context) {
+	h.write2FAChallengeCookie(c, "", -1)
+}
+
+func (h *AuthHandler) write2FAChallengeCookie(c echo.Context, token string, maxAge int) {
+	// #nosec G124 -- Secure is true in prod or when COOKIE_SECURE=true (false only in local HTTP dev)
+	c.SetCookie(&http.Cookie{
+		Name:     challenge2FACookieName,
+		Value:    token,
+		Path:     "/api/auth",
+		MaxAge:   maxAge,
+		Secure:   h.cfg.IsProd() || h.cfg.CookieSecure,
 		HttpOnly: true,
 		SameSite: http.SameSiteLaxMode,
 	})

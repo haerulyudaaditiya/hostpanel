@@ -609,7 +609,7 @@ func (s *Store) ListAuditLogsFiltered(ctx context.Context, filter AuditLogFilter
 func (s *Store) ListClientActivity(ctx context.Context, filter ClientActivityFilter) (items []ClientActivityRow, total int, retErr error) {
 	conditions := []string{
 		`(a.target_user_id = ? OR (a.actor_user_id = ? AND a.target_user_id IS NULL))`,
-		`(a.action LIKE 'auth.%' OR a.action = 'sftp.reset_password' OR a.action LIKE 'domain.%' OR a.action LIKE 'php.%' OR a.action LIKE 'database.%' OR a.action LIKE 'backup.%' OR a.action LIKE 'user.%' OR a.action LIKE 'admin.impersonate%' OR a.action LIKE 'billing.invoice_%' OR a.action = 'billing.auto_suspend')`,
+		`(a.action LIKE 'auth.%' OR a.action = 'sftp.reset_password' OR a.action LIKE 'domain.%' OR a.action LIKE 'php.%' OR a.action LIKE 'database.%' OR a.action LIKE 'backup.%' OR a.action LIKE 'user.%' OR a.action = 'admin.user_reset_2fa' OR a.action LIKE 'admin.impersonate%' OR a.action LIKE 'billing.invoice_%' OR a.action = 'billing.auto_suspend')`,
 	}
 	args := []any{filter.UserID, filter.UserID}
 	if clause := categorySQLClause(filter.Category); clause != "" {
@@ -747,7 +747,7 @@ func categorySQLClause(category string) string {
 	case "backup":
 		return `a.action LIKE 'backup.%'`
 	case "admin":
-		return `(a.action LIKE 'user.%' OR a.action LIKE 'plan.%' OR a.action LIKE 'announcement.%' OR a.action LIKE 'service.%' OR a.action LIKE 'billing.%')`
+		return `(a.action LIKE 'user.%' OR a.action = 'admin.user_reset_2fa' OR a.action LIKE 'plan.%' OR a.action LIKE 'announcement.%' OR a.action LIKE 'service.%' OR a.action LIKE 'billing.%')`
 	case "impersonation":
 		return `a.action LIKE 'admin.impersonate%'`
 	default:

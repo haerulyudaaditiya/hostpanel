@@ -996,7 +996,7 @@ func (s *PanelService) ListActivity(ctx context.Context, user store.User, query 
 }
 
 func isAdminInitiatedActivity(row store.ClientActivityRow, userID int64) bool {
-	if strings.HasPrefix(row.Action, "user.") || strings.HasPrefix(row.Action, "admin.impersonate") {
+	if strings.HasPrefix(row.Action, "user.") || row.Action == "admin.user_reset_2fa" || strings.HasPrefix(row.Action, "admin.impersonate") {
 		return true
 	}
 	if row.ActorRole != nil && *row.ActorRole == store.UserRoleAdmin {
@@ -1037,6 +1037,12 @@ func formatClientActivityDescription(action, details string) string {
 		return "Percobaan masuk gagal"
 	case "auth.password_change":
 		return "Password panel diperbarui"
+	case "auth.2fa_enable":
+		return "Autentikasi dua faktor (2FA) diaktifkan"
+	case "auth.2fa_disable":
+		return "Autentikasi dua faktor (2FA) dinonaktifkan"
+	case "admin.user_reset_2fa":
+		return "Autentikasi dua faktor (2FA) direset oleh admin"
 	case "auth.password_reset":
 		return "Password panel direset melalui tautan pemulihan"
 	case "auth.google_linked":

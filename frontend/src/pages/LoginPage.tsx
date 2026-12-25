@@ -34,7 +34,7 @@ function resolvePostLoginRoute(defaultRoute: string, from?: string): string {
 export function LoginPage() {
   const navigate = useNavigate();
   const location = useLocation();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { setUser, suspendedMessage, clearSuspendedMessage } = useAuth();
   const { turnstileSiteKey } = useAuthPublicConfig();
   const requiresTurnstile = Boolean(turnstileSiteKey);
@@ -55,18 +55,18 @@ export function LoginPage() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [errorShakeKey, setErrorShakeKey] = useState(0);
   const [challengeToken, setChallengeToken] = useState<string | null>(null);
+  const [cookie2FAChallenge, setCookie2FAChallenge] = useState(false);
   const [totpCode, setTotpCode] = useState("");
 
   useEffect(() => {
-    const qChallenge = searchParams.get("challenge");
-    if (qChallenge) {
-      setChallengeToken(qChallenge);
+    if (searchParams.get("2fa") === "1") {
+      setCookie2FAChallenge(true);
+      setTotpCode("");
       const nextParams = new URLSearchParams(searchParams);
-      nextParams.delete("challenge");
-      const qs = nextParams.toString();
-      window.history.replaceState(null, "", qs ? `${location.pathname}?${qs}` : location.pathname);
+      nextParams.delete("2fa");
+      setSearchParams(nextParams, { replace: true });
     }
-  }, [searchParams, location.pathname]);
+  }, [searchParams, setSearchParams]);
 
   const visibleError = errorMessage ?? suspendedMessage ?? oauthError;
   const visibleSuccess = visibleError
@@ -130,7 +130,7 @@ export function LoginPage() {
 
   async function handleVerify2FA(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!challengeToken) return;
+    if (!challengeToken && !cookie2FAChallenge) return;
     const trimmedCode = totpCode.trim();
     if (!trimmedCode) {
       triggerError("Masukkan kode 6 digit atau kode pemulihan.");
@@ -139,10 +139,11 @@ export function LoginPage() {
     setSubmitting(true);
     setErrorMessage(null);
     try {
-      const user = await api.login2FA({
-        challenge_token: challengeToken,
-        code: trimmedCode,
-      });
+      const user = await api.login2FA(
+        challengeToken
+          ? { challenge_token: challengeToken, code: trimmedCode }
+          : { code: trimmedCode },
+      );
       setUser(user);
       const target = resolvePostLoginRoute(getDefaultRouteForUser(user), locationState?.from);
       navigate(target, { replace: true });
@@ -153,7 +154,7 @@ export function LoginPage() {
     }
   }
 
-  if (challengeToken) {
+  if (challengeToken || cookie2FAChallenge) {
     return (
       <AuthShell
         title="Verifikasi 2FA"
@@ -193,6 +194,7 @@ export function LoginPage() {
             disabled={submitting}
             onClick={() => {
               setChallengeToken(null);
+              setCookie2FAChallenge(false);
               setTotpCode("");
               setErrorMessage(null);
             }}
