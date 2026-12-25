@@ -339,6 +339,7 @@ func (s *PanelService) ListDomains(ctx context.Context, user store.User) ([]stor
 	for i := range domains {
 		domains[i].FullDomain = domains[i].Subdomain + "." + s.cfg.BaseDomain
 		domains[i].HasIndex = s.domainHasIndex(user.Username, domains[i].Subdomain, domains[i].DocrootSubpath)
+		domains[i].DetectedStack = s.detectDomainStack(user.Username, domains[i].Subdomain)
 	}
 	return domains, nil
 }
@@ -400,6 +401,7 @@ func (s *PanelService) CreateDomain(ctx context.Context, user store.User, input 
 
 	domain.FullDomain = domain.Subdomain + "." + s.cfg.BaseDomain
 	domain.HasIndex = s.domainHasIndex(user.Username, domain.Subdomain, domain.DocrootSubpath)
+	domain.DetectedStack = s.detectDomainStack(user.Username, domain.Subdomain)
 
 	details := fmt.Sprintf("subdomain=%s php=%s", domain.Subdomain, domain.PHPVersion)
 	if err := s.recordAudit(ctx, user.ID, "domain.create", "domain", domain.ID, details, ip); err != nil {
@@ -442,6 +444,7 @@ func (s *PanelService) SwitchDomainPHP(ctx context.Context, user store.User, dom
 
 	updated.FullDomain = updated.Subdomain + "." + s.cfg.BaseDomain
 	updated.HasIndex = s.domainHasIndex(user.Username, updated.Subdomain, updated.DocrootSubpath)
+	updated.DetectedStack = s.detectDomainStack(user.Username, updated.Subdomain)
 
 	details := fmt.Sprintf("subdomain=%s php=%s", updated.Subdomain, updated.PHPVersion)
 	if err := s.recordAudit(ctx, user.ID, "domain.switch_php", "domain", updated.ID, details, ip); err != nil {
@@ -486,6 +489,7 @@ func (s *PanelService) UpdateDomainSettings(ctx context.Context, user store.User
 
 	updated.FullDomain = updated.Subdomain + "." + s.cfg.BaseDomain
 	updated.HasIndex = s.domainHasIndex(user.Username, updated.Subdomain, updated.DocrootSubpath)
+	updated.DetectedStack = s.detectDomainStack(user.Username, updated.Subdomain)
 
 	docrootRel := "public_html"
 	if updated.DocrootSubpath != "" {
@@ -894,6 +898,55 @@ func (s *PanelService) domainHasIndex(username, subdomain, docrootSubpath string
 		}
 	}
 	return false
+}
+
+func isRegularNonSymlinkInRoot(root *os.Root, rel string) bool {
+	info, err := root.Lstat(rel)
+	return err == nil && info.Mode()&os.ModeSymlink == 0 && info.Mode().IsRegular()
+}
+
+func (s *PanelService) detectDomainStack(username, subdomain string) string {
+	if err := executor.ValidateUsername(username); err != nil {
+		return store.DomainStackPHP
+	}
+	if err := executor.ValidateSubdomain(subdomain); err != nil {
+		return store.DomainStackPHP
+	}
+	baseDir, err := filepath.Abs(filepath.Clean(s.cfg.HostingDataDir()))
+	if err != nil {
+		return store.DomainStackPHP
+	}
+	userDir := filepath.Clean(filepath.Join(baseDir, username))
+	if !strings.HasPrefix(userDir, baseDir+string(os.PathSeparator)) {
+		return store.DomainStackPHP
+	}
+	userInfo, err := os.Lstat(userDir)
+	if err != nil || userInfo.Mode()&os.ModeSymlink != 0 || !userInfo.IsDir() {
+		return store.DomainStackPHP
+	}
+
+	root, err := os.OpenRoot(userDir)
+	if err != nil {
+		return store.DomainStackPHP
+	}
+	defer func() {
+		if closeErr := root.Close(); closeErr != nil {
+			slog.Warn("close user root after stack detection", "username", username, "error", closeErr)
+		}
+	}()
+
+	pubRel := subdomain + "/public_html"
+	exists, err := verifyDomainPublicDirInRoot(root, subdomain, pubRel)
+	if err != nil || !exists {
+		return store.DomainStackPHP
+	}
+	if isRegularNonSymlinkInRoot(root, pubRel+"/artisan") {
+		return store.DomainStackLaravel
+	}
+	if isRegularNonSymlinkInRoot(root, pubRel+"/spark") {
+		return store.DomainStackCI4
+	}
+	return store.DomainStackPHP
 }
 
 func (s *PanelService) isReservedServiceSubdomain(subdomain string) bool {

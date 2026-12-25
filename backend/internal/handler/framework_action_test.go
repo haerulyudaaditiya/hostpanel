@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -189,5 +190,116 @@ func TestDomainFrameworkActionEndpoints(t *testing.T) {
 		"action": "laravel_storage_link",
 	}, impCk); rec.Code != http.StatusForbidden {
 		t.Fatalf("expected 403 impersonation guard, got %d body=%s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestDomainStackDetection(t *testing.T) {
+	t.Parallel()
+
+	env := newTestEnv(t, false)
+	ctx := context.Background()
+	planID := firstPlanID(t, env.store)
+	if _, err := env.store.DB().ExecContext(ctx, `UPDATE plans SET max_domains = 5 WHERE id = ?`, planID); err != nil {
+		t.Fatalf("raise plan max_domains: %v", err)
+	}
+
+	reg := doAPIRequest(t, env.server, http.MethodPost, "/api/auth/register", map[string]any{
+		"name":     "Stack Tester",
+		"email":    "stack@example.test",
+		"password": "Password123!",
+	})
+	if reg.Code != http.StatusCreated {
+		t.Fatalf("register = %d body=%s", reg.Code, reg.Body.String())
+	}
+	ck := findCookie(reg, "hp_session")
+	u, err := env.store.GetUserByEmail(ctx, "stack@example.test")
+	if err != nil {
+		t.Fatalf("get user: %v", err)
+	}
+	if _, err := env.store.MarkEmailVerified(ctx, u.ID); err != nil {
+		t.Fatalf("verify email: %v", err)
+	}
+	if onb := doAPIRequest(t, env.server, http.MethodPost, "/api/auth/onboarding", map[string]any{"plan_id": planID}, ck); onb.Code != http.StatusOK {
+		t.Fatalf("onboard = %d", onb.Code)
+	}
+	if _, err := env.store.ActivatePendingUser(ctx, u.ID); err != nil {
+		t.Fatalf("activate: %v", err)
+	}
+	u, err = env.store.GetUserByID(ctx, u.ID)
+	if err != nil {
+		t.Fatalf("reload user: %v", err)
+	}
+
+	listStacks := func() map[string]string {
+		rec := doAPIRequest(t, env.server, http.MethodGet, "/api/panel/domains", nil, ck)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("list domains = %d body=%s", rec.Code, rec.Body.String())
+		}
+		var resp struct {
+			Data []struct {
+				Subdomain     string `json:"subdomain"`
+				DetectedStack string `json:"detected_stack"`
+			} `json:"data"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+			t.Fatalf("decode domains: %v", err)
+		}
+		out := make(map[string]string, len(resp.Data))
+		for _, d := range resp.Data {
+			out[d.Subdomain] = d.DetectedStack
+		}
+		return out
+	}
+
+	for _, sub := range []string{"plainapp", "laravelapp", "ci4app", "symapp"} {
+		if rec := doAPIRequest(t, env.server, http.MethodPost, "/api/panel/domains", map[string]any{
+			"subdomain":   sub,
+			"php_version": "8.3",
+		}, ck); rec.Code != http.StatusCreated {
+			t.Fatalf("create domain %s = %d body=%s", sub, rec.Code, rec.Body.String())
+		}
+	}
+
+	userRoot := filepath.Join(env.cfg.HostingDataDir(), u.Username)
+	for _, sub := range []string{"plainapp", "laravelapp", "ci4app", "symapp"} {
+		if err := os.MkdirAll(filepath.Join(userRoot, sub, "public_html"), 0o750); err != nil {
+			t.Fatalf("mkdir %s: %v", sub, err)
+		}
+	}
+
+	if err := os.WriteFile(filepath.Join(userRoot, "laravelapp", "public_html", "artisan"), []byte("<?php\n"), 0o640); err != nil {
+		t.Fatalf("write artisan: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(userRoot, "ci4app", "public_html", "spark"), []byte("<?php\n"), 0o640); err != nil {
+		t.Fatalf("write spark: %v", err)
+	}
+	// Symlink artisan pointing outside public_html must be ignored.
+	outsideFile := filepath.Join(t.TempDir(), "artisan")
+	if err := os.WriteFile(outsideFile, []byte("<?php\n"), 0o640); err != nil {
+		t.Fatalf("write outside artisan: %v", err)
+	}
+	if err := os.Symlink(outsideFile, filepath.Join(userRoot, "symapp", "public_html", "artisan")); err != nil {
+		t.Fatalf("symlink artisan: %v", err)
+	}
+
+	stacks := listStacks()
+	want := map[string]string{
+		"plainapp":   "php",
+		"laravelapp": "laravel",
+		"ci4app":     "ci4",
+		"symapp":     "php",
+	}
+	for sub, wantStack := range want {
+		if got := stacks[sub]; got != wantStack {
+			t.Errorf("stack[%s] = %q, want %q", sub, got, wantStack)
+		}
+	}
+
+	// Laravel takes precedence if both artisan and spark exist.
+	if err := os.WriteFile(filepath.Join(userRoot, "ci4app", "public_html", "artisan"), []byte("<?php\n"), 0o640); err != nil {
+		t.Fatalf("write artisan into ci4app: %v", err)
+	}
+	if got := listStacks()["ci4app"]; got != "laravel" {
+		t.Errorf("stack[ci4app] with both files = %q, want laravel", got)
 	}
 }

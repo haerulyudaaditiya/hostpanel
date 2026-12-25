@@ -13,6 +13,12 @@ var (
 	ErrDatabaseTaken  = errors.New("database already taken")
 )
 
+const (
+	DomainStackLaravel = "laravel"
+	DomainStackCI4     = "ci4"
+	DomainStackPHP     = "php"
+)
+
 type Domain struct {
 	ID              int64  `json:"id"`
 	UserID          int64  `json:"user_id"`
@@ -22,6 +28,7 @@ type Domain struct {
 	DocrootSubpath  string `json:"docroot_subpath"`
 	MaintenanceMode bool   `json:"maintenance_mode"`
 	HasIndex        bool   `json:"has_index"`
+	DetectedStack   string `json:"detected_stack"`
 	CreatedAt       string `json:"created_at"`
 	UpdatedAt       string `json:"updated_at"`
 }

@@ -1,6 +1,6 @@
 import { AlertTriangle, ChevronDown, ChevronRight, Search } from "lucide-react";
 import { useCallback, useEffect, useId, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { CopyButton } from "@/components/shared/copy-button";
 import { Modal } from "@/components/shared/modal";
@@ -21,7 +21,7 @@ import {
   type PanelDomain,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { formatApiError } from "@/lib/error-messages";
+import { formatApiError, formatOAuthError } from "@/lib/error-messages";
 import { formatTimestamp } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -41,8 +41,12 @@ function isGitHubAuthError(err: unknown): boolean {
 }
 
 export function DomainGitDeployTab({ domain, onDeployed }: DomainGitDeployTabProps) {
-  const { user, impersonatedBy } = useAuth();
+  const { user, impersonatedBy, refresh } = useAuth();
   const isImpersonating = impersonatedBy !== null;
+  const [searchParams, setSearchParams] = useSearchParams();
+  const installHref = `/api/panel/github/app/install?return_to=${encodeURIComponent(
+    `/panel/domains/${domain.id}?tab=git`,
+  )}`;
   const repoSearchId = useId();
   const repoSelectId = useId();
   const branchSelectId = useId();
@@ -133,6 +137,26 @@ export function DomainGitDeployTab({ domain, onDeployed }: DomainGitDeployTabPro
   useEffect(() => {
     void loadGitData(domain.id);
   }, [domain.id, loadGitData]);
+
+  useEffect(() => {
+    const appStatus = searchParams.get("github_app");
+    const appError = searchParams.get("github_app_error");
+    if (!appStatus && !appError) {
+      return;
+    }
+    const next = new URLSearchParams(searchParams);
+    next.delete("github_app");
+    next.delete("github_app_error");
+    setSearchParams(next, { replace: true });
+
+    if (appStatus === "installed") {
+      toast.success("Akses repository GitHub diperbarui");
+      void refresh();
+      void loadGitData(domain.id);
+    } else if (appError) {
+      toast.error(formatOAuthError(appError) ?? "Gagal memperbarui akses GitHub App.");
+    }
+  }, [searchParams, setSearchParams, refresh, loadGitData, domain.id]);
 
   const canAccessGitHub = githubAppEnabled
     ? Boolean(user?.github_app_installed)
@@ -338,7 +362,7 @@ export function DomainGitDeployTab({ domain, onDeployed }: DomainGitDeployTabPro
             </Button>
           ) : (
             <a
-              href="/api/panel/github/app/install"
+              href={installHref}
               className={cn(buttonVariants({ variant: "primary", size: "sm" }), "h-11 sm:h-9")}
             >
               Pilih Repository di GitHub
@@ -407,7 +431,7 @@ export function DomainGitDeployTab({ domain, onDeployed }: DomainGitDeployTabPro
             </Button>
           ) : (
             <a
-              href={githubAppEnabled ? "/api/panel/github/app/install" : "/api/panel/github/connect"}
+              href={githubAppEnabled ? installHref : "/api/panel/github/connect"}
               className={cn(buttonVariants({ variant: "secondary", size: "sm" }), "h-11 sm:h-9")}
             >
               {githubAppEnabled ? "Hubungkan Ulang GitHub App" : "Hubungkan Ulang GitHub"}
@@ -458,7 +482,7 @@ export function DomainGitDeployTab({ domain, onDeployed }: DomainGitDeployTabPro
           </div>
           {githubAppEnabled && !isImpersonating ? (
             <a
-              href="/api/panel/github/app/install"
+              href={installHref}
               className={cn(buttonVariants({ variant: "secondary", size: "sm" }), "h-11 sm:h-8")}
             >
               Kelola Akses Repository

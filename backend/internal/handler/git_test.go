@@ -696,3 +696,121 @@ func TestGitHubAppInstallDeployAndWebhook(t *testing.T) {
 		t.Fatalf("expected installation cleared, got %+v (err=%v)", reloaded, err)
 	}
 }
+
+func TestGitHubAppReturnToRedirectSafety(t *testing.T) {
+	t.Parallel()
+
+	stubApp := &stubGitHubApp{
+		enabled:      true,
+		installation: oauth.GitHubInstallation{ID: 9901, AccountID: 12345, AccountLogin: "alice", AccountType: "User"},
+	}
+	mockExec, err := executor.NewMockExecutor(config.Config{
+		AppEnv:             config.EnvDev,
+		BaseDomain:         "example.my.id",
+		EnabledPHPVersions: []string{"8.2", "8.3", "8.4"},
+		DefaultPHPVersion:  "8.3",
+		DataDir:            filepath.Join(t.TempDir(), "mock-hosting"),
+	})
+	if err != nil {
+		t.Fatalf("NewMockExecutor: %v", err)
+	}
+	env := newTestEnvWithExecutor(t, false, mockExec, WithGitHubApp(stubApp), WithRateLimits(100, 100, time.Minute))
+	ctx := context.Background()
+	planID := firstPlanID(t, env.store)
+
+	reg := doAPIRequest(t, env.server, http.MethodPost, "/api/auth/register", map[string]any{
+		"name":     "Alice Return",
+		"email":    "alicereturn@example.test",
+		"password": "Password123!",
+	})
+	if reg.Code != http.StatusCreated {
+		t.Fatalf("register = %d", reg.Code)
+	}
+	ck := findCookie(reg, "hp_session")
+	u, err := env.store.GetUserByEmail(ctx, "alicereturn@example.test")
+	if err != nil {
+		t.Fatalf("get user: %v", err)
+	}
+	if _, err := env.store.MarkEmailVerified(ctx, u.ID); err != nil {
+		t.Fatalf("verify email: %v", err)
+	}
+	if onb := doAPIRequest(t, env.server, http.MethodPost, "/api/auth/onboarding", map[string]any{"plan_id": planID}, ck); onb.Code != http.StatusOK {
+		t.Fatalf("onboard = %d", onb.Code)
+	}
+	if _, err := env.store.ActivatePendingUser(ctx, u.ID); err != nil {
+		t.Fatalf("activate: %v", err)
+	}
+	if _, err := env.store.UpdateUserGitHubConnection(ctx, u.ID, "12345", "alice", "enc", "read:user user:email"); err != nil {
+		t.Fatalf("connect github: %v", err)
+	}
+
+	runInstallAndCallback := func(rawReturnTo string) (string, *http.Cookie) {
+		installURL := "/api/panel/github/app/install"
+		if rawReturnTo != "" {
+			installURL += "?return_to=" + url.QueryEscape(rawReturnTo)
+		}
+		req := httptest.NewRequestWithContext(ctx, http.MethodGet, installURL, nil)
+		req.AddCookie(ck)
+		rec := httptest.NewRecorder()
+		env.server.ServeHTTP(rec, req)
+		if rec.Code != http.StatusFound {
+			t.Fatalf("install (%q) = %d, want 302", rawReturnTo, rec.Code)
+		}
+		locURL, err := url.Parse(rec.Header().Get("Location"))
+		if err != nil {
+			t.Fatalf("parse install redirect: %v", err)
+		}
+		state := locURL.Query().Get("state")
+		oauthCk := findCookie(rec, "hp_oauth")
+		retCk := findCookie(rec, "hp_oauth_return")
+
+		cbReq := httptest.NewRequestWithContext(ctx, http.MethodGet, "/api/auth/github/app/callback?state="+url.QueryEscape(state)+"&installation_id=9901", nil)
+		cbReq.AddCookie(ck)
+		if oauthCk != nil {
+			cbReq.AddCookie(oauthCk)
+		}
+		if retCk != nil {
+			cbReq.AddCookie(retCk)
+		}
+		cbRec := httptest.NewRecorder()
+		env.server.ServeHTTP(cbRec, cbReq)
+		if cbRec.Code != http.StatusFound {
+			t.Fatalf("callback (%q) = %d, want 302", rawReturnTo, cbRec.Code)
+		}
+		return cbRec.Header().Get("Location"), findCookie(cbRec, "hp_oauth_return")
+	}
+
+	// Valid return_to preserves path and existing query params, clears cookie.
+	loc, cleared := runInstallAndCallback("/panel/domains/12?tab=git")
+	parsed, err := url.Parse(loc)
+	if err != nil {
+		t.Fatalf("parse callback location: %v", err)
+	}
+	if parsed.Path != "/panel/domains/12" || parsed.Query().Get("tab") != "git" || parsed.Query().Get("github_app") != "installed" {
+		t.Fatalf("unexpected valid redirect: %s", loc)
+	}
+	if cleared == nil || cleared.MaxAge >= 0 {
+		t.Fatalf("expected hp_oauth_return cookie to be cleared, got %+v", cleared)
+	}
+
+	// Open Redirect and out-of-scope values must fall back to /panel/settings.
+	rejected := []string{
+		"https://evil.com",
+		"//evil.com",
+		"/admin/users",
+		"/panel/../admin/users",
+		"javascript:alert(1)",
+		"/panel/domains/1\r\nSet-Cookie:x=1",
+		`\evil`,
+	}
+	for _, bad := range rejected {
+		badLoc, _ := runInstallAndCallback(bad)
+		badURL, err := url.Parse(badLoc)
+		if err != nil {
+			t.Fatalf("parse rejected location for %q: %v", bad, err)
+		}
+		if badURL.Path != "/panel/settings" || badURL.Query().Get("github_app") != "installed" {
+			t.Errorf("return_to=%q redirected to %q, want /panel/settings?github_app=installed", bad, badLoc)
+		}
+	}
+}
