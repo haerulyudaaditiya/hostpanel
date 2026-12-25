@@ -1001,10 +1001,6 @@ func (s *PanelService) UploadFiles(ctx context.Context, user store.User, rawDir 
 }
 
 func atomicWriteInRoot(root *os.Root, targetRel string, writeFn func(dst *os.File) error) (os.FileInfo, error) {
-	return atomicWriteInRootWithMode(root, targetRel, 0o660, writeFn)
-}
-
-func atomicWriteInRootWithMode(root *os.Root, targetRel string, mode os.FileMode, writeFn func(dst *os.File) error) (os.FileInfo, error) {
 	if info, lerr := root.Lstat(targetRel); lerr == nil {
 		if info.Mode()&os.ModeSymlink != 0 {
 			return nil, newAppError(http.StatusForbidden, "SYMLINK_FORBIDDEN", "Symlinks are not allowed")
@@ -1032,8 +1028,8 @@ func atomicWriteInRootWithMode(root *os.Root, targetRel string, mode os.FileMode
 		} else {
 			tmpRel = parentDir + "/" + tmpName
 		}
-		// #nosec G302 -- 0660/0640 is required for shared hostpanel group/ACL access with LXD client user (other bits are 0)
-		f, openErr := root.OpenFile(tmpRel, os.O_CREATE|os.O_EXCL|os.O_WRONLY, mode)
+		// #nosec G302 -- 0660 is required for shared hostpanel group/ACL access with LXD client user (other bits are 0)
+		f, openErr := root.OpenFile(tmpRel, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o660)
 		if openErr == nil {
 			tmpFile = f
 			break
@@ -1061,15 +1057,6 @@ func atomicWriteInRootWithMode(root *os.Root, targetRel string, mode os.FileMode
 			slog.Warn("close temp file after write error failed", "path", tmpRel, "error", closeErr)
 		}
 		return nil, writeErr
-	}
-	if mode == 0o640 {
-		// #nosec G302 -- 0640 is required for shared hostpanel group read access with LXD client user (other bits are 0)
-		if chmodErr := tmpFile.Chmod(0o640); chmodErr != nil {
-			if closeErr := tmpFile.Close(); closeErr != nil {
-				slog.Warn("close temp file after chmod error failed", "path", tmpRel, "error", closeErr)
-			}
-			return nil, fmt.Errorf("chmod temp file %s: %w", tmpRel, chmodErr)
-		}
 	}
 	if closeErr := tmpFile.Close(); closeErr != nil {
 		return nil, fmt.Errorf("close temp file %s: %w", tmpRel, closeErr)
