@@ -250,6 +250,8 @@ func NewServer(cfg config.Config, st *store.Store, exec executor.Executor, opts 
 	panelGroup.PUT("/domains/:id/git", panelHandler.UpsertDomainGit, middleware.BlockDuringImpersonation())
 	panelGroup.DELETE("/domains/:id/git", panelHandler.DeleteDomainGit, middleware.BlockDuringImpersonation())
 	panelGroup.POST("/domains/:id/git/deploy", panelHandler.DeployDomainGit, middleware.BlockDuringImpersonation(), gitDeployLimiter.UserMiddleware())
+	panelGroup.GET("/domains/:id/env", panelHandler.GetDomainEnv, middleware.BlockDuringImpersonation(), panelFileOpLimiter.UserMiddleware())
+	panelGroup.PUT("/domains/:id/env", panelHandler.SaveDomainEnv, middleware.BlockDuringImpersonation(), panelFileOpLimiter.UserMiddleware())
 	panelGroup.GET("/php/options", panelHandler.GetPHPOptions)
 	panelGroup.PUT("/php/options", panelHandler.UpdatePHPOptions)
 	panelGroup.GET("/php/extensions", panelHandler.GetPHPExtensions)

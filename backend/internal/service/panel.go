@@ -1080,6 +1080,11 @@ func formatClientActivityDescription(action, details string) string {
 			return "Menjalankan Git Deploy pada " + sub
 		}
 		return "Menjalankan Git Deploy"
+	case "domain.env_updated":
+		if sub := meta["subdomain"]; sub != "" {
+			return "Memperbarui file .env pada " + sub
+		}
+		return "Memperbarui file .env"
 	case "php.update_options":
 		return "Memperbarui pengaturan PHP akun"
 	case "database.create":
