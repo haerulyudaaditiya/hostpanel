@@ -482,7 +482,7 @@ if [[ ($# -eq 5 || $# -eq 6) && "$1" == "--run-cron" ]]; then
             "${pub_real}/"*) ;;
             *) echo "artisan path escapes public_html" >&2; exit 1 ;;
           esac
-          exec timeout -k 5 60 "$php_bin" -d memory_limit=256M -d max_execution_time=55 -- "$resolved" schedule:run --no-interaction
+          exec timeout -k 5 60 "$php_bin" -d memory_limit=256M -d max_execution_time=55 -f "$resolved" -- schedule:run --no-interaction
           ;;
         ci4_spark)
           resolved="$(realpath -e -- "${pub_real}/spark")"
@@ -491,7 +491,7 @@ if [[ ($# -eq 5 || $# -eq 6) && "$1" == "--run-cron" ]]; then
             "${pub_real}/"*) ;;
             *) echo "spark path escapes public_html" >&2; exit 1 ;;
           esac
-          exec timeout -k 5 60 "$php_bin" -d memory_limit=256M -d max_execution_time=55 -- "$resolved" "$cmd_target"
+          exec timeout -k 5 60 "$php_bin" -d memory_limit=256M -d max_execution_time=55 -f "$resolved" -- "$cmd_target"
           ;;
         php_script)
           resolved="$(realpath -e -- "${pub_real}/${cmd_target}")"
@@ -500,7 +500,7 @@ if [[ ($# -eq 5 || $# -eq 6) && "$1" == "--run-cron" ]]; then
             "${pub_real}/"*) ;;
             *) echo "php script path escapes public_html" >&2; exit 1 ;;
           esac
-          exec timeout -k 5 60 "$php_bin" -d memory_limit=256M -d max_execution_time=55 -- "$resolved"
+          exec timeout -k 5 60 "$php_bin" -d memory_limit=256M -d max_execution_time=55 -f "$resolved"
           ;;
         *)
           echo "unsupported command_type" >&2
@@ -556,13 +556,13 @@ if [[ $# -eq 5 && "$1" == "--framework-action" ]]; then
           esac
           case "$action" in
             laravel_storage_link)
-              exec timeout -k 5 60 "$php_bin" -d memory_limit=256M -d max_execution_time=55 -- "$resolved" storage:link --no-interaction
+              exec timeout -k 5 60 "$php_bin" -d memory_limit=256M -d max_execution_time=55 -f "$resolved" -- storage:link --no-interaction
               ;;
             laravel_optimize_clear)
-              exec timeout -k 5 60 "$php_bin" -d memory_limit=256M -d max_execution_time=55 -- "$resolved" optimize:clear --no-interaction
+              exec timeout -k 5 60 "$php_bin" -d memory_limit=256M -d max_execution_time=55 -f "$resolved" -- optimize:clear --no-interaction
               ;;
             laravel_migrate)
-              exec timeout -k 5 60 "$php_bin" -d memory_limit=256M -d max_execution_time=55 -- "$resolved" migrate --force --no-interaction
+              exec timeout -k 5 60 "$php_bin" -d memory_limit=256M -d max_execution_time=55 -f "$resolved" -- migrate --force --no-interaction
               ;;
           esac
           ;;
@@ -575,10 +575,10 @@ if [[ $# -eq 5 && "$1" == "--framework-action" ]]; then
           esac
           case "$action" in
             ci4_cache_clear)
-              exec timeout -k 5 60 "$php_bin" -d memory_limit=256M -d max_execution_time=55 -- "$resolved" cache:clear
+              exec timeout -k 5 60 "$php_bin" -d memory_limit=256M -d max_execution_time=55 -f "$resolved" -- cache:clear
               ;;
             ci4_migrate)
-              exec timeout -k 5 60 "$php_bin" -d memory_limit=256M -d max_execution_time=55 -- "$resolved" migrate
+              exec timeout -k 5 60 "$php_bin" -d memory_limit=256M -d max_execution_time=55 -f "$resolved" -- migrate
               ;;
           esac
           ;;
