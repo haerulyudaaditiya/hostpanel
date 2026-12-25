@@ -76,7 +76,7 @@ export type LoginResponse =
   | { requires_2fa: false; user: User };
 
 export interface Verify2FALoginInput {
-  challenge_token: string;
+  challenge_token?: string;
   code: string;
 }
 
@@ -979,6 +979,14 @@ export const api = {
       method: "POST",
       body: JSON.stringify({}),
     }),
+
+  adminResetUser2FA: async (id: number): Promise<User> => {
+    const data = await request<{ user: User }>(`/api/admin/users/${id}/reset-2fa`, {
+      method: "POST",
+      body: JSON.stringify({}),
+    });
+    return normalizeUser(data.user);
+  },
 
   adminImpersonateUser: async (id: number): Promise<AuthMeResponse> => {
     const data = await request<{ user: User; impersonated_by?: ImpersonatorInfo | null }>(

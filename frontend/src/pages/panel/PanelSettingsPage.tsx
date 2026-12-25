@@ -9,6 +9,7 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { Modal } from "@/components/shared/modal";
 import { OneTimePasswordModal } from "@/components/shared/one-time-password-modal";
 import { StatusIndicator } from "@/components/shared/status-indicator";
+import { TwoFactorSection } from "@/components/shared/two-factor-section";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { SegmentedControl } from "@/components/ui/segmented-control";
@@ -410,6 +411,13 @@ export function PanelSettingsPage() {
               <span>{user?.has_password ? "Ubah Password" : "Atur Password"}</span>
             </Button>
           </div>
+
+          <TwoFactorSection
+            variant="row"
+            disabled={impersonatedBy !== null}
+            disabledReason="Perubahan 2FA dinonaktifkan selama Mode Bantuan Admin."
+            description="Lindungi akun panel Anda dengan kode 6 digit dari aplikasi autentikator saat login."
+          />
 
           <div className="flex flex-col gap-3 py-3.5 first:pt-1 last:pb-0 sm:flex-row sm:items-start sm:justify-between">
             <div>

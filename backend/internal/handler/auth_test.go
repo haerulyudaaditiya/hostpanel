@@ -931,12 +931,12 @@ func TestAdmin2FALifecycleAndSecurity(t *testing.T) {
 	env := newTestEnv(t, false, WithRateLimits(50, 50, time.Minute), WithAuthClock(clock))
 	planID := firstPlanID(t, env.store)
 
-	// 1. Non-admin user receives 403 on 2FA setup.
+	// 1. Non-admin client can now call 2FA setup (returns 200).
 	registerUser(t, env.server, "Client User", "client2fa@example.test", planID)
 	clientCookie := loginCookie(t, env.server, "client2fa@example.test", "Password123!")
-	nonAdminRec := doAPIRequest(t, env.server, http.MethodPost, "/api/auth/2fa/setup", map[string]string{}, clientCookie)
-	if nonAdminRec.Code != http.StatusForbidden {
-		t.Fatalf("non-admin 2fa setup = %d (%s), want 403", nonAdminRec.Code, nonAdminRec.Body.String())
+	clientSetupRec := doAPIRequest(t, env.server, http.MethodPost, "/api/auth/2fa/setup", map[string]string{}, clientCookie)
+	if clientSetupRec.Code != http.StatusOK {
+		t.Fatalf("client 2fa setup = %d (%s), want 200", clientSetupRec.Code, clientSetupRec.Body.String())
 	}
 
 	// 2. Admin setup -> enable 2FA.
@@ -1687,5 +1687,354 @@ func TestGoogleOAuthLinkAndDisconnect(t *testing.T) {
 	}
 	if connectedCount < 1 || disconnectedCount < 2 {
 		t.Fatalf("unexpected google audit counts: connected=%d disconnected=%d", connectedCount, disconnectedCount)
+	}
+}
+
+func TestClient2FALifecycleOAuthAndAdminReset(t *testing.T) {
+	t.Parallel()
+	var nowUnix atomic.Int64
+	nowUnix.Store(time.Date(2026, 12, 25, 12, 0, 15, 0, time.UTC).Unix())
+	clock := func() time.Time { return time.Unix(nowUnix.Load(), 0).UTC() }
+
+	var (
+		mu          sync.Mutex
+		tokenResp   = `{"access_token":"tok-1","token_type":"bearer","scope":"read:user user:email"}`
+		userResp    = `{"sub":"g-2fa-sub","id":99001,"login":"c2fa","name":"Client 2FA","email":"oauth2fa@example.test","email_verified":true}`
+		emailsResp  = `[{"email":"oauth2fa@example.test","primary":true,"verified":true}]`
+	)
+
+	tokenSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		mu.Lock()
+		body := tokenResp
+		mu.Unlock()
+		if _, err := w.Write([]byte(body)); err != nil {
+			t.Errorf("write token response: %v", err)
+		}
+	}))
+	defer tokenSrv.Close()
+
+	userSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		mu.Lock()
+		body := userResp
+		mu.Unlock()
+		if _, err := w.Write([]byte(body)); err != nil {
+			t.Errorf("write user response: %v", err)
+		}
+	}))
+	defer userSrv.Close()
+
+	emailsSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		mu.Lock()
+		body := emailsResp
+		mu.Unlock()
+		if _, err := w.Write([]byte(body)); err != nil {
+			t.Errorf("write emails response: %v", err)
+		}
+	}))
+	defer emailsSrv.Close()
+
+	ghClient := oauth.NewGitHubClientWithEndpoints(config.Config{
+		AppOrigin:          testOrigin,
+		GitHubClientID:     "gh-id",
+		GitHubClientSecret: "gh-secret",
+		GitHubRedirectURL:  testOrigin + "/api/auth/github/callback",
+	}, oauth.GitHubEndpoints{
+		AuthURL:   "https://github.example.test/login/oauth/authorize",
+		TokenURL:  tokenSrv.URL,
+		UserURL:   userSrv.URL,
+		EmailsURL: emailsSrv.URL,
+	})
+	googleClient := oauth.NewGoogleClientWithEndpoints(config.Config{
+		AppOrigin:          testOrigin,
+		GoogleClientID:     "g-id",
+		GoogleClientSecret: "g-secret",
+		GoogleRedirectURL:  testOrigin + "/api/auth/google/callback",
+	}, oauth.Endpoints{
+		AuthURL:     "https://accounts.example.test/auth",
+		TokenURL:    tokenSrv.URL,
+		UserInfoURL: userSrv.URL,
+	})
+
+	env := newTestEnv(
+		t,
+		false,
+		WithRateLimits(200, 200, time.Minute),
+		WithAuthClock(clock),
+		WithGitHubOAuth(ghClient),
+		WithGoogleOAuth(googleClient),
+	)
+	ctx := context.Background()
+	planID := firstPlanID(t, env.store)
+	adminCk := loginCookie(t, env.server, "admin@example.my.id", "AdminPassword123!")
+
+	doOAuthLogin := func(startPath, cbPath string) *httptest.ResponseRecorder {
+		t.Helper()
+		startRec := doAPIRequest(t, env.server, http.MethodGet, startPath, nil)
+		if startRec.Code != http.StatusFound {
+			t.Fatalf("GET %s = %d", startPath, startRec.Code)
+		}
+		oauthCk := findCookie(startRec, "hp_oauth")
+		loc, err := url.Parse(startRec.Header().Get("Location"))
+		if err != nil {
+			t.Fatalf("parse redirect: %v", err)
+		}
+		return doAPIRequest(t, env.server, http.MethodGet, cbPath+"?code=ok&state="+loc.Query().Get("state"), nil, oauthCk)
+	}
+
+	setupAndEnable2FA := func(ck *http.Cookie, currentPass string) (string, []string) {
+		t.Helper()
+		setupRec := doAPIRequest(t, env.server, http.MethodPost, "/api/auth/2fa/setup", map[string]any{}, ck)
+		if setupRec.Code != http.StatusOK {
+			t.Fatalf("setup 2FA = %d (%s)", setupRec.Code, setupRec.Body.String())
+		}
+		var setupResp struct {
+			Data struct {
+				Secret string `json:"secret"`
+			} `json:"data"`
+		}
+		if err := json.Unmarshal(setupRec.Body.Bytes(), &setupResp); err != nil {
+			t.Fatalf("unmarshal setup: %v", err)
+		}
+		code, err := totp.GenerateCode(setupResp.Data.Secret, clock())
+		if err != nil {
+			t.Fatalf("GenerateCode: %v", err)
+		}
+		enableRec := doAPIRequest(t, env.server, http.MethodPost, "/api/auth/2fa/enable", map[string]any{
+			"current_password": currentPass,
+			"code":             code,
+		}, ck)
+		if enableRec.Code != http.StatusOK {
+			t.Fatalf("enable 2FA = %d (%s)", enableRec.Code, enableRec.Body.String())
+		}
+		var enableResp struct {
+			Data struct {
+				TOTPEnabled   bool     `json:"totp_enabled"`
+				RecoveryCodes []string `json:"recovery_codes"`
+			} `json:"data"`
+		}
+		if err := json.Unmarshal(enableRec.Body.Bytes(), &enableResp); err != nil {
+			t.Fatalf("unmarshal enable: %v", err)
+		}
+		if !enableResp.Data.TOTPEnabled || len(enableResp.Data.RecoveryCodes) != 8 {
+			t.Fatalf("unexpected enable response: %+v", enableResp.Data)
+		}
+		return setupResp.Data.Secret, enableResp.Data.RecoveryCodes
+	}
+
+	// 1. Password client: Setup -> Enable -> Login requires 2FA -> Verify TOTP -> Verify recovery -> Disable.
+	registerUser(t, env.server, "Client Pass", "clientpass2fa@example.test", planID)
+	clientUser, err := env.store.GetUserByEmail(ctx, "clientpass2fa@example.test")
+	if err != nil {
+		t.Fatalf("GetUserByEmail: %v", err)
+	}
+	if _, err := env.store.ActivatePendingUser(ctx, clientUser.ID); err != nil {
+		t.Fatalf("ActivatePendingUser: %v", err)
+	}
+	clientCk := loginCookie(t, env.server, "clientpass2fa@example.test", "Password123!")
+	secret, recoveryCodes := setupAndEnable2FA(clientCk, "Password123!")
+
+	loginRec := doAPIRequest(t, env.server, http.MethodPost, "/api/auth/login", map[string]any{
+		"email":    "clientpass2fa@example.test",
+		"password": "Password123!",
+	})
+	if loginRec.Code != http.StatusOK {
+		t.Fatalf("client password login with 2FA = %d (%s)", loginRec.Code, loginRec.Body.String())
+	}
+	if findCookie(loginRec, "hp_session") != nil {
+		t.Fatal("session cookie must not be set before 2FA verification")
+	}
+	var loginResp struct {
+		Data struct {
+			Requires2FA    bool   `json:"requires_2fa"`
+			ChallengeToken string `json:"challenge_token"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(loginRec.Body.Bytes(), &loginResp); err != nil {
+		t.Fatalf("unmarshal loginResp: %v", err)
+	}
+	if !loginResp.Data.Requires2FA || loginResp.Data.ChallengeToken == "" {
+		t.Fatalf("expected 2FA challenge, got %+v", loginResp.Data)
+	}
+
+	nowUnix.Add(30)
+	nextCode, err := totp.GenerateCode(secret, clock())
+	if err != nil {
+		t.Fatalf("GenerateCode(next): %v", err)
+	}
+	verifyTOTPRec := doAPIRequest(t, env.server, http.MethodPost, "/api/auth/login/2fa", map[string]any{
+		"challenge_token": loginResp.Data.ChallengeToken,
+		"code":            nextCode,
+	})
+	if verifyTOTPRec.Code != http.StatusOK || findCookie(verifyTOTPRec, "hp_session") == nil {
+		t.Fatalf("client verify 2FA TOTP = %d (%s)", verifyTOTPRec.Code, verifyTOTPRec.Body.String())
+	}
+
+	verifyRecRec := doAPIRequest(t, env.server, http.MethodPost, "/api/auth/login/2fa", map[string]any{
+		"challenge_token": loginResp.Data.ChallengeToken,
+		"code":            recoveryCodes[0],
+	})
+	if verifyRecRec.Code != http.StatusOK || findCookie(verifyRecRec, "hp_session") == nil {
+		t.Fatalf("client verify 2FA recovery = %d (%s)", verifyRecRec.Code, verifyRecRec.Body.String())
+	}
+
+	disableRec := doAPIRequest(t, env.server, http.MethodPost, "/api/auth/2fa/disable", map[string]any{
+		"current_password": "Password123!",
+		"code":             recoveryCodes[1],
+	}, clientCk)
+	if disableRec.Code != http.StatusOK {
+		t.Fatalf("client disable 2FA = %d (%s)", disableRec.Code, disableRec.Body.String())
+	}
+
+	// 2. OAuth-only client (has_password=false): Setup -> Enable -> Google & GitHub 2FA challenge cookie -> Login2FA -> Disable.
+	gCb := doOAuthLogin("/api/auth/google/start", "/api/auth/google/callback")
+	if gCb.Code != http.StatusFound {
+		t.Fatalf("initial google login = %d", gCb.Code)
+	}
+	oauthCk := findCookie(gCb, "hp_session")
+	if oauthCk == nil {
+		t.Fatal("expected session cookie on initial google login")
+	}
+	oauthUser, err := env.store.GetUserByEmail(ctx, "oauth2fa@example.test")
+	if err != nil {
+		t.Fatalf("GetUserByEmail(oauth2fa): %v", err)
+	}
+	if _, err := env.store.UpdateUserGitHubConnection(ctx, oauthUser.ID, "99001", "c2fa", "v1:enc", "read:user user:email"); err != nil {
+		t.Fatalf("UpdateUserGitHubConnection: %v", err)
+	}
+	if _, err := env.store.CompleteOnboarding(ctx, oauthUser.ID, "hp99001", planID); err != nil {
+		t.Fatalf("CompleteOnboarding: %v", err)
+	}
+	if _, err := env.store.ActivatePendingUser(ctx, oauthUser.ID); err != nil {
+		t.Fatalf("ActivatePendingUser(oauth): %v", err)
+	}
+
+	nowUnix.Add(30)
+	oauthSecret, oauthRecovery := setupAndEnable2FA(oauthCk, "")
+
+	// Impersonation blocked on /api/auth/2fa/*.
+	impRec := doAPIRequest(t, env.server, http.MethodPost, "/api/admin/users/"+strconv.FormatInt(oauthUser.ID, 10)+"/impersonate", map[string]any{}, adminCk)
+	if impRec.Code != http.StatusOK {
+		t.Fatalf("impersonate = %d (%s)", impRec.Code, impRec.Body.String())
+	}
+	impCk := findCookie(impRec, "hp_session")
+	for _, path := range []string{"/api/auth/2fa/setup", "/api/auth/2fa/enable", "/api/auth/2fa/disable"} {
+		rec := doAPIRequest(t, env.server, http.MethodPost, path, map[string]any{}, impCk)
+		if rec.Code != http.StatusForbidden {
+			t.Fatalf("impersonated POST %s = %d (%s), want 403", path, rec.Code, rec.Body.String())
+		}
+	}
+
+	// Google OAuth callback sets hostpanel_2fa_challenge cookie, redirects to /login?2fa=1, no session cookie.
+	g2fa := doOAuthLogin("/api/auth/google/start", "/api/auth/google/callback")
+	if g2fa.Code != http.StatusFound || g2fa.Header().Get("Location") != testOrigin+"/login?2fa=1" {
+		t.Fatalf("google 2FA callback = %d loc=%q", g2fa.Code, g2fa.Header().Get("Location"))
+	}
+	if findCookie(g2fa, "hp_session") != nil {
+		t.Fatal("google 2FA callback must not set session cookie")
+	}
+	gChCk := findCookie(g2fa, "hostpanel_2fa_challenge")
+	if gChCk == nil || !gChCk.HttpOnly || gChCk.Path != "/api/auth" || gChCk.Value == "" {
+		t.Fatalf("unexpected google challenge cookie: %+v", gChCk)
+	}
+
+	// Wrong 2FA code returns 401 INVALID_2FA_CODE and does NOT clear challenge cookie.
+	wrongRec := doAPIRequest(t, env.server, http.MethodPost, "/api/auth/login/2fa", map[string]any{"code": "000000"}, gChCk)
+	if wrongRec.Code != http.StatusUnauthorized || decodeErrorCode(t, wrongRec) != "INVALID_2FA_CODE" {
+		t.Fatalf("wrong cookie 2FA = %d (%s), want 401 INVALID_2FA_CODE", wrongRec.Code, wrongRec.Body.String())
+	}
+	if clr := findCookie(wrongRec, "hostpanel_2fa_challenge"); clr != nil && clr.MaxAge < 0 {
+		t.Fatal("challenge cookie must remain set after wrong 2FA code")
+	}
+
+	// GitHub OAuth callback also enforces 2FA via hostpanel_2fa_challenge cookie.
+	gh2fa := doOAuthLogin("/api/auth/github", "/api/auth/github/callback")
+	if gh2fa.Code != http.StatusFound || gh2fa.Header().Get("Location") != testOrigin+"/login?2fa=1" {
+		t.Fatalf("github 2FA callback = %d loc=%q", gh2fa.Code, gh2fa.Header().Get("Location"))
+	}
+	if findCookie(gh2fa, "hp_session") != nil {
+		t.Fatal("github 2FA callback must not set session cookie")
+	}
+	ghChCk := findCookie(gh2fa, "hostpanel_2fa_challenge")
+	if ghChCk == nil || !ghChCk.HttpOnly || ghChCk.Path != "/api/auth" || ghChCk.Value == "" {
+		t.Fatalf("unexpected github challenge cookie: %+v", ghChCk)
+	}
+
+	// Tampered challenge cookie returns 401 INVALID_CHALLENGE and clears cookie.
+	badCk := &http.Cookie{Name: "hostpanel_2fa_challenge", Value: "tampered.jwt.token", Path: "/api/auth"}
+	badRec := doAPIRequest(t, env.server, http.MethodPost, "/api/auth/login/2fa", map[string]any{"code": "123456"}, badCk)
+	if badRec.Code != http.StatusUnauthorized || decodeErrorCode(t, badRec) != "INVALID_CHALLENGE" {
+		t.Fatalf("tampered challenge = %d (%s), want 401 INVALID_CHALLENGE", badRec.Code, badRec.Body.String())
+	}
+	if clr := findCookie(badRec, "hostpanel_2fa_challenge"); clr == nil || clr.MaxAge >= 0 {
+		t.Fatalf("expected challenge cookie cleared on INVALID_CHALLENGE, got %+v", clr)
+	}
+
+	// Valid 2FA completion using challenge cookie sets session cookie and clears challenge cookie.
+	nowUnix.Add(30)
+	oauthCode, err := totp.GenerateCode(oauthSecret, clock())
+	if err != nil {
+		t.Fatalf("GenerateCode(oauth): %v", err)
+	}
+	okRec := doAPIRequest(t, env.server, http.MethodPost, "/api/auth/login/2fa", map[string]any{"code": oauthCode}, ghChCk)
+	if okRec.Code != http.StatusOK || findCookie(okRec, "hp_session") == nil {
+		t.Fatalf("cookie 2FA verify = %d (%s)", okRec.Code, okRec.Body.String())
+	}
+	if clr := findCookie(okRec, "hostpanel_2fa_challenge"); clr == nil || clr.MaxAge >= 0 {
+		t.Fatalf("expected challenge cookie cleared on success, got %+v", clr)
+	}
+
+	// OAuth-only Disable2FA with empty current_password succeeds.
+	disOAuth := doAPIRequest(t, env.server, http.MethodPost, "/api/auth/2fa/disable", map[string]any{
+		"current_password": "",
+		"code":             oauthRecovery[0],
+	}, oauthCk)
+	if disOAuth.Code != http.StatusOK {
+		t.Fatalf("oauth disable 2FA = %d (%s)", disOAuth.Code, disOAuth.Body.String())
+	}
+
+	// 3. Admin Reset 2FA endpoint.
+	// 409 when 2FA is not enabled.
+	resetDisabledRec := doAPIRequest(t, env.server, http.MethodPost, "/api/admin/users/"+strconv.FormatInt(oauthUser.ID, 10)+"/reset-2fa", map[string]any{}, adminCk)
+	if resetDisabledRec.Code != http.StatusConflict {
+		t.Fatalf("reset-2fa when disabled = %d (%s), want 409", resetDisabledRec.Code, resetDisabledRec.Body.String())
+	}
+
+	// 403 when target is admin.
+	adminUser, err := env.store.GetUserByEmail(ctx, "admin@example.my.id")
+	if err != nil {
+		t.Fatalf("GetUserByEmail(admin): %v", err)
+	}
+	resetAdminRec := doAPIRequest(t, env.server, http.MethodPost, "/api/admin/users/"+strconv.FormatInt(adminUser.ID, 10)+"/reset-2fa", map[string]any{}, adminCk)
+	if resetAdminRec.Code != http.StatusForbidden {
+		t.Fatalf("reset-2fa on admin = %d (%s), want 403", resetAdminRec.Code, resetAdminRec.Body.String())
+	}
+
+	// Re-enable 2FA on clientUser and reset via admin.
+	nowUnix.Add(30)
+	setupAndEnable2FA(clientCk, "Password123!")
+	resetOKRec := doAPIRequest(t, env.server, http.MethodPost, "/api/admin/users/"+strconv.FormatInt(clientUser.ID, 10)+"/reset-2fa", map[string]any{}, adminCk)
+	if resetOKRec.Code != http.StatusOK {
+		t.Fatalf("reset-2fa client = %d (%s), want 200", resetOKRec.Code, resetOKRec.Body.String())
+	}
+	afterReset, err := env.store.GetUserByID(ctx, clientUser.ID)
+	if err != nil {
+		t.Fatalf("GetUserByID(afterReset): %v", err)
+	}
+	if afterReset.TOTPEnabled {
+		t.Fatal("expected totp_enabled=false after admin reset-2fa")
+	}
+	// Old session cookie revoked by BumpTokenVersion.
+	if meRec := doAPIRequest(t, env.server, http.MethodGet, "/api/auth/me", nil, clientCk); meRec.Code != http.StatusUnauthorized {
+		t.Fatalf("stale session after reset-2fa = %d, want 401", meRec.Code)
+	}
+	var resetAuditCount int
+	if err := env.store.DB().QueryRowContext(ctx, `SELECT COUNT(*) FROM audit_logs WHERE action = 'admin.user_reset_2fa' AND target_id = ?`, strconv.FormatInt(clientUser.ID, 10)).Scan(&resetAuditCount); err != nil {
+		t.Fatalf("query reset audit: %v", err)
+	}
+	if resetAuditCount != 1 {
+		t.Fatalf("expected 1 admin.user_reset_2fa audit log, got %d", resetAuditCount)
 	}
 }

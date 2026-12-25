@@ -150,6 +150,13 @@ type LoginResult struct {
 	ChallengeToken string
 }
 
+type OAuthLoginResult struct {
+	User        store.User
+	Token       string
+	Requires2FA bool
+	IsNew       bool
+}
+
 type Verify2FALoginInput struct {
 	ChallengeToken string `json:"challenge_token"`
 	Code           string `json:"code"`
@@ -882,7 +889,7 @@ func (s *AuthService) Login(ctx context.Context, input LoginInput, ip string) (L
 		return LoginResult{}, newAuthError(http.StatusForbidden, "ACCOUNT_SUSPENDED", "Account is suspended. Contact an administrator.")
 	}
 
-	if user.Role == store.UserRoleAdmin && user.TOTPEnabled {
+	if user.TOTPEnabled {
 		challenge, err := s.Sign2FAChallenge(user)
 		if err != nil {
 			return LoginResult{}, err
@@ -962,7 +969,7 @@ func (s *AuthService) VerifyLogin2FA(ctx context.Context, input Verify2FALoginIn
 		}
 		return store.User{}, "", err
 	}
-	if user.TokenVersion != claims.TokenVersion || user.Role != store.UserRoleAdmin || !user.TOTPEnabled {
+	if user.TokenVersion != claims.TokenVersion || !user.TOTPEnabled {
 		return store.User{}, "", newAuthError(http.StatusUnauthorized, "INVALID_CHALLENGE", "2FA verification session is invalid or expired")
 	}
 	if user.Status == store.UserStatusSuspended && !user.IsBillingSuspended() {
@@ -994,9 +1001,6 @@ func (s *AuthService) VerifyLogin2FA(ctx context.Context, input Verify2FALoginIn
 }
 
 func (s *AuthService) Setup2FA(ctx context.Context, user store.User) (Setup2FAResult, error) {
-	if user.Role != store.UserRoleAdmin {
-		return Setup2FAResult{}, newAuthError(http.StatusForbidden, "FORBIDDEN", "Administrator access required")
-	}
 	if user.TOTPEnabled {
 		return Setup2FAResult{}, newAuthError(http.StatusConflict, "INVALID_STATE", "2FA is already enabled")
 	}
@@ -1021,9 +1025,6 @@ func (s *AuthService) Setup2FA(ctx context.Context, user store.User) (Setup2FARe
 }
 
 func (s *AuthService) Enable2FA(ctx context.Context, user store.User, input Enable2FAInput, ip string) (Enable2FAResult, error) {
-	if user.Role != store.UserRoleAdmin {
-		return Enable2FAResult{}, newAuthError(http.StatusForbidden, "FORBIDDEN", "Administrator access required")
-	}
 	if user.TOTPEnabled {
 		return Enable2FAResult{}, newAuthError(http.StatusConflict, "INVALID_STATE", "2FA is already enabled")
 	}
@@ -1075,9 +1076,6 @@ func (s *AuthService) Enable2FA(ctx context.Context, user store.User, input Enab
 }
 
 func (s *AuthService) Disable2FA(ctx context.Context, user store.User, input Disable2FAInput, ip string) error {
-	if user.Role != store.UserRoleAdmin {
-		return newAuthError(http.StatusForbidden, "FORBIDDEN", "Administrator access required")
-	}
 	if !user.TOTPEnabled {
 		return newAuthError(http.StatusConflict, "INVALID_STATE", "2FA is not enabled")
 	}
@@ -1200,17 +1198,17 @@ func (s *AuthService) LogoutAll(ctx context.Context, user store.User, ip string)
 	return s.recordAuthAudit(ctx, user.ID, "auth.logout_all", "", ip)
 }
 
-func (s *AuthService) HandleGoogleCallback(ctx context.Context, code, codeVerifier, ip string) (store.User, string, string, error) {
+func (s *AuthService) HandleGoogleCallback(ctx context.Context, code, codeVerifier, ip string) (OAuthLoginResult, string, error) {
 	if !s.GoogleOAuthEnabled() {
-		return store.User{}, "", "oauth_disabled", errors.New("google oauth is disabled")
+		return OAuthLoginResult{}, "oauth_disabled", errors.New("google oauth is disabled")
 	}
 
 	gUser, err := s.google.ExchangeAndFetchUser(ctx, code, codeVerifier)
 	if err != nil {
-		return store.User{}, "", "oauth_failed", err
+		return OAuthLoginResult{}, "oauth_failed", err
 	}
 	if !gUser.EmailVerified {
-		return store.User{}, "", "email_not_verified", errors.New("google email is not verified")
+		return OAuthLoginResult{}, "email_not_verified", errors.New("google email is not verified")
 	}
 
 	email := normalizeEmail(gUser.Email)
@@ -1220,35 +1218,35 @@ func (s *AuthService) HandleGoogleCallback(ctx context.Context, code, codeVerifi
 		switch {
 		case emailErr == nil:
 			if existing.Role == store.UserRoleAdmin {
-				return store.User{}, "", "admin_oauth_forbidden", errors.New("admin auto-link forbidden")
+				return OAuthLoginResult{}, "admin_oauth_forbidden", errors.New("admin auto-link forbidden")
 			}
 			if existing.Status == store.UserStatusSuspended && !existing.IsBillingSuspended() {
-				return store.User{}, "", "account_suspended", errors.New("account is suspended")
+				return OAuthLoginResult{}, "account_suspended", errors.New("account is suspended")
 			}
 			if existing.GoogleLinked && existing.GoogleSub != gUser.Sub {
-				return store.User{}, "", "oauth_conflict", errors.New("email linked to another google account")
+				return OAuthLoginResult{}, "oauth_conflict", errors.New("email linked to another google account")
 			}
 			var auditDetails string
 			if !existing.EmailVerified {
 				if existing.Status != store.UserStatusOnboarding {
-					return store.User{}, "", "oauth_conflict", errors.New("unverified account already completed onboarding")
+					return OAuthLoginResult{}, "oauth_conflict", errors.New("unverified account already completed onboarding")
 				}
 				user, err = s.store.LinkGoogleAccountUnverified(ctx, existing.ID, gUser.Sub)
 				if err != nil {
 					if errors.Is(err, store.ErrInvalidState) {
-						return store.User{}, "", "oauth_conflict", err
+						return OAuthLoginResult{}, "oauth_conflict", err
 					}
-					return store.User{}, "", "oauth_failed", err
+					return OAuthLoginResult{}, "oauth_failed", err
 				}
 				auditDetails = "reset_unverified=true"
 			} else {
 				user, err = s.store.LinkGoogleAccount(ctx, existing.ID, gUser.Sub)
 				if err != nil {
-					return store.User{}, "", "oauth_failed", err
+					return OAuthLoginResult{}, "oauth_failed", err
 				}
 			}
 			if auditErr := s.recordAuthAudit(ctx, user.ID, "auth.google_linked", auditDetails, ip); auditErr != nil {
-				return store.User{}, "", "oauth_failed", auditErr
+				return OAuthLoginResult{}, "oauth_failed", auditErr
 			}
 		case errors.Is(emailErr, store.ErrNotFound):
 			name := strings.TrimSpace(gUser.Name)
@@ -1260,33 +1258,47 @@ func (s *AuthService) HandleGoogleCallback(ctx context.Context, code, codeVerifi
 			}
 			user, err = s.store.CreateGoogleUser(ctx, name, email, gUser.Sub)
 			if err != nil {
-				return store.User{}, "", "oauth_failed", err
+				return OAuthLoginResult{}, "oauth_failed", err
 			}
 			if auditErr := s.recordAuthAudit(ctx, user.ID, "auth.register", "method=google", ip); auditErr != nil {
-				return store.User{}, "", "oauth_failed", auditErr
+				return OAuthLoginResult{}, "oauth_failed", auditErr
 			}
 		default:
-			return store.User{}, "", "oauth_failed", emailErr
+			return OAuthLoginResult{}, "oauth_failed", emailErr
 		}
 	} else if err != nil {
-		return store.User{}, "", "oauth_failed", err
+		return OAuthLoginResult{}, "oauth_failed", err
 	}
 
 	if user.Role == store.UserRoleAdmin {
-		return store.User{}, "", "admin_oauth_forbidden", errors.New("admin oauth forbidden")
+		return OAuthLoginResult{}, "admin_oauth_forbidden", errors.New("admin oauth forbidden")
 	}
 	if user.Status == store.UserStatusSuspended && !user.IsBillingSuspended() {
-		return store.User{}, "", "account_suspended", errors.New("account is suspended")
+		return OAuthLoginResult{}, "account_suspended", errors.New("account is suspended")
+	}
+	if user.TOTPEnabled {
+		challenge, chErr := s.Sign2FAChallenge(user)
+		if chErr != nil {
+			return OAuthLoginResult{}, "oauth_failed", chErr
+		}
+		return OAuthLoginResult{
+			User:        user,
+			Token:       challenge,
+			Requires2FA: true,
+		}, "", nil
 	}
 
 	token, err := s.SignToken(user)
 	if err != nil {
-		return store.User{}, "", "oauth_failed", err
+		return OAuthLoginResult{}, "oauth_failed", err
 	}
 	if auditErr := s.recordAuthAudit(ctx, user.ID, "auth.login", "method=google", ip); auditErr != nil {
-		return store.User{}, "", "oauth_failed", auditErr
+		return OAuthLoginResult{}, "oauth_failed", auditErr
 	}
-	return user, token, "", nil
+	return OAuthLoginResult{
+		User:  user,
+		Token: token,
+	}, "", nil
 }
 
 func (s *AuthService) HandleGoogleLinkCallback(ctx context.Context, user store.User, code, codeVerifier, ip string) (store.User, string, error) {
@@ -1347,18 +1359,18 @@ func (s *AuthService) DisconnectGoogle(ctx context.Context, user store.User, ip 
 	return updated, nil
 }
 
-func (s *AuthService) HandleGitHubLoginCallback(ctx context.Context, code, ip string) (store.User, string, bool, string, error) {
+func (s *AuthService) HandleGitHubLoginCallback(ctx context.Context, code, ip string) (OAuthLoginResult, string, error) {
 	if !s.GitHubOAuthEnabled() {
-		return store.User{}, "", false, "disabled", errors.New("github oauth is disabled")
+		return OAuthLoginResult{}, "disabled", errors.New("github oauth is disabled")
 	}
 
 	ghUser, err := s.github.ExchangeAndFetchUser(ctx, code)
 	if err != nil {
-		return store.User{}, "", false, "oauth_failed", err
+		return OAuthLoginResult{}, "oauth_failed", err
 	}
 	tokenEnc, err := totp.EncryptString(ghUser.AccessToken, s.githubTokenKey())
 	if err != nil {
-		return store.User{}, "", false, "oauth_failed", err
+		return OAuthLoginResult{}, "oauth_failed", err
 	}
 
 	isNew := false
@@ -1366,62 +1378,62 @@ func (s *AuthService) HandleGitHubLoginCallback(ctx context.Context, code, ip st
 	switch {
 	case err == nil:
 		if user.Role == store.UserRoleAdmin {
-			return store.User{}, "", false, "admin_sso_blocked", errors.New("admin github sso blocked")
+			return OAuthLoginResult{}, "admin_sso_blocked", errors.New("admin github sso blocked")
 		}
 		if user.Status == store.UserStatusSuspended && !user.IsBillingSuspended() {
-			return store.User{}, "", false, "account_suspended", errors.New("account is suspended")
+			return OAuthLoginResult{}, "account_suspended", errors.New("account is suspended")
 		}
 		user, err = s.store.UpdateUserGitHubConnection(ctx, user.ID, ghUser.ID, ghUser.Username, tokenEnc, ghUser.Scope)
 		if err != nil {
 			if errors.Is(err, store.ErrGitHubIDTaken) {
-				return store.User{}, "", false, "github_already_linked", err
+				return OAuthLoginResult{}, "github_already_linked", err
 			}
-			return store.User{}, "", false, "oauth_failed", err
+			return OAuthLoginResult{}, "oauth_failed", err
 		}
 	case errors.Is(err, store.ErrNotFound):
 		if !ghUser.EmailVerified || strings.TrimSpace(ghUser.Email) == "" {
-			return store.User{}, "", false, "email_not_verified", errors.New("github email is not verified")
+			return OAuthLoginResult{}, "email_not_verified", errors.New("github email is not verified")
 		}
 		email := normalizeEmail(ghUser.Email)
 		existing, emailErr := s.store.GetUserByEmail(ctx, email)
 		switch {
 		case emailErr == nil:
 			if existing.Role == store.UserRoleAdmin {
-				return store.User{}, "", false, "admin_sso_blocked", errors.New("admin github sso blocked")
+				return OAuthLoginResult{}, "admin_sso_blocked", errors.New("admin github sso blocked")
 			}
 			if existing.Status == store.UserStatusSuspended && !existing.IsBillingSuspended() {
-				return store.User{}, "", false, "account_suspended", errors.New("account is suspended")
+				return OAuthLoginResult{}, "account_suspended", errors.New("account is suspended")
 			}
 			if existing.GitHubConnected && existing.GitHubID != ghUser.ID {
-				return store.User{}, "", false, "github_already_linked", errors.New("email linked to another github account")
+				return OAuthLoginResult{}, "github_already_linked", errors.New("email linked to another github account")
 			}
 			auditDetails := "username=" + ghUser.Username
 			if !existing.EmailVerified {
 				if existing.Status != store.UserStatusOnboarding {
-					return store.User{}, "", false, "oauth_conflict", errors.New("unverified account already completed onboarding")
+					return OAuthLoginResult{}, "oauth_conflict", errors.New("unverified account already completed onboarding")
 				}
 				user, err = s.store.LinkGitHubAccountUnverified(ctx, existing.ID, ghUser.ID, ghUser.Username, tokenEnc, ghUser.Scope)
 				if err != nil {
 					if errors.Is(err, store.ErrInvalidState) {
-						return store.User{}, "", false, "oauth_conflict", err
+						return OAuthLoginResult{}, "oauth_conflict", err
 					}
 					if errors.Is(err, store.ErrGitHubIDTaken) {
-						return store.User{}, "", false, "github_already_linked", err
+						return OAuthLoginResult{}, "github_already_linked", err
 					}
-					return store.User{}, "", false, "oauth_failed", err
+					return OAuthLoginResult{}, "oauth_failed", err
 				}
 				auditDetails += " reset_unverified=true"
 			} else {
 				user, err = s.store.UpdateUserGitHubConnection(ctx, existing.ID, ghUser.ID, ghUser.Username, tokenEnc, ghUser.Scope)
 				if err != nil {
 					if errors.Is(err, store.ErrGitHubIDTaken) {
-						return store.User{}, "", false, "github_already_linked", err
+						return OAuthLoginResult{}, "github_already_linked", err
 					}
-					return store.User{}, "", false, "oauth_failed", err
+					return OAuthLoginResult{}, "oauth_failed", err
 				}
 			}
 			if auditErr := s.recordAuthAudit(ctx, user.ID, "auth.github_connected", auditDetails, ip); auditErr != nil {
-				return store.User{}, "", false, "oauth_failed", auditErr
+				return OAuthLoginResult{}, "oauth_failed", auditErr
 			}
 		case errors.Is(emailErr, store.ErrNotFound):
 			name := strings.TrimSpace(ghUser.Name)
@@ -1437,36 +1449,52 @@ func (s *AuthService) HandleGitHubLoginCallback(ctx context.Context, code, ip st
 			user, err = s.store.CreateGitHubUser(ctx, name, email, ghUser.ID, ghUser.Username, tokenEnc, ghUser.Scope)
 			if err != nil {
 				if errors.Is(err, store.ErrGitHubIDTaken) {
-					return store.User{}, "", false, "github_already_linked", err
+					return OAuthLoginResult{}, "github_already_linked", err
 				}
-				return store.User{}, "", false, "oauth_failed", err
+				return OAuthLoginResult{}, "oauth_failed", err
 			}
 			isNew = true
 			if auditErr := s.recordAuthAudit(ctx, user.ID, "auth.register", "method=github", ip); auditErr != nil {
-				return store.User{}, "", false, "oauth_failed", auditErr
+				return OAuthLoginResult{}, "oauth_failed", auditErr
 			}
 		default:
-			return store.User{}, "", false, "oauth_failed", emailErr
+			return OAuthLoginResult{}, "oauth_failed", emailErr
 		}
 	default:
-		return store.User{}, "", false, "oauth_failed", err
+		return OAuthLoginResult{}, "oauth_failed", err
 	}
 
 	if user.Role == store.UserRoleAdmin {
-		return store.User{}, "", false, "admin_sso_blocked", errors.New("admin github sso blocked")
+		return OAuthLoginResult{}, "admin_sso_blocked", errors.New("admin github sso blocked")
 	}
 	if user.Status == store.UserStatusSuspended && !user.IsBillingSuspended() {
-		return store.User{}, "", false, "account_suspended", errors.New("account is suspended")
+		return OAuthLoginResult{}, "account_suspended", errors.New("account is suspended")
+	}
+	if user.TOTPEnabled {
+		challenge, chErr := s.Sign2FAChallenge(user)
+		if chErr != nil {
+			return OAuthLoginResult{}, "oauth_failed", chErr
+		}
+		return OAuthLoginResult{
+			User:        user,
+			Token:       challenge,
+			Requires2FA: true,
+			IsNew:       isNew,
+		}, "", nil
 	}
 
 	token, err := s.SignToken(user)
 	if err != nil {
-		return store.User{}, "", false, "oauth_failed", err
+		return OAuthLoginResult{}, "oauth_failed", err
 	}
 	if auditErr := s.recordAuthAudit(ctx, user.ID, "auth.login", "method=github", ip); auditErr != nil {
-		return store.User{}, "", false, "oauth_failed", auditErr
+		return OAuthLoginResult{}, "oauth_failed", auditErr
 	}
-	return user, token, isNew, "", nil
+	return OAuthLoginResult{
+		User:  user,
+		Token: token,
+		IsNew: isNew,
+	}, "", nil
 }
 
 func (s *AuthService) HandleGitHubLinkCallback(ctx context.Context, user store.User, code, ip string) (store.User, string, error) {
