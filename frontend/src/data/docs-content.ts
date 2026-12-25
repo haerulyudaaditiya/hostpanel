@@ -91,6 +91,24 @@ RewriteCond %{REQUEST_FILENAME} !-f
 RewriteCond %{REQUEST_FILENAME} !-d
 RewriteRule ^ index.php [L]`;
 
+  const laravelMailEnvSnippet = `MAIL_MAILER=smtp
+MAIL_HOST=smtp-relay.brevo.com
+MAIL_PORT=587
+MAIL_USERNAME=akun-smtp@contoh.com
+MAIL_PASSWORD=SMTP_KEY_ATAU_APP_PASSWORD
+MAIL_ENCRYPTION=tls
+MAIL_FROM_ADDRESS=noreply@domain-anda.com
+MAIL_FROM_NAME="Nama Aplikasi Anda"`;
+
+  const ci4MailEnvSnippet = `email.fromEmail = 'noreply@domain-anda.com'
+email.fromName = 'Nama Aplikasi Anda'
+email.protocol = smtp
+email.SMTPHost = smtp-relay.brevo.com
+email.SMTPPort = 587
+email.SMTPCrypto = tls
+email.SMTPUser = akun-smtp@contoh.com
+email.SMTPPass = SMTP_KEY_ATAU_APP_PASSWORD`;
+
   return [
     {
       slug: "ringkasan",
@@ -539,6 +557,158 @@ RewriteRule ^ index.php [L]`;
       ],
     },
     {
+      slug: "email-dan-smtp",
+      group: "HOSTING & RUNTIME",
+      title: "Email Aplikasi & Setup SMTP",
+      description:
+        "Alasan fungsi mail() PHP dinonaktifkan dan cara mengirim email transaksional secara andal lewat SMTP eksternal atau API HTTPS menggunakan Editor .env di Laravel, CodeIgniter 4, dan PHPMailer.",
+      keywords:
+        "email smtp mail sendmail brevo resend gmail app password laravel codeigniter phpmailer env 587 465",
+      sections: [
+        {
+          id: "kenapa-mail-nonaktif",
+          heading: "Kenapa Fungsi mail() PHP Dinonaktifkan",
+          blocks: [
+            {
+              type: "callout",
+              tone: "warning",
+              title: "Fungsi mail() PHP lokal dinonaktifkan",
+              body: "Pengiriman email langsung lewat fungsi `mail()` dan `sendmail_path` lokal dinonaktifkan untuk pencegahan spam serta menjaga reputasi IP server bersama. Untuk email transaksional (verifikasi akun, reset password, atau notifikasi), gunakan SMTP eksternal atau API HTTPS.",
+            },
+            {
+              type: "config-stack",
+              items: [
+                {
+                  badge: "STARTTLS",
+                  badgeTone: "teal",
+                  prefix: "PORT",
+                  value: "587 (direkomendasikan untuk SMTP)",
+                  copyValue: "587",
+                },
+                {
+                  badge: "SMTPS",
+                  badgeTone: "neutral",
+                  prefix: "PORT",
+                  value: "465 (TLS implisit untuk SMTP)",
+                  copyValue: "465",
+                },
+                {
+                  badge: "HTTPS API",
+                  badgeTone: "neutral",
+                  prefix: "PORT",
+                  value: "443 (API email berbasis HTTP/TLS)",
+                  copyValue: "443",
+                },
+              ],
+            },
+          ],
+        },
+        {
+          id: "rekomendasi-smtp",
+          heading: "Pilihan Layanan SMTP Gratis yang Direkomendasikan",
+          blocks: [
+            {
+              type: "p",
+              text: "Tiga penyedia berikut menyediakan kuota gratis yang cukup untuk email transaksional proyek web, praktikum, maupun aplikasi produksi skala kecil.",
+            },
+            {
+              type: "config-stack",
+              items: [
+                {
+                  badge: "BREVO",
+                  badgeTone: "teal",
+                  prefix: "HOST",
+                  value: "smtp-relay.brevo.com:587",
+                  copyValue: "smtp-relay.brevo.com",
+                },
+                {
+                  badge: "RESEND",
+                  badgeTone: "neutral",
+                  prefix: "HOST",
+                  value: "smtp.resend.com:465",
+                  copyValue: "smtp.resend.com",
+                },
+                {
+                  badge: "GMAIL",
+                  badgeTone: "neutral",
+                  prefix: "HOST",
+                  value: "smtp.gmail.com:587",
+                  copyValue: "smtp.gmail.com",
+                },
+              ],
+            },
+            {
+              type: "list",
+              items: [
+                "**Brevo**: kuota gratis sekitar 300 email/hari lewat `smtp-relay.brevo.com` port `587` (`STARTTLS`). Cocok untuk notifikasi harian dan verifikasi pengguna.",
+                "**Resend**: kuota gratis sekitar 3.000 email/bulan lewat SMTP `smtp.resend.com` port `465` (`SMTPS`) atau HTTPS API (port `443`).",
+                "**Gmail App Password**: lewat `smtp.gmail.com` port `587` (`STARTTLS`), wajib mengaktifkan 2FA Google dan membuat App Password khusus. Cocok untuk proyek tugas atau demo.",
+              ],
+            },
+          ],
+        },
+        {
+          id: "konfigurasi-laravel",
+          heading: "Contoh Konfigurasi di Editor .env (Laravel)",
+          blocks: [
+            {
+              type: "steps",
+              items: [
+                {
+                  title: "Buka tab Environment (.env) di workspace domain",
+                  detail:
+                    "Masuk ke menu `Domain`, pilih subdomain aplikasi Anda, lalu buka tab **Environment (.env)**.",
+                },
+                {
+                  title: "Tempel konfigurasi SMTP dan simpan",
+                  detail:
+                    "Tempel contoh di bawah ke **Mode Teks** (atau isi satu per satu lewat **Mode Form**), ganti kredensial sesuai penyedia SMTP Anda, lalu klik **Simpan .env**.",
+                },
+              ],
+            },
+            {
+              type: "code",
+              filename: "public_html/.env (Laravel)",
+              lang: "env",
+              code: laravelMailEnvSnippet,
+            },
+          ],
+        },
+        {
+          id: "konfigurasi-ci4-phpmailer",
+          heading: "Contoh Konfigurasi CodeIgniter 4 & PHPMailer",
+          blocks: [
+            {
+              type: "p",
+              text: "Untuk proyek CodeIgniter 4, tambahkan kunci berikut ke file `.env` melalui tab **Environment (.env)**.",
+            },
+            {
+              type: "code",
+              filename: "public_html/.env (CodeIgniter 4)",
+              lang: "env",
+              code: ci4MailEnvSnippet,
+            },
+            {
+              type: "p",
+              text: "Untuk PHP native, pasang paket `phpmailer/phpmailer` lewat Composer (`composer require phpmailer/phpmailer`). Aktifkan `isSMTP()`, `SMTPAuth = true`, dan enkripsi `STARTTLS` pada port `587` dengan membaca host, username, serta password dari file `.env`. Jika memakai Git Deploy, aktifkan preset **Composer Install** agar folder `vendor/` terpasang otomatis.",
+            },
+          ],
+        },
+        {
+          id: "inbox-email-domain",
+          heading: "Catatan Inbox Email Domain Sendiri",
+          blocks: [
+            {
+              type: "callout",
+              tone: "info",
+              title: "HostPanel berfokus pada web hosting",
+              body: "HostPanel tidak menjalankan server kotak masuk (inbox) email. Untuk menerima email di alamat `@domain`, gunakan **Cloudflare Email Routing** (penerusan email gratis) atau layanan inbox eksternal seperti **Zoho Mail** dan **Google Workspace**.",
+            },
+          ],
+        },
+      ],
+    },
+    {
       slug: "mariadb-dan-koneksi",
       group: "DATABASE & AKSES",
       title: "Database MariaDB & Koneksi PHP",
@@ -794,7 +964,7 @@ RewriteRule ^ index.php [L]`;
       title: "Pemecahan Masalah",
       description:
         "Referensi cepat kode status HTTP 403, 404, 413, 500, dan 502 beserta penyebab umum dan solusi langsung di HostPanel.",
-      keywords: "troubleshooting pemecahan masalah 403 404 413 500 502 error",
+      keywords: "troubleshooting pemecahan masalah 403 404 413 500 502 error email smtp mail",
       sections: [
         {
           id: "tabel-kode-error",
@@ -823,6 +993,7 @@ RewriteRule ^ index.php [L]`;
                 "`Access denied for user`: Reset password database di menu `Database`, lalu perbarui file konfigurasi aplikasi.",
                 "`Connection refused`: Pastikan aplikasi menggunakan host `127.0.0.1` (bukan nama domain publik).",
                 "`Quota exceeded`: Bersihkan arsip `.zip` lama di `File Manager` atau hapus subdomain yang sudah tidak digunakan.",
+                "Email aplikasi tidak terkirim (`mail()` gagal): Fungsi `mail()` PHP lokal dinonaktifkan untuk keamanan server. Gunakan SMTP eksternal atau API HTTPS sesuai panduan `/docs/email-dan-smtp`.",
               ],
             },
           ],
