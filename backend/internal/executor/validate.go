@@ -22,6 +22,8 @@ var (
 	docrootSubpathRe = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._/-]{0,63}$`)
 	gitRepoRe        = regexp.MustCompile(`^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$`)
 	gitBranchRe      = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/-]{0,127}$`)
+	cronSparkRe      = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9:_-]{0,63}$`)
+	cronPHPScriptRe  = regexp.MustCompile(`^[a-zA-Z0-9._/-]{1,160}\.php$`)
 
 	supportedPHPSet = map[string]struct{}{
 		"8.2": {},
@@ -267,5 +269,38 @@ func ValidateGitPostDeployPreset(preset string) error {
 		return nil
 	default:
 		return fmt.Errorf("%w: unsupported post_deploy_preset %q", ErrInvalidInput, preset)
+	}
+}
+
+func ValidateCronCommand(commandType, commandTarget string) error {
+	switch commandType {
+	case "laravel_schedule":
+		if commandTarget != "" {
+			return fmt.Errorf("%w: laravel_schedule must not specify command_target", ErrInvalidInput)
+		}
+		return nil
+	case "ci4_spark":
+		if !cronSparkRe.MatchString(commandTarget) {
+			return fmt.Errorf("%w: invalid ci4_spark command_target", ErrInvalidInput)
+		}
+		return nil
+	case "php_script":
+		if !cronPHPScriptRe.MatchString(commandTarget) {
+			return fmt.Errorf("%w: invalid php_script command_target", ErrInvalidInput)
+		}
+		if strings.HasPrefix(commandTarget, "/") ||
+			strings.HasPrefix(commandTarget, "-") ||
+			strings.Contains(commandTarget, "..") ||
+			strings.Contains(commandTarget, "//") {
+			return fmt.Errorf("%w: invalid php_script command_target path", ErrInvalidInput)
+		}
+		for _, seg := range strings.Split(commandTarget, "/") {
+			if seg == "" || seg == "." || seg == ".." || strings.HasPrefix(seg, ".") {
+				return fmt.Errorf("%w: php_script path contains forbidden segment", ErrInvalidInput)
+			}
+		}
+		return nil
+	default:
+		return fmt.Errorf("%w: unsupported cron command_type %q", ErrInvalidInput, commandType)
 	}
 }

@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -88,8 +89,8 @@ func TestMigrateAndIdempotency(t *testing.T) {
 	if err := st.DB().QueryRowContext(ctx, `PRAGMA user_version;`).Scan(&uv); err != nil {
 		t.Fatalf("read user_version: %v", err)
 	}
-	if uv != 11 {
-		t.Fatalf("user_version = %d, want 11", uv)
+	if uv != 12 {
+		t.Fatalf("user_version = %d, want 12", uv)
 	}
 }
 
@@ -482,8 +483,8 @@ func TestMigrateV2ToV3AuditLogsAndIndexes(t *testing.T) {
 	if err := st.DB().QueryRowContext(ctx, `PRAGMA user_version`).Scan(&version); err != nil {
 		t.Fatalf("read user_version: %v", err)
 	}
-	if version != 11 {
-		t.Fatalf("user_version = %d, want 11", version)
+	if version != 12 {
+		t.Fatalf("user_version = %d, want 12", version)
 	}
 
 	var targetUserID sql.NullInt64
@@ -658,8 +659,8 @@ func TestMigrateV3ToV4PreservesDataAndIdempotency(t *testing.T) {
 	if err := st.DB().QueryRowContext(ctx, `PRAGMA user_version`).Scan(&version); err != nil {
 		t.Fatalf("read user_version: %v", err)
 	}
-	if version != 11 {
-		t.Fatalf("user_version = %d, want 11", version)
+	if version != 12 {
+		t.Fatalf("user_version = %d, want 12", version)
 	}
 
 	u, err := st.GetUserByEmail(ctx, "alice@example.test")
@@ -810,8 +811,8 @@ func TestMigrateV4ToV5PreservesDataAndConstraints(t *testing.T) {
 	if err := st.DB().QueryRowContext(ctx, `PRAGMA user_version`).Scan(&uv); err != nil {
 		t.Fatalf("read user_version: %v", err)
 	}
-	if uv != 11 {
-		t.Fatalf("user_version = %d, want 11", uv)
+	if uv != 12 {
+		t.Fatalf("user_version = %d, want 12", uv)
 	}
 
 	u, err := st.GetUserByEmail(ctx, "alice@example.test")
@@ -926,8 +927,8 @@ func TestMigrateV5ToV6AndClientBackupsCRUD(t *testing.T) {
 	if err := st.DB().QueryRowContext(ctx, `PRAGMA user_version`).Scan(&uv); err != nil {
 		t.Fatalf("read user_version: %v", err)
 	}
-	if uv != 11 {
-		t.Fatalf("user_version = %d, want 11", uv)
+	if uv != 12 {
+		t.Fatalf("user_version = %d, want 12", uv)
 	}
 
 	if _, err := st.DB().ExecContext(ctx,
@@ -1071,8 +1072,8 @@ func TestMigrateV6ToV7AndTOTPLifecycle(t *testing.T) {
 	if err := st.DB().QueryRowContext(ctx, `PRAGMA user_version`).Scan(&uv); err != nil {
 		t.Fatalf("read user_version: %v", err)
 	}
-	if uv != 11 {
-		t.Fatalf("user_version = %d, want 11", uv)
+	if uv != 12 {
+		t.Fatalf("user_version = %d, want 12", uv)
 	}
 
 	admin, err := st.GetUserByEmail(ctx, "admin@example.test")
@@ -1183,8 +1184,8 @@ func TestMigrateV7ToV8AndGitHubConnection(t *testing.T) {
 	if err := st.DB().QueryRowContext(ctx, `PRAGMA user_version`).Scan(&uv); err != nil {
 		t.Fatalf("read user_version: %v", err)
 	}
-	if uv != 11 {
-		t.Fatalf("user_version = %d, want 11", uv)
+	if uv != 12 {
+		t.Fatalf("user_version = %d, want 12", uv)
 	}
 
 	u1, err := st.GetUserByEmail(ctx, "one@example.test")
@@ -1345,8 +1346,8 @@ func TestMigrateV8ToV9AndGitDeployLogsPruning(t *testing.T) {
 	if err := st.DB().QueryRowContext(ctx, `PRAGMA user_version`).Scan(&uv); err != nil {
 		t.Fatalf("read user_version: %v", err)
 	}
-	if uv != 11 {
-		t.Fatalf("user_version = %d, want 11", uv)
+	if uv != 12 {
+		t.Fatalf("user_version = %d, want 12", uv)
 	}
 
 	cfg, err := st.UpsertDomainGitConfig(ctx, 1, "octocat/myapp", "main", true, GitPostDeployNone, "v1:secret")
@@ -1513,8 +1514,8 @@ func TestMigrateV9ToV10AndGitHubInstallation(t *testing.T) {
 	if err := st.DB().QueryRowContext(ctx, `PRAGMA user_version`).Scan(&uv); err != nil {
 		t.Fatalf("read user_version: %v", err)
 	}
-	if uv != 11 {
-		t.Fatalf("user_version = %d, want 11", uv)
+	if uv != 12 {
+		t.Fatalf("user_version = %d, want 12", uv)
 	}
 
 	uA, err := st.UpdateUserGitHubInstallation(ctx, 1, 9001, "octocat")
@@ -1631,8 +1632,8 @@ func TestMigrateV10ToV11AndPostDeployPreset(t *testing.T) {
 	if err := st.DB().QueryRowContext(ctx, `PRAGMA user_version`).Scan(&uv); err != nil {
 		t.Fatalf("read user_version: %v", err)
 	}
-	if uv != 11 {
-		t.Fatalf("user_version = %d, want 11", uv)
+	if uv != 12 {
+		t.Fatalf("user_version = %d, want 12", uv)
 	}
 
 	existing, err := st.GetDomainGitConfig(ctx, 1)
@@ -1653,5 +1654,143 @@ func TestMigrateV10ToV11AndPostDeployPreset(t *testing.T) {
 	targets, err := st.ListAutoDeployTargetsByRepo(ctx, 1, "octocat/laravel", "main")
 	if err != nil || len(targets) != 1 || targets[0].Config.PostDeployPreset != GitPostDeployComposerInstall {
 		t.Fatalf("ListAutoDeployTargetsByRepo = %+v, err = %v", targets, err)
+	}
+}
+
+func TestMigrateV11ToV12CronJobs(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	st, err := Open(ctx, filepath.Join(t.TempDir(), "v11.db"))
+	if err != nil {
+		t.Fatalf("Open() error = %v", err)
+	}
+	defer func() {
+		if closeErr := st.Close(); closeErr != nil {
+			t.Errorf("Close() error = %v", closeErr)
+		}
+	}()
+
+	v11Stmts := []string{
+		`CREATE TABLE users (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			name TEXT NOT NULL,
+			username TEXT UNIQUE,
+			email TEXT NOT NULL UNIQUE,
+			password_hash TEXT NOT NULL DEFAULT '',
+			google_sub TEXT,
+			github_id TEXT,
+			github_username TEXT NOT NULL DEFAULT '',
+			github_token_enc TEXT NOT NULL DEFAULT '',
+			github_scope TEXT NOT NULL DEFAULT '',
+			github_connected_at DATETIME,
+			github_installation_id INTEGER,
+			github_installation_account TEXT NOT NULL DEFAULT '',
+			role TEXT NOT NULL,
+			status TEXT NOT NULL,
+			plan_id INTEGER,
+			token_version INTEGER NOT NULL DEFAULT 1,
+			created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+		)`,
+		`CREATE TABLE domains (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+			subdomain TEXT NOT NULL UNIQUE,
+			php_version TEXT NOT NULL DEFAULT '8.3',
+			docroot_subpath TEXT NOT NULL DEFAULT '',
+			maintenance_mode INTEGER NOT NULL DEFAULT 0,
+			created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+		)`,
+		`INSERT INTO users (name, username, email, role, status) VALUES ('Active', 'activeu', 'active@example.test', 'user', 'active')`,
+		`INSERT INTO users (name, username, email, role, status) VALUES ('Susp', 'suspu', 'susp@example.test', 'user', 'suspended')`,
+		`INSERT INTO domains (user_id, subdomain, php_version) VALUES (1, 'app', '8.3')`,
+		`INSERT INTO domains (user_id, subdomain, php_version) VALUES (2, 'suspapp', '8.3')`,
+		`PRAGMA user_version = 11`,
+	}
+	for _, stmt := range v11Stmts {
+		if _, err := st.DB().ExecContext(ctx, stmt); err != nil {
+			t.Fatalf("seed v11 stmt error = %v", err)
+		}
+	}
+
+	if err := st.Migrate(ctx); err != nil {
+		t.Fatalf("Migrate() v11->v12 error = %v", err)
+	}
+	if err := st.Migrate(ctx); err != nil {
+		t.Fatalf("second Migrate() error = %v", err)
+	}
+
+	var uv int
+	if err := st.DB().QueryRowContext(ctx, `PRAGMA user_version`).Scan(&uv); err != nil {
+		t.Fatalf("read user_version: %v", err)
+	}
+	if uv != 12 {
+		t.Fatalf("user_version = %d, want 12", uv)
+	}
+
+	j1, err := st.CreateCronJobWithLimit(ctx, CronJob{
+		UserID:        1,
+		DomainID:      1,
+		Name:          "Laravel Tick",
+		Schedule:      "* * * * *",
+		CommandType:   CronCommandLaravelSchedule,
+		CommandTarget: "",
+		Enabled:       true,
+	}, 2)
+	if err != nil {
+		t.Fatalf("CreateCronJobWithLimit j1: %v", err)
+	}
+	if _, err := st.CreateCronJobWithLimit(ctx, CronJob{
+		UserID:        1,
+		DomainID:      1,
+		Name:          "Cleanup",
+		Schedule:      "*/5 * * * *",
+		CommandType:   CronCommandPHPScript,
+		CommandTarget: "cron/cleanup.php",
+		Enabled:       false,
+	}, 2); err != nil {
+		t.Fatalf("CreateCronJobWithLimit j2: %v", err)
+	}
+	if _, err := st.CreateCronJobWithLimit(ctx, CronJob{
+		UserID:        1,
+		DomainID:      1,
+		Name:          "Third",
+		Schedule:      "0 * * * *",
+		CommandType:   CronCommandCI4Spark,
+		CommandTarget: "cache:clear",
+		Enabled:       true,
+	}, 2); !errors.Is(err, ErrCronQuotaExceeded) {
+		t.Fatalf("expected ErrCronQuotaExceeded, got %v", err)
+	}
+	if _, err := st.CreateCronJobWithLimit(ctx, CronJob{
+		UserID:        2,
+		DomainID:      2,
+		Name:          "Suspended Job",
+		Schedule:      "*/5 * * * *",
+		CommandType:   CronCommandCI4Spark,
+		CommandTarget: "cache:clear",
+		Enabled:       true,
+	}, 5); err != nil {
+		t.Fatalf("CreateCronJobWithLimit suspended: %v", err)
+	}
+
+	active, err := st.ListEnabledActiveCronJobs(ctx)
+	if err != nil {
+		t.Fatalf("ListEnabledActiveCronJobs: %v", err)
+	}
+	if len(active) != 1 || active[0].ID != j1.ID || active[0].Username != "activeu" {
+		t.Fatalf("unexpected active cron jobs: %+v", active)
+	}
+
+	if err := st.RecordCronJobRun(ctx, j1.ID, "2026-12-25T10:00:00Z", CronStatusOK, 0, 42, "done"); err != nil {
+		t.Fatalf("RecordCronJobRun: %v", err)
+	}
+	reloaded, err := st.GetCronJobByID(ctx, j1.ID)
+	if err != nil {
+		t.Fatalf("GetCronJobByID: %v", err)
+	}
+	if reloaded.LastStatus != CronStatusOK || reloaded.LastExitCode == nil || *reloaded.LastExitCode != 0 || reloaded.LastOutput != "done" {
+		t.Fatalf("unexpected recorded cron run: %+v", reloaded)
 	}
 }

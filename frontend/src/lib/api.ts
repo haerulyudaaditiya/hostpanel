@@ -636,6 +636,53 @@ export interface SaveDomainEnvResponse {
   lines: number;
 }
 
+export type CronCommandType = "laravel_schedule" | "ci4_spark" | "php_script";
+export type CronRunStatus = "" | "ok" | "error" | "timeout";
+
+export interface CronJob {
+  id: number;
+  user_id: number;
+  domain_id: number;
+  subdomain?: string;
+  php_version?: string;
+  name: string;
+  schedule: string;
+  command_type: CronCommandType;
+  command_target: string;
+  enabled: boolean;
+  last_run_at: string | null;
+  last_status: CronRunStatus;
+  last_exit_code: number | null;
+  last_duration_ms: number | null;
+  last_output: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CronJobsResponse {
+  jobs: CronJob[];
+  max_jobs: number;
+  timezone: string;
+}
+
+export interface CreateCronJobInput {
+  domain_id: number;
+  name: string;
+  schedule: string;
+  command_type: CronCommandType;
+  command_target: string;
+  enabled?: boolean;
+}
+
+export interface UpdateCronJobInput {
+  domain_id?: number;
+  name?: string;
+  schedule?: string;
+  command_type?: CronCommandType;
+  command_target?: string;
+  enabled?: boolean;
+}
+
 export interface PaymentAccount {
   id: string;
   bank_name: string;
@@ -1417,6 +1464,38 @@ export const api = {
       method: "PUT",
       body: JSON.stringify({ content }),
     }),
+
+  panelListCronJobs: (): Promise<CronJobsResponse> =>
+    request<CronJobsResponse>("/api/panel/cron"),
+
+  panelCreateCronJob: async (input: CreateCronJobInput): Promise<CronJob> => {
+    const data = await request<{ job: CronJob }>("/api/panel/cron", {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+    return data.job;
+  },
+
+  panelUpdateCronJob: async (jobId: number, input: UpdateCronJobInput): Promise<CronJob> => {
+    const data = await request<{ job: CronJob }>(`/api/panel/cron/${jobId}`, {
+      method: "PATCH",
+      body: JSON.stringify(input),
+    });
+    return data.job;
+  },
+
+  panelDeleteCronJob: (jobId: number): Promise<{ status: string }> =>
+    request<{ status: string }>(`/api/panel/cron/${jobId}`, {
+      method: "DELETE",
+    }),
+
+  panelRunCronJob: async (jobId: number): Promise<CronJob> => {
+    const data = await request<{ job: CronJob }>(`/api/panel/cron/${jobId}/run`, {
+      method: "POST",
+      body: JSON.stringify({}),
+    });
+    return data.job;
+  },
 
   panelGetLogs: (query: PanelLogQuery = {}): Promise<ErrorLogResponse> => {
     const params = new URLSearchParams();

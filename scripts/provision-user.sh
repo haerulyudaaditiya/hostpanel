@@ -104,6 +104,24 @@ validate_post_deploy_preset() {
   esac
 }
 
+validate_cron_command_type() {
+  case "$1" in
+    laravel_schedule|ci4_spark|php_script) ;;
+    *) err "invalid cron command_type: $1" ;;
+  esac
+}
+
+validate_cron_spark_target() {
+  local target="$1"
+  [[ "$target" =~ ^[a-zA-Z0-9][a-zA-Z0-9:_-]{0,63}$ ]] || err "invalid ci4_spark command_target"
+}
+
+validate_cron_php_script_target() {
+  local target="$1"
+  [[ "$target" =~ ^[a-zA-Z0-9._/-]{1,160}\.php$ ]] || err "invalid php_script command_target"
+  [[ "$target" != /* && "$target" != -* && "$target" != *".."* && "$target" != *"//"* && "$target" != .* && "$target" != *"/."* ]] || err "invalid php_script command_target"
+}
+
 render_php_pools() {
   local user="$1"
   local display_errors="$2"
@@ -398,6 +416,92 @@ GITCFG
     printf "HP_COMMIT_MSG=%s\n" "$msg"
   ' _ "$USERNAME" "$SUBDOMAIN" "$REPO_FULL_NAME" "$BRANCH" "$PHP_VERSION" "$POST_DEPLOY_PRESET"
   unset GH_TOKEN
+  exit 0
+fi
+
+if [[ ($# -eq 5 || $# -eq 6) && "$1" == "--run-cron" ]]; then
+  USERNAME="$2"
+  SUBDOMAIN="$3"
+  PHP_VERSION="$4"
+  COMMAND_TYPE="$5"
+  COMMAND_TARGET="${6:-}"
+  validate_container "$CONTAINER"
+  validate_username "$USERNAME"
+  validate_subdomain "$SUBDOMAIN"
+  validate_php_version "$PHP_VERSION"
+  validate_cron_command_type "$COMMAND_TYPE"
+  case "$COMMAND_TYPE" in
+    laravel_schedule)
+      [[ -z "$COMMAND_TARGET" ]] || err "laravel_schedule must not have a command_target"
+      ;;
+    ci4_spark)
+      validate_cron_spark_target "$COMMAND_TARGET"
+      ;;
+    php_script)
+      validate_cron_php_script_target "$COMMAND_TARGET"
+      ;;
+  esac
+  lxc_run id -u "$USERNAME" >/dev/null 2>&1 || err "user not found in container: $USERNAME"
+  lxc_run bash -euo pipefail -c '
+    user="$1"
+    sub="$2"
+    php_ver="$3"
+    cmd_type="$4"
+    cmd_target="$5"
+    home_dir="/home/hosting/${user}"
+    site_dir="${home_dir}/${sub}"
+    pub_dir="${site_dir}/public_html"
+    php_bin="/usr/bin/php${php_ver}"
+
+    [[ -x "$php_bin" ]] || { echo "PHP binary not found: ${php_bin}" >&2; exit 1; }
+    [[ -d "$home_dir" && ! -L "$home_dir" ]] || { echo "invalid home directory" >&2; exit 1; }
+    [[ -d "$site_dir" && ! -L "$site_dir" ]] || { echo "invalid site directory" >&2; exit 1; }
+    [[ -d "$pub_dir" && ! -L "$pub_dir" ]] || { echo "invalid public_html directory" >&2; exit 1; }
+
+    pub_real="$(realpath -e -- "$pub_dir")"
+    [[ "$pub_real" == "$pub_dir" ]] || { echo "public_html realpath mismatch" >&2; exit 1; }
+
+    runuser -u "$user" -- env HOME="$home_dir" sh -eu -c '\''
+      pub_real="$1"
+      php_bin="$2"
+      cmd_type="$3"
+      cmd_target="$4"
+      cd "$pub_real"
+      case "$cmd_type" in
+        laravel_schedule)
+          resolved="$(realpath -e -- "${pub_real}/artisan")"
+          [ -f "$resolved" ] || { echo "artisan file not found" >&2; exit 1; }
+          case "$resolved" in
+            "${pub_real}/"*) ;;
+            *) echo "artisan path escapes public_html" >&2; exit 1 ;;
+          esac
+          exec timeout -k 5 60 "$php_bin" -d memory_limit=256M -d max_execution_time=55 -- "$resolved" schedule:run --no-interaction
+          ;;
+        ci4_spark)
+          resolved="$(realpath -e -- "${pub_real}/spark")"
+          [ -f "$resolved" ] || { echo "spark file not found" >&2; exit 1; }
+          case "$resolved" in
+            "${pub_real}/"*) ;;
+            *) echo "spark path escapes public_html" >&2; exit 1 ;;
+          esac
+          exec timeout -k 5 60 "$php_bin" -d memory_limit=256M -d max_execution_time=55 -- "$resolved" "$cmd_target"
+          ;;
+        php_script)
+          resolved="$(realpath -e -- "${pub_real}/${cmd_target}")"
+          [ -f "$resolved" ] || { echo "php script not found" >&2; exit 1; }
+          case "$resolved" in
+            "${pub_real}/"*) ;;
+            *) echo "php script path escapes public_html" >&2; exit 1 ;;
+          esac
+          exec timeout -k 5 60 "$php_bin" -d memory_limit=256M -d max_execution_time=55 -- "$resolved"
+          ;;
+        *)
+          echo "unsupported command_type" >&2
+          exit 1
+          ;;
+      esac
+    '\'' _ "$pub_real" "$php_bin" "$cmd_type" "$cmd_target"
+  ' _ "$USERNAME" "$SUBDOMAIN" "$PHP_VERSION" "$COMMAND_TYPE" "$COMMAND_TARGET"
   exit 0
 fi
 

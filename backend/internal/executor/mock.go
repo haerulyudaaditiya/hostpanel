@@ -34,6 +34,7 @@ type MockExecutor struct {
 	sftpPasswords  map[string]string
 	serviceStarted map[string]time.Time
 	gitDeployHook  func(ctx context.Context, req GitDeployRequest) (GitDeployResult, error)
+	cronHook       func(ctx context.Context, req RunCronJobInput) (RunCronJobResult, error)
 }
 
 func NewMockExecutor(cfg config.Config) (*MockExecutor, error) {
@@ -625,6 +626,53 @@ func (m *MockExecutor) GitDeploy(ctx context.Context, req GitDeployRequest) (Git
 		CommitSHA:     "mock123",
 		CommitMessage: fmt.Sprintf("deploy %s@%s", req.RepoFullName, req.Branch),
 		Output:        sanitizeGitOutput(rawOut, req.AccessToken),
+	}, nil
+}
+
+func (m *MockExecutor) SetRunCronJobHook(fn func(ctx context.Context, req RunCronJobInput) (RunCronJobResult, error)) {
+	m.mu.Lock()
+	m.cronHook = fn
+	m.mu.Unlock()
+}
+
+func (m *MockExecutor) RunCronJob(ctx context.Context, req RunCronJobInput) (RunCronJobResult, error) {
+	if err := ctx.Err(); err != nil {
+		return RunCronJobResult{}, err
+	}
+	if err := ValidateUsername(req.Username); err != nil {
+		return RunCronJobResult{}, err
+	}
+	if err := ValidateSubdomain(req.Subdomain); err != nil {
+		return RunCronJobResult{}, err
+	}
+	phpVersion := strings.TrimSpace(req.PHPVersion)
+	if phpVersion == "" {
+		phpVersion = "8.3"
+	}
+	if err := ValidatePHPVersion(phpVersion, m.enabledPHPVersions); err != nil {
+		return RunCronJobResult{}, err
+	}
+	if err := ValidateCronCommand(req.CommandType, req.CommandTarget); err != nil {
+		return RunCronJobResult{}, err
+	}
+
+	m.mu.Lock()
+	hook := m.cronHook
+	m.mu.Unlock()
+	if hook != nil {
+		res, err := hook(ctx, req)
+		res.Output = truncateCronOutput(res.Output)
+		return res, err
+	}
+
+	label := req.CommandType
+	if req.CommandTarget != "" {
+		label = req.CommandType + " " + req.CommandTarget
+	}
+	return RunCronJobResult{
+		Output:     truncateCronOutput(fmt.Sprintf("[mock] ran %s on %s (php %s)", label, req.Subdomain, phpVersion)),
+		ExitCode:   0,
+		DurationMS: 12,
 	}, nil
 }
 

@@ -9,7 +9,10 @@ import (
 	"hostpanel/internal/config"
 )
 
-const maxGitOutputBytes = 4096
+const (
+	maxGitOutputBytes  = 4096
+	maxCronOutputBytes = 4096
+)
 
 var (
 	ErrInvalidInput    = errors.New("invalid executor input")
@@ -81,6 +84,29 @@ type GitDeployResult struct {
 	Output        string
 }
 
+type RunCronJobInput struct {
+	Username      string
+	Subdomain     string
+	PHPVersion    string
+	CommandType   string
+	CommandTarget string
+}
+
+type RunCronJobResult struct {
+	Output     string
+	ExitCode   int
+	DurationMS int64
+	TimedOut   bool
+}
+
+func truncateCronOutput(raw string) string {
+	out := strings.TrimSpace(raw)
+	if len(out) > maxCronOutputBytes {
+		return out[:maxCronOutputBytes]
+	}
+	return out
+}
+
 func sanitizeGitOutput(raw, token string) string {
 	out := raw
 	if token != "" {
@@ -128,6 +154,7 @@ type Executor interface {
 	DumpDatabase(ctx context.Context, dbName string, dst io.Writer, maxBytes int64) error
 	RestoreDatabase(ctx context.Context, dbName string, sqlData io.Reader) error
 	GitDeploy(ctx context.Context, req GitDeployRequest) (GitDeployResult, error)
+	RunCronJob(ctx context.Context, req RunCronJobInput) (RunCronJobResult, error)
 	CheckServices(ctx context.Context) (ServiceStatus, error)
 	GetContainerHealth(ctx context.Context) (ContainerHealth, error)
 	ControlService(ctx context.Context, service, action string) (string, error)
