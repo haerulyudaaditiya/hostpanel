@@ -1,8 +1,10 @@
 package handler
 
 import (
+	"errors"
 	"net/http"
 	"strconv"
+	"time"
 
 	"hostpanel/internal/middleware"
 	"hostpanel/internal/service"
@@ -152,6 +154,33 @@ func (h *PanelHandler) GetDomainEnv(c echo.Context) error {
 	}
 
 	res, err := h.panel.GetDomainEnv(c.Request().Context(), user, domainID)
+	if err != nil {
+		return HandleServiceError(c, err)
+	}
+	return WriteData(c, http.StatusOK, res)
+}
+
+func (h *PanelHandler) RunDomainFrameworkAction(c echo.Context) error {
+	user, ok := middleware.CurrentUser(c)
+	if !ok {
+		return WriteError(c, http.StatusUnauthorized, "UNAUTHORIZED", "Authentication required")
+	}
+	domainID, ok := parseIDParam(c, "id")
+	if !ok {
+		return nil
+	}
+
+	var input service.FrameworkActionInput
+	if err := decodeJSON(c, &input); err != nil {
+		return err
+	}
+
+	rc := http.NewResponseController(c.Response())
+	if err := rc.SetWriteDeadline(time.Now().Add(80 * time.Second)); err != nil && !errors.Is(err, http.ErrNotSupported) {
+		c.Logger().Warnf("set write deadline for framework action: %v", err)
+	}
+
+	res, err := h.panel.RunDomainFrameworkAction(c.Request().Context(), user, domainID, input.Action, middleware.ClientIP(c.Request()))
 	if err != nil {
 		return HandleServiceError(c, err)
 	}

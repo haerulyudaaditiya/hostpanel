@@ -99,6 +99,20 @@ type RunCronJobResult struct {
 	TimedOut   bool
 }
 
+type RunFrameworkActionInput struct {
+	Username   string
+	Subdomain  string
+	PHPVersion string
+	Action     string
+}
+
+type RunFrameworkActionResult struct {
+	Output     string
+	ExitCode   int
+	DurationMS int64
+	TimedOut   bool
+}
+
 func truncateCronOutput(raw string) string {
 	out := strings.TrimSpace(raw)
 	if len(out) > maxCronOutputBytes {
@@ -155,6 +169,7 @@ type Executor interface {
 	RestoreDatabase(ctx context.Context, dbName string, sqlData io.Reader) error
 	GitDeploy(ctx context.Context, req GitDeployRequest) (GitDeployResult, error)
 	RunCronJob(ctx context.Context, req RunCronJobInput) (RunCronJobResult, error)
+	RunFrameworkAction(ctx context.Context, req RunFrameworkActionInput) (RunFrameworkActionResult, error)
 	CheckServices(ctx context.Context) (ServiceStatus, error)
 	GetContainerHealth(ctx context.Context) (ContainerHealth, error)
 	ControlService(ctx context.Context, service, action string) (string, error)

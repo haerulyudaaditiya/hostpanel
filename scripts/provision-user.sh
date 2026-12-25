@@ -122,6 +122,13 @@ validate_cron_php_script_target() {
   [[ "$target" != /* && "$target" != -* && "$target" != *".."* && "$target" != *"//"* && "$target" != .* && "$target" != *"/."* ]] || err "invalid php_script command_target"
 }
 
+validate_framework_action() {
+  case "$1" in
+    laravel_storage_link|laravel_optimize_clear|laravel_migrate|ci4_cache_clear|ci4_migrate) ;;
+    *) err "invalid framework action: $1" ;;
+  esac
+}
+
 render_php_pools() {
   local user="$1"
   local display_errors="$2"
@@ -475,7 +482,7 @@ if [[ ($# -eq 5 || $# -eq 6) && "$1" == "--run-cron" ]]; then
             "${pub_real}/"*) ;;
             *) echo "artisan path escapes public_html" >&2; exit 1 ;;
           esac
-          exec timeout -k 5 60 "$php_bin" -d memory_limit=256M -d max_execution_time=55 -- "$resolved" schedule:run --no-interaction
+          exec timeout -k 5 60 "$php_bin" -d memory_limit=256M -d max_execution_time=55 -f "$resolved" -- schedule:run --no-interaction
           ;;
         ci4_spark)
           resolved="$(realpath -e -- "${pub_real}/spark")"
@@ -484,7 +491,7 @@ if [[ ($# -eq 5 || $# -eq 6) && "$1" == "--run-cron" ]]; then
             "${pub_real}/"*) ;;
             *) echo "spark path escapes public_html" >&2; exit 1 ;;
           esac
-          exec timeout -k 5 60 "$php_bin" -d memory_limit=256M -d max_execution_time=55 -- "$resolved" "$cmd_target"
+          exec timeout -k 5 60 "$php_bin" -d memory_limit=256M -d max_execution_time=55 -f "$resolved" -- "$cmd_target"
           ;;
         php_script)
           resolved="$(realpath -e -- "${pub_real}/${cmd_target}")"
@@ -493,7 +500,7 @@ if [[ ($# -eq 5 || $# -eq 6) && "$1" == "--run-cron" ]]; then
             "${pub_real}/"*) ;;
             *) echo "php script path escapes public_html" >&2; exit 1 ;;
           esac
-          exec timeout -k 5 60 "$php_bin" -d memory_limit=256M -d max_execution_time=55 -- "$resolved"
+          exec timeout -k 5 60 "$php_bin" -d memory_limit=256M -d max_execution_time=55 -f "$resolved"
           ;;
         *)
           echo "unsupported command_type" >&2
@@ -502,6 +509,86 @@ if [[ ($# -eq 5 || $# -eq 6) && "$1" == "--run-cron" ]]; then
       esac
     '\'' _ "$pub_real" "$php_bin" "$cmd_type" "$cmd_target"
   ' _ "$USERNAME" "$SUBDOMAIN" "$PHP_VERSION" "$COMMAND_TYPE" "$COMMAND_TARGET"
+  exit 0
+fi
+
+if [[ $# -eq 5 && "$1" == "--framework-action" ]]; then
+  USERNAME="$2"
+  SUBDOMAIN="$3"
+  PHP_VERSION="$4"
+  ACTION="$5"
+  validate_container "$CONTAINER"
+  validate_username "$USERNAME"
+  validate_subdomain "$SUBDOMAIN"
+  validate_php_version "$PHP_VERSION"
+  validate_framework_action "$ACTION"
+  lxc_run id -u "$USERNAME" >/dev/null 2>&1 || err "user not found in container: $USERNAME"
+  lxc_run bash -euo pipefail -c '
+    user="$1"
+    sub="$2"
+    php_ver="$3"
+    action="$4"
+    home_dir="/home/hosting/${user}"
+    site_dir="${home_dir}/${sub}"
+    pub_dir="${site_dir}/public_html"
+    php_bin="/usr/bin/php${php_ver}"
+
+    [[ -x "$php_bin" ]] || { echo "PHP binary not found: ${php_bin}" >&2; exit 1; }
+    [[ -d "$home_dir" && ! -L "$home_dir" ]] || { echo "invalid home directory" >&2; exit 1; }
+    [[ -d "$site_dir" && ! -L "$site_dir" ]] || { echo "invalid site directory" >&2; exit 1; }
+    [[ -d "$pub_dir" && ! -L "$pub_dir" ]] || { echo "invalid public_html directory" >&2; exit 1; }
+
+    pub_real="$(realpath -e -- "$pub_dir")"
+    [[ "$pub_real" == "$pub_dir" ]] || { echo "public_html realpath mismatch" >&2; exit 1; }
+
+    runuser -u "$user" -- env HOME="$home_dir" sh -eu -c '\''
+      pub_real="$1"
+      php_bin="$2"
+      action="$3"
+      cd "$pub_real"
+      case "$action" in
+        laravel_storage_link|laravel_optimize_clear|laravel_migrate)
+          resolved="$(realpath -e -- "${pub_real}/artisan")"
+          [ -f "$resolved" ] || { echo "artisan file not found" >&2; exit 1; }
+          case "$resolved" in
+            "${pub_real}/"*) ;;
+            *) echo "artisan path escapes public_html" >&2; exit 1 ;;
+          esac
+          case "$action" in
+            laravel_storage_link)
+              exec timeout -k 5 60 "$php_bin" -d memory_limit=256M -d max_execution_time=55 -f "$resolved" -- storage:link --no-interaction
+              ;;
+            laravel_optimize_clear)
+              exec timeout -k 5 60 "$php_bin" -d memory_limit=256M -d max_execution_time=55 -f "$resolved" -- optimize:clear --no-interaction
+              ;;
+            laravel_migrate)
+              exec timeout -k 5 60 "$php_bin" -d memory_limit=256M -d max_execution_time=55 -f "$resolved" -- migrate --force --no-interaction
+              ;;
+          esac
+          ;;
+        ci4_cache_clear|ci4_migrate)
+          resolved="$(realpath -e -- "${pub_real}/spark")"
+          [ -f "$resolved" ] || { echo "spark file not found" >&2; exit 1; }
+          case "$resolved" in
+            "${pub_real}/"*) ;;
+            *) echo "spark path escapes public_html" >&2; exit 1 ;;
+          esac
+          case "$action" in
+            ci4_cache_clear)
+              exec timeout -k 5 60 "$php_bin" -d memory_limit=256M -d max_execution_time=55 -f "$resolved" -- cache:clear
+              ;;
+            ci4_migrate)
+              exec timeout -k 5 60 "$php_bin" -d memory_limit=256M -d max_execution_time=55 -f "$resolved" -- migrate
+              ;;
+          esac
+          ;;
+        *)
+          echo "unsupported framework action" >&2
+          exit 1
+          ;;
+      esac
+    '\'' _ "$pub_real" "$php_bin" "$action"
+  ' _ "$USERNAME" "$SUBDOMAIN" "$PHP_VERSION" "$ACTION"
   exit 0
 fi
 

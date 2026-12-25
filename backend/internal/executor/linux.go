@@ -346,6 +346,71 @@ func (l *LinuxExecutor) RunCronJob(ctx context.Context, req RunCronJobInput) (Ru
 	}, nil
 }
 
+func (l *LinuxExecutor) RunFrameworkAction(ctx context.Context, req RunFrameworkActionInput) (RunFrameworkActionResult, error) {
+	if err := ValidateUsername(req.Username); err != nil {
+		return RunFrameworkActionResult{}, err
+	}
+	if err := ValidateSubdomain(req.Subdomain); err != nil {
+		return RunFrameworkActionResult{}, err
+	}
+	phpVersion := strings.TrimSpace(req.PHPVersion)
+	if phpVersion == "" {
+		phpVersion = "8.3"
+	}
+	if err := ValidatePHPVersion(phpVersion, l.enabledPHPVersions); err != nil {
+		return RunFrameworkActionResult{}, err
+	}
+	if err := ValidateFrameworkAction(req.Action); err != nil {
+		return RunFrameworkActionResult{}, err
+	}
+
+	runCtx, cancel := context.WithTimeout(ctx, 70*time.Second)
+	defer cancel()
+
+	script := filepath.Join(l.scriptsDir, "provision-user.sh")
+	args := []string{script, "--framework-action", req.Username, req.Subdomain, phpVersion, req.Action}
+
+	start := time.Now()
+	out := &limitedBuffer{max: maxStreamStderrBytes}
+	cmd := exec.CommandContext(runCtx, "sudo", args...) // #nosec G204 -- args strictly allowlisted above
+	cmd.Stdout = out
+	cmd.Stderr = out
+	err := cmd.Run()
+	durationMS := time.Since(start).Milliseconds()
+	output := truncateCronOutput(out.buf.String())
+
+	if errors.Is(runCtx.Err(), context.DeadlineExceeded) {
+		return RunFrameworkActionResult{
+			Output:     output,
+			ExitCode:   124,
+			DurationMS: durationMS,
+			TimedOut:   true,
+		}, nil
+	}
+	if err != nil {
+		var exitErr *exec.ExitError
+		if errors.As(err, &exitErr) {
+			code := exitErr.ExitCode()
+			return RunFrameworkActionResult{
+				Output:     output,
+				ExitCode:   code,
+				DurationMS: durationMS,
+				TimedOut:   code == 124,
+			}, nil
+		}
+		return RunFrameworkActionResult{
+			Output:     output,
+			ExitCode:   -1,
+			DurationMS: durationMS,
+		}, fmt.Errorf("provision-user.sh --framework-action for %s/%s failed: %w", req.Username, req.Subdomain, err)
+	}
+	return RunFrameworkActionResult{
+		Output:     output,
+		ExitCode:   0,
+		DurationMS: durationMS,
+	}, nil
+}
+
 func (l *LinuxExecutor) ProvisionUser(ctx context.Context, username, sftpPassword string) error {
 	if err := ValidateUsername(username); err != nil {
 		return err

@@ -8,6 +8,8 @@ const ERROR_CODE_MESSAGES: Record<string, string> = {
   DEPLOY_IN_PROGRESS: "Deploy sedang berjalan untuk domain ini. Tunggu hingga selesai.",
   CRON_ALREADY_RUNNING: "Cron job ini sedang berjalan. Tunggu hingga selesai.",
   CRON_BUSY: "Antrean cron server sedang penuh. Coba lagi beberapa saat.",
+  FRAMEWORK_ACTION_IN_PROGRESS:
+    "Aksi framework sedang berjalan untuk domain ini. Tunggu hingga selesai.",
   GITHUB_NOT_CONNECTED: "Hubungkan akun GitHub terlebih dahulu di menu Pengaturan.",
   GITHUB_APP_NOT_INSTALLED: "Pasang GitHub App terlebih dahulu untuk memilih repository.",
   GITHUB_TOKEN_REVOKED: "Koneksi GitHub kedaluwarsa atau dicabut.",

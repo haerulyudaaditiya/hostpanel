@@ -164,6 +164,9 @@ type PanelService struct {
 	cronSem         chan struct{}
 	cronWG          sync.WaitGroup
 	cronNow         func() time.Time
+
+	frameworkActionMu      sync.Mutex
+	activeFrameworkActions map[int64]bool
 }
 
 func NewPanelService(st *store.Store, exec executor.Executor, cfg config.Config, github ...oauth.GitHubProvider) *PanelService {
@@ -183,10 +186,11 @@ func NewPanelService(st *store.Store, exec executor.Executor, cfg config.Config,
 		activeFileWrites:   make(map[int64]bool),
 		userProvisionLocks: make(map[int64]*sync.Mutex),
 		activeGitDeploys:   make(map[int64]bool),
-		runningCronJobs:    make(map[int64]bool),
-		lastCronMin:        make(map[int64]string),
-		cronSem:            make(chan struct{}, cronMaxConcurrentRuns),
-		cronNow:            time.Now,
+		runningCronJobs:        make(map[int64]bool),
+		lastCronMin:            make(map[int64]string),
+		cronSem:                make(chan struct{}, cronMaxConcurrentRuns),
+		cronNow:                time.Now,
+		activeFrameworkActions: make(map[int64]bool),
 	}
 }
 
@@ -940,6 +944,107 @@ func (s *PanelService) recordAuditWithType(ctx context.Context, userID int64, ac
 	})
 }
 
+type FrameworkActionInput struct {
+	Action string `json:"action"`
+}
+
+type FrameworkActionResponse struct {
+	Action     string `json:"action"`
+	ExitCode   int    `json:"exit_code"`
+	TimedOut   bool   `json:"timed_out"`
+	DurationMS int64  `json:"duration_ms"`
+	Output     string `json:"output"`
+}
+
+func (s *PanelService) acquireFrameworkActionLock(domainID int64) (func(), error) {
+	s.frameworkActionMu.Lock()
+	if s.activeFrameworkActions == nil {
+		s.activeFrameworkActions = make(map[int64]bool)
+	}
+	if s.activeFrameworkActions[domainID] {
+		s.frameworkActionMu.Unlock()
+		return nil, newAppError(http.StatusConflict, "FRAMEWORK_ACTION_IN_PROGRESS", "Aksi framework sedang berjalan untuk domain ini. Tunggu hingga selesai.")
+	}
+	s.activeFrameworkActions[domainID] = true
+	s.frameworkActionMu.Unlock()
+	return func() {
+		s.frameworkActionMu.Lock()
+		delete(s.activeFrameworkActions, domainID)
+		s.frameworkActionMu.Unlock()
+	}, nil
+}
+
+func (s *PanelService) RunDomainFrameworkAction(ctx context.Context, user store.User, domainID int64, rawAction, ip string) (FrameworkActionResponse, error) {
+	action := strings.TrimSpace(rawAction)
+	if err := executor.ValidateFrameworkAction(action); err != nil {
+		return FrameworkActionResponse{}, newAppError(http.StatusBadRequest, "VALIDATION_ERROR", "Aksi framework tidak valid.")
+	}
+
+	domain, err := s.store.GetUserDomainByID(ctx, user.ID, domainID)
+	if errors.Is(err, store.ErrNotFound) {
+		return FrameworkActionResponse{}, newAppError(http.StatusNotFound, "NOT_FOUND", "Domain tidak ditemukan.")
+	}
+	if err != nil {
+		return FrameworkActionResponse{}, err
+	}
+
+	release, err := s.acquireFrameworkActionLock(domain.ID)
+	if err != nil {
+		return FrameworkActionResponse{}, err
+	}
+	defer release()
+
+	runCtx, cancel := context.WithTimeout(ctx, 75*time.Second)
+	defer cancel()
+
+	start := time.Now()
+	res, execErr := s.exec.RunFrameworkAction(runCtx, executor.RunFrameworkActionInput{
+		Username:   user.Username,
+		Subdomain:  domain.Subdomain,
+		PHPVersion: domain.PHPVersion,
+		Action:     action,
+	})
+	durMS := res.DurationMS
+	if durMS <= 0 {
+		durMS = time.Since(start).Milliseconds()
+	}
+
+	exitCode := res.ExitCode
+	timedOut := res.TimedOut || errors.Is(runCtx.Err(), context.DeadlineExceeded)
+	output := res.Output
+	if timedOut {
+		if exitCode == 0 {
+			exitCode = 124
+		}
+		if output == "" {
+			output = "Eksekusi melewati batas waktu 60 detik."
+		}
+	} else if execErr != nil {
+		if exitCode == 0 {
+			exitCode = -1
+		}
+		if output == "" {
+			output = execErr.Error()
+		}
+	}
+	if len(output) > 4096 {
+		output = output[:4096]
+	}
+
+	if auditErr := s.recordAudit(ctx, user.ID, "domain.framework_action", "domain", domain.ID,
+		fmt.Sprintf("domain=%s action=%s exit=%d", domain.Subdomain, action, exitCode), ip); auditErr != nil {
+		slog.Warn("failed to write domain.framework_action audit log", "domain_id", domain.ID, "error", auditErr)
+	}
+
+	return FrameworkActionResponse{
+		Action:     action,
+		ExitCode:   exitCode,
+		TimedOut:   timedOut,
+		DurationMS: durMS,
+		Output:     output,
+	}, nil
+}
+
 func (s *PanelService) ListActivity(ctx context.Context, user store.User, query PanelActivityQuery) (PanelActivityPage, error) {
 	limit := query.Limit
 	if limit <= 0 {
@@ -1102,6 +1207,16 @@ func formatClientActivityDescription(action, details string) string {
 			return "Memperbarui file .env pada " + sub
 		}
 		return "Memperbarui file .env"
+	case "domain.framework_action":
+		action := meta["action"]
+		dom := meta["domain"]
+		if dom != "" && action != "" {
+			return fmt.Sprintf("Menjalankan aksi %s pada %s", action, dom)
+		}
+		if dom != "" {
+			return "Menjalankan aksi framework pada " + dom
+		}
+		return "Menjalankan aksi framework"
 	case "php.update_options":
 		return "Memperbarui pengaturan PHP akun"
 	case "database.create":

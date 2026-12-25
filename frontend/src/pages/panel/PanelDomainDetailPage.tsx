@@ -1,4 +1,4 @@
-import { ChevronRight, ExternalLink, FileText, FolderOpen } from "lucide-react";
+import { ChevronRight, ExternalLink, FileText, FolderOpen, ShieldAlert } from "lucide-react";
 import { useCallback, useEffect, useId, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
@@ -14,12 +14,34 @@ import { Label } from "@/components/ui/label";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
-import { api, type PHPOptions, type PanelDomain } from "@/lib/api";
+import {
+  api,
+  type FrameworkAction,
+  type FrameworkActionResult,
+  type PHPOptions,
+  type PanelDomain,
+} from "@/lib/api";
+import { useAuth } from "@/lib/auth";
 import { formatApiError } from "@/lib/error-messages";
 import { formatTimestamp } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 type DomainTab = "settings" | "git" | "env";
+
+const FRAMEWORK_ACTION_LABELS: Record<FrameworkAction, string> = {
+  laravel_storage_link: "Laravel Storage Link",
+  laravel_optimize_clear: "Laravel Bersihkan Cache",
+  laravel_migrate: "Laravel Jalankan Migrasi",
+  ci4_cache_clear: "CodeIgniter 4 Bersihkan Cache",
+  ci4_migrate: "CodeIgniter 4 Jalankan Migrasi",
+};
+
+function formatDuration(ms: number): string {
+  if (ms >= 1000) {
+    return `${(ms / 1000).toFixed(2)} dtk`;
+  }
+  return `${ms} ms`;
+}
 
 const DOCROOT_SUBPATH_RE = /^[a-zA-Z0-9][a-zA-Z0-9._/-]{0,63}$/;
 
@@ -44,6 +66,8 @@ function validateDocrootSubpath(raw: string): string | null {
 export function PanelDomainDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const { impersonatedBy } = useAuth();
+  const impersonating = impersonatedBy !== null;
   const [searchParams, setSearchParams] = useSearchParams();
   const rawTab = searchParams.get("tab");
   const activeTab: DomainTab = rawTab === "git" ? "git" : rawTab === "env" ? "env" : "settings";
@@ -65,6 +89,11 @@ export function PanelDomainDetailPage() {
   const [confirmPurgeOpen, setConfirmPurgeOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  const [runningAction, setRunningAction] = useState<FrameworkAction | null>(null);
+  const [pendingMigrateAction, setPendingMigrateAction] = useState<FrameworkAction | null>(null);
+  const [frameworkResult, setFrameworkResult] = useState<FrameworkActionResult | null>(null);
+  const [frameworkError, setFrameworkError] = useState<string | null>(null);
 
   const phpLabelId = useId();
   const docrootInputId = useId();
@@ -214,6 +243,42 @@ export function PanelDomainDetailPage() {
       return;
     }
     void executeDelete(false);
+  }
+
+  async function executeFrameworkAction(action: FrameworkAction) {
+    if (!domain || runningAction !== null || impersonating) {
+      return;
+    }
+    setPendingMigrateAction(null);
+    setRunningAction(action);
+    setFrameworkError(null);
+    try {
+      const res = await api.panelRunFrameworkAction(domain.id, action);
+      setFrameworkResult(res);
+      const label = FRAMEWORK_ACTION_LABELS[action];
+      if (res.timed_out) {
+        toast.error(`${label} melewati batas waktu 60 detik`);
+      } else if (res.exit_code === 0) {
+        toast.success(`${label} selesai`);
+      } else {
+        toast.error(`${label} gagal (exit code ${res.exit_code})`);
+      }
+    } catch (err) {
+      setFrameworkError(formatApiError(err, "Gagal menjalankan aksi framework."));
+    } finally {
+      setRunningAction(null);
+    }
+  }
+
+  function triggerFrameworkAction(action: FrameworkAction) {
+    if (runningAction !== null || impersonating) {
+      return;
+    }
+    if (action === "laravel_migrate" || action === "ci4_migrate") {
+      setPendingMigrateAction(action);
+      return;
+    }
+    void executeFrameworkAction(action);
   }
 
   if (loading) {
@@ -531,6 +596,155 @@ export function PanelDomainDetailPage() {
             </form>
           </section>
 
+          <section className="surface-card space-y-5 rounded-lg p-5">
+            <div>
+              <h3 className="text-[15px] font-semibold tracking-[-0.015em] text-text-primary">
+                Aksi Cepat Framework
+              </h3>
+              <p className="mt-1 text-xs text-text-secondary">
+                Jalankan perintah pemeliharaan di dalam{" "}
+                <span className="font-mono text-text-primary">public_html</span> menggunakan{" "}
+                <span className="font-mono text-text-primary">PHP {domain.php_version}</span>.
+              </p>
+            </div>
+
+            {impersonating ? (
+              <div
+                role="status"
+                className="flex items-start gap-2.5 rounded-md border border-status-pending/30 bg-status-pending/10 px-3.5 py-2.5 text-xs text-text-primary"
+              >
+                <ShieldAlert
+                  className="mt-0.5 h-4 w-4 shrink-0 text-status-pending"
+                  strokeWidth={1.5}
+                />
+                <p>Aksi cepat framework dinonaktifkan selama Mode Bantuan Admin.</p>
+              </div>
+            ) : null}
+
+            <div className="grid gap-4 md:grid-cols-2">
+              <div className="space-y-2.5 rounded-md border border-border-hairline bg-surface-inset p-4">
+                <p className="text-xs font-medium text-text-primary">
+                  Laravel (<span className="font-mono">artisan</span>)
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    loading={runningAction === "laravel_storage_link"}
+                    disabled={impersonating || runningAction !== null}
+                    onClick={() => triggerFrameworkAction("laravel_storage_link")}
+                    className="min-h-11 sm:min-h-9"
+                  >
+                    Storage Link
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    loading={runningAction === "laravel_optimize_clear"}
+                    disabled={impersonating || runningAction !== null}
+                    onClick={() => triggerFrameworkAction("laravel_optimize_clear")}
+                    className="min-h-11 sm:min-h-9"
+                  >
+                    Bersihkan Cache
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    loading={runningAction === "laravel_migrate"}
+                    disabled={impersonating || runningAction !== null}
+                    onClick={() => triggerFrameworkAction("laravel_migrate")}
+                    className="min-h-11 sm:min-h-9"
+                  >
+                    Jalankan Migrasi
+                  </Button>
+                </div>
+              </div>
+
+              <div className="space-y-2.5 rounded-md border border-border-hairline bg-surface-inset p-4">
+                <p className="text-xs font-medium text-text-primary">
+                  CodeIgniter 4 (<span className="font-mono">spark</span>)
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    loading={runningAction === "ci4_cache_clear"}
+                    disabled={impersonating || runningAction !== null}
+                    onClick={() => triggerFrameworkAction("ci4_cache_clear")}
+                    className="min-h-11 sm:min-h-9"
+                  >
+                    Bersihkan Cache
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    loading={runningAction === "ci4_migrate"}
+                    disabled={impersonating || runningAction !== null}
+                    onClick={() => triggerFrameworkAction("ci4_migrate")}
+                    className="min-h-11 sm:min-h-9"
+                  >
+                    Jalankan Migrasi
+                  </Button>
+                </div>
+              </div>
+            </div>
+
+            {frameworkError ? (
+              <p role="alert" className="text-xs font-medium text-destructive">
+                {frameworkError}
+              </p>
+            ) : null}
+
+            {frameworkResult ? (
+              <div className="space-y-2.5 rounded-md border border-border-hairline bg-surface-inset p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2.5 text-xs">
+                    <span className="font-medium text-text-primary">
+                      {FRAMEWORK_ACTION_LABELS[frameworkResult.action]}
+                    </span>
+                    <StatusIndicator
+                      tone={
+                        frameworkResult.timed_out
+                          ? "warning"
+                          : frameworkResult.exit_code === 0
+                            ? "active"
+                            : "danger"
+                      }
+                      label={
+                        frameworkResult.timed_out
+                          ? "Timeout"
+                          : frameworkResult.exit_code === 0
+                            ? "Berhasil"
+                            : "Gagal"
+                      }
+                    />
+                    <span className="font-mono text-[11px] text-text-muted tabular-nums">
+                      exit {frameworkResult.exit_code} ·{" "}
+                      {formatDuration(frameworkResult.duration_ms)}
+                    </span>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setFrameworkResult(null)}
+                    className="min-h-9 sm:min-h-7"
+                  >
+                    Tutup
+                  </Button>
+                </div>
+                <pre className="max-h-64 overflow-auto rounded-sm border border-border-hairline bg-canvas p-3 font-mono text-xs leading-relaxed text-text-primary whitespace-pre-wrap break-words">
+                  {frameworkResult.output || "(Tidak ada output)"}
+                </pre>
+              </div>
+            ) : null}
+          </section>
+
           <section className="surface-card rounded-lg border-destructive/25 p-5">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
@@ -567,6 +781,51 @@ export function PanelDomainDetailPage() {
           <DomainEnvTab domain={domain} />
         </div>
       )}
+
+      {/* Migration Confirmation Modal */}
+      <Modal
+        open={pendingMigrateAction !== null}
+        onClose={() => {
+          if (runningAction === null) {
+            setPendingMigrateAction(null);
+          }
+        }}
+        title="Konfirmasi Jalankan Migrasi"
+        description={
+          pendingMigrateAction === "laravel_migrate"
+            ? `Perintah php artisan migrate --force akan dijalankan pada ${domain.full_domain}.`
+            : `Perintah php spark migrate akan dijalankan pada ${domain.full_domain}.`
+        }
+        dismissible={runningAction === null}
+      >
+        <div className="space-y-4">
+          <p className="text-sm text-text-secondary">
+            Migrasi database dapat mengubah struktur tabel aplikasi Anda. Pastikan cadangan
+            database sudah tersedia sebelum melanjutkan.
+          </p>
+          <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => setPendingMigrateAction(null)}
+              disabled={runningAction !== null}
+            >
+              Batal
+            </Button>
+            <Button
+              type="button"
+              loading={runningAction !== null}
+              onClick={() => {
+                if (pendingMigrateAction) {
+                  void executeFrameworkAction(pendingMigrateAction);
+                }
+              }}
+            >
+              Jalankan Migrasi
+            </Button>
+          </div>
+        </div>
+      </Modal>
 
       {/* Delete Options Modal */}
       <Modal

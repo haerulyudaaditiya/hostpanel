@@ -636,6 +636,21 @@ export interface SaveDomainEnvResponse {
   lines: number;
 }
 
+export type FrameworkAction =
+  | "laravel_storage_link"
+  | "laravel_optimize_clear"
+  | "laravel_migrate"
+  | "ci4_cache_clear"
+  | "ci4_migrate";
+
+export interface FrameworkActionResult {
+  action: FrameworkAction;
+  exit_code: number;
+  timed_out: boolean;
+  duration_ms: number;
+  output: string;
+}
+
 export type CronCommandType = "laravel_schedule" | "ci4_spark" | "php_script";
 export type CronRunStatus = "" | "ok" | "error" | "timeout";
 
@@ -1463,6 +1478,15 @@ export const api = {
     request<SaveDomainEnvResponse>(`/api/panel/domains/${domainId}/env`, {
       method: "PUT",
       body: JSON.stringify({ content }),
+    }),
+
+  panelRunFrameworkAction: (
+    domainId: number,
+    action: FrameworkAction,
+  ): Promise<FrameworkActionResult> =>
+    request<FrameworkActionResult>(`/api/panel/domains/${domainId}/framework-action`, {
+      method: "POST",
+      body: JSON.stringify({ action }),
     }),
 
   panelListCronJobs: (): Promise<CronJobsResponse> =>
