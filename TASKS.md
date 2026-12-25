@@ -102,3 +102,12 @@ Work one phase/slice at a time. Run `make check` and `make test` before marking 
 - [x] `DONE` Phase 4.3: Composer support & safe `composer_install` post-deploy preset (`--no-scripts`, 512 MB, 180s, schema v11) for Laravel and CodeIgniter 4 (PR #69)
 - [x] `DONE` Apache 2.4 `.htaccess` framework compatibility (`AllowOverride Limit Nonfatal=Override`) keeping `FollowSymLinks`, `ExecCGI`, `SetHandler`, and `php_value` blocked (PR #70, PR #71)
 - [x] `DONE` Phase 4.4: Domain `.env` Editor tab (`/panel/domains/:id?tab=env`) with Form/Text modes, secret masking, starter template loader, CI4 dotted keys, impersonation block, and `0o660` ACL-safe atomic writes (PR #72, PR #73)
+
+## v1.5 - Client 2FA, Cron Jobs, Framework Actions, Stack Detection & Proactive Emails (Schema v13)
+- [x] `DONE` Optional Client 2FA TOTP in `/panel/settings`, `HttpOnly` OAuth 2FA challenge cookie, passwordless OAuth-only support, and admin emergency `Reset 2FA` endpoint (PR #75)
+- [x] `DONE` In-app SMTP email setup guide (`/docs/email-dan-smtp`) and troubleshooting cross-reference (PR #76)
+- [x] `DONE` Per-client Cron Jobs scheduler (`/panel/cron`, schema v12) with pure-Go WIB (`Asia/Jakarta`) 5-field expression parser, 5-job quota, manual run, and output modal (PR #77)
+- [x] `DONE` Quick Framework Actions (`artisan storage:link`, `optimize:clear`, `migrate --force`; `spark cache:clear`, `migrate`) with per-domain lock, migration modal, and PHP CLI `-f "$resolved" --` fix (PR #78)
+- [x] `DONE` Automatic Framework Stack Detection (`laravel`, `ci4`, `php`), safe GitHub App `return_to` redirect validation, and Domain Detail / Cron Jobs UI polish (PR #79)
+- [x] `DONE` Proactive client email notifications (schema v13): hourly disk quota warnings (`>= 85%`, 7-day cooldown, `< 80%` hysteresis reset) and webhook-only Git auto-deploy failure alerts (30-min cooldown, secret-redacted excerpts) (PR #80)
+- [x] `DONE` Release `v1.5.0` documentation sync (`docs-content.ts`, `CHANGELOG.md`, `README.md`, `TASKS.md`, `docs/DESIGN.md`, `docs/DESIGN-SPEC.md`)

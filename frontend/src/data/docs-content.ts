@@ -348,7 +348,7 @@ email.SMTPPass = SMTP_KEY_ATAU_APP_PASSWORD`;
       title: "Akun, Persetujuan & Kuota",
       description:
         "Panduan status akun HostPanel, batas kuota tiap paket, dan apa yang terjadi saat pemakaian mendekati batas.",
-      keywords: "akun approval pending active suspended kuota quota 70 90 100 paket",
+      keywords: "akun approval pending active suspended kuota quota 70 90 100 paket 2fa totp autentikator recovery code reset 2fa peringatan disk",
       sections: [
         {
           id: "alur-approval",
@@ -396,6 +396,28 @@ email.SMTPPass = SMTP_KEY_ATAU_APP_PASSWORD`;
                 ["70% - 89%", "Perlu dipantau", "Mulai bersihkan arsip ZIP atau file cadangan tidak terpakai"],
                 ["90% - 99%", "Peringatan (Amber)", "Notifikasi lonceng di topbar menampilkan peringatan otomatis beserta tautan kelola cepat"],
                 ["100%", "Kuota penuh (Merah)", "Pembuatan subdomain, database, atau unggahan baru ditolak sistem"],
+              ],
+            },
+            {
+              type: "p",
+              text: "Saat pemakaian disk mencapai `85%` atau lebih, sistem juga mengirim email peringatan otomatis (maksimal 1 kali per 7 hari). Pengingat akan direset otomatis ketika pemakaian disk kembali turun di bawah `80%`.",
+            },
+          ],
+        },
+        {
+          id: "keamanan-2fa",
+          heading: "Autentikasi Dua Faktor (2FA TOTP)",
+          blocks: [
+            {
+              type: "p",
+              text: "Aktifkan 2FA opsional di menu **Pengaturan** (`/panel/settings`) menggunakan aplikasi autentikator seperti Google Authenticator atau Authy untuk menambah lapisan perlindungan pada akun Anda.",
+            },
+            {
+              type: "list",
+              items: [
+                "Kode 6 digit akan diminta setiap kali Anda masuk, baik melalui email dan password maupun lewat **Google** dan **GitHub SSO**.",
+                "Akun yang masuk khusus lewat Google atau GitHub tanpa password lokal tetap dapat mengaktifkan atau menonaktifkan 2FA menggunakan kode TOTP atau kode pemulihan.",
+                "Simpan 8 kode pemulihan sekali pakai di tempat aman. Jika perangkat autentikator hilang dan kode pemulihan habis, hubungi admin untuk melakukan **Reset 2FA**.",
               ],
             },
           ],
@@ -709,6 +731,110 @@ email.SMTPPass = SMTP_KEY_ATAU_APP_PASSWORD`;
       ],
     },
     {
+      slug: "cron-dan-aksi-framework",
+      group: "HOSTING & RUNTIME",
+      title: "Cron Jobs & Aksi Cepat Framework",
+      description:
+        "Panduan penjadwalan Cron Jobs berbasis WIB di /panel/cron, auto-deteksi stack framework, serta aksi cepat Laravel dan CodeIgniter 4 dari halaman Detail Domain.",
+      keywords:
+        "cron job schedule wib laravel artisan spark codeigniter framework action storage link migrate cache queue",
+      sections: [
+        {
+          id: "cron-jobs-panel",
+          heading: "Menjadwalkan Cron Jobs (/panel/cron)",
+          blocks: [
+            {
+              type: "config-stack",
+              items: [
+                {
+                  badge: "WIB",
+                  badgeTone: "teal",
+                  prefix: "ZONA",
+                  value: "Asia/Jakarta (UTC+7)",
+                  copyValue: "Asia/Jakarta",
+                },
+                {
+                  badge: "KUOTA",
+                  badgeTone: "neutral",
+                  prefix: "MAKS",
+                  value: "5 tugas per akun",
+                },
+                {
+                  badge: "LARAVEL",
+                  badgeTone: "teal",
+                  prefix: "MIN",
+                  value: "1 menit (* * * * *)",
+                  copyValue: "* * * * *",
+                },
+                {
+                  badge: "CI4 / PHP",
+                  badgeTone: "neutral",
+                  prefix: "MIN",
+                  value: "5 menit (*/5 * * * *)",
+                  copyValue: "*/5 * * * *",
+                },
+              ],
+            },
+            {
+              type: "list",
+              items: [
+                "**Laravel Scheduler**: menjalankan `php artisan schedule:run` di dalam `public_html` domain terpilih (interval minimal 1 menit).",
+                "**CodeIgniter 4 (`php spark`)**: menjalankan perintah Spark terizinkan seperti `cache:clear` (interval minimal 5 menit).",
+                "**Skrip PHP**: menjalankan file `.php` relatif di dalam `public_html` menggunakan versi PHP aktif domain (interval minimal 5 menit).",
+                "Gunakan tombol **Jalankan** untuk menguji tugas secara langsung, lalu buka modal **Lihat Output** dan tombol **Salin Output** untuk memeriksa hasil eksekusi terakhir.",
+              ],
+            },
+            {
+              type: "callout",
+              tone: "info",
+              title: "Tip antrean (queue) ringan Laravel",
+              body: "Untuk antrean ringan tanpa daemon permanen, jadwalkan `queue:work --stop-when-empty` melalui Laravel Scheduler di dalam aplikasi Anda, lalu cukup daftarkan satu tugas **Laravel Scheduler** (`* * * * *`) di `/panel/cron`.",
+            },
+          ],
+        },
+        {
+          id: "deteksi-stack-otomatis",
+          heading: "Auto-Deteksi Stack di Detail Domain",
+          blocks: [
+            {
+              type: "p",
+              text: "Di halaman **Detail Domain** (`/panel/domains/:id`), HostPanel memeriksa keberadaan file penanda di dalam `public_html` secara otomatis. Klik **Deteksi Ulang** jika Anda baru saja memindahkan atau melakukan deploy proyek baru.",
+            },
+            {
+              type: "table",
+              headers: ["Stack Terdeteksi", "File Penanda di public_html", "Perilaku di Panel"],
+              rows: [
+                ["Laravel", "artisan", "Menampilkan grup aksi Laravel dan preset bawaan Laravel Scheduler di Cron Jobs"],
+                ["CodeIgniter 4", "spark", "Menampilkan grup aksi CodeIgniter 4 dan preset bawaan php spark di Cron Jobs"],
+                ["PHP Native", "Tanpa artisan / spark", "Menyembunyikan tombol framework dan memakai preset bawaan Skrip PHP di Cron Jobs"],
+              ],
+            },
+          ],
+        },
+        {
+          id: "aksi-cepat-framework",
+          heading: "Aksi Cepat Framework Sekali Klik",
+          blocks: [
+            {
+              type: "p",
+              text: "Kartu **Aksi Cepat Framework** pada tab **Pengaturan** di `/panel/domains/:id` menjalankan perintah pemeliharaan resmi menggunakan versi PHP aktif domain dan menampilkan output lengkap beserta tombol salin.",
+            },
+            {
+              type: "table",
+              headers: ["Framework", "Aksi di Panel", "Perintah & Catatan"],
+              rows: [
+                ["Laravel", "Storage Link", "Menjalankan `artisan storage:link`"],
+                ["Laravel", "Bersihkan Cache", "Menjalankan `artisan optimize:clear`"],
+                ["Laravel", "Jalankan Migrasi", "Menjalankan `artisan migrate --force` (meminta konfirmasi modal)"],
+                ["CodeIgniter 4", "Bersihkan Cache", "Menjalankan `spark cache:clear`"],
+                ["CodeIgniter 4", "Jalankan Migrasi", "Menjalankan `spark migrate` (meminta konfirmasi modal)"],
+              ],
+            },
+          ],
+        },
+      ],
+    },
+    {
       slug: "mariadb-dan-koneksi",
       group: "DATABASE & AKSES",
       title: "Database MariaDB & Koneksi PHP",
@@ -964,7 +1090,7 @@ email.SMTPPass = SMTP_KEY_ATAU_APP_PASSWORD`;
       title: "Pemecahan Masalah",
       description:
         "Referensi cepat kode status HTTP 403, 404, 413, 500, dan 502 beserta penyebab umum dan solusi langsung di HostPanel.",
-      keywords: "troubleshooting pemecahan masalah 403 404 413 500 502 error email smtp mail",
+      keywords: "troubleshooting pemecahan masalah 403 404 413 500 502 error email smtp mail cron 2fa artisan spark",
       sections: [
         {
           id: "tabel-kode-error",
@@ -994,6 +1120,8 @@ email.SMTPPass = SMTP_KEY_ATAU_APP_PASSWORD`;
                 "`Connection refused`: Pastikan aplikasi menggunakan host `127.0.0.1` (bukan nama domain publik).",
                 "`Quota exceeded`: Bersihkan arsip `.zip` lama di `File Manager` atau hapus subdomain yang sudah tidak digunakan.",
                 "Email aplikasi tidak terkirim (`mail()` gagal): Fungsi `mail()` PHP lokal dinonaktifkan untuk keamanan server. Gunakan SMTP eksternal atau API HTTPS sesuai panduan `/docs/email-dan-smtp`.",
+                "Cron Job atau Aksi Cepat Framework gagal: Pastikan `artisan`, `spark`, atau file `.php` berada langsung di dalam `public_html` dan interval memenuhi aturan (minimal 1 menit untuk Laravel Scheduler, 5 menit untuk CI4/PHP). Periksa hasil pada modal `Lihat Output` sesuai panduan `/docs/cron-dan-aksi-framework`.",
+                "Terkunci dari login karena perangkat 2FA hilang: Gunakan salah satu kode pemulihan sekali pakai saat verifikasi 2FA, atau hubungi admin untuk melakukan **Reset 2FA** (lihat `/docs/akun-dan-paket`).",
               ],
             },
           ],

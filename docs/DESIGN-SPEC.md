@@ -139,6 +139,8 @@ Hierarki: plan dulu, kesehatan kedua, detail ketiga.
 
 ### Domains
 
+> Catatan sinkronisasi `v1.5.0`: `/panel/domains/:id` menambahkan auto-deteksi stack (`Laravel`, `CodeIgniter 4`, `PHP Native`), kartu `Aksi Cepat Framework` yang menyesuaikan stack (dengan `<Modal>` konfirmasi migrasi dan `CopyButton`), preset Document Root aktif, serta pintasan ke `/panel/cron` (single topbar `<h1>`, `QuotaMeter`, jadwal WIB, dan modal output dengan `CopyButton`).
+
 > Catatan sinkronisasi `v1.4.0`: pengelolaan domain dipindahkan ke workspace `/panel/domains/:id` dengan tab underline URL-synced (`Pengaturan`, `Git Deploy`, `Environment (.env)`), deep link ke File Manager/Log Situs, Composer preset (`composer_install`), editor `.env` (Form/Text + masking rahasia), dan halaman 503 Maintenance pixel-dither (`Alias /.hostpanel-503.html`).
 
 Pola tabel API Keys referensi: search, status teks berwarna aktif/pending/suspended,
@@ -169,6 +171,8 @@ dan empty state saat log kosong.
 
 ### Settings, Support & Terminal
 
+> Catatan sinkronisasi `v1.5.0`: bagian `Keamanan & Akses` memakai komponen bersama `TwoFactorSection` untuk 2FA TOTP opsional klien (termasuk akun OAuth tanpa password lokal) dan proteksi Mode Bantuan Admin.
+
 > Catatan sinkronisasi `v1.4.0`: kartu `Akun Terhubung` menyatukan koneksi Google OAuth, GitHub SSO, dan GitHub App granular repo access dengan konfirmasi `<Modal>` untuk pemutusan koneksi.
 
 Settings un-boxed: profil, keamanan password/Google OAuth, keluar dari semua
@@ -178,6 +182,8 @@ Terminal menampilkan iframe `ttyd` saat `WEB_TERMINAL_URL` aktif dan empty state
 yang jelas saat belum dikonfigurasi.
 
 ## 8. Page patterns, admin
+
+> Catatan sinkronisasi `v1.5.0`: `/admin/users` menyediakan aksi darurat `Reset 2FA` untuk akun klien yang terkunci.
 
 - Overview: kesehatan 5 layanan + container (`ServiceStatus`),
   CPU/RAM/disk host, hitungan user onboarding/pending/active/suspended, editor announcement.

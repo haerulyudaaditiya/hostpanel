@@ -1,6 +1,6 @@
 # DESIGN.md - UI Tokens & Anti-Slop Rules
 
-> **Sumber kebenaran aktif (`v1.4.0`):** File ini adalah acuan utama untuk token warna, komponen, Auth, Panel, dan Landing Page. `docs/DESIGN-SPEC.md` disimpan sebagai arsip spesifikasi historis (14 Desember 2026).
+> **Sumber kebenaran aktif (`v1.5.0`):** File ini adalah acuan utama untuk token warna, komponen, Auth, Panel, dan Landing Page. `docs/DESIGN-SPEC.md` disimpan sebagai arsip spesifikasi historis (14 Desember 2026).
 
 ## 1. Visual System
 - **Theme:** 3-mode engine (`light`, `dark`, `system`, stored in `hostpanel-theme` in `localStorage`, applied synchronously before first paint).
@@ -43,7 +43,9 @@
 - **Dashboard (`/admin/*`, `/panel/*`):** `244px` fixed left sidebar, collapsible to `56px` icon rail on desktop (slide-over drawer on mobile with `>= 44px` tap targets), sticky top header (`56px`) with breadcrumb + `Cmd+K` trigger + notifications + theme toggle + account menu, full-width content, `32px` desktop padding. Halaman konten memakai bar aksi satu baris yang ramping tanpa duplikasi `<h2>` atau subtitle klise, error API dipetakan ke bahasa Indonesia lewat `formatApiError` (`frontend/src/lib/error-messages.ts`), dan ekstensi PHP aktif pada `/panel/domains` dibuka lewat modal `Ekstensi PHP Aktif`. Controls use `rounded-md`, cards/tables `rounded-lg`, small interactive elements `rounded-sm`, large overlays `rounded-xl`.
 - **Workbench Signature Elements:**
   - `/panel/domains` keeps a clean scannable list with `Kelola` (`/panel/domains/:id`) and `Git Deploy` (`/panel/domains/:id?tab=git`) actions plus dotless semantic `StatusIndicator` (`Aktif` / `Pemeliharaan`).
-  - `/panel/domains/:id` provides a dedicated workspace with breadcrumb, deep links to File Manager and Error Logs, and URL-synced flat underline tabs (`Pengaturan`, `Git Deploy`, `Environment (.env)`).
+  - `/panel/domains/:id` provides a dedicated workspace with breadcrumb, deep links to File Manager, Error Logs, and Cron Jobs, URL-synced flat underline tabs (`Pengaturan`, `Git Deploy`, `Environment (.env)`), active Document Root preset highlighting, automatic stack detection (`Laravel`, `CodeIgniter 4`, `PHP Native`), and stack-aware `Aksi Cepat Framework` (migration confirmation `<Modal>` and `CopyButton` on output).
+  - `/panel/cron` uses a single topbar `<h1>`, `QuotaMeter` summary card, stack-aware create defaults (WIB `Asia/Jakarta` schedules), and a monospace output modal with `CopyButton`.
+  - Shared `TwoFactorSection` powers optional TOTP 2FA management across both `/admin/security` and `/panel/settings` (including passwordless OAuth-only account handling and impersonation guards).
   - `/panel` overview leads with a compact **quota strip** (`tabular-nums`) for Disk, Domains, and Databases, surfaces Maintenance and `>= 85%` quota banners with direct action links, and offers a compact `Panduan (X/4)` header trigger opening the first-run `WelcomeLaunchpadModal` (featuring the `hero-overview` Bayer dither banner).
 - **One-Time Password Modal:** Used for Admin panel password reset, Client Reset SFTP Password, and MariaDB DB create/reset password (including a responsive `Salin Format .env` snippet button). Must render inside a wrapping-safe monospace credential box with a Copy button, an explicit "shown once" warning, and manual dismiss acknowledgment (never toast-only).
 - **HTTP 503 Maintenance Page:** Standalone pixel-dither page (`scripts/templates/maintenance-503.html.tmpl`) matching `default-index.html.tmpl` light/dark sage tokens, served cleanly via Apache `Alias /.hostpanel-503.html` with `Retry-After: 300` and zero inline JS.
