@@ -278,6 +278,74 @@ func (l *LinuxExecutor) GitDeploy(ctx context.Context, req GitDeployRequest) (Gi
 	return res, nil
 }
 
+func (l *LinuxExecutor) RunCronJob(ctx context.Context, req RunCronJobInput) (RunCronJobResult, error) {
+	if err := ValidateUsername(req.Username); err != nil {
+		return RunCronJobResult{}, err
+	}
+	if err := ValidateSubdomain(req.Subdomain); err != nil {
+		return RunCronJobResult{}, err
+	}
+	phpVersion := strings.TrimSpace(req.PHPVersion)
+	if phpVersion == "" {
+		phpVersion = "8.3"
+	}
+	if err := ValidatePHPVersion(phpVersion, l.enabledPHPVersions); err != nil {
+		return RunCronJobResult{}, err
+	}
+	if err := ValidateCronCommand(req.CommandType, req.CommandTarget); err != nil {
+		return RunCronJobResult{}, err
+	}
+
+	runCtx, cancel := context.WithTimeout(ctx, 70*time.Second)
+	defer cancel()
+
+	script := filepath.Join(l.scriptsDir, "provision-user.sh")
+	args := []string{script, "--run-cron", req.Username, req.Subdomain, phpVersion, req.CommandType}
+	if req.CommandTarget != "" {
+		args = append(args, req.CommandTarget)
+	}
+
+	start := time.Now()
+	out := &limitedBuffer{max: maxStreamStderrBytes}
+	cmd := exec.CommandContext(runCtx, "sudo", args...) // #nosec G204 -- args strictly allowlisted above
+	cmd.Stdout = out
+	cmd.Stderr = out
+	err := cmd.Run()
+	durationMS := time.Since(start).Milliseconds()
+	output := truncateCronOutput(out.buf.String())
+
+	if errors.Is(runCtx.Err(), context.DeadlineExceeded) {
+		return RunCronJobResult{
+			Output:     output,
+			ExitCode:   124,
+			DurationMS: durationMS,
+			TimedOut:   true,
+		}, nil
+	}
+	if err != nil {
+		var exitErr *exec.ExitError
+		if errors.As(err, &exitErr) {
+			code := exitErr.ExitCode()
+			return RunCronJobResult{
+				Output:     output,
+				ExitCode:   code,
+				DurationMS: durationMS,
+				TimedOut:   code == 124,
+			}, nil
+		}
+		return RunCronJobResult{
+			Output:     output,
+			ExitCode:   -1,
+			DurationMS: durationMS,
+		}, fmt.Errorf("provision-user.sh --run-cron for %s/%s failed: %w", req.Username, req.Subdomain, err)
+	}
+	return RunCronJobResult{
+		Output:     output,
+		ExitCode:   0,
+		DurationMS: durationMS,
+	}, nil
+}
+
 func (l *LinuxExecutor) ProvisionUser(ctx context.Context, username, sftpPassword string) error {
 	if err := ValidateUsername(username); err != nil {
 		return err

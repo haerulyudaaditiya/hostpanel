@@ -81,7 +81,7 @@ func (s *Store) DB() *sql.DB {
 	return s.db
 }
 
-const currentSchemaVersion = 11
+const currentSchemaVersion = 12
 
 func (s *Store) Migrate(ctx context.Context) error {
 	var userVersion int
@@ -156,6 +156,11 @@ func (s *Store) Migrate(ctx context.Context) error {
 	}
 	if userVersion < 11 {
 		if err := s.migrateV10ToV11(ctx); err != nil {
+			return err
+		}
+	}
+	if userVersion < 12 {
+		if err := s.migrateV11ToV12(ctx); err != nil {
 			return err
 		}
 	}
@@ -755,6 +760,52 @@ func (s *Store) migrateV10ToV11(ctx context.Context) (retErr error) {
 
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit v11 migration tx: %w", err)
+	}
+	return nil
+}
+
+func (s *Store) migrateV11ToV12(ctx context.Context) (retErr error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin v12 migration tx: %w", err)
+	}
+	defer func() {
+		if rbErr := tx.Rollback(); rbErr != nil && !errors.Is(rbErr, sql.ErrTxDone) && retErr == nil {
+			retErr = fmt.Errorf("rollback v12 migration tx: %w", rbErr)
+		}
+	}()
+
+	stmts := []string{
+		`CREATE TABLE IF NOT EXISTS cron_jobs (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+			domain_id INTEGER NOT NULL REFERENCES domains(id) ON DELETE CASCADE,
+			name TEXT NOT NULL,
+			schedule TEXT NOT NULL,
+			command_type TEXT NOT NULL CHECK (command_type IN ('laravel_schedule', 'ci4_spark', 'php_script')),
+			command_target TEXT NOT NULL DEFAULT '',
+			enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+			last_run_at TEXT,
+			last_status TEXT NOT NULL DEFAULT '' CHECK (last_status IN ('', 'ok', 'error', 'timeout')),
+			last_exit_code INTEGER,
+			last_duration_ms INTEGER,
+			last_output TEXT NOT NULL DEFAULT '',
+			created_at TEXT NOT NULL DEFAULT (datetime('now')),
+			updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+		)`,
+		`CREATE INDEX IF NOT EXISTS idx_cron_jobs_user_id ON cron_jobs(user_id)`,
+		`CREATE INDEX IF NOT EXISTS idx_cron_jobs_enabled ON cron_jobs(enabled)`,
+		`PRAGMA user_version = 12`,
+	}
+
+	for _, stmt := range stmts {
+		if _, err := tx.ExecContext(ctx, stmt); err != nil {
+			return fmt.Errorf("v12 migration stmt failed: %w", err)
+		}
+	}
+
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit v12 migration tx: %w", err)
 	}
 	return nil
 }

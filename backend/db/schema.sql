@@ -165,3 +165,24 @@ CREATE TABLE IF NOT EXISTS git_deploy_logs (
 );
 
 CREATE INDEX IF NOT EXISTS idx_git_deploy_logs_domain_id ON git_deploy_logs(domain_id, id DESC);
+
+CREATE TABLE IF NOT EXISTS cron_jobs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    domain_id INTEGER NOT NULL REFERENCES domains(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    schedule TEXT NOT NULL,
+    command_type TEXT NOT NULL CHECK (command_type IN ('laravel_schedule', 'ci4_spark', 'php_script')),
+    command_target TEXT NOT NULL DEFAULT '',
+    enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+    last_run_at TEXT,
+    last_status TEXT NOT NULL DEFAULT '' CHECK (last_status IN ('', 'ok', 'error', 'timeout')),
+    last_exit_code INTEGER,
+    last_duration_ms INTEGER,
+    last_output TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_cron_jobs_user_id ON cron_jobs(user_id);
+CREATE INDEX IF NOT EXISTS idx_cron_jobs_enabled ON cron_jobs(enabled);

@@ -1049,3 +1049,66 @@ func TestGitDeployValidationAndRedaction(t *testing.T) {
 		t.Fatalf("unexpected mock git deploy result: %+v", mockRes)
 	}
 }
+
+func TestValidateCronCommandAndMockRun(t *testing.T) {
+	t.Parallel()
+
+	valid := [][2]string{
+		{"laravel_schedule", ""},
+		{"ci4_spark", "cache:clear"},
+		{"ci4_spark", "mail:send_batch-1"},
+		{"php_script", "cron.php"},
+		{"php_script", "scripts/cleanup_daily.php"},
+	}
+	for _, tc := range valid {
+		if err := ValidateCronCommand(tc[0], tc[1]); err != nil {
+			t.Errorf("ValidateCronCommand(%q, %q) unexpected error: %v", tc[0], tc[1], err)
+		}
+	}
+
+	invalid := [][2]string{
+		{"laravel_schedule", "extra"},
+		{"ci4_spark", ""},
+		{"ci4_spark", "cache:clear;id"},
+		{"ci4_spark", "-flag"},
+		{"php_script", ""},
+		{"php_script", "/etc/passwd.php"},
+		{"php_script", "../secret.php"},
+		{"php_script", "a/../b.php"},
+		{"php_script", ".hidden/run.php"},
+		{"php_script", "a//b.php"},
+		{"php_script", "script.sh"},
+		{"php_script", "-r.php"},
+		{"bash", "id"},
+	}
+	for _, tc := range invalid {
+		if err := ValidateCronCommand(tc[0], tc[1]); !errors.Is(err, ErrInvalidInput) {
+			t.Errorf("ValidateCronCommand(%q, %q) err = %v, want ErrInvalidInput", tc[0], tc[1], err)
+		}
+	}
+
+	mockExec, err := NewMockExecutor(testDevConfig(t.TempDir(), false))
+	if err != nil {
+		t.Fatalf("NewMockExecutor: %v", err)
+	}
+	mockExec.SetRunCronJobHook(func(_ context.Context, _ RunCronJobInput) (RunCronJobResult, error) {
+		return RunCronJobResult{
+			Output:     strings.Repeat("x", 5000),
+			ExitCode:   0,
+			DurationMS: 25,
+		}, nil
+	})
+	res, err := mockExec.RunCronJob(context.Background(), RunCronJobInput{
+		Username:      "alice",
+		Subdomain:     "app",
+		PHPVersion:    "8.3",
+		CommandType:   "php_script",
+		CommandTarget: "cron/job.php",
+	})
+	if err != nil {
+		t.Fatalf("MockExecutor.RunCronJob: %v", err)
+	}
+	if len(res.Output) != maxCronOutputBytes {
+		t.Fatalf("output length = %d, want %d", len(res.Output), maxCronOutputBytes)
+	}
+}

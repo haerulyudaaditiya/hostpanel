@@ -157,6 +157,13 @@ type PanelService struct {
 	gitDeployMu      sync.Mutex
 	activeGitDeploys map[int64]bool
 	gitDeployWG      sync.WaitGroup
+
+	cronMu          sync.Mutex
+	runningCronJobs map[int64]bool
+	lastCronMin     map[int64]string
+	cronSem         chan struct{}
+	cronWG          sync.WaitGroup
+	cronNow         func() time.Time
 }
 
 func NewPanelService(st *store.Store, exec executor.Executor, cfg config.Config, github ...oauth.GitHubProvider) *PanelService {
@@ -176,6 +183,10 @@ func NewPanelService(st *store.Store, exec executor.Executor, cfg config.Config,
 		activeFileWrites:   make(map[int64]bool),
 		userProvisionLocks: make(map[int64]*sync.Mutex),
 		activeGitDeploys:   make(map[int64]bool),
+		runningCronJobs:    make(map[int64]bool),
+		lastCronMin:        make(map[int64]string),
+		cronSem:            make(chan struct{}, cronMaxConcurrentRuns),
+		cronNow:            time.Now,
 	}
 }
 

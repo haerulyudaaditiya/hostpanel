@@ -1,6 +1,7 @@
 import {
   Archive,
   BookOpen,
+  Clock,
   CreditCard,
   Database,
   FileText,
@@ -30,6 +31,7 @@ const PAGE_TITLES: Record<string, string> = {
   "/panel/domains": "Domain",
   "/panel/databases": "Database",
   "/panel/backups": "Cadangan",
+  "/panel/cron": "Cron Jobs",
   "/panel/files": "File Manager",
   "/panel/terminal": "Web Terminal",
   "/panel/logs": "Log",
@@ -113,6 +115,7 @@ export function PanelLayout() {
       { to: "/panel/databases", label: "Database", icon: Database, group: "Hosting" },
       { to: "/panel/files", label: "File Manager", icon: FolderOpen, group: "Hosting" },
       { to: "/panel/backups", label: "Cadangan", icon: Archive, group: "Hosting" },
+      { to: "/panel/cron", label: "Cron Jobs", icon: Clock, group: "Hosting" },
       { to: "/panel/terminal", label: "Web Terminal", icon: Terminal, group: "Hosting" },
       { to: "/panel/logs", label: "Log", icon: FileText, group: "Pemantauan" },
       { to: "/panel/billing", label: "Tagihan", icon: CreditCard, group: "Akun" },

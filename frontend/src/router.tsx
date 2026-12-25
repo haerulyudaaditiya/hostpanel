@@ -65,6 +65,9 @@ const PanelDatabasesPage = lazy(() =>
 const PanelBackupsPage = lazy(() =>
   import("@/pages/panel/PanelBackupsPage").then((m) => ({ default: m.PanelBackupsPage })),
 );
+const PanelCronPage = lazy(() =>
+  import("@/pages/panel/PanelCronPage").then((m) => ({ default: m.PanelCronPage })),
+);
 const PanelDomainsPage = lazy(() =>
   import("@/pages/panel/PanelDomainsPage").then((m) => ({ default: m.PanelDomainsPage })),
 );
@@ -286,6 +289,7 @@ function resolveDocumentTitle(pathname: string): string {
     "/panel/domains": "Domain · HostPanel",
     "/panel/databases": "Database · HostPanel",
     "/panel/backups": "Cadangan · HostPanel",
+    "/panel/cron": "Cron Jobs · HostPanel",
     "/panel/files": "File Manager · HostPanel",
     "/panel/terminal": "Web Terminal · HostPanel",
     "/panel/logs": "Log · HostPanel",
@@ -410,6 +414,7 @@ export const router = createBrowserRouter([
           { path: "domains/:id", element: <ActiveOnlyGuard>{withSuspense(<PanelDomainDetailPage />, "shell")}</ActiveOnlyGuard> },
           { path: "databases", element: <ActiveOnlyGuard>{withSuspense(<PanelDatabasesPage />, "shell")}</ActiveOnlyGuard> },
           { path: "backups", element: <ActiveOnlyGuard>{withSuspense(<PanelBackupsPage />, "shell")}</ActiveOnlyGuard> },
+          { path: "cron", element: <ActiveOnlyGuard>{withSuspense(<PanelCronPage />, "shell")}</ActiveOnlyGuard> },
           { path: "files", element: <ActiveOnlyGuard>{withSuspense(<PanelFilesPage />, "shell")}</ActiveOnlyGuard> },
           { path: "terminal", element: <ActiveOnlyGuard>{withSuspense(<PanelTerminalPage />, "shell")}</ActiveOnlyGuard> },
           { path: "logs", element: <ActiveOnlyGuard>{withSuspense(<PanelLogsPage />, "shell")}</ActiveOnlyGuard> },
