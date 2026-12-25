@@ -6,6 +6,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-26
+
+### Added
+- **Optional Client 2FA (TOTP) (PR #75):** Enabled optional RFC 6238 TOTP two-factor authentication for client accounts in `/panel/settings` via shared `TwoFactorSection`, with passwordless OAuth-only account support and admin emergency reset endpoint (`POST /api/admin/users/:id/reset-2fa`).
+- **In-App Documentation Guides (PR #76, #81):** Added Indonesian guides for SMTP Email Setup (`/docs/email-dan-smtp`), Cron Jobs & Quick Framework Actions (`/docs/cron-dan-aksi-framework`), and Client 2FA (TOTP) inside `/docs/akun-dan-paket` with troubleshooting cross-references.
+- **Per-Client Cron Jobs Scheduler (PR #77, #79):** Added `/panel/cron` (SQLite schema `v12`) with a pure-Go WIB (`Asia/Jakarta`) 5-field expression parser, 5-job per-account quota, `QuotaMeter`, manual execution trigger, and output log viewer with `CopyButton`.
+- **Quick Framework Actions (PR #78):** Added allowlisted one-click maintenance actions on domain settings (`artisan storage:link`, `optimize:clear`, `migrate --force`; `spark cache:clear`, `migrate`) with per-domain concurrency lock and migration confirmation modal.
+- **Automatic Framework Stack Detection (PR #79):** Added host-side `os.Root` + `Lstat` stack detection (`laravel`, `ci4`, `php`) powering stack-aware Quick Framework Actions and Cron Job creation defaults.
+- **Proactive Client Email Notifications (PR #80):** Added SQLite schema `v13` (`users.disk_warning_sent_at`, `domain_git_configs.last_fail_email_at`), hourly disk quota warning sweep at `>= 85%` usage (7-day cooldown, `< 80%` hysteresis reset), and webhook-only Git auto-deploy failure alerts (30-minute per-domain cooldown).
+
+### Security
+- **OAuth 2FA Challenge Cookie (PR #75):** Enforced 2FA verification on Google and GitHub OAuth sign-ins via a short-lived `HttpOnly` `hostpanel_2fa_challenge` cookie (never exposing challenge tokens in URLs).
+- **Safe GitHub App `return_to` Redirect Validation (PR #79):** Validated `return_to` during GitHub App install/manage-repository flow (`__Host-hp_oauth_return`, strict `/panel/` prefix allowlist blocking Open Redirect and CRLF injection).
+- **Secret-Redacted Deploy Failure Excerpts (PR #80):** Redacted URL credentials, GitHub tokens (`gh*`, `github_pat_*`), `x-access-token`, and `Bearer`/`Basic` auth headers before including error excerpts in Git auto-deploy failure emails.
+
+### Fixed
+- **PHP CLI Argument Order (PR #78):** Fixed PHP CLI `-f "$resolved" --` argument order across all `--run-cron` and `--framework-action` invocations so Artisan and Spark output is captured reliably.
+- **Domain Detail & Cron Jobs UI Polish (PR #79):** Removed duplicate `<h1>` on `/panel/cron`, added `CopyButton` for command and cron outputs, preserved unsaved domain settings drafts on save error, highlighted active Document Root presets, and added direct `Cron Jobs` shortcut from the domain workspace.
+
 ## [1.4.0] - 2026-12-25
 
 ### Added
@@ -138,3 +157,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Tenant config isolation:** Tightened Apache vhost (`/etc/apache2/sites-available/hp-*.conf`) and PHP-FPM pool (`/etc/php/*/fpm/pool.d/hp-*.conf`) permissions to `0640` (`root:root`) to prevent cross-tenant enumeration.
 - **PAM login hardening for `ttyd`:** Documented and enforced `pam_succeed_if.so uid >= 1001` (blocking `root`, `ubuntu`, and system accounts) and `pam_faillock.so` brute-force lockout in `/etc/pam.d/login` inside `hosting-server`.
 - **HTTP headers, caching & dependencies:** Added strict CSP directives (`base-uri 'self'`, `object-src 'none'`, `form-action 'self'`, `Permissions-Policy`), split `Cache-Control` for hashed vs unhashed static assets, added Apache `X-Content-Type-Options: nosniff`, and upgraded `golang.org/x/net` to `v0.64.0` (`GO-2026-7051`).
+
+[Unreleased]: https://github.com/haerulyudaaditiya/hostpanel/compare/v1.5.0...HEAD
+[1.5.0]: https://github.com/haerulyudaaditiya/hostpanel/compare/v1.4.0...v1.5.0
+[1.4.0]: https://github.com/haerulyudaaditiya/hostpanel/compare/v1.3.2...v1.4.0
+[1.3.2]: https://github.com/haerulyudaaditiya/hostpanel/compare/v1.3.1...v1.3.2
+[1.3.1]: https://github.com/haerulyudaaditiya/hostpanel/compare/v1.3.0...v1.3.1
+[1.3.0]: https://github.com/haerulyudaaditiya/hostpanel/compare/v1.2.1...v1.3.0
+[1.2.1]: https://github.com/haerulyudaaditiya/hostpanel/compare/v1.2.0...v1.2.1
+[1.2.0]: https://github.com/haerulyudaaditiya/hostpanel/compare/v1.1.1...v1.2.0
+[1.1.1]: https://github.com/haerulyudaaditiya/hostpanel/compare/v1.1.0...v1.1.1
+[1.1.0]: https://github.com/haerulyudaaditiya/hostpanel/compare/v1.0.0...v1.1.0
+[1.0.0]: https://github.com/haerulyudaaditiya/hostpanel/releases/tag/v1.0.0
