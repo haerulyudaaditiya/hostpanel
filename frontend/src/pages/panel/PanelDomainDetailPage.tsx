@@ -1,4 +1,4 @@
-import { ChevronRight, ExternalLink, FileText, FolderOpen, ShieldAlert } from "lucide-react";
+import { ChevronRight, Clock, ExternalLink, FileText, FolderOpen, ShieldAlert } from "lucide-react";
 import { useCallback, useEffect, useId, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
@@ -16,6 +16,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import {
   api,
+  type DomainStack,
   type FrameworkAction,
   type FrameworkActionResult,
   type PHPOptions,
@@ -41,6 +42,12 @@ function formatDuration(ms: number): string {
     return `${(ms / 1000).toFixed(2)} dtk`;
   }
   return `${ms} ms`;
+}
+
+function stackLabel(stack: DomainStack | undefined): string {
+  if (stack === "laravel") return "Laravel";
+  if (stack === "ci4") return "CodeIgniter 4";
+  return "PHP Native";
 }
 
 const DOCROOT_SUBPATH_RE = /^[a-zA-Z0-9][a-zA-Z0-9._/-]{0,63}$/;
@@ -94,6 +101,7 @@ export function PanelDomainDetailPage() {
   const [pendingMigrateAction, setPendingMigrateAction] = useState<FrameworkAction | null>(null);
   const [frameworkResult, setFrameworkResult] = useState<FrameworkActionResult | null>(null);
   const [frameworkError, setFrameworkError] = useState<string | null>(null);
+  const [detectingStack, setDetectingStack] = useState(false);
 
   const phpLabelId = useId();
   const docrootInputId = useId();
@@ -201,7 +209,6 @@ export function PanelDomainDetailPage() {
       syncDrafts(current);
       toast.success(`Pengaturan ${current.full_domain} disimpan`);
     } catch (err) {
-      syncDrafts(current);
       setSettingsError(formatApiError(err, "Gagal menyimpan pengaturan domain."));
     } finally {
       setSavingSettings(false);
@@ -267,6 +274,18 @@ export function PanelDomainDetailPage() {
       setFrameworkError(formatApiError(err, "Gagal menjalankan aksi framework."));
     } finally {
       setRunningAction(null);
+    }
+  }
+
+  async function handleRedetectStack() {
+    if (detectingStack) {
+      return;
+    }
+    setDetectingStack(true);
+    try {
+      await loadData(true);
+    } finally {
+      setDetectingStack(false);
     }
   }
 
@@ -337,6 +356,7 @@ export function PanelDomainDetailPage() {
   const docrootPreview = `/${domain.subdomain}/public_html${docrootDraft ? `/${docrootDraft}` : ""}`;
   const filesUrl = `/panel/files?path=${encodeURIComponent(`/${domain.subdomain}/public_html`)}`;
   const logsUrl = `/panel/logs?domain=${encodeURIComponent(domain.subdomain)}`;
+  const cronUrl = `/panel/cron?domain=${encodeURIComponent(String(domain.id))}`;
 
   return (
     <div className="space-y-5">
@@ -394,6 +414,13 @@ export function PanelDomainDetailPage() {
           >
             <FileText className="h-4 w-4" strokeWidth={1.5} />
             <span>Lihat Log Situs</span>
+          </Link>
+          <Link
+            to={cronUrl}
+            className={cn(buttonVariants({ variant: "secondary", size: "sm" }), "h-11 sm:h-9")}
+          >
+            <Clock className="h-4 w-4" strokeWidth={1.5} />
+            <span>Cron Jobs</span>
           </Link>
           <a
             href={`https://${domain.full_domain}`}
@@ -528,12 +555,17 @@ export function PanelDomainDetailPage() {
                     type="button"
                     variant="secondary"
                     size="sm"
+                    aria-pressed={docrootDraft === ""}
                     disabled={savingSettings}
                     onClick={() => {
                       setDocrootDraft("");
                       setSettingsError(null);
                     }}
-                    className="h-11 sm:h-8"
+                    className={cn(
+                      "h-11 sm:h-8",
+                      docrootDraft === "" &&
+                        "border-brand-accent bg-brand-accent/10 text-text-primary",
+                    )}
                   >
                     public_html (standar)
                   </Button>
@@ -541,12 +573,17 @@ export function PanelDomainDetailPage() {
                     type="button"
                     variant="secondary"
                     size="sm"
+                    aria-pressed={docrootDraft === "public"}
                     disabled={savingSettings}
                     onClick={() => {
                       setDocrootDraft("public");
                       setSettingsError(null);
                     }}
-                    className="h-11 sm:h-8"
+                    className={cn(
+                      "h-11 sm:h-8",
+                      docrootDraft === "public" &&
+                        "border-brand-accent bg-brand-accent/10 text-text-primary",
+                    )}
                   >
                     public_html/public (Laravel / CI4)
                   </Button>
@@ -582,7 +619,10 @@ export function PanelDomainDetailPage() {
                 </p>
               ) : null}
 
-              <div className="flex justify-end">
+              <div className="flex flex-wrap items-center justify-end gap-3">
+                {settingsDirty ? (
+                  <span className="text-xs text-text-muted">Perubahan belum disimpan</span>
+                ) : null}
                 <Button
                   type="submit"
                   size="sm"
@@ -597,15 +637,32 @@ export function PanelDomainDetailPage() {
           </section>
 
           <section className="surface-card space-y-5 rounded-lg p-5">
-            <div>
-              <h3 className="text-[15px] font-semibold tracking-[-0.015em] text-text-primary">
-                Aksi Cepat Framework
-              </h3>
-              <p className="mt-1 text-xs text-text-secondary">
-                Jalankan perintah pemeliharaan di dalam{" "}
-                <span className="font-mono text-text-primary">public_html</span> menggunakan{" "}
-                <span className="font-mono text-text-primary">PHP {domain.php_version}</span>.
-              </p>
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h3 className="text-[15px] font-semibold tracking-[-0.015em] text-text-primary">
+                  Aksi Cepat Framework
+                </h3>
+                <p className="mt-1 text-xs text-text-secondary">
+                  Jalankan perintah pemeliharaan di dalam{" "}
+                  <span className="font-mono text-text-primary">public_html</span> menggunakan{" "}
+                  <span className="font-mono text-text-primary">PHP {domain.php_version}</span> ·{" "}
+                  Terdeteksi:{" "}
+                  <span className="font-medium text-text-primary">
+                    {stackLabel(domain.detected_stack)}
+                  </span>
+                </p>
+              </div>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                loading={detectingStack}
+                disabled={detectingStack || runningAction !== null}
+                onClick={() => void handleRedetectStack()}
+                className="min-h-11 sm:min-h-8"
+              >
+                Deteksi Ulang
+              </Button>
             </div>
 
             {impersonating ? (
@@ -621,7 +678,7 @@ export function PanelDomainDetailPage() {
               </div>
             ) : null}
 
-            <div className="grid gap-4 md:grid-cols-2">
+            {domain.detected_stack === "laravel" ? (
               <div className="space-y-2.5 rounded-md border border-border-hairline bg-surface-inset p-4">
                 <p className="text-xs font-medium text-text-primary">
                   Laravel (<span className="font-mono">artisan</span>)
@@ -662,7 +719,7 @@ export function PanelDomainDetailPage() {
                   </Button>
                 </div>
               </div>
-
+            ) : domain.detected_stack === "ci4" ? (
               <div className="space-y-2.5 rounded-md border border-border-hairline bg-surface-inset p-4">
                 <p className="text-xs font-medium text-text-primary">
                   CodeIgniter 4 (<span className="font-mono">spark</span>)
@@ -692,7 +749,26 @@ export function PanelDomainDetailPage() {
                   </Button>
                 </div>
               </div>
-            </div>
+            ) : (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border-hairline bg-surface-inset px-4 py-3 text-xs text-text-muted">
+                <span>
+                  Tidak terdeteksi Laravel (<span className="font-mono">artisan</span>) atau
+                  CodeIgniter 4 (<span className="font-mono">spark</span>) di{" "}
+                  <span className="font-mono">public_html</span>.
+                </span>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  loading={detectingStack}
+                  disabled={detectingStack}
+                  onClick={() => void handleRedetectStack()}
+                  className="min-h-9 sm:min-h-7"
+                >
+                  Deteksi Ulang
+                </Button>
+              </div>
+            )}
 
             {frameworkError ? (
               <p role="alert" className="text-xs font-medium text-destructive">
@@ -728,15 +804,25 @@ export function PanelDomainDetailPage() {
                       {formatDuration(frameworkResult.duration_ms)}
                     </span>
                   </div>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => setFrameworkResult(null)}
-                    className="min-h-9 sm:min-h-7"
-                  >
-                    Tutup
-                  </Button>
+                  <div className="flex items-center gap-1.5">
+                    <CopyButton
+                      value={frameworkResult.output || "(Tidak ada output)"}
+                      variant="ghost"
+                      size="sm"
+                      label="Salin"
+                      copiedMessage="Output disalin"
+                      className="min-h-9 sm:min-h-7"
+                    />
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setFrameworkResult(null)}
+                      className="min-h-9 sm:min-h-7"
+                    >
+                      Tutup
+                    </Button>
+                  </div>
                 </div>
                 <pre className="max-h-64 overflow-auto rounded-sm border border-border-hairline bg-canvas p-3 font-mono text-xs leading-relaxed text-text-primary whitespace-pre-wrap break-words">
                   {frameworkResult.output || "(Tidak ada output)"}

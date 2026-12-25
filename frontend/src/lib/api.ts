@@ -380,6 +380,8 @@ export interface PanelOverview {
   announcement: string;
 }
 
+export type DomainStack = "laravel" | "ci4" | "php";
+
 export interface PanelDomain {
   id: number;
   user_id: number;
@@ -389,6 +391,7 @@ export interface PanelDomain {
   docroot_subpath: string;
   maintenance_mode: boolean;
   has_index: boolean;
+  detected_stack: DomainStack;
   created_at: string;
   updated_at: string;
 }

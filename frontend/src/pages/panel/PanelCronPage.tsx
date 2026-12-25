@@ -1,6 +1,8 @@
-import { ShieldAlert } from "lucide-react";
+import { Plus, ShieldAlert } from "lucide-react";
 import { useCallback, useEffect, useId, useMemo, useState, type FormEvent } from "react";
+import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
+import { CopyButton } from "@/components/shared/copy-button";
 import { DestructiveConfirmModal } from "@/components/shared/destructive-confirm-modal";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Modal } from "@/components/shared/modal";
@@ -8,6 +10,7 @@ import { StatusIndicator, type StatusTone } from "@/components/shared/status-ind
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { QuotaMeter } from "@/components/ui/quota-meter";
 import { Select } from "@/components/ui/select";
 import { SkeletonTableRows } from "@/components/ui/skeleton";
 import {
@@ -23,6 +26,7 @@ import {
   type CronCommandType,
   type CronJob,
   type CronRunStatus,
+  type DomainStack,
   type PanelDomain,
 } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -94,9 +98,25 @@ function runStatusMeta(status: CronRunStatus): { label: string; tone: StatusTone
   }
 }
 
+function defaultsForStack(stack?: DomainStack): {
+  commandType: CronCommandType;
+  preset: string;
+  schedule: string;
+} {
+  if (stack === "laravel") {
+    return { commandType: "laravel_schedule", preset: "every_1m", schedule: "* * * * *" };
+  }
+  if (stack === "ci4") {
+    return { commandType: "ci4_spark", preset: "every_5m", schedule: "*/5 * * * *" };
+  }
+  return { commandType: "php_script", preset: "every_5m", schedule: "*/5 * * * *" };
+}
+
 export function PanelCronPage() {
   const { impersonatedBy } = useAuth();
   const impersonating = impersonatedBy !== null;
+  const [searchParams] = useSearchParams();
+  const queryDomainId = searchParams.get("domain");
 
   const [jobs, setJobs] = useState<CronJob[]>([]);
   const [maxJobs, setMaxJobs] = useState(5);
@@ -165,14 +185,32 @@ export function PanelCronPage() {
 
   function openCreateModal() {
     setEditingJob(null);
-    setFormDomainId(domains[0] ? String(domains[0].id) : "");
+    const matchedDomain = queryDomainId
+      ? domains.find((dom) => String(dom.id) === queryDomainId)
+      : undefined;
+    const initialDomain = matchedDomain ?? domains[0];
+    const defaults = defaultsForStack(initialDomain?.detected_stack);
+    setFormDomainId(initialDomain ? String(initialDomain.id) : "");
     setFormName("");
-    setFormCommandType("laravel_schedule");
+    setFormCommandType(defaults.commandType);
     setFormTarget("");
-    setFormPreset("every_1m");
-    setFormSchedule("* * * * *");
+    setFormPreset(defaults.preset);
+    setFormSchedule(defaults.schedule);
     setFormError(null);
     setFormOpen(true);
+  }
+
+  function handleFormDomainChange(nextDomainId: string) {
+    setFormDomainId(nextDomainId);
+    if (editingJob) {
+      return;
+    }
+    const matched = domains.find((dom) => String(dom.id) === nextDomainId);
+    const defaults = defaultsForStack(matched?.detected_stack);
+    setFormCommandType(defaults.commandType);
+    setFormTarget("");
+    setFormPreset(defaults.preset);
+    setFormSchedule(defaults.schedule);
   }
 
   function openEditModal(job: CronJob) {
@@ -300,33 +338,58 @@ export function PanelCronPage() {
   }
 
   const quotaFull = jobs.length >= maxJobs;
+  const addButtonTitle = impersonating
+    ? "Dinonaktifkan selama Mode Bantuan Admin"
+    : domains.length === 0
+      ? "Buat subdomain terlebih dahulu"
+      : quotaFull
+        ? "Kuota maksimal tercapai"
+        : undefined;
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-[22px] font-semibold tracking-[-0.02em] text-text-primary">
-            Cron Jobs
-          </h1>
-          <p className="mt-1 text-sm text-text-secondary">
-            Jadwalkan tugas otomatis untuk aplikasi PHP. Waktu mengikuti zona waktu{" "}
-            <span className="font-mono text-xs text-text-primary">WIB (Asia/Jakarta)</span>.
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs text-text-muted tabular-nums">
+          {loading
+            ? "Memuat slot cron job..."
+            : `${jobs.length} / ${maxJobs} tugas terjadwal · Zona waktu WIB (Asia/Jakarta)`}
+        </p>
+        <Button
+          type="button"
+          onClick={openCreateModal}
+          disabled={loading || quotaFull || domains.length === 0 || impersonating}
+          title={addButtonTitle}
+          className="min-h-11 sm:min-h-9"
+        >
+          <Plus className="h-4 w-4" strokeWidth={1.5} />
+          <span>Tambah Cron Job</span>
+        </Button>
+      </div>
+
+      <section
+        aria-label="Ringkasan slot cron job"
+        className="surface-card rounded-lg px-5 py-4"
+      >
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <p className="text-[12.5px] font-medium text-text-muted">Slot Cron Job</p>
+          <p className="font-mono text-sm font-medium tabular-nums text-text-primary">
+            {loading ? "-" : `${jobs.length} / ${maxJobs} slot terpakai`}
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-3">
-          <span className="font-mono text-xs text-text-muted tabular-nums">
-            {loading ? "-" : `${jobs.length} / ${maxJobs} tugas terjadwal`}
-          </span>
-          <Button
-            type="button"
-            onClick={openCreateModal}
-            disabled={loading || quotaFull || domains.length === 0 || impersonating}
-            className="min-h-11 sm:min-h-9"
-          >
-            Tambah Cron Job
-          </Button>
-        </div>
-      </div>
+        {!loading ? (
+          <QuotaMeter
+            used={jobs.length}
+            max={maxJobs}
+            label="Slot cron job terpakai"
+            className="mt-2.5"
+          />
+        ) : null}
+        <p className="mt-2 text-xs text-text-secondary">
+          {quotaFull
+            ? "Kuota maksimal tercapai. Hapus tugas lama untuk menambahkan cron job baru."
+            : `Maksimal ${maxJobs} tugas terjadwal per akun. Seluruh jadwal dievaluasi dalam zona waktu WIB (Asia/Jakarta).`}
+        </p>
+      </section>
 
       {impersonating ? (
         <div
@@ -461,9 +524,9 @@ export function PanelCronPage() {
                             loading={runningId === job.id}
                             disabled={impersonating || runningId !== null}
                             onClick={() => void handleRunNow(job)}
-                            className="min-h-11 sm:min-h-8"
+                            className="min-h-11 sm:min-h-8 whitespace-nowrap"
                           >
-                            Jalankan Sekarang
+                            Jalankan
                           </Button>
                           <Button
                             type="button"
@@ -526,7 +589,7 @@ export function PanelCronPage() {
               id={domainFieldId}
               wrapperClassName="mt-1.5 w-full"
               value={formDomainId}
-              onChange={(e) => setFormDomainId(e.target.value)}
+              onChange={(e) => handleFormDomainChange(e.target.value)}
               disabled={saving}
               required
             >
@@ -678,7 +741,14 @@ export function PanelCronPage() {
           <pre className="max-h-80 overflow-auto rounded-md border border-border-hairline bg-surface-inset p-3 font-mono text-xs leading-relaxed text-text-primary whitespace-pre-wrap break-words">
             {outputJob?.last_output || "(Tidak ada output)"}
           </pre>
-          <div className="flex justify-end">
+          <div className="flex flex-wrap justify-end gap-2">
+            <CopyButton
+              value={outputJob?.last_output || "(Tidak ada output)"}
+              variant="secondary"
+              size="sm"
+              label="Salin Output"
+              copiedMessage="Output disalin"
+            />
             <Button type="button" variant="secondary" onClick={() => setOutputJob(null)}>
               Tutup
             </Button>
