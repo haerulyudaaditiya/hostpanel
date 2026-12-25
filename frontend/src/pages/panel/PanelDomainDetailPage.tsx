@@ -2,6 +2,7 @@ import { ChevronRight, ExternalLink, FileText, FolderOpen } from "lucide-react";
 import { useCallback, useEffect, useId, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
+import { DomainEnvTab } from "@/components/panel/DomainEnvTab";
 import { DomainGitDeployTab } from "@/components/panel/DomainGitDeployTab";
 import { CopyButton } from "@/components/shared/copy-button";
 import { DestructiveConfirmModal } from "@/components/shared/destructive-confirm-modal";
@@ -18,7 +19,7 @@ import { formatApiError } from "@/lib/error-messages";
 import { formatTimestamp } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-type DomainTab = "settings" | "git";
+type DomainTab = "settings" | "git" | "env";
 
 const DOCROOT_SUBPATH_RE = /^[a-zA-Z0-9][a-zA-Z0-9._/-]{0,63}$/;
 
@@ -44,7 +45,8 @@ export function PanelDomainDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const activeTab: DomainTab = searchParams.get("tab") === "git" ? "git" : "settings";
+  const rawTab = searchParams.get("tab");
+  const activeTab: DomainTab = rawTab === "git" ? "git" : rawTab === "env" ? "env" : "settings";
 
   const [domain, setDomain] = useState<PanelDomain | null>(null);
   const [phpOptions, setPhpOptions] = useState<PHPOptions | null>(null);
@@ -70,8 +72,10 @@ export function PanelDomainDetailPage() {
   const deleteFilesId = useId();
   const settingsTabId = useId();
   const gitTabId = useId();
+  const envTabId = useId();
   const settingsPanelId = useId();
   const gitPanelId = useId();
+  const envPanelId = useId();
 
   const numericId = id && /^\d+$/.test(id) ? Number(id) : null;
 
@@ -342,7 +346,7 @@ export function PanelDomainDetailPage() {
       <div
         role="tablist"
         aria-label="Menu workspace domain"
-        className="flex items-center gap-6 border-b border-border-hairline"
+        className="flex items-center gap-6 overflow-x-auto border-b border-border-hairline"
       >
         <button
           id={settingsTabId}
@@ -352,7 +356,7 @@ export function PanelDomainDetailPage() {
           aria-controls={settingsPanelId}
           onClick={() => setTab("settings")}
           className={cn(
-            "-mb-px inline-flex min-h-11 items-center border-b-2 px-1 text-sm font-medium transition-colors sm:min-h-10 cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent",
+            "-mb-px inline-flex min-h-11 shrink-0 items-center whitespace-nowrap border-b-2 px-1 text-sm font-medium transition-colors sm:min-h-10 cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent",
             activeTab === "settings"
               ? "border-brand-accent text-text-primary"
               : "border-transparent text-text-secondary [@media(hover:hover)]:hover:text-text-primary",
@@ -368,13 +372,29 @@ export function PanelDomainDetailPage() {
           aria-controls={gitPanelId}
           onClick={() => setTab("git")}
           className={cn(
-            "-mb-px inline-flex min-h-11 items-center border-b-2 px-1 text-sm font-medium transition-colors sm:min-h-10 cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent",
+            "-mb-px inline-flex min-h-11 shrink-0 items-center whitespace-nowrap border-b-2 px-1 text-sm font-medium transition-colors sm:min-h-10 cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent",
             activeTab === "git"
               ? "border-brand-accent text-text-primary"
               : "border-transparent text-text-secondary [@media(hover:hover)]:hover:text-text-primary",
           )}
         >
           Git Deploy
+        </button>
+        <button
+          id={envTabId}
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "env"}
+          aria-controls={envPanelId}
+          onClick={() => setTab("env")}
+          className={cn(
+            "-mb-px inline-flex min-h-11 shrink-0 items-center whitespace-nowrap border-b-2 px-1 text-sm font-medium transition-colors sm:min-h-10 cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand-accent",
+            activeTab === "env"
+              ? "border-brand-accent text-text-primary"
+              : "border-transparent text-text-secondary [@media(hover:hover)]:hover:text-text-primary",
+          )}
+        >
+          Environment (.env)
         </button>
       </div>
 
@@ -538,9 +558,13 @@ export function PanelDomainDetailPage() {
             </div>
           </section>
         </div>
-      ) : (
+      ) : activeTab === "git" ? (
         <div id={gitPanelId} role="tabpanel" aria-labelledby={gitTabId}>
           <DomainGitDeployTab domain={domain} onDeployed={() => void loadData(true)} />
+        </div>
+      ) : (
+        <div id={envPanelId} role="tabpanel" aria-labelledby={envTabId}>
+          <DomainEnvTab domain={domain} />
         </div>
       )}
 

@@ -141,6 +141,45 @@ func (h *PanelHandler) UpdateDomainSettings(c echo.Context) error {
 	return WriteData(c, http.StatusOK, map[string]any{"domain": domain})
 }
 
+func (h *PanelHandler) GetDomainEnv(c echo.Context) error {
+	user, ok := middleware.CurrentUser(c)
+	if !ok {
+		return WriteError(c, http.StatusUnauthorized, "UNAUTHORIZED", "Authentication required")
+	}
+	domainID, ok := parseIDParam(c, "id")
+	if !ok {
+		return nil
+	}
+
+	res, err := h.panel.GetDomainEnv(c.Request().Context(), user, domainID)
+	if err != nil {
+		return HandleServiceError(c, err)
+	}
+	return WriteData(c, http.StatusOK, res)
+}
+
+func (h *PanelHandler) SaveDomainEnv(c echo.Context) error {
+	user, ok := middleware.CurrentUser(c)
+	if !ok {
+		return WriteError(c, http.StatusUnauthorized, "UNAUTHORIZED", "Authentication required")
+	}
+	domainID, ok := parseIDParam(c, "id")
+	if !ok {
+		return nil
+	}
+
+	var input service.SaveDomainEnvInput
+	if err := decodeJSON(c, &input); err != nil {
+		return err
+	}
+
+	res, err := h.panel.SaveDomainEnv(c.Request().Context(), user, domainID, input, middleware.ClientIP(c.Request()))
+	if err != nil {
+		return HandleServiceError(c, err)
+	}
+	return WriteData(c, http.StatusOK, res)
+}
+
 func (h *PanelHandler) GetPHPOptions(c echo.Context) error {
 	user, ok := middleware.CurrentUser(c)
 	if !ok {

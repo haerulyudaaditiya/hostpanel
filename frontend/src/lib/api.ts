@@ -620,6 +620,22 @@ export interface UpsertDomainGitResponse {
   webhook_secret?: string;
 }
 
+export interface DomainEnvResponse {
+  path: string;
+  exists: boolean;
+  content: string;
+  size: number;
+  example_exists: boolean;
+  example_filename?: string;
+  example_content?: string;
+}
+
+export interface SaveDomainEnvResponse {
+  path: string;
+  size: number;
+  lines: number;
+}
+
 export interface PaymentAccount {
   id: string;
   bank_name: string;
@@ -1384,6 +1400,15 @@ export const api = {
     });
     return data.log;
   },
+
+  panelGetDomainEnv: (domainId: number): Promise<DomainEnvResponse> =>
+    request<DomainEnvResponse>(`/api/panel/domains/${domainId}/env`),
+
+  panelSaveDomainEnv: (domainId: number, content: string): Promise<SaveDomainEnvResponse> =>
+    request<SaveDomainEnvResponse>(`/api/panel/domains/${domainId}/env`, {
+      method: "PUT",
+      body: JSON.stringify({ content }),
+    }),
 
   panelGetLogs: (query: PanelLogQuery = {}): Promise<ErrorLogResponse> => {
     const params = new URLSearchParams();
