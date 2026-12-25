@@ -38,6 +38,71 @@ type UserResourceCounts struct {
 	DatabasesCount int `json:"databases_count"`
 }
 
+type ActiveDiskQuotaUser struct {
+	ID                int64
+	Name              string
+	Username          string
+	Email             string
+	DiskQuotaMB       int
+	DiskWarningSentAt string
+}
+
+func (s *Store) ListActiveUsersForDiskWarning(ctx context.Context) (users []ActiveDiskQuotaUser, retErr error) {
+	const query = `
+		SELECT u.id, u.name, u.username, u.email, p.disk_quota_mb, u.disk_warning_sent_at
+		FROM users u
+		INNER JOIN plans p ON p.id = u.plan_id
+		WHERE u.role = 'user'
+		  AND u.status = 'active'
+		  AND u.username IS NOT NULL
+		  AND TRIM(u.username) != ''
+		  AND p.disk_quota_mb > 0
+		ORDER BY u.id ASC`
+
+	rows, err := s.db.QueryContext(ctx, query)
+	if err != nil {
+		return nil, fmt.Errorf("query active users for disk warning: %w", err)
+	}
+	defer func() {
+		if closeErr := rows.Close(); closeErr != nil && retErr == nil {
+			retErr = fmt.Errorf("close disk warning users rows: %w", closeErr)
+		}
+	}()
+
+	users = make([]ActiveDiskQuotaUser, 0)
+	for rows.Next() {
+		var u ActiveDiskQuotaUser
+		if err := rows.Scan(&u.ID, &u.Name, &u.Username, &u.Email, &u.DiskQuotaMB, &u.DiskWarningSentAt); err != nil {
+			return nil, fmt.Errorf("scan disk warning user: %w", err)
+		}
+		users = append(users, u)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate disk warning users: %w", err)
+	}
+	return users, nil
+}
+
+func (s *Store) UpdateUserDiskWarningSentAt(ctx context.Context, userID int64, sentAt string) error {
+	res, err := s.db.ExecContext(ctx, `
+		UPDATE users
+		SET disk_warning_sent_at = ?, updated_at = datetime('now')
+		WHERE id = ? AND role = 'user'`,
+		sentAt, userID,
+	)
+	if err != nil {
+		return fmt.Errorf("update disk_warning_sent_at for user %d: %w", userID, err)
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("rows affected updating disk_warning_sent_at for user %d: %w", userID, err)
+	}
+	if affected == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
 func (s *Store) GetUserResourceCounts(ctx context.Context, userID int64) (UserResourceCounts, error) {
 	const query = `
 		SELECT

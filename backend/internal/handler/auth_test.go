@@ -544,9 +544,15 @@ type captureMailer struct {
 	paymentConfirmedCount int
 	expiryReminderCount   int
 	billingSuspendedCount int
+	diskWarningCount      int
+	gitDeployFailedCount  int
 	lastApproved          string
 	lastLoginURL          string
 	lastPaymentInvoice    string
+	lastDiskFilesURL      string
+	lastGitFailedDomain   string
+	lastGitFailedExcerpt  string
+	lastGitFailedURL      string
 	returnErr             error
 }
 
@@ -615,6 +621,26 @@ func (m *captureMailer) SendExpiryReminder(_ context.Context, _, _, _, _ string,
 func (m *captureMailer) SendAccountBillingSuspended(_ context.Context, _, _, _, _ string) error {
 	m.mu.Lock()
 	m.billingSuspendedCount++
+	err := m.returnErr
+	m.mu.Unlock()
+	return err
+}
+
+func (m *captureMailer) SendDiskQuotaWarning(_ context.Context, _, _ string, _ float64, _, _ int, filesURL string) error {
+	m.mu.Lock()
+	m.diskWarningCount++
+	m.lastDiskFilesURL = filesURL
+	err := m.returnErr
+	m.mu.Unlock()
+	return err
+}
+
+func (m *captureMailer) SendGitDeployFailed(_ context.Context, _, _, fullDomain, _, _, errorExcerpt, deployURL string) error {
+	m.mu.Lock()
+	m.gitDeployFailedCount++
+	m.lastGitFailedDomain = fullDomain
+	m.lastGitFailedExcerpt = errorExcerpt
+	m.lastGitFailedURL = deployURL
 	err := m.returnErr
 	m.mu.Unlock()
 	return err

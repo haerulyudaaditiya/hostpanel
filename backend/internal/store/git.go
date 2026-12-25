@@ -32,6 +32,7 @@ type DomainGitConfig struct {
 	LastCommitMessage string  `json:"last_commit_message"`
 	LastDeployStatus  string  `json:"last_deploy_status"`
 	LastDeployedAt    *string `json:"last_deployed_at"`
+	LastFailEmailAt   string  `json:"-"`
 	CreatedAt         string  `json:"created_at"`
 	UpdatedAt         string  `json:"updated_at"`
 }
@@ -57,7 +58,7 @@ func (s *Store) ListAutoDeployTargetsByRepo(ctx context.Context, userID int64, r
 	const query = `
 		SELECT d.id, d.user_id, d.subdomain, d.php_version, d.docroot_subpath, d.maintenance_mode, d.created_at, d.updated_at,
 		       c.domain_id, c.repo_full_name, c.branch, c.auto_deploy, c.post_deploy_preset, c.webhook_secret_enc,
-		       c.last_commit_sha, c.last_commit_message, c.last_deploy_status, c.last_deployed_at,
+		       c.last_commit_sha, c.last_commit_message, c.last_deploy_status, c.last_deployed_at, c.last_fail_email_at,
 		       c.created_at, c.updated_at
 		FROM domains d
 		INNER JOIN domain_git_configs c ON c.domain_id = d.id
@@ -90,7 +91,7 @@ func (s *Store) ListAutoDeployTargetsByRepo(ctx context.Context, userID int64, r
 			&t.Domain.DocrootSubpath, &maintInt, &t.Domain.CreatedAt, &t.Domain.UpdatedAt,
 			&t.Config.DomainID, &t.Config.RepoFullName, &t.Config.Branch, &autoDeployInt,
 			&t.Config.PostDeployPreset, &t.Config.WebhookSecretEnc, &t.Config.LastCommitSHA, &t.Config.LastCommitMessage,
-			&t.Config.LastDeployStatus, &lastDeployedAt, &t.Config.CreatedAt, &t.Config.UpdatedAt,
+			&t.Config.LastDeployStatus, &lastDeployedAt, &t.Config.LastFailEmailAt, &t.Config.CreatedAt, &t.Config.UpdatedAt,
 		); err != nil {
 			return nil, fmt.Errorf("scan auto deploy target: %w", err)
 		}
@@ -112,7 +113,7 @@ func (s *Store) ListAutoDeployTargetsByRepo(ctx context.Context, userID int64, r
 func (s *Store) GetDomainGitConfig(ctx context.Context, domainID int64) (DomainGitConfig, error) {
 	const query = `
 		SELECT domain_id, repo_full_name, branch, auto_deploy, post_deploy_preset, webhook_secret_enc,
-		       last_commit_sha, last_commit_message, last_deploy_status, last_deployed_at,
+		       last_commit_sha, last_commit_message, last_deploy_status, last_deployed_at, last_fail_email_at,
 		       created_at, updated_at
 		FROM domain_git_configs
 		WHERE domain_id = ?`
@@ -133,6 +134,7 @@ func (s *Store) GetDomainGitConfig(ctx context.Context, domainID int64) (DomainG
 		&cfg.LastCommitMessage,
 		&cfg.LastDeployStatus,
 		&lastDeployedAt,
+		&cfg.LastFailEmailAt,
 		&cfg.CreatedAt,
 		&cfg.UpdatedAt,
 	)
@@ -208,6 +210,27 @@ func (s *Store) UpdateDomainGitDeployResult(ctx context.Context, domainID int64,
 	affected, err := res.RowsAffected()
 	if err != nil {
 		return fmt.Errorf("rows affected updating git deploy result %d: %w", domainID, err)
+	}
+	if affected == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func (s *Store) UpdateDomainGitLastFailEmailAt(ctx context.Context, domainID int64, sentAt string) error {
+	const query = `
+		UPDATE domain_git_configs
+		SET last_fail_email_at = ?,
+		    updated_at = CURRENT_TIMESTAMP
+		WHERE domain_id = ?`
+
+	res, err := s.db.ExecContext(ctx, query, sentAt, domainID)
+	if err != nil {
+		return fmt.Errorf("update domain git last_fail_email_at %d: %w", domainID, err)
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("rows affected updating git last_fail_email_at %d: %w", domainID, err)
 	}
 	if affected == 0 {
 		return ErrNotFound

@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -21,9 +22,19 @@ import (
 )
 
 const (
-	webhookDeployTimeout = 250 * time.Second
-	gitHubSecretBytes    = 32
-	zeroGitCommitSHA     = "0000000000000000000000000000000000000000"
+	webhookDeployTimeout    = 250 * time.Second
+	gitHubSecretBytes       = 32
+	zeroGitCommitSHA        = "0000000000000000000000000000000000000000"
+	gitFailEmailCooldown    = 30 * time.Minute
+	gitFailEmailTimeout     = 15 * time.Second
+	gitErrorExcerptMaxChars = 400
+)
+
+var (
+	gitURLCredPattern      = regexp.MustCompile(`(?i)\b(https?://)[^/\s@]+@`)
+	gitHubTokenPattern     = regexp.MustCompile(`\b(?:gh[pousr]_[A-Za-z0-9_]+|github_pat_[A-Za-z0-9_]+)\b`)
+	gitAccessTokenPattern  = regexp.MustCompile(`(?i)x-access-token[:=]\S+`)
+	gitAuthHeaderPattern   = regexp.MustCompile(`(?i)\b(bearer|basic)\s+[A-Za-z0-9._\-~+/]+=*`)
 )
 
 type DomainGitResponse struct {
@@ -431,7 +442,79 @@ func (s *PanelService) runAndRecordGitDeploy(
 	}); auditErr != nil {
 		slog.Warn("insert git deploy audit log failed", "domain_id", domain.ID, "error", auditErr)
 	}
+	if trigger == store.GitDeployTriggerWebhook && status == store.GitDeployStatusFailed {
+		s.maybeSendGitDeployFailedEmail(persistCtx, user, domain, gitCfg, output)
+	}
 	return logEntry, err
+}
+
+func sanitizeGitDeployErrorExcerpt(raw string) string {
+	s := strings.ReplaceAll(raw, "\r\n", "\n")
+	s = strings.ReplaceAll(s, "\r", "\n")
+	s = gitURLCredPattern.ReplaceAllString(s, `${1}[redacted]@`)
+	s = gitHubTokenPattern.ReplaceAllString(s, `[redacted]`)
+	s = gitAccessTokenPattern.ReplaceAllString(s, `x-access-token:[redacted]`)
+	s = gitAuthHeaderPattern.ReplaceAllString(s, `${1} [redacted]`)
+
+	var b strings.Builder
+	b.Grow(len(s))
+	for _, r := range s {
+		if r == '\n' || r == '\t' || r >= 0x20 {
+			b.WriteRune(r)
+		}
+	}
+	cleaned := strings.TrimSpace(b.String())
+	if cleaned == "" {
+		return "Deploy gagal tanpa rincian output."
+	}
+	runes := []rune(cleaned)
+	if len(runes) > gitErrorExcerptMaxChars {
+		return strings.TrimSpace(string(runes[:gitErrorExcerptMaxChars-3])) + "..."
+	}
+	return cleaned
+}
+
+func (s *PanelService) maybeSendGitDeployFailedEmail(
+	ctx context.Context,
+	user store.User,
+	domain store.Domain,
+	gitCfg store.DomainGitConfig,
+	rawOutput string,
+) {
+	if s.mailer == nil || strings.TrimSpace(user.Email) == "" {
+		return
+	}
+
+	lastFailEmailAt := strings.TrimSpace(gitCfg.LastFailEmailAt)
+	if freshCfg, err := s.store.GetDomainGitConfig(ctx, domain.ID); err == nil {
+		lastFailEmailAt = strings.TrimSpace(freshCfg.LastFailEmailAt)
+	}
+
+	now := s.panelNow().UTC()
+	if lastFailEmailAt != "" {
+		if parsed, err := time.Parse(time.RFC3339, lastFailEmailAt); err == nil && now.Sub(parsed) < gitFailEmailCooldown {
+			return
+		}
+	}
+
+	baseDomain := strings.TrimPrefix(strings.TrimSpace(s.cfg.BaseDomain), ".")
+	fullDomain := domain.Subdomain
+	if baseDomain != "" {
+		fullDomain = domain.Subdomain + "." + baseDomain
+	}
+	deployURL := fmt.Sprintf("%s/panel/domains/%d?tab=git", strings.TrimRight(strings.TrimSpace(s.cfg.AppOrigin), "/"), domain.ID)
+	excerpt := sanitizeGitDeployErrorExcerpt(rawOutput)
+
+	mailCtx, cancel := context.WithTimeout(ctx, gitFailEmailTimeout)
+	mailErr := s.mailer.SendGitDeployFailed(mailCtx, user.Email, user.Name, fullDomain, gitCfg.RepoFullName, gitCfg.Branch, excerpt, deployURL)
+	cancel()
+	if mailErr != nil {
+		slog.Warn("failed to send git deploy failure email", "domain_id", domain.ID, "user_id", user.ID, "error", mailErr)
+		return
+	}
+	if updErr := s.store.UpdateDomainGitLastFailEmailAt(ctx, domain.ID, now.Format(time.RFC3339)); updErr != nil {
+		slog.Warn("failed to update git last_fail_email_at", "domain_id", domain.ID, "error", updErr)
+	}
 }
 
 func verifyGitHubSignature(body []byte, secret, headerSig string) bool {

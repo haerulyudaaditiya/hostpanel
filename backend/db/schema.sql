@@ -34,6 +34,7 @@ CREATE TABLE IF NOT EXISTS users (
     token_version INTEGER NOT NULL DEFAULT 1,
     expires_at TEXT,
     expiry_reminded_at TEXT,
+    disk_warning_sent_at TEXT NOT NULL DEFAULT '',
     suspend_reason TEXT CHECK (suspend_reason IN ('billing', 'admin')),
     php_display_errors INTEGER NOT NULL DEFAULT 0 CHECK (php_display_errors IN (0, 1)),
     php_memory_limit_mb INTEGER NOT NULL DEFAULT 128 CHECK (php_memory_limit_mb IN (64, 128, 256)),
@@ -148,6 +149,7 @@ CREATE TABLE IF NOT EXISTS domain_git_configs (
     last_commit_message TEXT NOT NULL DEFAULT '',
     last_deploy_status TEXT NOT NULL DEFAULT '',
     last_deployed_at DATETIME,
+    last_fail_email_at TEXT NOT NULL DEFAULT '',
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 );

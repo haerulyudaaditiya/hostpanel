@@ -92,6 +92,12 @@ func TestDevLogMailerNoError(t *testing.T) {
 	if err := m.SendAccountBillingSuspended(context.Background(), "a@example.test", "Alice", "Starter Mahasiswa", "https://example.test/panel/billing"); err != nil {
 		t.Fatalf("SendAccountBillingSuspended() error = %v", err)
 	}
+	if err := m.SendDiskQuotaWarning(context.Background(), "a@example.test", "Alice", 88.5, 100, 89, "https://example.test/panel/files"); err != nil {
+		t.Fatalf("SendDiskQuotaWarning() error = %v", err)
+	}
+	if err := m.SendGitDeployFailed(context.Background(), "a@example.test", "Alice", "app.example.test", "octocat/app", "main", "fatal: remote error", "https://example.test/panel/domains/1?tab=git"); err != nil {
+		t.Fatalf("SendGitDeployFailed() error = %v", err)
+	}
 }
 
 func TestResendMailerAdminStatusTemplatesEscape(t *testing.T) {
@@ -224,5 +230,61 @@ func TestResendMailerAllTemplatesFormatAndInvariants(t *testing.T) {
 	}
 	if !strings.Contains(payloads[4].HTML, "Aktif kembali") || !strings.Contains(payloads[4].Text, "https://hostp.my.id/login") {
 		t.Fatalf("account reactivated missing expected content")
+	}
+}
+
+func TestResendMailerProactiveNotifications(t *testing.T) {
+	t.Parallel()
+
+	var payloads []resendPayload
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var p resendPayload
+		if err := json.NewDecoder(r.Body).Decode(&p); err != nil {
+			t.Errorf("decode payload: %v", err)
+		}
+		payloads = append(payloads, p)
+		w.WriteHeader(http.StatusOK)
+		if _, err := w.Write([]byte(`{"id":"ok"}`)); err != nil {
+			t.Errorf("write response: %v", err)
+		}
+	}))
+	defer srv.Close()
+
+	m := NewResendMailer("re_test", "HostPanel <no-reply@example.test>", "HostPanel", srv.URL)
+	ctx := context.Background()
+
+	if err := m.SendDiskQuotaWarning(ctx, "u@example.test", "Budi", 87.5, 100, 88, "https://hostp.my.id/panel/files"); err != nil {
+		t.Fatalf("SendDiskQuotaWarning() error = %v", err)
+	}
+	rawExcerpt := `error: <script>alert("xss")</script> 'bad'`
+	if err := m.SendGitDeployFailed(ctx, "u@example.test", "Budi", "app.hostp.my.id", "octocat/app", "main", rawExcerpt, "https://hostp.my.id/panel/domains/7?tab=git"); err != nil {
+		t.Fatalf("SendGitDeployFailed() error = %v", err)
+	}
+	if len(payloads) != 2 {
+		t.Fatalf("got %d payloads, want 2", len(payloads))
+	}
+
+	disk := payloads[0]
+	if !strings.Contains(disk.HTML, "87.5 MB / 100 MB (88%)") || !strings.Contains(disk.HTML, "https://hostp.my.id/panel/files") {
+		t.Fatalf("disk warning HTML missing expected usage or URL: %s", disk.HTML)
+	}
+	if !strings.Contains(disk.Text, "87.5 MB / 100 MB (88%)") || !strings.Contains(disk.Text, "https://hostp.my.id/panel/files") {
+		t.Fatalf("disk warning text missing expected usage or URL: %s", disk.Text)
+	}
+
+	git := payloads[1]
+	if strings.Contains(git.HTML, "<script>") {
+		t.Fatalf("git deploy failed HTML did not escape script tag: %s", git.HTML)
+	}
+	if !strings.Contains(git.HTML, "app.hostp.my.id") || !strings.Contains(git.HTML, "octocat/app") || !strings.Contains(git.HTML, "https://hostp.my.id/panel/domains/7?tab=git") {
+		t.Fatalf("git deploy failed HTML missing expected fields: %s", git.HTML)
+	}
+	if !strings.Contains(git.Text, "app.hostp.my.id") || !strings.Contains(git.Text, "octocat/app") || !strings.Contains(git.Text, "main") {
+		t.Fatalf("git deploy failed text missing expected fields: %s", git.Text)
+	}
+	for i, p := range payloads {
+		if strings.Contains(p.HTML, "ZgotmplZ") || strings.Contains(p.HTML, "—") || strings.Contains(p.Text, "—") {
+			t.Fatalf("payload %d violated template invariants", i)
+		}
 	}
 }

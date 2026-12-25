@@ -89,8 +89,8 @@ func TestMigrateAndIdempotency(t *testing.T) {
 	if err := st.DB().QueryRowContext(ctx, `PRAGMA user_version;`).Scan(&uv); err != nil {
 		t.Fatalf("read user_version: %v", err)
 	}
-	if uv != 12 {
-		t.Fatalf("user_version = %d, want 12", uv)
+	if uv != 13 {
+		t.Fatalf("user_version = %d, want 13", uv)
 	}
 }
 
@@ -483,8 +483,8 @@ func TestMigrateV2ToV3AuditLogsAndIndexes(t *testing.T) {
 	if err := st.DB().QueryRowContext(ctx, `PRAGMA user_version`).Scan(&version); err != nil {
 		t.Fatalf("read user_version: %v", err)
 	}
-	if version != 12 {
-		t.Fatalf("user_version = %d, want 12", version)
+	if version != 13 {
+		t.Fatalf("user_version = %d, want 13", version)
 	}
 
 	var targetUserID sql.NullInt64
@@ -659,8 +659,8 @@ func TestMigrateV3ToV4PreservesDataAndIdempotency(t *testing.T) {
 	if err := st.DB().QueryRowContext(ctx, `PRAGMA user_version`).Scan(&version); err != nil {
 		t.Fatalf("read user_version: %v", err)
 	}
-	if version != 12 {
-		t.Fatalf("user_version = %d, want 12", version)
+	if version != 13 {
+		t.Fatalf("user_version = %d, want 13", version)
 	}
 
 	u, err := st.GetUserByEmail(ctx, "alice@example.test")
@@ -811,8 +811,8 @@ func TestMigrateV4ToV5PreservesDataAndConstraints(t *testing.T) {
 	if err := st.DB().QueryRowContext(ctx, `PRAGMA user_version`).Scan(&uv); err != nil {
 		t.Fatalf("read user_version: %v", err)
 	}
-	if uv != 12 {
-		t.Fatalf("user_version = %d, want 12", uv)
+	if uv != 13 {
+		t.Fatalf("user_version = %d, want 13", uv)
 	}
 
 	u, err := st.GetUserByEmail(ctx, "alice@example.test")
@@ -927,8 +927,8 @@ func TestMigrateV5ToV6AndClientBackupsCRUD(t *testing.T) {
 	if err := st.DB().QueryRowContext(ctx, `PRAGMA user_version`).Scan(&uv); err != nil {
 		t.Fatalf("read user_version: %v", err)
 	}
-	if uv != 12 {
-		t.Fatalf("user_version = %d, want 12", uv)
+	if uv != 13 {
+		t.Fatalf("user_version = %d, want 13", uv)
 	}
 
 	if _, err := st.DB().ExecContext(ctx,
@@ -1072,8 +1072,8 @@ func TestMigrateV6ToV7AndTOTPLifecycle(t *testing.T) {
 	if err := st.DB().QueryRowContext(ctx, `PRAGMA user_version`).Scan(&uv); err != nil {
 		t.Fatalf("read user_version: %v", err)
 	}
-	if uv != 12 {
-		t.Fatalf("user_version = %d, want 12", uv)
+	if uv != 13 {
+		t.Fatalf("user_version = %d, want 13", uv)
 	}
 
 	admin, err := st.GetUserByEmail(ctx, "admin@example.test")
@@ -1184,8 +1184,8 @@ func TestMigrateV7ToV8AndGitHubConnection(t *testing.T) {
 	if err := st.DB().QueryRowContext(ctx, `PRAGMA user_version`).Scan(&uv); err != nil {
 		t.Fatalf("read user_version: %v", err)
 	}
-	if uv != 12 {
-		t.Fatalf("user_version = %d, want 12", uv)
+	if uv != 13 {
+		t.Fatalf("user_version = %d, want 13", uv)
 	}
 
 	u1, err := st.GetUserByEmail(ctx, "one@example.test")
@@ -1346,8 +1346,8 @@ func TestMigrateV8ToV9AndGitDeployLogsPruning(t *testing.T) {
 	if err := st.DB().QueryRowContext(ctx, `PRAGMA user_version`).Scan(&uv); err != nil {
 		t.Fatalf("read user_version: %v", err)
 	}
-	if uv != 12 {
-		t.Fatalf("user_version = %d, want 12", uv)
+	if uv != 13 {
+		t.Fatalf("user_version = %d, want 13", uv)
 	}
 
 	cfg, err := st.UpsertDomainGitConfig(ctx, 1, "octocat/myapp", "main", true, GitPostDeployNone, "v1:secret")
@@ -1514,8 +1514,8 @@ func TestMigrateV9ToV10AndGitHubInstallation(t *testing.T) {
 	if err := st.DB().QueryRowContext(ctx, `PRAGMA user_version`).Scan(&uv); err != nil {
 		t.Fatalf("read user_version: %v", err)
 	}
-	if uv != 12 {
-		t.Fatalf("user_version = %d, want 12", uv)
+	if uv != 13 {
+		t.Fatalf("user_version = %d, want 13", uv)
 	}
 
 	uA, err := st.UpdateUserGitHubInstallation(ctx, 1, 9001, "octocat")
@@ -1632,8 +1632,8 @@ func TestMigrateV10ToV11AndPostDeployPreset(t *testing.T) {
 	if err := st.DB().QueryRowContext(ctx, `PRAGMA user_version`).Scan(&uv); err != nil {
 		t.Fatalf("read user_version: %v", err)
 	}
-	if uv != 12 {
-		t.Fatalf("user_version = %d, want 12", uv)
+	if uv != 13 {
+		t.Fatalf("user_version = %d, want 13", uv)
 	}
 
 	existing, err := st.GetDomainGitConfig(ctx, 1)
@@ -1725,8 +1725,8 @@ func TestMigrateV11ToV12CronJobs(t *testing.T) {
 	if err := st.DB().QueryRowContext(ctx, `PRAGMA user_version`).Scan(&uv); err != nil {
 		t.Fatalf("read user_version: %v", err)
 	}
-	if uv != 12 {
-		t.Fatalf("user_version = %d, want 12", uv)
+	if uv != 13 {
+		t.Fatalf("user_version = %d, want 13", uv)
 	}
 
 	j1, err := st.CreateCronJobWithLimit(ctx, CronJob{
@@ -1792,5 +1792,136 @@ func TestMigrateV11ToV12CronJobs(t *testing.T) {
 	}
 	if reloaded.LastStatus != CronStatusOK || reloaded.LastExitCode == nil || *reloaded.LastExitCode != 0 || reloaded.LastOutput != "done" {
 		t.Fatalf("unexpected recorded cron run: %+v", reloaded)
+	}
+}
+
+func TestMigrateV12ToV13ProactiveEmails(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	st, err := Open(ctx, filepath.Join(t.TempDir(), "v12.db"))
+	if err != nil {
+		t.Fatalf("Open() error = %v", err)
+	}
+	defer func() {
+		if closeErr := st.Close(); closeErr != nil {
+			t.Errorf("Close() error = %v", closeErr)
+		}
+	}()
+
+	v12Stmts := []string{
+		`CREATE TABLE plans (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			name TEXT NOT NULL UNIQUE,
+			price_idr INTEGER NOT NULL DEFAULT 0,
+			max_domains INTEGER NOT NULL DEFAULT 2,
+			max_databases INTEGER NOT NULL DEFAULT 2,
+			disk_quota_mb INTEGER NOT NULL DEFAULT 150,
+			max_upload_mb INTEGER NOT NULL DEFAULT 30,
+			is_active INTEGER NOT NULL DEFAULT 1,
+			created_at TEXT NOT NULL DEFAULT (datetime('now')),
+			updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+		)`,
+		`CREATE TABLE users (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			name TEXT NOT NULL,
+			username TEXT UNIQUE,
+			email TEXT NOT NULL UNIQUE,
+			password_hash TEXT NOT NULL DEFAULT '',
+			google_sub TEXT,
+			github_id TEXT,
+			github_username TEXT NOT NULL DEFAULT '',
+			github_token_enc TEXT NOT NULL DEFAULT '',
+			github_scope TEXT NOT NULL DEFAULT '',
+			github_connected_at DATETIME,
+			github_installation_id INTEGER,
+			github_installation_account TEXT NOT NULL DEFAULT '',
+			role TEXT NOT NULL,
+			status TEXT NOT NULL,
+			plan_id INTEGER REFERENCES plans(id),
+			token_version INTEGER NOT NULL DEFAULT 1,
+			created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+		)`,
+		`CREATE TABLE domains (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+			subdomain TEXT NOT NULL UNIQUE,
+			php_version TEXT NOT NULL DEFAULT '8.3',
+			docroot_subpath TEXT NOT NULL DEFAULT '',
+			maintenance_mode INTEGER NOT NULL DEFAULT 0,
+			created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+		)`,
+		`CREATE TABLE domain_git_configs (
+			domain_id INTEGER PRIMARY KEY REFERENCES domains(id) ON DELETE CASCADE,
+			repo_full_name TEXT NOT NULL,
+			branch TEXT NOT NULL,
+			auto_deploy INTEGER NOT NULL DEFAULT 0,
+			post_deploy_preset TEXT NOT NULL DEFAULT 'none',
+			webhook_secret_enc TEXT NOT NULL DEFAULT '',
+			last_commit_sha TEXT NOT NULL DEFAULT '',
+			last_commit_message TEXT NOT NULL DEFAULT '',
+			last_deploy_status TEXT NOT NULL DEFAULT '',
+			last_deployed_at DATETIME,
+			created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+		)`,
+		`INSERT INTO plans (name, disk_quota_mb) VALUES ('Starter', 100)`,
+		`INSERT INTO users (name, username, email, role, status, plan_id) VALUES ('Alice', 'alice01', 'alice@example.test', 'user', 'active', 1)`,
+		`INSERT INTO users (name, username, email, role, status, plan_id) VALUES ('Bob', 'bob01', 'bob@example.test', 'user', 'suspended', 1)`,
+		`INSERT INTO domains (user_id, subdomain, php_version) VALUES (1, 'app', '8.3')`,
+		`INSERT INTO domain_git_configs (domain_id, repo_full_name, branch, auto_deploy) VALUES (1, 'octocat/app', 'main', 1)`,
+		`PRAGMA user_version = 12`,
+	}
+	for _, stmt := range v12Stmts {
+		if _, err := st.DB().ExecContext(ctx, stmt); err != nil {
+			t.Fatalf("seed v12 stmt error = %v", err)
+		}
+	}
+
+	if err := st.Migrate(ctx); err != nil {
+		t.Fatalf("Migrate() v12->v13 error = %v", err)
+	}
+	if err := st.Migrate(ctx); err != nil {
+		t.Fatalf("second Migrate() error = %v", err)
+	}
+
+	var uv int
+	if err := st.DB().QueryRowContext(ctx, `PRAGMA user_version`).Scan(&uv); err != nil {
+		t.Fatalf("read user_version: %v", err)
+	}
+	if uv != 13 {
+		t.Fatalf("user_version = %d, want 13", uv)
+	}
+
+	users, err := st.ListActiveUsersForDiskWarning(ctx)
+	if err != nil {
+		t.Fatalf("ListActiveUsersForDiskWarning: %v", err)
+	}
+	if len(users) != 1 || users[0].Username != "alice01" || users[0].DiskQuotaMB != 100 || users[0].DiskWarningSentAt != "" {
+		t.Fatalf("unexpected active disk warning users: %+v", users)
+	}
+
+	const ts = "2026-12-26T00:00:00Z"
+	if err := st.UpdateUserDiskWarningSentAt(ctx, users[0].ID, ts); err != nil {
+		t.Fatalf("UpdateUserDiskWarningSentAt set: %v", err)
+	}
+	users, err = st.ListActiveUsersForDiskWarning(ctx)
+	if err != nil || users[0].DiskWarningSentAt != ts {
+		t.Fatalf("expected disk_warning_sent_at=%q, got %+v err=%v", ts, users, err)
+	}
+	if err := st.UpdateUserDiskWarningSentAt(ctx, users[0].ID, ""); err != nil {
+		t.Fatalf("UpdateUserDiskWarningSentAt clear: %v", err)
+	}
+
+	if err := st.UpdateDomainGitLastFailEmailAt(ctx, 1, ts); err != nil {
+		t.Fatalf("UpdateDomainGitLastFailEmailAt: %v", err)
+	}
+	gitCfg, err := st.GetDomainGitConfig(ctx, 1)
+	if err != nil || gitCfg.LastFailEmailAt != ts {
+		t.Fatalf("expected last_fail_email_at=%q, got %+v err=%v", ts, gitCfg, err)
+	}
+	if err := st.UpdateDomainGitLastFailEmailAt(ctx, 999, ts); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("expected ErrNotFound for missing domain, got %v", err)
 	}
 }

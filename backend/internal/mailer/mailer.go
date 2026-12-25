@@ -36,6 +36,8 @@ type Mailer interface {
 	SendPaymentConfirmed(ctx context.Context, toEmail, name, invoiceNumber, planName string, months, amountIDR int, expiresAt, billingURL string) error
 	SendExpiryReminder(ctx context.Context, toEmail, name, planName, expiresAt string, daysLeft int, billingURL string) error
 	SendAccountBillingSuspended(ctx context.Context, toEmail, name, planName, billingURL string) error
+	SendDiskQuotaWarning(ctx context.Context, toEmail, name string, usedMB float64, quotaMB int, usedPct int, filesURL string) error
+	SendGitDeployFailed(ctx context.Context, toEmail, name, fullDomain, repoFullName, branch, errorExcerpt, deployURL string) error
 }
 
 func New(cfg config.Config) Mailer {
@@ -89,11 +91,16 @@ type emailData struct {
 	PlanName      string
 	InvoiceNumber string
 	AmountLabel   string
-	DurationLabel string
-	ExpiresAt     string
-	ActionLabel   string
-	ActionURL     string
-	ExpiryNote    string
+	DurationLabel  string
+	ExpiresAt      string
+	DiskUsageLabel string
+	DeployDomain   string
+	DeployRepo     string
+	DeployBranch   string
+	ErrorExcerpt   string
+	ActionLabel    string
+	ActionURL      string
+	ExpiryNote     string
 }
 
 func (m *ResendMailer) SendVerifyEmail(ctx context.Context, toEmail, name, verifyURL string) error {
@@ -247,6 +254,47 @@ func (m *ResendMailer) SendAccountBillingSuspended(ctx context.Context, toEmail,
 	})
 }
 
+func (m *ResendMailer) SendDiskQuotaWarning(ctx context.Context, toEmail, name string, usedMB float64, quotaMB int, usedPct int, filesURL string) error {
+	subject := fmt.Sprintf("Peringatan Kuota Disk %s (%d%% Terpakai)", m.brandName, usedPct)
+	return m.renderAndSend(ctx, toEmail, emailData{
+		Subject:        subject,
+		Preheader:      fmt.Sprintf("Penggunaan disk akun hosting Anda telah mencapai %d%% (%.1f MB dari %d MB).", usedPct, usedMB, quotaMB),
+		BrandName:      m.brandName,
+		Category:       "Kuota Disk",
+		Title:          "Penggunaan disk akun Anda sudah tinggi",
+		GreetingName:   displayName(name),
+		Intro:          fmt.Sprintf("Penggunaan disk akun hosting Anda di %s saat ini mencapai %d%% (%.1f MB dari %d MB).", m.brandName, usedPct, usedMB, quotaMB),
+		Body:           "Jika kuota mencapai 100%, unggah file, pembuatan cadangan, dan Git Deploy akan gagal. Silakan hapus file yang tidak diperlukan atau tingkatkan paket melalui panel.",
+		StatusTone:     "warning",
+		StatusLabel:    fmt.Sprintf("Terpakai %d%%", usedPct),
+		DiskUsageLabel: fmt.Sprintf("%.1f MB / %d MB (%d%%)", usedMB, quotaMB, usedPct),
+		ActionLabel:    "Buka File Manager",
+		ActionURL:      filesURL,
+	})
+}
+
+func (m *ResendMailer) SendGitDeployFailed(ctx context.Context, toEmail, name, fullDomain, repoFullName, branch, errorExcerpt, deployURL string) error {
+	subject := fmt.Sprintf("Git Deploy Gagal untuk %s (%s)", fullDomain, m.brandName)
+	return m.renderAndSend(ctx, toEmail, emailData{
+		Subject:      subject,
+		Preheader:    fmt.Sprintf("Auto-deploy dari %s (%s) untuk %s gagal dijalankan.", repoFullName, branch, fullDomain),
+		BrandName:    m.brandName,
+		Category:     "Git Deploy",
+		Title:        "Auto-deploy Git gagal dijalankan",
+		GreetingName: displayName(name),
+		Intro:        fmt.Sprintf("Deploy otomatis untuk domain %s dari repositori %s (branch %s) gagal dijalankan.", fullDomain, repoFullName, branch),
+		Body:         "Periksa ringkasan error di bawah ini dan buka halaman Git Deploy di panel untuk melihat log lengkap.",
+		StatusTone:   "warning",
+		StatusLabel:  "Deploy Gagal",
+		DeployDomain: fullDomain,
+		DeployRepo:   repoFullName,
+		DeployBranch: branch,
+		ErrorExcerpt: errorExcerpt,
+		ActionLabel:  "Lihat Log Deploy",
+		ActionURL:    deployURL,
+	})
+}
+
 func (m *ResendMailer) renderAndSend(ctx context.Context, toEmail string, data emailData) error {
 	var htmlBuf bytes.Buffer
 	if err := emailHTMLTemplate.Execute(&htmlBuf, data); err != nil {
@@ -394,6 +442,33 @@ func (m *DevLogMailer) SendAccountBillingSuspended(_ context.Context, toEmail, n
 		"name", displayName(name),
 		"plan", planName,
 		"url", billingURL,
+	)
+	return nil
+}
+
+func (m *DevLogMailer) SendDiskQuotaWarning(_ context.Context, toEmail, name string, usedMB float64, quotaMB int, usedPct int, filesURL string) error {
+	slog.Info("dev mailer: disk quota warning",
+		"brand", m.brandName,
+		"to", toEmail,
+		"name", displayName(name),
+		"used_mb", fmt.Sprintf("%.1f", usedMB),
+		"quota_mb", quotaMB,
+		"used_pct", usedPct,
+		"url", filesURL,
+	)
+	return nil
+}
+
+func (m *DevLogMailer) SendGitDeployFailed(_ context.Context, toEmail, name, fullDomain, repoFullName, branch, errorExcerpt, deployURL string) error {
+	slog.Info("dev mailer: git deploy failed",
+		"brand", m.brandName,
+		"to", toEmail,
+		"name", displayName(name),
+		"domain", fullDomain,
+		"repo", repoFullName,
+		"branch", branch,
+		"excerpt_len", len(errorExcerpt),
+		"url", deployURL,
 	)
 	return nil
 }

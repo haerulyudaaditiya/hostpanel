@@ -166,6 +166,7 @@ func NewServer(cfg config.Config, st *store.Store, exec executor.Executor, opts 
 	adminSvc := service.NewAdminService(st, exec, cfg, sc.Mailer, lifecycleMu)
 	panelSvc := service.NewPanelService(st, exec, cfg, sc.GitHubOAuth)
 	panelSvc.SetGitHubApp(sc.GitHubApp)
+	panelSvc.SetMailer(sc.Mailer)
 	billingSvc := service.NewBillingService(st, exec, cfg, sc.Mailer, lifecycleMu)
 	publicHandler := NewPublicHandler(st, cfg)
 	authHandler := NewAuthHandler(authSvc, cfg)

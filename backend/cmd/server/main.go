@@ -68,6 +68,7 @@ func run() error {
 	service.StartSystemDBBackupWorker(ctx, st, cfg.BackupDir())
 	srv.Billing.StartLifecycleWorker(ctx, time.Hour)
 	srv.PanelSvc.StartCronWorker(ctx)
+	srv.PanelSvc.StartDiskWarningWorker(ctx, time.Hour)
 	httpServer := &http.Server{
 		Addr:              fmt.Sprintf("127.0.0.1:%d", cfg.AppPort),
 		Handler:           srv.Echo,

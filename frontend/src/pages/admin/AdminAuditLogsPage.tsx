@@ -107,6 +107,7 @@ const AUDIT_ACTION_META: Record<string, { label: string; tone: StatusTone }> = {
   "billing.invoice_approve": { label: "Konfirmasi Pembayaran", tone: "active" },
   "billing.invoice_cancel": { label: "Batalkan Tagihan", tone: "warning" },
   "billing.auto_suspend": { label: "Penangguhan Otomatis (Tagihan)", tone: "danger" },
+  "notification.disk_quota_warning": { label: "Peringatan Kuota Disk", tone: "warning" },
 };
 
 function auditActionMeta(action: string): { label: string; tone: StatusTone } {
