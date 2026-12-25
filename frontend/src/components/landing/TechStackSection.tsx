@@ -62,7 +62,7 @@ const TECH_STACK_ITEMS: readonly TechStackItem[] = [
     runtimeTitle: "Fleksibel per proyek",
     runtimeLines: [
       { label: "framework", value: "Laravel, CodeIgniter 4, WordPress, Native PHP" },
-      { label: "kontrol", value: "Ganti versi PHP & lihat ekstensi aktif di panel" },
+      { label: "kontrol", value: "Ganti versi PHP, aksi cepat Laravel/CI4, dan Cron Jobs (WIB)" },
     ],
     footerNote: "Perubahan versi PHP satu situs tidak memengaruhi situs lain",
   },
@@ -97,16 +97,16 @@ const TECH_STACK_ITEMS: readonly TechStackItem[] = [
     windowTitle: "hostpanel · runtime",
     snippet: () =>
       [
-        "# Panel ringan dan responsif",
+        "# Panel ringan dengan alur deploy modern",
         "backend  : Go (binary tunggal) + SQLite",
-        "frontend : React + TypeScript + Vite",
-        "api      : REST + validasi ketat",
+        "deploy   : Git Deploy (GitHub App + Composer)",
+        "tooling  : Editor .env, Cron Jobs (WIB), Aksi Cepat",
         "tema     : Light & Dark mode sinkron",
       ].join("\n"),
     runtimeTitle: "Antarmuka cepat & bersih",
     runtimeLines: [
-      { label: "performa", value: "Aset antarmuka ringan tanpa beban daemon berat" },
-      { label: "keamanan", value: "Sesi aman, CSRF guard, dan proteksi peran" },
+      { label: "deploy", value: "Git Deploy (GitHub App + Composer) & editor .env" },
+      { label: "otomasi", value: "Cron Jobs (WIB) & aksi cepat Laravel / CodeIgniter 4" },
     ],
     footerNote: "Seluruh aksi panel tercatat otomatis pada riwayat aktivitas",
   },

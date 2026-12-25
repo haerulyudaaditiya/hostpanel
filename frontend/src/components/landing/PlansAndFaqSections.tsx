@@ -54,19 +54,19 @@ const FAQ_ITEMS: readonly FaqItem[] = [
     id: "php",
     question: "Apakah mendukung multi-PHP dan mode pemeliharaan per situs?",
     answer:
-      "Setiap subdomain dapat memilih versi PHP 8.2, 8.3, atau 8.4 secara terpisah, mengatur subfolder Document Root, serta mengaktifkan mode pemeliharaan sementara langsung dari menu Domain.",
+      "Setiap subdomain dapat memilih versi PHP 8.2, 8.3, atau 8.4 secara terpisah, mengatur subfolder Document Root, serta mengaktifkan mode pemeliharaan sementara. Tersedia juga Git Deploy (GitHub App), Cron Jobs WIB, dan Aksi Cepat Framework untuk Laravel serta CodeIgniter 4.",
   },
   {
     id: "security",
     question: "Bagaimana isolasi akun dan keamanan data dijaga?",
     answer:
-      "Setiap akun berjalan di ruang file dan kredensial database terpisah sehingga tidak dapat diakses akun lain. Panel juga menyediakan verifikasi email, riwayat aktivitas akun, dan opsi keluar dari seluruh perangkat.",
+      "Setiap akun berjalan di ruang file dan kredensial database terpisah sehingga tidak dapat diakses akun lain. Panel juga menyediakan masuk lewat Google atau GitHub, 2FA opsional (TOTP), verifikasi email, riwayat aktivitas akun, dan opsi keluar dari seluruh perangkat.",
   },
   {
     id: "quota",
     question: "Bagaimana jika kuota disk atau batas unggah proyek penuh?",
     answer:
-      "Kemas proyek besar dalam arsip ZIP lalu ekstrak di File Manager (batas unggah mengikuti paket hingga 95 MB). Jika kuota disk mulai penuh, hapus file yang tidak dipakai atau tingkatkan paket dari menu Tagihan.",
+      "Kemas proyek besar dalam arsip ZIP lalu ekstrak di File Manager (batas unggah mengikuti paket hingga 95 MB). Sistem juga mengirim email peringatan otomatis saat pemakaian disk mencapai 85%, sehingga Anda bisa membersihkan file atau meningkatkan paket dari menu Tagihan sebelum penuh.",
   },
 ];
 
