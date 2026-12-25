@@ -1,6 +1,6 @@
 # DESIGN.md - UI Tokens & Anti-Slop Rules
 
-> **Sumber kebenaran aktif (`v1.3.2`):** File ini adalah acuan utama untuk token warna, komponen, Auth, Panel, dan Landing Page. `docs/DESIGN-SPEC.md` disimpan sebagai arsip spesifikasi historis (14 Desember 2026).
+> **Sumber kebenaran aktif (`v1.4.0`):** File ini adalah acuan utama untuk token warna, komponen, Auth, Panel, dan Landing Page. `docs/DESIGN-SPEC.md` disimpan sebagai arsip spesifikasi historis (14 Desember 2026).
 
 ## 1. Visual System
 - **Theme:** 3-mode engine (`light`, `dark`, `system`, stored in `hostpanel-theme` in `localStorage`, applied synchronously before first paint).
@@ -42,9 +42,11 @@
 ## 5. Page Shells & Interaction Patterns
 - **Dashboard (`/admin/*`, `/panel/*`):** `244px` fixed left sidebar, collapsible to `56px` icon rail on desktop (slide-over drawer on mobile with `>= 44px` tap targets), sticky top header (`56px`) with breadcrumb + `Cmd+K` trigger + notifications + theme toggle + account menu, full-width content, `32px` desktop padding. Halaman konten memakai bar aksi satu baris yang ramping tanpa duplikasi `<h2>` atau subtitle klise, error API dipetakan ke bahasa Indonesia lewat `formatApiError` (`frontend/src/lib/error-messages.ts`), dan ekstensi PHP aktif pada `/panel/domains` dibuka lewat modal `Ekstensi PHP Aktif`. Controls use `rounded-md`, cards/tables `rounded-lg`, small interactive elements `rounded-sm`, large overlays `rounded-xl`.
 - **Workbench Signature Elements:**
-  - Domain rows include an inline **PHP-version segmented switcher** (`8.2 | 8.3 | 8.4`) alongside colored semantic status text (`StatusIndicator`, no dot).
-  - `/panel` overview leads with a compact **quota strip** (`tabular-nums`) for Disk, Domains, and Databases.
-- **One-Time Password Modal:** Used for Admin panel password reset, Client Reset SFTP Password, and MariaDB DB create/reset password. Must render inside a monospace credential box with a Copy button, an explicit "shown once" warning, and manual dismiss acknowledgment (never toast-only).
+  - `/panel/domains` keeps a clean scannable list with `Kelola` (`/panel/domains/:id`) and `Git Deploy` (`/panel/domains/:id?tab=git`) actions plus dotless semantic `StatusIndicator` (`Aktif` / `Pemeliharaan`).
+  - `/panel/domains/:id` provides a dedicated workspace with breadcrumb, deep links to File Manager and Error Logs, and URL-synced flat underline tabs (`Pengaturan`, `Git Deploy`, `Environment (.env)`).
+  - `/panel` overview leads with a compact **quota strip** (`tabular-nums`) for Disk, Domains, and Databases, surfaces Maintenance and `>= 85%` quota banners with direct action links, and offers a compact `Panduan (X/4)` header trigger opening the first-run `WelcomeLaunchpadModal` (featuring the `hero-overview` Bayer dither banner).
+- **One-Time Password Modal:** Used for Admin panel password reset, Client Reset SFTP Password, and MariaDB DB create/reset password (including a responsive `Salin Format .env` snippet button). Must render inside a wrapping-safe monospace credential box with a Copy button, an explicit "shown once" warning, and manual dismiss acknowledgment (never toast-only).
+- **HTTP 503 Maintenance Page:** Standalone pixel-dither page (`scripts/templates/maintenance-503.html.tmpl`) matching `default-index.html.tmpl` light/dark sage tokens, served cleanly via Apache `Alias /.hostpanel-503.html` with `Retry-After: 300` and zero inline JS.
 - **Destructive Confirmation Modal:** Deleting a user (`/admin/users`), deleting a domain with `delete_files=true` (`/panel/domains`), or dropping a MariaDB database (`/panel/databases`) requires typing the exact target identifier (`username`, `subdomain`, or `db_name`) before confirming.
 - **Conditional SFTP Card:** On `/panel/files`, hide the SFTP (FileZilla) info card and Reset SFTP Password button when `sftp_enabled=false` (Web File Manager is the primary upload path).
 - **Cloudflare Turnstile (Auth Forms):** Render with `size: "flexible"`, `theme: resolvedTheme` (`light` / `dark`), and `language: "id"` inside a `w-full min-h-[65px]` wrapper without `overflow-hidden`.

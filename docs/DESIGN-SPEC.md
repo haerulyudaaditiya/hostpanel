@@ -126,6 +126,8 @@ Primitif yang harus distandarkan sebelum memoles halaman:
 
 ### Overview, halaman acuan
 
+> Catatan sinkronisasi `v1.4.0`: `/panel` memakai first-run `WelcomeLaunchpadModal` (banner dither `hero-overview` + tombol header ringkas `Panduan (X/4)` saat langkah `< 4`), banner Mode Pemeliharaan, dan banner kuota `>= 85%` dengan tautan `Tingkatkan Paket` / `Kelola File`.
+
 Hierarki: plan dulu, kesehatan kedua, detail ketiga.
 
 - Baris atas: kartu hero plan dua pertiga (plan, sisa kuota, CTA kelola domain)
@@ -136,6 +138,8 @@ Hierarki: plan dulu, kesehatan kedua, detail ketiga.
 - Signature dipertahankan: quota strip mono.
 
 ### Domains
+
+> Catatan sinkronisasi `v1.4.0`: pengelolaan domain dipindahkan ke workspace `/panel/domains/:id` dengan tab underline URL-synced (`Pengaturan`, `Git Deploy`, `Environment (.env)`), deep link ke File Manager/Log Situs, Composer preset (`composer_install`), editor `.env` (Form/Text + masking rahasia), dan halaman 503 Maintenance pixel-dither (`Alias /.hostpanel-503.html`).
 
 Pola tabel API Keys referensi: search, status teks berwarna aktif/pending/suspended,
 domain mono, document root, kuota, tanggal dibuat, menu overflow, dan modal `Ekstensi PHP Aktif`.
@@ -164,6 +168,8 @@ untuk 50 baris terakhir `error.log` (Apache + PHP-FPM), highlight baris error,
 dan empty state saat log kosong.
 
 ### Settings, Support & Terminal
+
+> Catatan sinkronisasi `v1.4.0`: kartu `Akun Terhubung` menyatukan koneksi Google OAuth, GitHub SSO, dan GitHub App granular repo access dengan konfirmasi `<Modal>` untuk pemutusan koneksi.
 
 Settings un-boxed: profil, keamanan password/Google OAuth, keluar dari semua
 perangkat, segmented tema Light/Dark/System, serta kartu kontak bantuan admin

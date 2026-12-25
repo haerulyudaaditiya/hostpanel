@@ -6,6 +6,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-25
+
+### Added
+- **GitHub SSO & Google Account Linking (PR #61, #62):** Added least-privilege GitHub OAuth (`read:user user:email`, SQLite schema `v8`), Google account linking/disconnecting with lockout guards (`LAST_AUTH_METHOD`) and admin SSO blocking (`admin_sso_blocked`), and a unified `Akun Terhubung` card in `/panel/settings`.
+- **Git Deploy & GitHub App Granular Repository Access (PR #63, #67):** Added Git Deploy from Panel (SQLite schema `v9` -> `v10`) with GitHub App granular repo selection, RS256 App JWT authentication, short-lived installation tokens (never persisted in SQLite), global `POST /api/webhooks/github-app` auto-deploy webhook, and per-domain deploy logs (retaining latest 10 runs).
+- **Composer Support & Safe Post-Deploy Preset (PR #69):** Added SQLite schema `v11` (`domain_git_configs.post_deploy_preset`: `none` | `composer_install`) running `composer install --no-dev --prefer-dist --optimize-autoloader --no-interaction --no-progress --no-scripts` strictly as the tenant user (`COMPOSER_ALLOW_SUPERUSER=0`, 512 MB limit, 180s timeout, domain PHP version) for Laravel and CodeIgniter 4.
+- **Domain `.env` Editor Tab (PR #72, #73):** Added `/panel/domains/:id?tab=env` with `GET`/`PUT /api/panel/domains/:id/env`, synced Form (key-value with secret masking and show/hide toggle) and Text modes, `.env.example` (Laravel) and `env` (CodeIgniter 4) starter template loader, dotted CI4 key validation, CRLF-to-LF normalization, `os.Root` atomic writes (`0o660` preserving POSIX ACL mask for tenant writes), and secret-free `domain.env_updated` audit logging.
+- **Enterprise Domain Workspace, Launchpad Modal & Pixel-Dither 503 Page (PR #64, #65, #66, #67):** Refactored domain management into `/panel/domains/:id` with URL-synced tabs (`Pengaturan`, `Git Deploy`, `Environment (.env)`), deep links to File Manager and Error Logs, `Salin Format .env` in the database password modal, first-run `WelcomeLaunchpadModal` with compact `Panduan (X/4)` header trigger, Maintenance and `>= 85%` quota banners with action links, and a pixel-identical HTTP 503 Maintenance page (`scripts/templates/maintenance-503.html.tmpl`) served via Apache `Alias /.hostpanel-503.html`.
+
+### Security
+- **Full-codebase security & hardening sweep (PR #68):** Isolated `--git-deploy` clone directory under `/tmp/hp-gitdeploy.XXXXXX` with `runuser` `.env` backup and `setfacl -R -P` as tenant user; piped MariaDB `--restore-db` credentials via stdin with `--local-infile=0`; added Apache `ProxyRequests Off`, `<Proxy "*"> Require all denied`, `<If "-f %{REQUEST_FILENAME}">`, and `RedirectMatch 404` blocking `/.git` and `/.env*`; cleared PHP-FPM `sendmail_path=""` and disabled `mail`, `mb_send_mail`, `imap_open`, `pcntl_fork`, `pcntl_rfork`, `pcntl_wait`, `pcntl_waitpid`, `pcntl_signal`, `pcntl_alarm`, `posix_kill`, `posix_setsid`, `posix_mkfifo`, and `proc_nice`; updated `suspend-user.sh` to disable Apache vhosts and PHP-FPM pools before `pkill`; enforced GitHub App `AccountID` ownership verification (`github_required`, `github_app_owner_mismatch`); ignored deleted-branch push webhooks and legacy webhooks when GitHub App mode is active; bounded upstream GitHub/Google/Turnstile JSON reads with `io.LimitReader`; added Web Terminal WS slot caps (4/user, 32 global), 4h duration limit, 60s session revalidation, and iframe `sandbox`; added per-user file-write and provisioning locks (`409 FILE_OP_IN_PROGRESS`); and enforced admin impersonation guards across sensitive routes including `.env` read/write and database password resets.
+
+### Fixed
+- **Apache 2.4 `.htaccess` framework compatibility (PR #70, #71):** Updated vhost template inside `<Directory .../public_html/{{DOCROOT_REL}}>` to `AllowOverride Limit Nonfatal=Override` so default CodeIgniter 4, Laravel, and WordPress `.htaccess` files (including `Options +FollowSymlinks`) work without HTTP 500 errors while keeping `FollowSymLinks`, `ExecCGI`, `SetHandler`, and `php_value` blocked.
+- **OneTimePasswordModal mobile/narrow overflow (PR #65):** Fixed horizontal overflow caused by side-by-side footer buttons and long credential values inside `OneTimePasswordModal`.
+
 ## [1.3.2] - 2026-12-23
 
 ### Changed
