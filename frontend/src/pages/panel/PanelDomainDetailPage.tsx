@@ -750,23 +750,10 @@ export function PanelDomainDetailPage() {
                 </div>
               </div>
             ) : (
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border-hairline bg-surface-inset px-4 py-3 text-xs text-text-muted">
-                <span>
-                  Tidak terdeteksi Laravel (<span className="font-mono">artisan</span>) atau
-                  CodeIgniter 4 (<span className="font-mono">spark</span>) di{" "}
-                  <span className="font-mono">public_html</span>.
-                </span>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  loading={detectingStack}
-                  disabled={detectingStack}
-                  onClick={() => void handleRedetectStack()}
-                  className="min-h-9 sm:min-h-7"
-                >
-                  Deteksi Ulang
-                </Button>
+              <div className="rounded-md border border-border-hairline bg-surface-inset px-4 py-3 text-xs text-text-muted">
+                Tidak terdeteksi Laravel (<span className="font-mono">artisan</span>) atau
+                CodeIgniter 4 (<span className="font-mono">spark</span>) di{" "}
+                <span className="font-mono">public_html</span>.
               </div>
             )}
 
