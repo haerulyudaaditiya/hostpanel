@@ -43,6 +43,12 @@ func (m *spyLifecycleMailer) SendAccountBillingSuspended(_ context.Context, toEm
 	m.suspended = append(m.suspended, toEmail)
 	return nil
 }
+func (m *spyLifecycleMailer) SendDiskQuotaWarning(context.Context, string, string, float64, int, int, string) error {
+	return nil
+}
+func (m *spyLifecycleMailer) SendGitDeployFailed(context.Context, string, string, string, string, string, string, string) error {
+	return nil
+}
 
 type failingSuspendExecutor struct {
 	*executor.MockExecutor

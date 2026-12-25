@@ -17,6 +17,12 @@ Nomor Tagihan: {{.InvoiceNumber}}
 Paket & Durasi: {{.PlanName}} ({{.DurationLabel}})
 Total Dibayar: {{.AmountLabel}}
 {{if .ExpiresAt}}Aktif Hingga: {{.ExpiresAt}}
+{{end}}{{end}}{{if .DiskUsageLabel}}Penggunaan Disk: {{.DiskUsageLabel}}
+{{end}}{{if .DeployDomain}}Domain: {{.DeployDomain}}
+Repositori: {{.DeployRepo}}
+Branch: {{.DeployBranch}}
+{{if .ErrorExcerpt}}Ringkasan Error:
+{{.ErrorExcerpt}}
 {{end}}{{end}}{{if .ActionURL}}
 {{.ActionLabel}}:
 {{.ActionURL}}

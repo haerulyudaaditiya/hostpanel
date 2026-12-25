@@ -19,6 +19,7 @@ import (
 
 	"hostpanel/internal/config"
 	"hostpanel/internal/executor"
+	"hostpanel/internal/mailer"
 	"hostpanel/internal/oauth"
 	"hostpanel/internal/store"
 )
@@ -138,8 +139,10 @@ type PanelService struct {
 	store     *store.Store
 	exec      executor.Executor
 	cfg       config.Config
+	mailer    mailer.Mailer
 	github    oauth.GitHubProvider
 	githubApp oauth.GitHubAppProvider
+	now       func() time.Time
 
 	phpExtMu    sync.Mutex
 	phpExtCache map[string]phpExtCacheEntry
@@ -181,6 +184,7 @@ func NewPanelService(st *store.Store, exec executor.Executor, cfg config.Config,
 		exec:               exec,
 		cfg:                cfg,
 		github:             gh,
+		now:                time.Now,
 		phpExtCache:        make(map[string]phpExtCacheEntry),
 		activeBackupUsers:  make(map[int64]bool),
 		activeFileWrites:   make(map[int64]bool),
@@ -229,6 +233,23 @@ func (s *PanelService) lockUserProvision(userID int64) func() {
 
 func (s *PanelService) SetGitHubApp(app oauth.GitHubAppProvider) {
 	s.githubApp = app
+}
+
+func (s *PanelService) SetMailer(m mailer.Mailer) {
+	s.mailer = m
+}
+
+func (s *PanelService) SetNow(fn func() time.Time) {
+	if fn != nil {
+		s.now = fn
+	}
+}
+
+func (s *PanelService) panelNow() time.Time {
+	if s.now != nil {
+		return s.now()
+	}
+	return time.Now()
 }
 
 func buildUserPHPConfig(user store.User, planOverride *store.Plan) executor.PHPConfig {
@@ -1137,7 +1158,7 @@ func (s *PanelService) ListActivity(ctx context.Context, user store.User, query 
 		case byAdmin:
 			actorLabel = "Admin HostPanel"
 			ipAddress = ""
-		case row.Action == "billing.auto_suspend":
+		case row.Action == "billing.auto_suspend", row.Action == "notification.disk_quota_warning":
 			actorLabel = "Sistem"
 			ipAddress = ""
 		case row.Action == "auth.login_failed" && row.ActorUserID == nil:
@@ -1255,6 +1276,11 @@ func formatClientActivityDescription(action, details string) string {
 			return "Menjalankan Git Deploy pada " + sub
 		}
 		return "Menjalankan Git Deploy"
+	case "notification.disk_quota_warning":
+		if pct := meta["used_pct"]; pct != "" {
+			return fmt.Sprintf("Peringatan kuota disk (%s%%) dikirim melalui email", pct)
+		}
+		return "Peringatan kuota disk dikirim melalui email"
 	case "domain.env_updated":
 		if sub := meta["subdomain"]; sub != "" {
 			return "Memperbarui file .env pada " + sub

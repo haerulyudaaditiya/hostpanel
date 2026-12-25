@@ -81,7 +81,7 @@ func (s *Store) DB() *sql.DB {
 	return s.db
 }
 
-const currentSchemaVersion = 12
+const currentSchemaVersion = 13
 
 func (s *Store) Migrate(ctx context.Context) error {
 	var userVersion int
@@ -161,6 +161,11 @@ func (s *Store) Migrate(ctx context.Context) error {
 	}
 	if userVersion < 12 {
 		if err := s.migrateV11ToV12(ctx); err != nil {
+			return err
+		}
+	}
+	if userVersion < 13 {
+		if err := s.migrateV12ToV13(ctx); err != nil {
 			return err
 		}
 	}
@@ -806,6 +811,66 @@ func (s *Store) migrateV11ToV12(ctx context.Context) (retErr error) {
 
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit v12 migration tx: %w", err)
+	}
+	return nil
+}
+
+func (s *Store) migrateV12ToV13(ctx context.Context) (retErr error) {
+	if _, err := s.db.ExecContext(ctx, `
+		CREATE TABLE IF NOT EXISTS domain_git_configs (
+			domain_id INTEGER PRIMARY KEY REFERENCES domains(id) ON DELETE CASCADE,
+			repo_full_name TEXT NOT NULL,
+			branch TEXT NOT NULL,
+			auto_deploy INTEGER NOT NULL DEFAULT 0 CHECK (auto_deploy IN (0, 1)),
+			post_deploy_preset TEXT NOT NULL DEFAULT 'none' CHECK (post_deploy_preset IN ('none', 'composer_install')),
+			webhook_secret_enc TEXT NOT NULL DEFAULT '',
+			last_commit_sha TEXT NOT NULL DEFAULT '',
+			last_commit_message TEXT NOT NULL DEFAULT '',
+			last_deploy_status TEXT NOT NULL DEFAULT '',
+			last_deployed_at DATETIME,
+			last_fail_email_at TEXT NOT NULL DEFAULT '',
+			created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+		)`); err != nil {
+		return fmt.Errorf("ensure domain_git_configs table in v13 migration: %w", err)
+	}
+
+	hasDiskWarn, err := s.hasColumn(ctx, "users", "disk_warning_sent_at")
+	if err != nil {
+		return err
+	}
+	hasLastFailEmail, err := s.hasColumn(ctx, "domain_git_configs", "last_fail_email_at")
+	if err != nil {
+		return err
+	}
+
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin v13 migration tx: %w", err)
+	}
+	defer func() {
+		if rbErr := tx.Rollback(); rbErr != nil && !errors.Is(rbErr, sql.ErrTxDone) && retErr == nil {
+			retErr = fmt.Errorf("rollback v13 migration tx: %w", rbErr)
+		}
+	}()
+
+	var stmts []string
+	if !hasDiskWarn {
+		stmts = append(stmts, `ALTER TABLE users ADD COLUMN disk_warning_sent_at TEXT NOT NULL DEFAULT ''`)
+	}
+	if !hasLastFailEmail {
+		stmts = append(stmts, `ALTER TABLE domain_git_configs ADD COLUMN last_fail_email_at TEXT NOT NULL DEFAULT ''`)
+	}
+	stmts = append(stmts, `PRAGMA user_version = 13`)
+
+	for _, stmt := range stmts {
+		if _, err := tx.ExecContext(ctx, stmt); err != nil {
+			return fmt.Errorf("v13 migration stmt failed: %w", err)
+		}
+	}
+
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit v13 migration tx: %w", err)
 	}
 	return nil
 }
