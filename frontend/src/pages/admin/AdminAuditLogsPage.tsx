@@ -87,6 +87,7 @@ const AUDIT_ACTION_META: Record<string, { label: string; tone: StatusTone }> = {
   "domain.update_settings": { label: "Ubah Pengaturan Domain", tone: "info" },
   "domain.git_deploy": { label: "Git Deploy", tone: "info" },
   "domain.env_updated": { label: "Ubah Environment (.env)", tone: "info" },
+  "domain.framework_action": { label: "Aksi Cepat Framework", tone: "info" },
   "domain.delete": { label: "Hapus Domain", tone: "danger" },
   "cron.create": { label: "Buat Cron Job", tone: "active" },
   "cron.update": { label: "Ubah Cron Job", tone: "info" },

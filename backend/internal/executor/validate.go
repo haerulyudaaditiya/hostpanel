@@ -304,3 +304,12 @@ func ValidateCronCommand(commandType, commandTarget string) error {
 		return fmt.Errorf("%w: unsupported cron command_type %q", ErrInvalidInput, commandType)
 	}
 }
+
+func ValidateFrameworkAction(action string) error {
+	switch action {
+	case "laravel_storage_link", "laravel_optimize_clear", "laravel_migrate", "ci4_cache_clear", "ci4_migrate":
+		return nil
+	default:
+		return fmt.Errorf("%w: unsupported framework action %q", ErrInvalidInput, action)
+	}
+}

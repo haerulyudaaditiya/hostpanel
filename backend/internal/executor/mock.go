@@ -33,8 +33,9 @@ type MockExecutor struct {
 	dbDumps        map[string][]byte
 	sftpPasswords  map[string]string
 	serviceStarted map[string]time.Time
-	gitDeployHook  func(ctx context.Context, req GitDeployRequest) (GitDeployResult, error)
-	cronHook       func(ctx context.Context, req RunCronJobInput) (RunCronJobResult, error)
+	gitDeployHook       func(ctx context.Context, req GitDeployRequest) (GitDeployResult, error)
+	cronHook            func(ctx context.Context, req RunCronJobInput) (RunCronJobResult, error)
+	frameworkActionHook func(ctx context.Context, req RunFrameworkActionInput) (RunFrameworkActionResult, error)
 }
 
 func NewMockExecutor(cfg config.Config) (*MockExecutor, error) {
@@ -673,6 +674,49 @@ func (m *MockExecutor) RunCronJob(ctx context.Context, req RunCronJobInput) (Run
 		Output:     truncateCronOutput(fmt.Sprintf("[mock] ran %s on %s (php %s)", label, req.Subdomain, phpVersion)),
 		ExitCode:   0,
 		DurationMS: 12,
+	}, nil
+}
+
+func (m *MockExecutor) SetRunFrameworkActionHook(fn func(ctx context.Context, req RunFrameworkActionInput) (RunFrameworkActionResult, error)) {
+	m.mu.Lock()
+	m.frameworkActionHook = fn
+	m.mu.Unlock()
+}
+
+func (m *MockExecutor) RunFrameworkAction(ctx context.Context, req RunFrameworkActionInput) (RunFrameworkActionResult, error) {
+	if err := ctx.Err(); err != nil {
+		return RunFrameworkActionResult{}, err
+	}
+	if err := ValidateUsername(req.Username); err != nil {
+		return RunFrameworkActionResult{}, err
+	}
+	if err := ValidateSubdomain(req.Subdomain); err != nil {
+		return RunFrameworkActionResult{}, err
+	}
+	phpVersion := strings.TrimSpace(req.PHPVersion)
+	if phpVersion == "" {
+		phpVersion = "8.3"
+	}
+	if err := ValidatePHPVersion(phpVersion, m.enabledPHPVersions); err != nil {
+		return RunFrameworkActionResult{}, err
+	}
+	if err := ValidateFrameworkAction(req.Action); err != nil {
+		return RunFrameworkActionResult{}, err
+	}
+
+	m.mu.Lock()
+	hook := m.frameworkActionHook
+	m.mu.Unlock()
+	if hook != nil {
+		res, err := hook(ctx, req)
+		res.Output = truncateCronOutput(res.Output)
+		return res, err
+	}
+
+	return RunFrameworkActionResult{
+		Output:     truncateCronOutput(fmt.Sprintf("[mock] framework action %s on %s (php %s)", req.Action, req.Subdomain, phpVersion)),
+		ExitCode:   0,
+		DurationMS: 18,
 	}, nil
 }
 

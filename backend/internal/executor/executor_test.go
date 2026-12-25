@@ -1112,3 +1112,59 @@ func TestValidateCronCommandAndMockRun(t *testing.T) {
 		t.Fatalf("output length = %d, want %d", len(res.Output), maxCronOutputBytes)
 	}
 }
+
+func TestValidateFrameworkActionAndMockRun(t *testing.T) {
+	t.Parallel()
+
+	valid := []string{
+		"laravel_storage_link",
+		"laravel_optimize_clear",
+		"laravel_migrate",
+		"ci4_cache_clear",
+		"ci4_migrate",
+	}
+	for _, action := range valid {
+		if err := ValidateFrameworkAction(action); err != nil {
+			t.Errorf("ValidateFrameworkAction(%q) unexpected error: %v", action, err)
+		}
+	}
+
+	invalid := []string{
+		"",
+		"laravel_migrate;id",
+		"laravel_tinker",
+		"ci4_spark",
+		"storage:link",
+		"../migrate",
+		"laravel_optimize_clear --env=prod",
+	}
+	for _, action := range invalid {
+		if err := ValidateFrameworkAction(action); !errors.Is(err, ErrInvalidInput) {
+			t.Errorf("ValidateFrameworkAction(%q) err = %v, want ErrInvalidInput", action, err)
+		}
+	}
+
+	mockExec, err := NewMockExecutor(testDevConfig(t.TempDir(), false))
+	if err != nil {
+		t.Fatalf("NewMockExecutor: %v", err)
+	}
+	mockExec.SetRunFrameworkActionHook(func(_ context.Context, _ RunFrameworkActionInput) (RunFrameworkActionResult, error) {
+		return RunFrameworkActionResult{
+			Output:     strings.Repeat("a", 5000),
+			ExitCode:   0,
+			DurationMS: 42,
+		}, nil
+	})
+	res, err := mockExec.RunFrameworkAction(context.Background(), RunFrameworkActionInput{
+		Username:   "alice",
+		Subdomain:  "app",
+		PHPVersion: "8.3",
+		Action:     "laravel_optimize_clear",
+	})
+	if err != nil {
+		t.Fatalf("MockExecutor.RunFrameworkAction: %v", err)
+	}
+	if len(res.Output) != maxCronOutputBytes {
+		t.Fatalf("output length = %d, want %d", len(res.Output), maxCronOutputBytes)
+	}
+}
