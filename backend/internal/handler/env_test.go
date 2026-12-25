@@ -166,7 +166,7 @@ func TestDomainEnvEndpoints(t *testing.T) {
 		t.Fatalf("PUT valid = %d body=%s", putOK.Code, putOK.Body.String())
 	}
 
-	// File stored with LF line endings and exact 0640 mode.
+	// File stored with LF line endings and 0660/umask-safe mode with zero world bits.
 	envFilePath := filepath.Join(pubDir, ".env")
 	diskBytes, err := os.ReadFile(envFilePath)
 	if err != nil {
@@ -179,8 +179,8 @@ func TestDomainEnvEndpoints(t *testing.T) {
 	if err != nil {
 		t.Fatalf("stat .env: %v", err)
 	}
-	if got := info.Mode().Perm(); got != 0o640 {
-		t.Fatalf("mode = %o, want 640", got)
+	if got := info.Mode().Perm(); got&0o007 != 0 || got&^0o660 != 0 || got&0o600 != 0o600 {
+		t.Fatalf("mode = %04o, want subset of 0660 with owner rw and zero world bits", got)
 	}
 
 	// Reload via GET returns saved content.

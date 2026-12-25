@@ -18,7 +18,6 @@ import (
 
 const (
 	MaxDomainEnvBytes = 64 * 1024
-	domainEnvFileMode = os.FileMode(0o640)
 )
 
 // envKeyRe allows dots for CodeIgniter 4 keys (e.g. app.baseURL, database.default.hostname).
@@ -299,7 +298,7 @@ func (s *PanelService) SaveDomainEnv(ctx context.Context, user store.User, domai
 		return SaveDomainEnvResult{}, newAppError(http.StatusForbidden, "QUOTA_EXCEEDED", fmt.Sprintf("Disk quota exceeded (%d MB limit)", user.Plan.DiskQuotaMB))
 	}
 
-	if _, err := atomicWriteInRootWithMode(root, envRel, domainEnvFileMode, func(dst *os.File) error {
+	if _, err := atomicWriteInRoot(root, envRel, func(dst *os.File) error {
 		if _, writeErr := dst.WriteString(normalized); writeErr != nil {
 			return fmt.Errorf("write file %s: %w", envRel, writeErr)
 		}
